@@ -4,7 +4,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import type { Session } from "@supabase/supabase-js";
 import { createClient, isSupabaseConfigured } from "@/utils/supabase/client";
 import type { User } from "@/types";
-import { readCachedProfile, readLegacyToken, writeCachedProfile, writeLegacyToken } from "@/lib/auth-storage";
+import { readLegacyToken, writeCachedProfile, writeLegacyToken } from "@/lib/auth-storage";
 import { clearPendingAccessRequest, readPendingAccessRequest } from "@/lib/pending-access";
 
 type AuthState = "loading" | "authenticated" | "unauthenticated";
@@ -42,6 +42,7 @@ async function fetchCurrentUser(): Promise<CurrentUserResult> {
         clearPendingAccessRequest();
       }
     }
+    writeCachedProfile(null);
     return { user: null, error: result.error || "Unable to access workspace." };
   }
   writeCachedProfile(result.data);
@@ -50,8 +51,9 @@ async function fetchCurrentUser(): Promise<CurrentUserResult> {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
-  const [user, setUser] = useState<User | null>(() => readCachedProfile());
-  const [status, setStatus] = useState<AuthState>(() => (readCachedProfile() ? "authenticated" : "loading"));
+  // Match the server's initial render and verify the session before rendering a role shell.
+  const [user, setUser] = useState<User | null>(null);
+  const [status, setStatus] = useState<AuthState>("loading");
   const [authError, setAuthError] = useState<string | null>(null);
 
   const refreshUser = useCallback(async () => {

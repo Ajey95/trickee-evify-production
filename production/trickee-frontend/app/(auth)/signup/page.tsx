@@ -101,7 +101,7 @@ export default function SignupPage() {
       const { error: googleError } = await createClient().auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=/fleet`,
+          redirectTo: `${window.location.origin}/auth/callback?next=/login`,
           queryParams: {
             access_type: "offline",
             prompt: "select_account",
@@ -121,6 +121,7 @@ export default function SignupPage() {
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError("");
+    if (requestedRole === "finance_partner") { setError("Finance access requires Google sign-in. Use Continue with Google."); return; }
 
     if (!isSupabaseConfigured) {
       setError("Account creation is unavailable right now.");
@@ -249,6 +250,7 @@ export default function SignupPage() {
                       {[
                         ["fleet_operator", "Fleet manager"],
                         ["driver", "Driver"],
+                        ["finance_partner", "Finance partner"],
                       ].map(([value, label]) => (
                         <button
                           key={value}
@@ -299,7 +301,7 @@ export default function SignupPage() {
 
                   <Button type="button" variant="outline" className="h-11 w-full gap-2" onClick={handleGoogleSignIn} isLoading={googleLoading} disabled={!canUseGoogle}>
                     <span className="grid h-5 w-5 place-items-center rounded-full bg-white text-xs font-bold text-[#111827]">G</span>
-                    Continue with Google as {requestedRole === "driver" ? "Driver" : "Fleet manager"}
+                    Continue with Google as {requestedRole === "driver" ? "Driver" : requestedRole === "finance_partner" ? "Finance partner" : "Fleet manager"}
                   </Button>
 
                   <div className="flex items-center gap-3">

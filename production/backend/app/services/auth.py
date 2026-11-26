@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -178,7 +178,7 @@ def record_supabase_access_request(db: Session, payload: dict[str, Any]) -> Acce
         return None
     metadata = payload.get("user_metadata") or {}
     requested_role = metadata.get("requested_role") or metadata.get("role") or "driver"
-    if requested_role not in {"fleet_operator", "driver", "trickee_admin"}:
+    if requested_role not in {"fleet_operator", "driver", "trickee_admin", "finance_partner"}:
         requested_role = "fleet_operator"
     requested_vehicle_id = metadata.get("requested_vehicle_id") or metadata.get("vehicle_id")
     full_name = metadata.get("full_name") or metadata.get("name") or email.split("@")[0]
@@ -203,7 +203,7 @@ def record_supabase_access_request(db: Session, payload: dict[str, Any]) -> Acce
     return row
 
 
-def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> User:
+def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(get_db), request: Request = None) -> User:
     settings = get_settings()
     credentials_error = _credentials_error()
 
@@ -214,6 +214,17 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
             if not user:
                 record_supabase_access_request(db, supabase_payload)
             raise _workspace_access_error()
+        if user.role == 'finance_partner':
+            # Server-signed provider metadata, never user-editable user_metadata.
+            provider = (supabase_payload.get('app_metadata') or {}).get('provider')
+            methods = supabase_payload.get('amr') or []
+            if provider != 'google' or not any(m.get('method') == 'oauth' for m in methods):
+                raise HTTPException(403, 'Finance access requires Google sign-in')
+            if request is not None:
+                path = request.url.path
+                permitted = path.startswith(settings.api_prefix + '/finance/') or path in {settings.api_prefix + '/auth/me', settings.api_prefix + '/auth/logout'}
+                if not permitted:
+                    raise HTTPException(403, 'Finance users can access only their finance workspace')
         return user
 
     if not settings.legacy_auth_enabled:
@@ -226,6 +237,8 @@ def get_current_user(token: str = Depends(oauth2_scheme), db: Session = Depends(
     user = db.get(User, user_id)
     if not user or not user.is_active or user.deleted_at is not None:
         raise credentials_error
+    if user.role == 'finance_partner':
+        raise HTTPException(403, 'Finance access requires Google sign-in')
     return user
 
 

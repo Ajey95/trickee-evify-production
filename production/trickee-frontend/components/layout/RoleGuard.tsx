@@ -15,6 +15,8 @@ export const RoleGuard = ({ children, allowedRoles }: RoleGuardProps) => {
   const router = useRouter();
   const pathname = usePathname();
 
+  const permitted = canAccess(user?.role, allowedRoles) && (user?.role !== "finance_partner" || pathname === "/finance" || pathname.startsWith("/finance/"));
+
   useEffect(() => {
     if (status === "unauthenticated" && pathname !== "/login") {
       router.replace("/login");
@@ -25,11 +27,11 @@ export const RoleGuard = ({ children, allowedRoles }: RoleGuardProps) => {
         router.replace(homeForRole(userRole));
       }
 
-      if (!canAccess(userRole, allowedRoles)) {
+      if (!permitted) {
         router.replace(homeForRole(userRole));
       }
     }
-  }, [status, user, router, allowedRoles, pathname]);
+  }, [status, user, router, allowedRoles, pathname, permitted]);
 
   if (status === "loading") {
     return (
@@ -48,7 +50,7 @@ export const RoleGuard = ({ children, allowedRoles }: RoleGuardProps) => {
 
   if (status === "unauthenticated" && pathname !== "/login") return null;
   
-  if (status === "authenticated" && !canAccess(user?.role, allowedRoles)) return null;
+  if (status === "authenticated" && !permitted) return null;
 
   return <>{children}</>;
 };

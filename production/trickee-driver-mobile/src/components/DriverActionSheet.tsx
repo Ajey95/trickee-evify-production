@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useState,useEffect} from 'react';
 import {
   Modal,
   View,
@@ -8,6 +8,7 @@ import {
   ActivityIndicator,
   ScrollView,
   Alert,
+  TextInput,
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {Colors} from '../constants/Colors';
@@ -16,6 +17,7 @@ import {useAuth} from '../context/AuthContext';
 import {useLiveData} from '../context/LiveDataContext';
 import {captureVoiceOnce} from '../services/voiceInput';
 import type {IssueType} from '../services/types';
+import {queueEarnings,flushEarnings} from '../services/pendingEarnings';
 
 type Props = {visible: boolean; onClose: () => void};
 
@@ -39,10 +41,29 @@ function actionErrorText(error: unknown) {
 }
 
 const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
-  const {token} = useAuth();
+  const {token,user} = useAuth();
   const {me, telemetry, refresh} = useLiveData();
   const [busy, setBusy] = useState<string | null>(null);
   const [showIssues, setShowIssues] = useState(false);
+  const [earningsTrip,setEarningsTrip]=useState<{sessionId:string;jobs:{asset_id:string;ride_id:string|null}[]}|null>(null);
+  const [rideReference,setRideReference]=useState('');
+  const [tripAmount,setTripAmount]=useState('');
+  useEffect(()=>{if(visible&&token&&user)flushEarnings(token,user.id).catch(()=>{});},[visible,token,user]);
+  const finishTrip=()=>run('trip',async()=>{
+    if(!activeTrip)return;
+    const finished=await api.endTrip(token!,{trip_session_id:activeTrip.id,location:currentLocation,idempotency_key:key('trip-end')});
+    try{
+      const collection=await api.tripEarningsCollection(token!,finished.id);
+      if(collection.enrolled){setEarningsTrip({sessionId:finished.id,jobs:collection.jobs});setRideReference(collection.jobs[0]?.ride_id||'');setTripAmount('');}
+    }catch{Alert.alert('Trip saved','Earnings collection status will be available when connectivity returns.');}
+  });
+  const saveTripAmount=()=>run('earnings',async()=>{
+    if(!earningsTrip||!rideReference.trim()||tripAmount.trim()===''||!Number.isFinite(Number(tripAmount))||Number(tripAmount)<0){Alert.alert('Check amount','Enter a ride reference and a valid non-negative amount.');return;}
+    for(const job of earningsTrip.jobs)await queueEarnings(user!.id,{sessionId:earningsTrip.sessionId,asset_id:job.asset_id,ride_id:job.ride_id||rideReference.trim(),gross:tripAmount,currency:'INR',source_reference:'driver-declaration'});
+    setEarningsTrip(null);
+    try{await flushEarnings(token!,user!.id);Alert.alert('Amount recorded','Saved as driver-reported gross fare. Verified payout remains separate.');}
+    catch{Alert.alert('Saved on device','The amount will retry when you open these actions with connectivity.');}
+  });
 
   const activeTrip = me?.active_trip ?? null;
   const activeCharging = me?.active_charging ?? null;
@@ -137,6 +158,14 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
             style={styles.body}
             contentContainerStyle={styles.bodyContent}
             showsVerticalScrollIndicator={false}>
+            {earningsTrip && <View style={{padding:16,marginBottom:12,borderRadius:12,backgroundColor:'#17252c'}}>
+              <Text style={{color:'#fff',fontWeight:'600'}}>Trip saved · record ride amount</Text>
+              <Text style={{color:'#a5b7bf',marginVertical:8}}>Automatic bill source is pending. You can submit the gross fare; this is not confirmed driver payout.</Text>
+              <TextInput accessibilityLabel="Ride or order reference" placeholder="Ride / order reference" placeholderTextColor="#809399" value={rideReference} onChangeText={setRideReference} style={{color:'#fff',borderWidth:1,borderColor:'#42555b',borderRadius:8,padding:10,marginBottom:8}}/>
+              <TextInput accessibilityLabel="Gross trip fare in INR" placeholder="Gross fare (INR)" placeholderTextColor="#809399" keyboardType="decimal-pad" value={tripAmount} onChangeText={setTripAmount} style={{color:'#fff',borderWidth:1,borderColor:'#42555b',borderRadius:8,padding:10}}/>
+              <TouchableOpacity onPress={saveTripAmount} disabled={!!busy} style={{padding:12}}><Text style={{color:'#56d4b1'}}>Save driver-reported amount</Text></TouchableOpacity>
+              <TouchableOpacity onPress={()=>setEarningsTrip(null)} style={{padding:8}}><Text style={{color:'#a5b7bf'}}>Skip for now</Text></TouchableOpacity>
+            </View>}
             {!showIssues ? (
               <>
                 <ActionButton
@@ -146,13 +175,7 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
                   loading={busy === 'trip'}
                   onPress={() =>
                     activeTrip
-                      ? run('trip', () =>
-                          api.endTrip(token!, {
-                            trip_session_id: activeTrip.id,
-                            location: currentLocation,
-                            idempotency_key: key('trip-end'),
-                          }),
-                        )
+                      ? finishTrip()
                       : startTripWithVoice()
                   }
                 />

@@ -50,7 +50,9 @@ def _scoped_vehicle_ids(db: Session, user: User) -> list[str] | None:
         return None
     if user.role == "fleet_operator":
         return [row[0] for row in db.query(Vehicle.id).filter(Vehicle.fleet_id == user.fleet_id).all()]
-    return None
+    if user.role == 'driver':
+        return [r[0] for r in db.query(Telemetry.vehicle_id).filter(Telemetry.driver_id == user.driver_id).distinct().all()] if user.driver_id else []
+    return []
 
 
 async def _limit_intelligence(request: Request, user: User, namespace: str) -> None:

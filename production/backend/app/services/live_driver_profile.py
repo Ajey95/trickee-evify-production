@@ -524,15 +524,8 @@ def live_driver_profile(db: Session, driver: Driver, window_minutes: int = 7 * 2
     max_temp = max(temps) if temps else 0.0
     thermal_load = _classify_thermal(avg_temp, max_temp)
 
-    battery_risk_score = min(
-        100,
-        round(
-            low_soc_pct * 1.1
-            + max(0.0, 25.0 - regen_ratio * 100) * 0.7
-            + max(0.0, avg_temp - 48.0) * 1.5
-            + max(0.0, _avg(currents) - 8.0) * 4.0
-        ),
-    )
+    from app.services.profile_calculations import battery_operating_risk
+    battery_risk_score = battery_operating_risk(low_soc_pct, regen_ratio * 100, avg_temp, _avg(currents))
 
     operating_zone = None
     if valid_gps_rows:

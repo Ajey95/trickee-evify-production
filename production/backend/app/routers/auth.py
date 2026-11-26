@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.models import AccessRequest, DevicePushToken, Fleet, User, Vehicle
 from app.schemas.api import ok
 from app.services.audit import record_security_event
-from app.services.auth import create_access_token, get_current_user, verify_password
+from app.services.auth import create_access_token, get_current_user, verify_password, _decode_supabase_token
 from app.services.firebase_service import verify_firebase_id_token
 from app.services.rate_limit import check_rate_limit, ip_rate_limit
 from app.services.serializers import device_push_token_dict, user_dict
@@ -49,7 +49,7 @@ class AccessRequestPayload(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=255)
     company: str | None = Field(default=None, max_length=255)
-    requested_role: str = Field(default="driver", pattern="^(fleet_operator|driver|trickee_admin)$")
+    requested_role: str = Field(default="driver", pattern="^(fleet_operator|driver|trickee_admin|finance_partner)$")
     requested_vehicle_id: str | None = Field(default=None, max_length=36)
     supabase_user_id: str | None = Field(default=None, max_length=128)
 
@@ -195,6 +195,12 @@ def request_workspace_access(
     _: None = Depends(ip_rate_limit("access-request", lambda: get_settings().auth_rate_limit_per_minute)),
 ):
     email = payload.email.lower()
+    # Never bind an account to an identity ID supplied by an unsigned public form.
+    supplied_token = request.headers.get('authorization', '').removeprefix('Bearer ')
+    identity = _decode_supabase_token(supplied_token, get_settings()) if supplied_token else None
+    verified_id = str(identity['sub']) if identity and str(identity.get('email','')).lower() == email and identity.get('sub') else None
+    if payload.requested_role == 'finance_partner' and not verified_id:
+        raise HTTPException(401, 'Sign in with Google before requesting finance access')
     row = db.query(AccessRequest).filter(AccessRequest.email == email).first()
     if not row:
         row = AccessRequest(
@@ -203,7 +209,7 @@ def request_workspace_access(
             company=payload.company,
             requested_role=payload.requested_role,
             requested_vehicle_id=payload.requested_vehicle_id,
-            supabase_user_id=payload.supabase_user_id,
+            supabase_user_id=verified_id,
         )
         db.add(row)
     elif row.status == "pending":
@@ -211,7 +217,7 @@ def request_workspace_access(
         row.company = payload.company or row.company
         row.requested_role = payload.requested_role
         row.requested_vehicle_id = payload.requested_vehicle_id
-        row.supabase_user_id = payload.supabase_user_id or row.supabase_user_id
+        row.supabase_user_id = verified_id or row.supabase_user_id
     record_security_event(
         db,
         event_type="workspace_access_requested",

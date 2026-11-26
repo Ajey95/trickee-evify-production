@@ -5,7 +5,8 @@ import { createClient } from "@/utils/supabase/server";
 export async function GET(request: Request) {
   const requestUrl = new URL(request.url);
   const code = requestUrl.searchParams.get("code");
-  const next = requestUrl.searchParams.get("next") || "/fleet";
+  const requestedNext = requestUrl.searchParams.get("next") || "/login";
+  const next = requestedNext.startsWith("/") && !requestedNext.startsWith("//") && !requestedNext.includes("\\") ? requestedNext : "/login";
 
   if (code) {
     const supabase = createClient(cookies());

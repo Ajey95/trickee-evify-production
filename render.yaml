@@ -29,6 +29,8 @@ services:
         value: authenticated
       - key: LEGACY_AUTH_ENABLED
         value: "false"
+      - key: FINANCE_ENABLED
+        value: "false"
       - key: MODEL_DIR
         value: models_ml
       - key: DEMO_SEED

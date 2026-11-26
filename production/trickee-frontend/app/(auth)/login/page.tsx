@@ -160,7 +160,7 @@ export default function LoginPage() {
         setGoogleLoading(false);
         return;
       }
-      const redirectTo = `${window.location.origin}/auth/callback?next=/fleet`;
+      const redirectTo = `${window.location.origin}/auth/callback?next=/login`;
       const { error: googleError } = await createClient().auth.signInWithOAuth({
         provider: "google",
         options: {
@@ -199,7 +199,7 @@ export default function LoginPage() {
               email: target,
               options: {
                 shouldCreateUser: false,
-                emailRedirectTo: `${window.location.origin}/auth/callback?next=/fleet`,
+                emailRedirectTo: `${window.location.origin}/auth/callback?next=/login`,
               },
             })
           : await supabase.auth.signInWithOtp({
@@ -249,6 +249,7 @@ export default function LoginPage() {
 
   return (
     <main className="min-h-screen bg-[#05070a] text-text-primary">
+      <div className="absolute right-5 top-5 z-10"><Link className="text-sm text-accent-teal" href="/finance-access">Finance partner access</Link></div>
       {pendingApprovalNotice && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-2xl border border-accent-amber/30 bg-[#0b0f16] p-6 shadow-[0_24px_100px_rgba(0,0,0,0.55)]">
