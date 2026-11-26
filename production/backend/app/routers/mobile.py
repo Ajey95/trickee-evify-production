@@ -120,6 +120,7 @@ class TripEndRequest(BaseModel):
     location: MobileLocation | None = None
     ended_at: datetime = Field(default_factory=datetime.utcnow)
     idempotency_key: str | None = Field(default=None, max_length=80)
+    commercial_ride_id: str | None = Field(default=None, max_length=128)
 
 
 class ChargingStartRequest(BaseModel):
@@ -381,16 +382,30 @@ async def end_trip(
 ):
     driver = require_mobile_driver(db, current_user)
     await _limit_mobile(request, current_user, "mobile-trip-end")
+    from app.models import MobileTripSession
+    if payload.trip_session_id:
+        done = db.query(MobileTripSession).filter_by(id=payload.trip_session_id, driver_id=driver.id, status='completed').first()
+        if done:
+            return ok(mobile_trip_session_dict(done), 'Trip already ended')
     trip = active_trip_for_driver(db, driver.id, payload.trip_session_id)
     if not trip:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active trip session")
-    trip.ended_at = payload.ended_at
+    ended = payload.ended_at
+    if ended.tzinfo is not None:
+        from datetime import timezone
+        ended = ended.astimezone(timezone.utc).replace(tzinfo=None)
+    if ended < trip.started_at:
+        raise HTTPException(422, "Trip end precedes trip start")
+    trip.ended_at = ended
     trip.status = "completed"
     trip.updated_at = datetime.utcnow()
     context: dict[str, Any] = dict(trip.context or {})
     if payload.location:
         context["ended_location"] = payload.location.model_dump()
     trip.context = context
+    if get_settings().finance_enabled:
+        from app.services.finance_completion import enqueue_completion
+        enqueue_completion(db, vehicle_id=trip.vehicle_id, driver_id=driver.id, origin='mobile_session', origin_id=trip.id, completed_at=trip.ended_at, ride_id=payload.commercial_ride_id)
     db.commit()
     db.refresh(trip)
     return ok(mobile_trip_session_dict(trip), "Trip ended")

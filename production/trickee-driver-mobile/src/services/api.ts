@@ -352,6 +352,7 @@ export const api = {
       trip_session_id?: string;
       location?: {lat: number; lng: number};
       idempotency_key?: string;
+      commercial_ride_id?: string;
     } = {},
   ) {
     return request<MobileTripSession>('/mobile/trips/end', {
@@ -359,6 +360,14 @@ export const api = {
       token,
       body: payload,
     });
+  },
+
+  tripEarningsCollection(token: string, sessionId: string) {
+    return request<{enrolled: boolean; jobs: {id: string; asset_id: string; ride_id: string | null; status: string}[]}>(`/mobile/finance/trips/${encodeURIComponent(sessionId)}/collection`, {token});
+  },
+
+  submitTripEarnings(token: string, sessionId: string, body: {asset_id: string; ride_id: string; gross?: string; payout?: string; currency: string; source_reference: string}) {
+    return request<{id: string; evidence_level: string}>(`/mobile/finance/trips/${encodeURIComponent(sessionId)}/earnings`, {method: 'POST', token, body});
   },
 
   startCharging(

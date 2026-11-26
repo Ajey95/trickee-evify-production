@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     google_oauth_client_ids: str | None = None
     google_oauth_hosted_domain: str | None = None
     auth_required_provider: str = "legacy"
+    finance_enabled: bool = False
     legacy_auth_enabled: bool = True
     refresh_token_expire_days: int = 30
     llm_provider: str = "gemini"

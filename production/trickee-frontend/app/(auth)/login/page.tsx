@@ -109,6 +109,7 @@ export default function LoginPage() {
 
   return (
     <main className="auth-root min-h-screen bg-[#03070b] text-text-primary">
+      <Link href="/finance-access" className="absolute right-5 top-5 z-10 text-sm text-accent-teal">Finance partner access</Link>
       <ThemeToggle className="theme-toggle-floating" />
       {pendingApproval && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/70 px-4 backdrop-blur-sm">

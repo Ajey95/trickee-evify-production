@@ -11,9 +11,11 @@ export const ROLE_HOME: Record<UserRole, string> = {
   trickee_admin: "/fleet",
   fleet_operator: "/fleet",
   driver: "/driver",
+  finance_partner: "/finance",
 };
 
 export const ROLE_ROUTES: RoleRoute[] = [
+  { label: "Finance", href: "/finance", roles: ["finance_partner", "trickee_admin"] },
   { label: "Fleet Overview", href: "/fleet", roles: ["trickee_admin", "fleet_operator"] },
   { label: "Vehicle Forecasts", href: "/vehicle", activePrefix: "/vehicle", roles: ["trickee_admin", "fleet_operator"] },
   { label: "My Profile", href: "/driver", roles: ["driver"] },
@@ -35,6 +37,7 @@ export const ROLE_ROUTES: RoleRoute[] = [
 ];
 
 export function homeForRole(role?: string | null) {
+  if (role === "finance_partner") return ROLE_HOME.finance_partner;
   if (role === "driver") return ROLE_HOME.driver;
   if (role === "fleet_operator") return ROLE_HOME.fleet_operator;
   return ROLE_HOME.trickee_admin;

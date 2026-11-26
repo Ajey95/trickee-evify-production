@@ -280,6 +280,7 @@ export default function SignupPage() {
             >
               <option value="fleet_operator">Fleet operator</option>
               <option value="driver">Driver</option>
+              <option value="finance_partner">Finance partner</option>
             </select>
           </div>
 

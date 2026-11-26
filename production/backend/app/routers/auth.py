@@ -50,7 +50,7 @@ class GoogleLoginRequest(BaseModel):
     id_token: str = Field(min_length=1, max_length=8192)
     full_name: str | None = Field(default=None, max_length=255)
     company: str | None = Field(default=None, max_length=255)
-    requested_role: str = Field(default="driver", pattern="^(fleet_operator|driver|trickee_admin)$")
+    requested_role: str = Field(default="driver", pattern="^(fleet_operator|driver|trickee_admin|finance_partner)$")
     requested_vehicle_id: str | None = Field(default=None, max_length=36)
 
 
@@ -80,7 +80,7 @@ class AccessRequestPayload(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=255)
     company: str | None = Field(default=None, max_length=255)
-    requested_role: str = Field(default="driver", pattern="^(fleet_operator|driver|trickee_admin)$")
+    requested_role: str = Field(default="driver", pattern="^(fleet_operator|driver|trickee_admin|finance_partner)$")
     requested_vehicle_id: str | None = Field(default=None, max_length=36)
     supabase_user_id: str | None = Field(default=None, max_length=128)
 
@@ -387,7 +387,7 @@ def request_workspace_access(
             company=payload.company,
             requested_role=payload.requested_role,
             requested_vehicle_id=payload.requested_vehicle_id,
-            supabase_user_id=payload.supabase_user_id,
+            supabase_user_id=None,
         )
         db.add(row)
     elif row.status == "pending":
@@ -395,7 +395,7 @@ def request_workspace_access(
         row.company = payload.company or row.company
         row.requested_role = payload.requested_role
         row.requested_vehicle_id = payload.requested_vehicle_id
-        row.supabase_user_id = payload.supabase_user_id or row.supabase_user_id
+        # Bind identities only through verified sign-in.
     record_security_event(
         db,
         event_type="workspace_access_requested",

@@ -8,6 +8,7 @@ from app.routers import admin, alerts, assistant, auth, battery, chargers, drive
 from app.services.ai_engine import FEATURE_COLS, SEQ_LEN, ai_engine
 from app.services.security import SecurityMiddleware, http_exception_handler, unhandled_exception_handler
 from app.services.ws_manager import manager
+from app.routers.finance import router as finance_router, admin_router as finance_admin_router, driver_router as finance_driver_router
 
 settings = get_settings()
 logging.basicConfig(
@@ -44,6 +45,9 @@ app.include_router(battery.router, prefix=settings.api_prefix)
 app.include_router(chargers.router, prefix=settings.api_prefix)
 app.include_router(fleet.router, prefix=settings.api_prefix)
 app.include_router(mobile.router, prefix=settings.api_prefix)
+app.include_router(finance_router, prefix=settings.api_prefix)
+app.include_router(finance_admin_router, prefix=settings.api_prefix)
+app.include_router(finance_driver_router, prefix=settings.api_prefix)
 # WebSocket router is registered without the /api/v1 prefix so the
 # endpoint lives at  wss://<host>/ws/live-map  (no version segment).
 app.include_router(ws.router)
@@ -66,4 +70,6 @@ def health():
         "redis_configured": bool(settings.redis_url),
         "live_state_redis_enabled": settings.live_state_redis_enabled,
         "version": "1.0.0",
+        "finance_enabled": settings.finance_enabled,
+        "automatic_bill_collection": "blocked",
     }

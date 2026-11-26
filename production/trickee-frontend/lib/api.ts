@@ -161,7 +161,7 @@ function refreshCacheInBackground<T>(
     });
 }
 
-async function fetcher<T>(
+export async function fetcher<T>(
   endpoint: string,
   options: FetcherOptions = {},
 ): Promise<ApiResult<T>> {
@@ -667,3 +667,10 @@ export const api = {
       }),
   },
 };
+
+export async function downloadAuthenticated(endpoint: string, filename: string) {
+  const token=await getAccessToken();
+  const response=await fetch(`${BASE_URL}${endpoint}`,{cache:'no-store',headers:token?{Authorization:`Bearer ${token}`}:{}});
+  if(!response.ok)throw new Error('Export unavailable. Check your finance company access.');
+  const url=URL.createObjectURL(await response.blob());const link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}

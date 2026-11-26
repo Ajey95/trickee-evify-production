@@ -284,7 +284,7 @@ def record_supabase_access_request(db: Session, payload: dict[str, Any]) -> Acce
         return None
     metadata = payload.get("user_metadata") or {}
     requested_role = metadata.get("requested_role") or metadata.get("role") or "driver"
-    if requested_role not in {"fleet_operator", "driver", "trickee_admin"}:
+    if requested_role not in {"fleet_operator", "driver", "trickee_admin", "finance_partner"}:
         requested_role = "fleet_operator"
     requested_vehicle_id = metadata.get("requested_vehicle_id") or metadata.get("vehicle_id")
     full_name = metadata.get("full_name") or metadata.get("name") or email.split("@")[0]
@@ -342,6 +342,17 @@ def get_current_user(
         if not settings.legacy_auth_enabled:
             raise credentials_error
         raise credentials_error
+
+    if current_user.role == 'finance_partner':
+        google_session = bool(trickee_payload and trickee_payload.get('auth_provider') == 'google')
+        if not google_session and 'supabase_payload' in locals() and supabase_payload:
+            google_session = (supabase_payload.get('app_metadata') or {}).get('provider') == 'google' and any(m.get('method') == 'oauth' for m in supabase_payload.get('amr',[]))
+        if not google_session:
+            raise HTTPException(403,'Finance access requires Google sign-in')
+        if request is not None:
+            path=request.url.path
+            allowed=path.startswith(settings.api_prefix+'/finance/') or path in {settings.api_prefix+'/auth/me',settings.api_prefix+'/auth/logout',settings.api_prefix+'/auth/refresh'}
+            if not allowed:raise HTTPException(403,'Finance users can access only their finance workspace')
 
     if request is not None and getattr(current_user, "access_mode", "full") == "read_only":
         method = request.method.upper()

@@ -33,6 +33,7 @@ async function fetchCurrentUser(): Promise<CurrentUserResult> {
   const { api } = await import("@/lib/api");
   const result = await api.auth.me();
   if (!result.success) {
+    writeCachedProfile(null);
     return { user: null, error: result.error || "Unable to access workspace." };
   }
   writeCachedProfile(result.data);

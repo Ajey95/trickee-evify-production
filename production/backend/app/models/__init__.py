@@ -29,6 +29,7 @@ from app.models.entities import (
     Vehicle,
     WaitEvent,
 )
+from app.models import finance  # register finance-only tables with SQLAlchemy/Alembic
 
 __all__ = [
     "Alert",

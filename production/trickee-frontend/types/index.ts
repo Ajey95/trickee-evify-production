@@ -1,4 +1,4 @@
-export type UserRole = 'trickee_admin' | 'fleet_operator' | 'driver';
+export type UserRole = 'trickee_admin' | 'fleet_operator' | 'driver' | 'finance_partner';
 
 export interface User {
   id: string;

@@ -7,6 +7,7 @@ import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { AdminMetricCarousel } from "@/components/admin/AdminMetricCarousel";
+import { FinanceManagement } from "@/components/admin/FinanceManagement";
 import { Activity, CheckCircle2, Cpu, Database, Layers, Settings, ShieldCheck, UserPlus, Users, XCircle, Zap } from "lucide-react";
 import { api } from "@/lib/api";
 import { AccessRequest, Driver, Fleet, ModelMetrics, User as TrickeeUser, UserRole, Vehicle } from "@/types";
@@ -105,7 +106,7 @@ export default function AdminPage() {
   const featureCount = model?.feature_count || 0;
   const servedPredictions = counts.predictions || 0;
   const v5a = modelMetrics?.v5a_candidate;
-  const pendingRequests = accessRequests.filter((row) => row.status === "pending");
+  const pendingRequests = accessRequests.filter((row) => row.status === "pending" && row.requested_role !== "finance_partner");
   const reviewedRequests = accessRequests.filter((row) => row.status !== "pending");
   const adminMetrics = [
     {
@@ -301,6 +302,7 @@ export default function AdminPage() {
   return (
     <RoleGuard allowedRoles={["trickee_admin"]}>
       <div className="space-y-8 pb-12">
+        <FinanceManagement />
         <div>
           <h1 className="page-title mb-1">Admin Console</h1>
           <p className="text-text-dim">Model health, fleet data, and workspace access.</p>

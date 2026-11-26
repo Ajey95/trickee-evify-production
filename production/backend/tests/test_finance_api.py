@@ -1,0 +1,168 @@
+from datetime import datetime
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from app.database import get_db
+from app.services.auth import get_current_user
+from app.models import User, AccessRequest
+from app.models.finance import FinancePartner, FinanceMembership, FinanceAsset
+
+
+@pytest.fixture
+def db_session():
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+    from app.database import Base
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    with sessionmaker(bind=engine, autoflush=False)() as session:
+        yield session
+    engine.dispose()
+
+
+@pytest.fixture
+def setup(db_session, monkeypatch):
+    monkeypatch.setenv("FINANCE_ENABLED", "true")
+    from app.config import get_settings
+
+    get_settings.cache_clear()
+    from app.routers.finance import router, admin_router
+
+    app = FastAPI()
+    app.include_router(router, prefix="/api/v1")
+    app.include_router(admin_router, prefix="/api/v1")
+    p, q = FinancePartner(name="A"), FinancePartner(name="B")
+    user = User(email="viewer@test.com", full_name="Viewer", role="finance_partner")
+    admin = User(email="admin@test.com", full_name="Admin", role="trickee_admin")
+    db_session.add_all([p, q, user, admin])
+    db_session.flush()
+    member = FinanceMembership(partner_id=p.id, user_id=user.id)
+    a, b = (
+        FinanceAsset(partner_id=p.id, source="test", external_asset_id="EV1"),
+        FinanceAsset(partner_id=q.id, source="test", external_asset_id="EV1"),
+    )
+    db_session.add_all([member, a, b])
+    db_session.commit()
+    app.dependency_overrides[get_db] = lambda: db_session
+    app.dependency_overrides[get_current_user] = lambda: user
+    yield TestClient(app), db_session, user, admin, p, q, a, b, member, app
+    get_settings.cache_clear()
+
+
+def test_api_portfolio_and_detail_do_not_leak(setup):
+    client, db, user, admin, p, q, a, b, member, app = setup
+    response = client.get("/api/v1/finance/portfolio", params={"partner_id": p.id})
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert [x["id"] for x in response.json()["data"]["assets"]] == [a.id]
+    assert (
+        client.get(
+            f"/api/v1/finance/assets/{b.id}", params={"partner_id": p.id}
+        ).status_code
+        == 404
+    )
+    assert (
+        client.get("/api/v1/finance/portfolio", params={"partner_id": q.id}).status_code
+        == 403
+    )
+    member.is_active = False
+    db.commit()
+    assert (
+        client.get("/api/v1/finance/portfolio", params={"partner_id": p.id}).status_code
+        == 403
+    )
+
+
+def test_finance_viewer_cannot_import(setup):
+    client, db, user, admin, p, *_ = setup
+    response = client.post(
+        "/api/v1/admin/finance/imports/preview",
+        json={"partner_id": p.id, "source": "test", "records": [{"asset_id": "EV1"}]},
+    )
+    assert response.status_code == 403
+
+
+def test_admin_can_approve_google_identity_and_assign_partner(setup):
+    client, db, user, admin, p, q, a, b, member, app = setup
+    app.dependency_overrides[get_current_user] = lambda: admin
+    pending = AccessRequest(
+        email="new@example.com",
+        full_name="New",
+        requested_role="finance_partner",
+        supabase_user_id="verified-google-id",
+    )
+    db.add(pending)
+    db.commit()
+    response = client.post(
+        f"/api/v1/admin/finance/access-requests/{pending.id}/approve",
+        json={"partner_id": p.id},
+    )
+    assert response.status_code == 200
+    approved = db.query(User).filter_by(email=pending.email).one()
+    assert (
+        approved.role == "finance_partner"
+        and approved.driver_id is None
+        and approved.fleet_id is None
+    )
+    assert (
+        db.query(FinanceMembership)
+        .filter_by(user_id=approved.id, partner_id=p.id, is_active=True)
+        .one()
+    )
+    assert pending.status == "approved"
+
+
+def test_export_allowlists_and_escapes_source_identifiers(setup):
+    client, db, user, admin, p, q, a, b, member, app = setup
+    a.label = "=EVIL()"
+    db.commit()
+    r = client.get("/api/v1/finance/export.csv", params={"partner_id": p.id})
+    assert r.status_code == 200 and "'=EVIL()" in r.text
+    assert b.id not in r.text
+
+
+def test_insurance_requires_rules_and_approval(setup):
+    from app.services.finance_insurance import payment_summary
+    from app.models.finance import FinanceInsurancePlan, FinanceInsuranceDecision
+
+    client, db, user, admin, p, q, a, b, member, app = setup
+    plan = FinanceInsurancePlan(
+        partner_id=p.id,
+        asset_id=a.id,
+        policy_reference="P1",
+        insurer="Test",
+        loan_monthly=4000,
+        premium=600,
+        effective_at=datetime(2026, 1, 1),
+        source_reference="doc1",
+    )
+    db.add(plan)
+    db.flush()
+    db.add(
+        FinanceInsuranceDecision(
+            partner_id=p.id,
+            asset_id=a.id,
+            plan_id=plan.id,
+            approved_premium=500,
+            effective_at=datetime(2026, 12, 1),
+            evidence_reference="insurer-letter",
+            recorded_by=admin.id,
+        )
+    )
+    db.commit()
+    assert payment_summary(db, plan, datetime(2026, 11, 26))["monthly_total"] == 4600
+    assert payment_summary(db, plan, datetime(2026, 12, 2))["monthly_total"] == 4500
+
+
+def test_admin_read_commits_explicit_partner_audit(setup):
+    client, db, user, admin, p, q, a, b, member, app = setup
+    app.dependency_overrides[get_current_user] = lambda: admin
+    response = client.get(
+        f"/api/v1/finance/assets/{a.id}/insurance", params={"partner_id": p.id}
+    )
+    assert response.status_code == 200
+    assert not db.in_transaction()

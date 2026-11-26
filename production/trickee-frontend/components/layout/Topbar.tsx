@@ -21,6 +21,7 @@ export const Topbar = () => {
   const showMockSos = canUseMockSos(user);
   // Get page title from pathname
   const getPageTitle = (path: string) => {
+    if (path.startsWith("/finance")) return "Finance intelligence";
     if (path === "/fleet") return "Fleet Overview";
     if (path === "/map") return "Live Fleet Map";
     if (path === "/ai") return "Assistant";
