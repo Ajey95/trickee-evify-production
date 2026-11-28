@@ -2,6 +2,16 @@
 
 Purpose: daily engineering log for implementation, deployed verification, pilot-readiness decisions, and remaining blockers.
 
+## 2026-11-29 — Finance production release
+
+- Integrated the finance branch with production main, preserving current Google Identity/refresh, operational access controls, backend proxy and mobile actions. Pushed application release `1a780c3` to `main`.
+- Deployed Cloud Run `trickee-backend-finance1129b` at 100% traffic after a no-traffic migration/health rehearsal. Finance enabled; demo seeding disabled; existing secrets and Cloud SQL attachment preserved.
+- Confirmed PostgreSQL migration `0016_finance_workspace`, 11 finance tables with RLS enabled, and no public/direct client grants through a temporary read-only job; deleted the job after verification.
+- Vercel application release `dpl_9AodavoF5wy51oNtyxnNqgEzYmBb` reached READY for trickee.co.in and www.trickee.co.in. Both domains returned 200 for finance access and signup options, and 401 for unauthenticated finance reads.
+- Passed 113 backend tests, 43 frontend tests plus 8 contracts, Node 24 production build/typecheck and live Chromium desktop/mobile finance onboarding smoke checks. No synthetic finance data was loaded into production.
+- Automatic bill collection remains blocked; no collection worker or provider connector was deployed. Real data, insurer criteria/prices and the billing provider remain pending. Native Google approval/session behavior is test-verified; no real user consent or new Android release was performed.
+- Evidence, initial environment-argument failure/correction and rollback instructions: `docs/finance-production-release-2026-11-29.md`.
+
 ---
 
 ## 2026-06-02

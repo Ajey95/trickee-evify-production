@@ -3,6 +3,14 @@
 **Codebase checked:** `production/backend`, `production/trickee-frontend`, Alembic migrations, Evify Data 7.0 shape
 **Purpose:** Current source-of-truth for what is actually built, what is partially built, and what remains before pilot.
 
+## Finance release verification — 2026-11-29
+
+Finance partner access, admin approval/company assignment, finance-only imports, 20 metric slots/charts, insurance evidence review and earnings views are deployed to trickee.co.in. Release code is `1a780c3`; Cloud Run revision `trickee-backend-finance1129b` serves 100% traffic; Vercel application deployment `dpl_9AodavoF5wy51oNtyxnNqgEzYmBb` reached READY. The release preserves the current native Google session flow and production mobile controls.
+
+Migration `0016_finance_workspace` is installed on PostgreSQL. A read-only check verified 11 finance tables with RLS enabled and no public/direct client-role grants. Verification: 113 backend tests, 51 frontend tests/contract checks, production build/typecheck, live desktop/mobile onboarding and unauthenticated API isolation checks passed.
+
+Automatic bill collection remains BLOCKED: no provider connector or collection worker was deployed. Real incoming finance feeds, insurer rules/pricing and a chosen billing provider are still pending. Actual Google user consent and an Android declaration-screen release are not claimed. Full deployment evidence and rollback identifiers: `docs/finance-production-release-2026-11-29.md`. Older sections below retain their original verification dates.
+
 ---
 
 ## 0. Document Precedence

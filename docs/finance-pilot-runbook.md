@@ -73,6 +73,8 @@ An administrator records actual insurer decisions using the insurer's documentar
 
 ## Verification and release status
 
+Production release completed on 2026-11-29: application commit `1a780c3`, Cloud Run `trickee-backend-finance1129b` at 100% traffic and Vercel `dpl_9AodavoF5wy51oNtyxnNqgEzYmBb` READY on both custom domains. Integrated checks passed: 113 backend tests, 51 frontend tests/contracts, production build/typecheck and live desktop/mobile onboarding. PostgreSQL migration/RLS/grants were verified through a read-only job. Automatic bill collection remains blocked. See `finance-production-release-2026-11-29.md` for evidence, limits and rollback identifiers.
+
 Final local verification on 2026-11-26: **94 backend tests passed**, website typecheck/production build passed (29 routes), driver-mobile typecheck passed, India datetime regression passed, and Playwright desktop/mobile acceptance passed with no page errors. Independent review findings were reproduced and fixed; see `finance-implementation-progress.md`.
 
 - Finance access, import, calculation, earnings, mobile completion, approval and migration regressions are in `production/backend/tests/test_finance*.py`.
@@ -80,7 +82,7 @@ Final local verification on 2026-11-26: **94 backend tests passed**, website typ
 - Frontend: `node --test tests/finance-time.test.cjs`, `npx tsc --noEmit`, `npm run build`.
 - Driver mobile: install its own locked dependencies and run `node node_modules/typescript/bin/tsc --noEmit`. A production Android build/device test is a separate release check.
 - Local browser verification uses an isolated synthetic SQLite database and test sessions, not production OAuth identities or customer telemetry. Evidence is outside Git under `C:/Users/AJEYA/.codex/tmp/finance-qa-20261126/`.
-- Local PostgreSQL execution was unavailable because Docker's Linux engine is not running. The finance migration upgrade/downgrade was executed against SQLite and its PostgreSQL RLS/revoke SQL was compiled and checked. Live PostgreSQL RLS/concurrency execution is still a staging gate.
-- Live Google consent/redirect validation, real incoming-data reconciliation and production deployment remain unperformed. No remote deployment, production migration, paid worker, messages to partners or insurer action has been executed.
+- The original local PostgreSQL test was unavailable because Docker's Linux engine was not running. The release subsequently verified the installed PostgreSQL migration, RLS and direct grants. Production concurrency/load testing remains separate.
+- Real Google user consent and incoming-data reconciliation remain unperformed. No collection worker, messages to partners or insurer action was executed.
 
-Rollback: disable the finance feature/access and stop its worker. Preserve raw events, outbox jobs, assessments and insurer decisions. Do not delete operational tables or relabel existing telemetry.
+Rollback: disable the finance feature/access, or route traffic to the previous backend revision. No collector is deployed. Preserve raw events, outbox jobs, assessments and insurer decisions. Do not delete operational tables or relabel existing telemetry.
