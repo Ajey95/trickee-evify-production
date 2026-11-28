@@ -1,14 +1,14 @@
 # Finance workspace: operation and handoff
 
-Implementation branch: `codex/finance-partner`. This is an additive feature in the existing application. Finance records remain separate from operational telemetry. Existing mobile/voice edits in the original checkout have not been moved or overwritten.
+Release branch: `codex/finance-live-release`, integrated with production main (055c600). Original implementation branch: `codex/finance-partner`. Finance records remain separate from operational telemetry. Existing mobile/voice edits in the original checkout have not been moved or overwritten.
 
 ## Deployment prerequisites
 
-1. Apply the reviewed additive migration with `python -m alembic upgrade head` from `production/backend`. The new head is `0014_finance_workspace`. Test against staging PostgreSQL first. New finance tables have RLS enabled and no direct `anon`/`authenticated` table privileges; all finance access uses the scoped backend API.
-2. Set `FINANCE_ENABLED=true` only in the environment where the migration is installed. Keep `LEGACY_AUTH_ENABLED=false` in production. Finance users must use verified Supabase Google OAuth sessions; password/legacy finance sessions are denied. Existing non-finance roles retain their existing authentication.
-3. Use the existing Supabase project settings for Google provider/client credentials and allow the website's `/auth/callback` URL. See the [official Google OAuth guide](https://supabase.com/docs/guides/auth/social-sign-in/auth-google). No provider credentials are bundled with this change.
-4. Frontend uses the existing `NEXT_PUBLIC_BACKEND_URL` and Supabase publishable client configuration. Never put a privileged database/service key into frontend configuration.
-5. Start the optional durable collection worker with `python -m app.workers.finance_earnings` from `production/backend`, under the deployment's normal process supervisor. It shares the backend database and finance flag. No new hosted paid service is provisioned by this change.
+1. Apply the additive migration with `python -m alembic upgrade head` from `production/backend`. The release head is `0016_finance_workspace`, following production `0015_account_access`. New finance tables enable RLS and deny direct public table access; company scope is enforced by the backend API.
+2. Set `FINANCE_ENABLED=true` where the migration is installed. Keep `LEGACY_AUTH_ENABLED=false`. Finance sessions require the existing native Google Identity sign-in and rotating backend refresh tokens; admin approval and active company membership are mandatory.
+3. Preserve the production Google client and allowed origins. `/finance-access` uses the existing Google button and backend verification; this release requires no new Supabase project or callback.
+4. Frontend uses the existing backend proxy and public Google client configuration. Never put privileged credentials into frontend configuration.
+5. Automatic bill collection stays BLOCKED. Do not deploy a collection worker or attach a provider connector. Trip-end outbox events and documented manual entry remain available; the billing source is undecided.
 
 ## Google request and approval
 
@@ -50,7 +50,7 @@ Admin verifies an asset's operational vehicle/driver mapping and explicitly enro
 - Mobile trip completion and the durable finance outbox event commit together. Repeated trip-end requests return the completed trip and do not duplicate the event.
 - Commercial ride identity is required for automatic bill matching. A movement stop alone is not proof of a paid ride. Historical telemetry replay does not trigger collection.
 - The worker currently marks automatic retrieval `manual_required / provider_not_selected`. This is intentional: the user deferred selecting who pays drivers and which billing API/data feed provides amounts.
-- Drivers may submit a ride reference and gross amount after an enrolled trip. It is saved as `driver_reported`, not verified payout. Offline declarations are stored per signed-in user on that device and retry when the driver opens actions with connectivity. Keep the app/device data until pending submissions sync.
+- Driver declarations exist in the original finance mobile branch but are not published in this website release; the production driver action sheet is preserved. The backend declaration API stores amounts as `driver_reported`, not verified payout.
 - Administrators can record a documented fare/payout through Finance management, or select a pending collection row and record its bill reference/amount. A ride can have revisions but one effective counted amount per partner/source/commercial ride.
 - Provider connector injection is implemented and tested with a fake connector. A production provider adapter and authenticated webhook must be implemented against the selected provider contract before automated fetching is enabled. No fabricated endpoint, automatic scraping, OCR approval or platform connection is included.
 - Financial evidence records retain the driver attribution captured for that ride. Later changes to an asset's driver do not reassign historical earnings.

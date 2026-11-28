@@ -10,3 +10,9 @@ __pycache__/
 trickee-evify-production.env
 tests/
 README.md
+.env.*
+*.db
+*.log
+.venv/
+*firebase-adminsdk*.json
+service-account*.json

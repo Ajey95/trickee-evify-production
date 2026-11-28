@@ -1,5 +1,16 @@
 # Implementation ledger — finance workspace
 
+## Production integration — 29 November 2026
+
+- User authorized pushing and deploying the website, with automatic bill collection kept blocked.
+- Release branch `codex/finance-live-release` integrates finance onto production main `055c600`, preserving current Google Identity/refresh sessions, operational access rules, backend proxy, landing motion and mobile action sheet.
+- Migration is now `0016_finance_workspace`, following production `0015_account_access`; the old finance migration number below describes the original branch only.
+- Finance access uses the existing native Google sign-in. New requests remain pending until an administrator assigns a finance company. The native approval/login/refresh/isolation regression passes.
+- Integrated backend suite: 113 passed. Frontend tests: 43 passed plus 8 contract checks; Node 24 production build passed with all 34 pages generated. Staged Cloud Run deployment is in progress. The active backend is GCP Cloud Run `trickee-backend` in `asia-south1`; frontend is Vercel project `trickee-evify-live`.
+- No collection worker or provider connector will be deployed. No synthetic finance records or insurer pricing rules will be imported into production.
+
+The sections below record the original local implementation and its historical verification; release evidence above and in the deployment record supersedes its deployment/authentication status.
+
 Plan: docs/superpowers/plans/2026-11-26-finance-partner-workspace.md
 
 - Authorized: implement full finance workspace, Google identity and admin approval; no further questions.
