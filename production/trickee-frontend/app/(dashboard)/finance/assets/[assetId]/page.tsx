@@ -1,6 +1,7 @@
 "use client";
 import { useEffect,useState } from "react";
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { ResponsiveContainer,LineChart,Line,BarChart,Bar,XAxis,YAxis,CartesianGrid,Tooltip } from "recharts";
 import { useFinance,panelClass,inputClass,EmptyChart } from "@/components/finance/FinanceWorkspace";
 import { financeApi,financeRead } from "@/lib/finance-api";
@@ -10,12 +11,13 @@ function valueText(m:MetricValue){if(m.value===null)return 'Unavailable';if(type
 const money=(n:number|null,c='INR')=>n===null?'Unavailable':`${c} ${n.toLocaleString(undefined,{maximumFractionDigits:2})}`;
 const tooltip={background:'#101820',borderColor:'#23303a',borderRadius:8};
 
-export default function AssetPage({params}:{params:{assetId:string}}){
+export default function AssetPage(){
+  const {assetId}=useParams<{assetId:string}>();
   const {partnerId,start,end,revision}=useFinance();
   const [data,setData]=useState<FinanceDetail|null>(null),[error,setError]=useState(''),[history,setHistory]=useState<Assessment[]>([]);
   const [premiumHistory,setPremiumHistory]=useState<{date:string;current:number|null;approved:number|null}[]>([]);
   const [earningGroup,setEarningGroup]=useState(''),[signal,setSignal]=useState('soc');
-  useEffect(()=>{const c=new AbortController();setData(null);setHistory([]);setPremiumHistory([]);setError('');Promise.all([financeApi.detail(params.assetId,partnerId,start,end,c.signal),financeRead<Assessment[]>(`/finance/assets/${encodeURIComponent(params.assetId)}/assessments?partner_id=${encodeURIComponent(partnerId)}`,c.signal),financeRead<{plans:{current_premium:number|null;effective_at:string}[];decisions:{approved_premium:number;effective_at:string}[]}>(`/finance/assets/${encodeURIComponent(params.assetId)}/insurance?partner_id=${encodeURIComponent(partnerId)}`,c.signal)]).then(([d,h,policy])=>{setData(d);setHistory(h);setPremiumHistory([...policy.plans.map(p=>({date:p.effective_at.slice(0,10),current:p.current_premium,approved:null})),...policy.decisions.map(p=>({date:p.effective_at.slice(0,10),current:null,approved:p.approved_premium}))].sort((a,b)=>a.date.localeCompare(b.date)));setEarningGroup(g=>g||`${d.earnings.totals[0]?.currency||'INR'}:${d.earnings.totals[0]?.evidence_level||'documented'}`);}).catch(e=>{if(!c.signal.aborted){setData(null);setHistory([]);setError(e.message);}});return()=>c.abort();},[params.assetId,partnerId,start,end,revision]);
+  useEffect(()=>{const c=new AbortController();setData(null);setHistory([]);setPremiumHistory([]);setError('');Promise.all([financeApi.detail(assetId,partnerId,start,end,c.signal),financeRead<Assessment[]>(`/finance/assets/${encodeURIComponent(assetId)}/assessments?partner_id=${encodeURIComponent(partnerId)}`,c.signal),financeRead<{plans:{current_premium:number|null;effective_at:string}[];decisions:{approved_premium:number;effective_at:string}[]}>(`/finance/assets/${encodeURIComponent(assetId)}/insurance?partner_id=${encodeURIComponent(partnerId)}`,c.signal)]).then(([d,h,policy])=>{setData(d);setHistory(h);setPremiumHistory([...policy.plans.map(p=>({date:p.effective_at.slice(0,10),current:p.current_premium,approved:null})),...policy.decisions.map(p=>({date:p.effective_at.slice(0,10),current:null,approved:p.approved_premium}))].sort((a,b)=>a.date.localeCompare(b.date)));setEarningGroup(g=>g||`${d.earnings.totals[0]?.currency||'INR'}:${d.earnings.totals[0]?.evidence_level||'documented'}`);}).catch(e=>{if(!c.signal.aborted){setData(null);setHistory([]);setError(e.message);}});return()=>c.abort();},[assetId,partnerId,start,end,revision]);
   if(error)return <div role="alert" className={panelClass}>{error}</div>;
   if(!data)return <div className={panelClass+' animate-pulse text-text-dim'}>Loading asset evidence…</div>;
   const a=data.analytics;

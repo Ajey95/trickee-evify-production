@@ -5,6 +5,8 @@
 
 ## Finance release verification — 2026-11-29
 
+Recording follow-up: finance vehicle details now read the dynamic asset ID with Next's client `useParams` hook. This corrects the undefined asset ID observed after the Next 16 integration. Production build/typecheck and 51 frontend checks passed; the real production-build local rehearsal loaded all 20 metric cards and completed earnings, insurance, export and fixture cleanup. The Google identity step in that rehearsal was explicitly simulated; no production demo records were created.
+
 Finance partner access, admin approval/company assignment, finance-only imports, 20 metric slots/charts, insurance evidence review and earnings views are deployed to trickee.co.in. Release code is `1a780c3`; Cloud Run revision `trickee-backend-finance1129b` serves 100% traffic; Vercel application deployment `dpl_9AodavoF5wy51oNtyxnNqgEzYmBb` reached READY. The release preserves the current native Google session flow and production mobile controls.
 
 Migration `0016_finance_workspace` is installed on PostgreSQL. A read-only check verified 11 finance tables with RLS enabled and no public/direct client-role grants. Verification: 113 backend tests, 51 frontend tests/contract checks, production build/typecheck, live desktop/mobile onboarding and unauthenticated API isolation checks passed.

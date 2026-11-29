@@ -1,5 +1,7 @@
 # Finance website release — 29 November 2026 (Asia/Kolkata)
 
+Follow-up from the video rehearsal: fixed finance asset detail navigation for Next 16 by reading `assetId` with the client `useParams` hook. The earlier synchronous page-prop read yielded an undefined asset ID. The production build/typecheck, 43 frontend tests and 8 contracts passed. A production-build browser rehearsal then passed all 20 metric cards, behaviour graphs, coverage-based earnings projection, monthly comparison, insurance/policy/history, review queue and export without page or server errors. The local synthetic fixture was deleted and all 40 database tables verified empty. The recording harness and simulated Google identities remain outside application source; no production fixture data was added.
+
 The user authorized pushing and deploying the finance features, with automatic bill collection kept blocked. Implementation and release tests were pushed to `main` at `1a780c3d0dd32c61c3c9a0b0f3a0db0a7d44698d`; runtime finance integration is `697879a`. This record is a subsequent documentation-only change.
 
 ## Deployed services

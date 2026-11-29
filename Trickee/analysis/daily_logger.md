@@ -4,6 +4,8 @@ Purpose: daily engineering log for implementation, deployed verification, pilot-
 
 ## 2026-11-29 — Finance production release
 
+- Demo rehearsal follow-up: reproduced a finance detail route failure under Next 16: synchronous `params.assetId` produced an undefined asset ID. Switched the client page to `useParams`. The production build/typecheck and 51 frontend tests/contracts passed. A production-build browser rehearsal now passes request → approval/company assignment → 20 metric cards → behaviour/earnings/insurance views → export. Its isolated fixture was removed and all 40 tables checked empty; real Google identity was simulated only in an external local recording harness.
+
 - Integrated the finance branch with production main, preserving current Google Identity/refresh, operational access controls, backend proxy and mobile actions. Pushed application release `1a780c3` to `main`.
 - Deployed Cloud Run `trickee-backend-finance1129b` at 100% traffic after a no-traffic migration/health rehearsal. Finance enabled; demo seeding disabled; existing secrets and Cloud SQL attachment preserved.
 - Confirmed PostgreSQL migration `0016_finance_workspace`, 11 finance tables with RLS enabled, and no public/direct client grants through a temporary read-only job; deleted the job after verification.
