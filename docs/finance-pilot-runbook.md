@@ -79,7 +79,7 @@ Final local verification on 2026-11-26: **94 backend tests passed**, website typ
 
 - Finance access, import, calculation, earnings, mobile completion, approval and migration regressions are in `production/backend/tests/test_finance*.py`.
 - Run the backend suite with `python -m pytest -q`.
-- Frontend: `node --test tests/finance-time.test.cjs`, `npx tsc --noEmit`, `npm run build`.
+- Frontend: `node --test tests/finance-time.test.mjs`, `npx tsc --noEmit`, `npm run build`.
 - Driver mobile: install its own locked dependencies and run `node node_modules/typescript/bin/tsc --noEmit`. A production Android build/device test is a separate release check.
 - Local browser verification uses an isolated synthetic SQLite database and test sessions, not production OAuth identities or customer telemetry. Evidence is outside Git under `C:/Users/AJEYA/.codex/tmp/finance-qa-20261126/`.
 - The original local PostgreSQL test was unavailable because Docker's Linux engine was not running. The release subsequently verified the installed PostgreSQL migration, RLS and direct grants. Production concurrency/load testing remains separate.
