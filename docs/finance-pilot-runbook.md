@@ -79,10 +79,15 @@ Final local verification on 2026-11-26: **94 backend tests passed**, website typ
 
 - Finance access, import, calculation, earnings, mobile completion, approval and migration regressions are in `production/backend/tests/test_finance*.py`.
 - Run the backend suite with `python -m pytest -q`.
-- Frontend: `node --test tests/finance-time.test.cjs`, `npx tsc --noEmit`, `npm run build`.
+- Frontend: `node --test tests/finance-time.test.mjs`, `npx tsc --noEmit`, `npm run build`.
 - Driver mobile: install its own locked dependencies and run `node node_modules/typescript/bin/tsc --noEmit`. A production Android build/device test is a separate release check.
 - Local browser verification uses an isolated synthetic SQLite database and test sessions, not production OAuth identities or customer telemetry. Evidence is outside Git under `C:/Users/AJEYA/.codex/tmp/finance-qa-20261126/`.
 - The original local PostgreSQL test was unavailable because Docker's Linux engine was not running. The release subsequently verified the installed PostgreSQL migration, RLS and direct grants. Production concurrency/load testing remains separate.
 - Real Google user consent and incoming-data reconciliation remain unperformed. No collection worker, messages to partners or insurer action was executed.
 
 Rollback: disable the finance feature/access, or route traffic to the previous backend revision. No collector is deployed. Preserve raw events, outbox jobs, assessments and insurer decisions. Do not delete operational tables or relabel existing telemetry.
+
+
+## 2026-12-05 local net-earnings implementation
+
+The new driver, finance and admin implementation is on `codex/driver-net-earnings`; it is not included in the historical production release above. See `finance-net-earnings-2026-12-05.md` for behavior, admin setup, calculations and verification; `docs/qa/` contains optional local synthetic UI checks. Migration 0017 adds finance-scoped statements, expenses, day declarations and reviewed rate cards. Publish/assign real locality and energy rates before estimates are available. The two input modes do not enable automatic bill retrieval. Native APK packaging remains gated by Gradle repository access, alongside the normal production rollout and device checks.

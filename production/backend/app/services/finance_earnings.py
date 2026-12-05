@@ -25,7 +25,9 @@ def amount(value):
         raise HTTPException(422, "Invalid monetary amount")
 
 
-def accept_bill(db, scope, asset_id, bill, *, evidence_level="driver_reported"):
+def accept_bill(
+    db, scope, asset_id, bill, *, evidence_level="driver_reported", revision_key=None
+):
     asset = assert_finance_asset(db, scope, asset_id)
     # Serialize revisions across webhook/import/retry producers.
     partner = (
@@ -66,7 +68,11 @@ def accept_bill(db, scope, asset_id, bill, *, evidence_level="driver_reported"):
     }
     if normalized["status"] not in {"completed", "cancelled", "refunded"}:
         raise HTTPException(422, "Unknown ride status")
-    h = digest(normalized)
+    # Financial edit commands are already idempotent by their stable action ID.
+    # A new correction may intentionally restore an older amount.
+    h = digest(
+        {**normalized, "revision_key": revision_key} if revision_key else normalized
+    )
     old = (
         db.query(FinanceRideEarnings)
         .filter_by(
@@ -103,21 +109,19 @@ def accept_bill(db, scope, asset_id, bill, *, evidence_level="driver_reported"):
     snapshot = (
         next(iter(snapshots))
         if len(snapshots) == 1
-        else (None, False)
-        if jobs
-        else (asset.driver_reference, asset.driver_verified)
+        else (None, False) if jobs else (asset.driver_reference, asset.driver_verified)
     )
     row = FinanceRideEarnings(
         partner_id=scope.partner_id,
         asset_id=asset_id,
         source=asset.source,
         ride_id=ride,
-        driver_reference=max(old, key=lambda r: r.revision).driver_reference
-        if old
-        else snapshot[0],
-        driver_verified=max(old, key=lambda r: r.revision).driver_verified
-        if old
-        else snapshot[1],
+        driver_reference=(
+            max(old, key=lambda r: r.revision).driver_reference if old else snapshot[0]
+        ),
+        driver_verified=(
+            max(old, key=lambda r: r.revision).driver_verified if old else snapshot[1]
+        ),
         revision=max([r.revision for r in old], default=0) + 1,
         payload_hash=h,
         completed_at=at,

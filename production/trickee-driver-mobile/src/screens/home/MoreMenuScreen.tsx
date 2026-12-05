@@ -24,6 +24,7 @@ const MoreMenuScreen: React.FC<MoreMenuScreenProps> = ({
   const {user} = useAuth();
   const {driver, vehicle, telemetry} = useLiveData();
   const menuItems = [
+    {id:'earnings',icon:'wallet-outline',label:'Daily earnings',color:Colors.trickeeYellow},
     {
       id: 'aiIntel',
       icon: 'head-cog',

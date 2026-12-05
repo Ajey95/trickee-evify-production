@@ -1,11 +1,10 @@
-const test=require('node:test');
-const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const ts=require('typescript');
-const path=require('node:path');
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
 process.env.TZ='Asia/Kolkata';
 test('UTC trip completion round-trips through datetime-local without shifting earnings',()=>{
-  const source=fs.readFileSync(path.join(__dirname,'../lib/finance-time.ts'),'utf8');
+  const source=fs.readFileSync(new URL('../lib/finance-time.ts',import.meta.url),'utf8');
   const output=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText;
   const api={};new Function('exports',output)(api);
   const instant='2026-11-26T00:30:00.000Z';

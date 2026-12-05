@@ -25,7 +25,12 @@ export default function AssetPage(){
   const [currency,level]=earningGroup.split(':');
   const earningMonths=(data.earnings.monthly||[]).filter(d=>d.currency===currency&&d.evidence_level===level);
   const earningDays=data.earnings.daily.filter(d=>d.currency===currency&&d.evidence_level===level);
-  let cumulative=0;const cumulativeData=earningDays.map(d=>({...d,cumulative:d.payout===null?null:(cumulative+=d.payout)}));
+  let cumulative=0;
+  const cumulativeData: Array<(typeof earningDays)[number] & {cumulative:number|null}>=[];
+  for(const day of earningDays){
+    if(day.payout!==null)cumulative+=day.payout;
+    cumulativeData.push({...day,cumulative:day.payout===null?null:cumulative});
+  }
   return <div className="space-y-6">
     <div className="flex flex-wrap justify-between gap-4"><div><Link href="/finance" className="text-xs text-accent-teal">← Portfolio</Link><h2 className="mt-2 text-2xl font-semibold">{data.label||data.external_asset_id}</h2><p className="mt-1 text-sm text-text-dim">{data.source} · {data.driver_verified?`Verified driver ${data.driver_reference}`:'Asset profile · driver identity unverified'}</p></div><div className="text-right text-xs leading-6 text-text-dim"><p>{a.quality.sample_count} observations · GPS coverage {a.quality.gps_coverage_pct}%</p><p>{a.quality.last_reading?`Last reading ${new Date(a.quality.last_reading).toLocaleString()}`:'No readings yet'}</p>{a.quality.stale&&<p className="text-accent-amber">Source data is stale</p>}</div></div>
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{Object.entries(a.metrics).map(([key,m])=><article className="rounded-xl border border-bg-border bg-bg-card p-4" key={key}><p className="text-xs text-text-dim">{m.label}</p><p className="mt-3 break-words text-lg font-semibold">{valueText(m)} <span className="text-xs font-normal text-text-dim">{m.value!==null?m.unit:''}</span></p><p className="mt-2 text-[11px] leading-4 text-text-dim">{m.reason||m.source.replaceAll('_',' ')}</p></article>)}</div>

@@ -1515,3 +1515,10 @@ Verification: Next.js production build and TypeScript passed; targeted ESLint pa
 Deployment: PR #7 passed all required CI and Vercel preview checks, then merged as `4a19aad10c1d7f4a8f873ded5938959aaebb7780`. Both Vercel production projects reached READY on that SHA; `www.trickee.co.in` and `trickee.co.in` point to the `trickee-evify-live` deployment. Live desktop (1280x800) and mobile (390x844) pages returned HTTP 200 with no browser page errors or horizontal overflow. Desktop still rendered the 3D canvas. The live same-origin `/api/backend/auth/signup-options` route returned HTTP 200 and unauthenticated `/api/backend/auth/me` returned the expected HTTP 401.
 
 Remaining: profile scrolling on representative physical devices. Headless software-rendered frame timings are diagnostic only and cannot establish a universal no-lag guarantee.
+
+
+## 2026-12-05 — Driver, finance and admin net earnings
+
+Implemented manual/local-rate/unpaid trip classification, immutable rate/cost snapshots, daily operating take-home, work expenses, cash-versus-consumption separation and efficiency analytics in the driver app and finance website. Admin has reviewed rate publishing/assignment, integrated daily review, documented amount corrections and day expense/coverage controls. Source/provenance, finance/company/driver scope, offline account isolation and stable retries are preserved. Automatic verified bill retrieval remains blocked; no production seed or deployment was performed for this task.
+
+Verification: 147 backend tests, 52 website tests/contracts/timezone checks, 18 mobile tests, website/mobile types, targeted website lint, production webpack build, isolated desktop/mobile finance/admin browser flow and fresh review. Driver release JS bundle and admin lost-response retry/rate UI checks passed. Native APK packaging is blocked by Gradle repository TLS/metadata access; details are recorded in `docs/finance-net-earnings-2026-12-05.md`. Real locality/energy rate cards require admin configuration; live database rollout and physical-device qualification remain release gates.
