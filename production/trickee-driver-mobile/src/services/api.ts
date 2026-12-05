@@ -1,3 +1,4 @@
+import type {DriverFinanceAsset,EconomicsData,TripEconomics,StatementReceipt} from './economicsTypes';
 /**
  * Trickee API client.
  *
@@ -362,6 +363,24 @@ export const api = {
     });
   },
 
+  economicsContext(token:string) {
+    return request<{assets:DriverFinanceAsset[];automatic_bill_collection:string}>('/mobile/finance/economics/context',{token});
+  },
+  economicsDaily(token:string,assetId:string,startDate:string,endDate=startDate) {
+    return request<EconomicsData>('/mobile/finance/economics',{token,query:{asset_id:assetId,start_date:startDate,end_date:endDate}});
+  },
+  economicsTrip(token:string,sessionId:string,assetId:string) {
+    return request<TripEconomics>(`/mobile/finance/economics/trips/${encodeURIComponent(sessionId)}`,{token,query:{asset_id:assetId}});
+  },
+  saveEconomicsStatement(token:string,sessionId:string,body:Record<string,unknown>) {
+    return request<StatementReceipt>(`/mobile/finance/economics/trips/${encodeURIComponent(sessionId)}/statement`,{token,method:'POST',body});
+  },
+  saveEconomicsExpense(token:string,body:Record<string,unknown>) {
+    return request<StatementReceipt>('/mobile/finance/economics/expenses',{token,method:'POST',body});
+  },
+  saveEconomicsCoverage(token:string,body:Record<string,unknown>) {
+    return request<StatementReceipt>('/mobile/finance/economics/coverage',{token,method:'POST',body});
+  },
   tripEarningsCollection(token: string, sessionId: string) {
     return request<{enrolled: boolean; jobs: {id: string; asset_id: string; ride_id: string | null; status: string}[]}>(`/mobile/finance/trips/${encodeURIComponent(sessionId)}/collection`, {token});
   },

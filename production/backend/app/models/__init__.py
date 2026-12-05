@@ -31,6 +31,8 @@ from app.models.entities import (
 )
 from app.models import finance  # register finance-only tables with SQLAlchemy/Alembic
 
+from .finance_economics import FinanceRateCard, FinanceTripStatement, FinanceExpense, FinanceDayCoverage
+
 __all__ = [
     "Alert",
     "AccessRequest",

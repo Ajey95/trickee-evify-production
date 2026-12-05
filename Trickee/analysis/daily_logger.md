@@ -432,3 +432,10 @@ Purpose: daily engineering log for implementation, deployed verification, pilot-
 - PR #7 passed CI and merged as `4a19aad10c1d7f4a8f873ded5938959aaebb7780`. Both Vercel production projects are READY at this revision, including the `www.trickee.co.in` alias.
 - Live desktop and mobile landing pages returned HTTP 200 without page errors or horizontal overflow. The live same-origin backend proxy returned HTTP 200 for signup options and expected HTTP 401 for unauthenticated account access.
 - Physical-device scrolling remains to be profiled; headless frame timings are not a universal no-lag guarantee.
+
+
+## 2026-12-05 — Driver, finance and admin net earnings
+
+Implemented manual/local-rate/unpaid trip classification, immutable rate/cost snapshots, daily operating take-home, work expenses, cash-versus-consumption separation and efficiency analytics in the driver app and finance website. Admin has reviewed rate publishing/assignment, integrated daily review, documented amount corrections and day expense/coverage controls. Source/provenance, finance/company/driver scope, offline account isolation and stable retries are preserved. Automatic verified bill retrieval remains blocked; no production seed or deployment was performed for this task.
+
+Verification: 147 backend tests, 52 website tests/contracts/timezone checks, 18 mobile tests, website/mobile types, targeted website lint, production webpack build, isolated desktop/mobile finance/admin browser flow and fresh review. Driver release JS bundle and admin lost-response retry/rate UI checks passed. Native APK packaging is blocked by Gradle repository TLS/metadata access; details are recorded in `docs/finance-net-earnings-2026-12-05.md`. Real locality/energy rate cards require admin configuration; live database rollout and physical-device qualification remain release gates.

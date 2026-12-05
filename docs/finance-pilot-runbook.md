@@ -86,3 +86,8 @@ Final local verification on 2026-11-26: **94 backend tests passed**, website typ
 - Real Google user consent and incoming-data reconciliation remain unperformed. No collection worker, messages to partners or insurer action was executed.
 
 Rollback: disable the finance feature/access, or route traffic to the previous backend revision. No collector is deployed. Preserve raw events, outbox jobs, assessments and insurer decisions. Do not delete operational tables or relabel existing telemetry.
+
+
+## 2026-12-05 local net-earnings implementation
+
+The new driver, finance and admin implementation is on `codex/driver-net-earnings`; it is not included in the historical production release above. See `finance-net-earnings-2026-12-05.md` for behavior, admin setup, calculations and verification; `docs/qa/` contains optional local synthetic UI checks. Migration 0017 adds finance-scoped statements, expenses, day declarations and reviewed rate cards. Publish/assign real locality and energy rates before estimates are available. The two input modes do not enable automatic bill retrieval. Native APK packaging remains gated by Gradle repository access, alongside the normal production rollout and device checks.

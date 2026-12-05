@@ -14,7 +14,8 @@ import {Colors} from '../constants/Colors';
 import {api, ApiError} from '../services/api';
 import {useAuth} from '../context/AuthContext';
 import {useLiveData} from '../context/LiveDataContext';
-import type {IssueType} from '../services/types';
+import type {IssueType,MobileTripSession} from '../services/types';
+import TripEarningsSheet from './TripEarningsSheet';
 
 type Props = {visible: boolean; onClose: () => void};
 
@@ -35,6 +36,7 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
   const {me, telemetry, refresh} = useLiveData();
   const [busy, setBusy] = useState<string | null>(null);
   const [showIssues, setShowIssues] = useState(false);
+  const [completedTrip,setCompletedTrip] = useState<MobileTripSession|null>(null);
 
   const activeTrip = me?.active_trip ?? null;
   const activeCharging = me?.active_charging ?? null;
@@ -77,8 +79,8 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
     });
 
   return (
-    <Modal
-      visible={visible}
+    <><Modal
+      visible={visible&&!completedTrip}
       animationType="slide"
       transparent
       onRequestClose={onClose}>
@@ -120,19 +122,22 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
                   tone={activeTrip ? 'neutral' : 'primary'}
                   loading={busy === 'trip'}
                   onPress={() =>
-                    run('trip', () =>
-                      activeTrip
-                        ? api.endTrip(token!, {
+                    run('trip', async () => {
+                      if(activeTrip) {
+                        const completed=await api.endTrip(token!, {
                             trip_session_id: activeTrip.id,
                             location: currentLocation,
                             idempotency_key: key('trip-end'),
-                          })
-                        : api.startTrip(token!, {
+                          });
+                        setCompletedTrip(completed);
+                      } else {
+                        await api.startTrip(token!, {
                             origin: currentLocation,
                             vehicle_id: vehicleId,
                             idempotency_key: key('trip-start'),
-                          }),
-                    )
+                          });
+                      }
+                    })
                   }
                 />
                 <ActionButton
@@ -227,7 +232,7 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
           </ScrollView>
         </View>
       </View>
-    </Modal>
+    </Modal>{completedTrip&&<TripEarningsSheet visible sessionId={completedTrip.id} vehicleId={completedTrip.vehicle_id} completedAt={completedTrip.ended_at} onClose={()=>{setCompletedTrip(null);onClose();}}/>}</>
   );
 };
 

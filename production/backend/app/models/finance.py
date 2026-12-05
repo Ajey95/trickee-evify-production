@@ -205,6 +205,7 @@ class FinanceRideEarnings(AssetRow, Base):
 class FinanceEarningsOutbox(AssetRow, Base):
     __tablename__ = "finance_earnings_outbox"
     __table_args__ = asset_constraints(
+        Index('ix_finance_outbox_owner', 'partner_id', 'asset_id', 'id', unique=True),
         UniqueConstraint("partner_id", "asset_id", "origin", "origin_id"),
         Index("ix_finance_collection_due", "status", "next_attempt_at"),
     )

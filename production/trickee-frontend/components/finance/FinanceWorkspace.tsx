@@ -41,7 +41,7 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
         <label className="min-w-52 flex-1 text-xs text-text-dim">Finance company<select className={inputClass+" mt-1"} value={partnerId} onChange={e=>setPartnerId(e.target.value)}><option value="">Select company</option>{partners.map(p=><option key={p.id} value={p.id} disabled={!p.is_active}>{p.name}{!p.is_active?" (disabled)":""}</option>)}</select></label>
         <label className="text-xs text-text-dim">Period<select className={inputClass+" mt-1"} value={days} onChange={e=>setDays(Number(e.target.value))}>{[7,30,90].map(d=><option key={d} value={d}>Last {d} days</option>)}</select></label>
       </div>
-      <nav className="flex gap-5 border-b border-bg-border pb-3 text-sm"><Link href="/finance">Portfolio</Link><Link href="/finance/recommendations">Insurance reviews</Link>{user?.role==="trickee_admin"&&<Link href="/admin#finance-management">Manage finance</Link>}</nav>
+      <nav className="flex flex-wrap gap-5 border-b border-bg-border pb-3 text-sm"><Link href="/finance">Portfolio</Link><Link href="/finance/earnings">Daily earnings</Link><Link href="/finance/recommendations">Insurance reviews</Link>{user?.role==="trickee_admin"&&<Link href="/admin#finance-management">Manage finance</Link>}</nav>
       {error?<div role="alert" className={panelClass+" text-accent-amber"}>{error}</div>:!partnerId?<div className={panelClass}><h2 className="font-medium">No active finance portfolio</h2><p className="mt-2 text-sm text-text-dim">An administrator must approve your access and assign your finance company.</p></div>:<React.Fragment key={`${user?.id}:${partnerId}`}>{children}</React.Fragment>}
     </div>
   </Context.Provider>;
