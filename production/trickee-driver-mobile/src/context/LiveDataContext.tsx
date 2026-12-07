@@ -20,6 +20,7 @@ import {
 } from '../services/backgroundLocation';
 import {startLiveMapSocket, stopLiveMapSocket} from '../services/liveMapSocket';
 import {postForegroundLocation} from '../services/mobileLocation';
+import {chargingEvidence} from '../services/chargingEvidence';
 import {
   consumePendingNativeQuickAction,
   startNativeQuickAccessNotification,
@@ -50,6 +51,9 @@ type LiveDataValue = {
   lastUpdated: number | null;
   refresh: () => Promise<void>;
   ackAlert: (alertId: string) => Promise<void>;
+  getChargingEvidence: (
+    vehicleId?: string | null,
+  ) => ReturnType<typeof chargingEvidence>;
   // Convenience selectors derived from `me`.
   telemetry: Telemetry | null;
   vehicle: Vehicle | null;
@@ -178,8 +182,34 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
   const inFlight = useRef<AbortController | null>(null);
   const lastLocationPingAt = useRef(0);
   const foregroundLocationRef = useRef<MobileLocationPoint | null>(null);
+  const rawChargingContext = useRef<{token: string; mobile: MobileMe} | null>(
+    null,
+  );
+  const chargingLocation = useRef<{
+    token: string;
+    point: MobileLocationPoint;
+  } | null>(null);
 
   const meRef = useRef<MobileMe | null>(null);
+  const getChargingEvidence = useCallback(
+    (vehicleId?: string | null) => {
+      const raw = rawChargingContext.current;
+      if (
+        !token ||
+        token === 'mock-session-token' ||
+        !raw ||
+        raw.token !== token
+      )
+        return {};
+      const fix = chargingLocation.current;
+      return chargingEvidence(
+        raw.mobile,
+        fix?.token === token ? fix.point : null,
+        vehicleId,
+      );
+    },
+    [token],
+  );
 
   const load = useCallback(
     async (mode: 'initial' | 'refresh' | 'poll') => {
@@ -244,6 +274,8 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           alertsResult = results[1];
         }
 
+        if (controller.signal.aborted) return;
+        rawChargingContext.current = {token, mobile: meResult};
         const liveMeResult = applyForegroundLocation(
           meResult,
           foregroundLocationRef.current,
@@ -266,9 +298,10 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           lastLocationPingAt.current = Date.now();
           postForegroundLocation(token, meResult)
             .then(location => {
-              if (!location) {
+              if (!location || controller.signal.aborted) {
                 return;
               }
+              chargingLocation.current = {token, point: location};
               foregroundLocationRef.current = location;
               setMe(prev => {
                 const next = applyForegroundLocation(prev, location);
@@ -359,7 +392,6 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
 
       const activeTrip = current.active_trip ?? null;
       const activeCharging = current.active_charging ?? null;
-      const telemetry = current.latest_telemetry ?? current.vehicle?.latest;
       const location = currentLocationFromMe(current);
       const vehicleId =
         current.vehicle?.id ??
@@ -391,18 +423,20 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
             });
           }
         } else if (action === 'charging') {
+          if (rawChargingContext.current?.token !== token) return;
           if (activeCharging) {
             await api.endCharging(token, {
               charging_session_id: activeCharging.id,
-              soc_end: telemetry?.soc ?? undefined,
+              soc_end: getChargingEvidence(activeCharging.vehicle_id).soc,
               idempotency_key: nativeActionKey('charge-end'),
             });
           } else {
+            const evidence = getChargingEvidence(vehicleId);
             await api.startCharging(token, {
               trip_session_id: activeTrip?.id,
-              location,
+              location: evidence.location,
               vehicle_id: vehicleId,
-              soc_start: telemetry?.soc ?? undefined,
+              soc_start: evidence.soc,
               idempotency_key: nativeActionKey('charge-start'),
             });
           }
@@ -425,7 +459,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         );
       }
     },
-    [token, load],
+    [token, load, getChargingEvidence],
   );
 
   useEffect(() => {
@@ -470,6 +504,8 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
 
   // Initial load whenever a token becomes available.
   useEffect(() => {
+    rawChargingContext.current = null;
+    chargingLocation.current = null;
     if (token) {
       setLoading(true);
       load('initial');
@@ -539,11 +575,22 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
       lastUpdated,
       refresh,
       ackAlert,
+      getChargingEvidence,
       telemetry: me?.latest_telemetry ?? me?.vehicle?.latest ?? null,
       vehicle: me?.vehicle ?? null,
       driver: me?.driver ?? null,
     }),
-    [me, alerts, loading, refreshing, error, lastUpdated, refresh, ackAlert],
+    [
+      me,
+      alerts,
+      loading,
+      refreshing,
+      error,
+      lastUpdated,
+      refresh,
+      ackAlert,
+      getChargingEvidence,
+    ],
   );
 
   return (

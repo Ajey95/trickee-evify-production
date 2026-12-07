@@ -16,6 +16,8 @@ import {useAuth} from '../context/AuthContext';
 import {useLiveData} from '../context/LiveDataContext';
 import type {IssueType,MobileTripSession} from '../services/types';
 import TripEarningsSheet from './TripEarningsSheet';
+import {EarningsField} from './EarningsControls';
+import {reportedChargingKwh} from '../services/chargingEvidence';
 
 type Props = {visible: boolean; onClose: () => void};
 
@@ -32,14 +34,16 @@ const ISSUE_OPTIONS: {type: IssueType; label: string; icon: string}[] = [
 const key = (action: string) => `${action}-${Date.now()}`;
 
 const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
-  const {token} = useAuth();
-  const {me, telemetry, refresh} = useLiveData();
+  const {token, user} = useAuth();
+  const {me, telemetry, refresh, getChargingEvidence} = useLiveData();
   const [busy, setBusy] = useState<string | null>(null);
   const [showIssues, setShowIssues] = useState(false);
   const [completedTrip,setCompletedTrip] = useState<MobileTripSession|null>(null);
+  const [meter, setMeter] = useState<{sessionId: string; value: string} | null>(null);
 
   const activeTrip = me?.active_trip ?? null;
   const activeCharging = me?.active_charging ?? null;
+  const meterKwh = meter && meter.sessionId === activeCharging?.id ? meter.value : '';
   const activeWaiting = me?.active_waiting ?? null;
   const vehicleId = me?.vehicle?.id ?? activeTrip?.vehicle_id ?? undefined;
   const currentLocation =
@@ -78,6 +82,37 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
       Alert.alert('Reported', 'Your issue was sent to the fleet operator.');
     });
 
+  function changeCharging() {
+    if (!token || !user || user.id !== me?.user.id) return;
+    let chargedKwh: number | undefined;
+    try {
+      if (activeCharging) chargedKwh = reportedChargingKwh(meterKwh);
+    } catch (e) {
+      Alert.alert('Check purchased energy', e instanceof Error ? e.message : 'Enter the meter kWh or leave it blank.');
+      return;
+    }
+    void run('charging', async () => {
+      if (activeCharging) {
+        await api.endCharging(token, {
+          charging_session_id: activeCharging.id,
+          soc_end: getChargingEvidence(activeCharging.vehicle_id).soc,
+          charged_kwh: chargedKwh,
+          idempotency_key: key('charge-end'),
+        });
+        setMeter(null);
+      } else {
+        const evidence = getChargingEvidence(vehicleId);
+        await api.startCharging(token, {
+          trip_session_id: activeTrip?.id,
+          location: evidence.location,
+          vehicle_id: vehicleId,
+          soc_start: evidence.soc,
+          idempotency_key: key('charge-start'),
+        });
+      }
+    });
+  }
+
   return (
     <><Modal
       visible={visible&&!completedTrip}
@@ -113,6 +148,7 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
           <ScrollView
             style={styles.body}
             contentContainerStyle={styles.bodyContent}
+            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             {!showIssues ? (
               <>
@@ -140,28 +176,20 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
                     })
                   }
                 />
+                {activeCharging && (
+                  <EarningsField
+                    label="Purchased meter kWh (optional)"
+                    value={meterKwh}
+                    onChange={value => setMeter({sessionId: activeCharging.id, value})}
+                    numeric
+                  />
+                )}
                 <ActionButton
                   label={activeCharging ? 'End charging' : 'Start charging'}
                   icon="ev-station"
                   tone="neutral"
                   loading={busy === 'charging'}
-                  onPress={() =>
-                    run('charging', () =>
-                      activeCharging
-                        ? api.endCharging(token!, {
-                            charging_session_id: activeCharging.id,
-                            soc_end: telemetry?.soc ?? undefined,
-                            idempotency_key: key('charge-end'),
-                          })
-                        : api.startCharging(token!, {
-                            trip_session_id: activeTrip?.id,
-                            location: currentLocation,
-                            vehicle_id: vehicleId,
-                            soc_start: telemetry?.soc ?? undefined,
-                            idempotency_key: key('charge-start'),
-                          }),
-                    )
-                  }
+                  onPress={changeCharging}
                 />
                 <ActionButton
                   label={activeWaiting ? 'End waiting' : 'Start waiting'}

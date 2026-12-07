@@ -14,6 +14,7 @@ jest.mock('../src/services/api', () => ({
     saveEconomicsStatement: jest.fn(),
     saveEconomicsExpense: jest.fn(),
     saveEconomicsCoverage: jest.fn(),
+    saveEconomicsCharging: jest.fn(),
   },
   ApiError: class extends Error {
     status: number;
@@ -156,4 +157,87 @@ test('corrupt saved JSON stays available for recovery', async () => {
   mockStorage.set(key, '{broken');
   await expect(q.readEconomicsQueue('alice')).rejects.toThrow(/recover/i);
   expect(mockStorage.get(key)).toBe('{broken');
+});
+
+const charge = (id: string, mode = 'manual') => ({
+  kind: 'charging',
+  sessionId: 'charge-a',
+  body: {
+    asset_id: 'asset-a',
+    expected_revision: 0,
+    action_id: id,
+    mode,
+  },
+});
+
+test('charging retries preserve the same action ID, asset, session and revision across reconnect', async () => {
+  const q = queue();
+  const save = api.saveEconomicsCharging as jest.Mock<
+    (...args: unknown[]) => Promise<unknown>
+  >;
+  save
+    .mockRejectedValueOnce(new ApiError('Offline', 0))
+    .mockResolvedValueOnce({
+      session_id: 'charge-a',
+      asset_id: 'asset-a',
+      revision: 1,
+    });
+  await q.enqueueEconomics('alice', charge('charge-manual'));
+  await q.flushEconomics('bob', 'bob-token');
+  await q.flushEconomics('alice', 'alice-token');
+  expect(await q.readEconomicsQueue('alice')).toHaveLength(1);
+  await q.flushEconomics('alice', 'alice-token');
+  expect(save.mock.calls).toEqual([
+    [
+      'alice-token',
+      'charge-a',
+      {
+        asset_id: 'asset-a',
+        action_id: 'charge-manual',
+        expected_revision: 0,
+        mode: 'manual',
+      },
+    ],
+    [
+      'alice-token',
+      'charge-a',
+      {
+        asset_id: 'asset-a',
+        action_id: 'charge-manual',
+        expected_revision: 0,
+        mode: 'manual',
+      },
+    ],
+  ]);
+  expect(await q.readEconomicsQueue('alice')).toEqual([]);
+});
+
+test('a receipt from a different asset never acknowledges a charging submission', async () => {
+  const q = queue();
+  (
+    api.saveEconomicsCharging as jest.Mock<
+      (...args: unknown[]) => Promise<unknown>
+    >
+  ).mockResolvedValueOnce({
+    session_id: 'charge-a',
+    asset_id: 'asset-b',
+    revision: 1,
+  });
+  await q.enqueueEconomics('alice', charge('charge-estimate', 'estimate'));
+  await q.flushEconomics('alice', 'alice-token');
+  expect(await q.readEconomicsQueue('alice')).toHaveLength(1);
+});
+
+test('a blocked exclude is retained for driver review', async () => {
+  const q = queue();
+  (
+    api.saveEconomicsCharging as jest.Mock<
+      (...args: unknown[]) => Promise<unknown>
+    >
+  ).mockRejectedValueOnce(new ApiError('Void the linked payment first', 409));
+  await q.enqueueEconomics('alice', charge('charge-exclude', 'exclude'));
+  await q.flushEconomics('alice', 'alice-token');
+  expect(await q.readEconomicsQueue('alice')).toMatchObject([
+    {id: 'charge-exclude', status: 'needs_review'},
+  ]);
 });

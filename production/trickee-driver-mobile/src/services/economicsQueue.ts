@@ -56,7 +56,9 @@ async function read(userId: string): Promise<QueuedEconomics[]> {
         !row ||
         typeof row.id !== 'string' ||
         row.body?.action_id !== row.id ||
-        !['trip', 'expense', 'coverage'].includes(row.kind) ||
+        !['trip', 'expense', 'coverage', 'charging'].includes(row.kind) ||
+        (row.kind === 'charging' &&
+          (typeof row.sessionId !== 'string' || !row.sessionId)) ||
         !['pending', 'needs_review'].includes(row.status),
     )
   ) {
@@ -89,6 +91,8 @@ export function enqueueEconomics(userId: string, input: EconomicsCommand) {
       throw new Error('A stable submission ID is required');
     if (input.kind === 'trip' && !input.sessionId)
       throw new Error('Select the completed trip');
+    if (input.kind === 'charging' && !input.sessionId)
+      throw new Error('Select the completed charging session');
     if (JSON.stringify(input).length > 16000)
       throw new Error('The submission is too large');
     const rows = await read(userId);
@@ -149,19 +153,7 @@ async function upload(userId: string, token: string) {
     )
       continue;
     try {
-      const receipt =
-        row.kind === 'trip'
-          ? await api.saveEconomicsStatement(token, row.sessionId!, row.body)
-          : row.kind === 'expense'
-          ? await api.saveEconomicsExpense(token, row.body)
-          : await api.saveEconomicsCoverage(token, row.body);
-      if (
-        !receipt ||
-        typeof receipt.id !== 'string' ||
-        !receipt.id ||
-        !Number.isInteger(receipt.revision) ||
-        receipt.revision < 1
-      )
+      if (!(await confirmed(token, row)))
         throw new ApiError(
           'The server did not return a submission receipt. Your entry is retained.',
           502,
@@ -211,6 +203,37 @@ async function upload(userId: string, token: string) {
     pending: left.filter(row => row.status === 'pending').length,
     authRequired,
   };
+}
+
+async function confirmed(token: string, row: QueuedEconomics) {
+  if (row.kind === 'charging') {
+    const receipt = await api.saveEconomicsCharging(
+      token,
+      row.sessionId!,
+      row.body,
+    );
+    return (
+      receipt &&
+      receipt.session_id === row.sessionId &&
+      receipt.asset_id === row.body.asset_id &&
+      Number.isInteger(receipt.revision) &&
+      typeof row.body.expected_revision === 'number' &&
+      receipt.revision === row.body.expected_revision + 1
+    );
+  }
+  const receipt =
+    row.kind === 'trip'
+      ? await api.saveEconomicsStatement(token, row.sessionId!, row.body)
+      : row.kind === 'expense'
+      ? await api.saveEconomicsExpense(token, row.body)
+      : await api.saveEconomicsCoverage(token, row.body);
+  return (
+    receipt &&
+    typeof receipt.id === 'string' &&
+    !!receipt.id &&
+    Number.isInteger(receipt.revision) &&
+    receipt.revision >= 1
+  );
 }
 export function flushEconomics(userId: string, token: string) {
   const current = uploading.get(userId);
