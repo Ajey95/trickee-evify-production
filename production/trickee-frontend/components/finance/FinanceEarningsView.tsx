@@ -12,6 +12,7 @@ import {
   Legend,
 } from "recharts";
 import { useAuth } from "@/components/AuthProvider";
+import { isReadOnlyAccount } from "@/lib/account-access.mjs";
 import {
   panelClass,
   inputClass,
@@ -19,6 +20,8 @@ import {
 } from "@/components/finance/FinanceWorkspace";
 import { AdminTripAmountEditor } from "@/components/admin/AdminTripAmountEditor";
 import { DayCostEditor } from "@/components/finance/DayCostEditor";
+import { ChargingPurchases } from "@/components/finance/ChargingPurchases";
+import { ChargingReceiptList } from "@/components/finance/ChargingReceiptList";
 import {
   economicsApi,
   financeDay,
@@ -56,8 +59,10 @@ export function FinanceEarningsView({
     [data, setData] = useState<EconomicsData | null>(null),
     [error, setError] = useState(""),
     [refresh, setRefresh] = useState(0),
+    [loadedRefresh, setLoadedRefresh] = useState(0),
     [currency, setCurrency] = useState("INR"),
     [selected, setSelected] = useState<DailyEconomics | null>(null),
+    [selectedExpenseId, setSelectedExpenseId] = useState<string | null>(null),
     [selectedTrip, setSelectedTrip] = useState<
       import("@/types/finance-economics").TripEconomics | null
     >(null);
@@ -75,6 +80,7 @@ export function FinanceEarningsView({
     const c = new AbortController();
     setAssets([]);
     setSelected(null);
+    setSelectedExpenseId(null);
     setSelectedTrip(null);
     economicsApi
       .assets(partnerId, c.signal)
@@ -99,6 +105,7 @@ export function FinanceEarningsView({
       .then((result) => {
         if (c.signal.aborted) return;
         setData(result);
+        setLoadedRefresh(refresh);
         setCurrency((current) =>
           result.totals.some((t) => t.currency === current)
             ? current
@@ -133,6 +140,14 @@ export function FinanceEarningsView({
     [valid, currency]
   );
   const totals = valid?.totals.find((t) => t.currency === currency);
+  const sessions = (valid?.charging_sessions ?? []).filter((receipt) =>
+    receipt.asset_id === assetId && receipt.currency === currency &&
+    receipt.local_date >= startDay && receipt.local_date <= endDay,
+  );
+  const viewScope = JSON.stringify([user?.id, partnerId, assetId, startDay, endDay, currency]);
+  const refreshEarnings = () => setRefresh((value) => value + 1);
+  const admin = user?.role === "trickee_admin" && !isReadOnlyAccount(user);
+  const canReviewCosts = admin && loadedRefresh === refresh;
   const chart = valid?.chart_daily.filter((r) => r.currency === currency) || [];
   return (
     <div className="space-y-6">
@@ -165,6 +180,7 @@ export function FinanceEarningsView({
               setSelectedTrip(null);
               setAssetId(e.target.value);
               setSelected(null);
+              setSelectedExpenseId(null);
             }}
           >
             <option value="">Select asset</option>
@@ -180,7 +196,12 @@ export function FinanceEarningsView({
           <select
             className={inputClass + " mt-1"}
             value={currency}
-            onChange={(e) => setCurrency(e.target.value)}
+            onChange={(e) => {
+              setCurrency(e.target.value);
+              setSelected(null);
+              setSelectedExpenseId(null);
+              setSelectedTrip(null);
+            }}
           >
             {(valid?.totals.length ? valid.totals : [{ currency: "INR" }]).map(
               (t) => (
@@ -201,6 +222,11 @@ export function FinanceEarningsView({
       {error && (
         <div role="alert" className={panelClass + " text-accent-amber"}>
           {error}
+          {loadedRefresh !== refresh && (
+            <button type="button" className={button + " ml-3"} onClick={refreshEarnings}>
+              Reload daily earnings
+            </button>
+          )}
         </div>
       )}
       {!assetId ? (
@@ -211,10 +237,11 @@ export function FinanceEarningsView({
         </div>
       ) : (
         <>
-          {user?.role === "trickee_admin" && (
+          {canReviewCosts && (
             <button
               className={button}
-              onClick={() =>
+              onClick={() => {
+                setSelectedExpenseId(null);
                 setSelected(
                   valid.daily.find(
                     (d) =>
@@ -258,13 +285,13 @@ export function FinanceEarningsView({
                     coverage: {},
                     coverage_revision: 0,
                   }
-                )
-              }
+                );
+              }}
             >
               Review unassigned asset costs for {endDay}
             </button>
           )}
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
               {
                 label: "Recorded payouts",
@@ -286,11 +313,7 @@ export function FinanceEarningsView({
                 value: totals?.net,
                 note: "Before EMI and insurance",
               },
-              {
-                label: "Charging cash paid",
-                value: totals?.charging_cash_paid,
-                note: "Separate from energy consumed",
-              },
+
             ].map((card) => (
               <section className={panelClass} key={card.label}>
                 <p className="text-xs text-text-dim">{card.label}</p>
@@ -371,13 +394,26 @@ export function FinanceEarningsView({
               )}
             </section>
           </div>
+          <ChargingPurchases chart={chart} totals={totals} currency={currency} />
+          <ChargingReceiptList
+            key={viewScope}
+            sessions={sessions}
+            rows={rows}
+            role={canReviewCosts ? user?.role : undefined}
+            partnerId={partnerId}
+            onSaved={refreshEarnings}
+            onReviewPayment={(row, entryId) => {
+              setSelected(row);
+              setSelectedExpenseId(entryId);
+            }}
+          />
           <section className={panelClass}>
             <h3 className="mb-4 font-semibold">Day-by-day breakdown</h3>
             <p className="mb-3 text-xs text-text-dim sm:hidden">
               Swipe the table to see all amounts and coverage.
             </p>
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-left text-sm">
+              <table className="w-full min-w-[1080px] text-left text-sm">
                 <thead className="border-b border-bg-border text-xs text-text-dim">
                   <tr>
                     {[
@@ -386,6 +422,8 @@ export function FinanceEarningsView({
                       "Energy",
                       "Other",
                       "Operating take-home",
+                      "Charging purchases",
+                      "Estimated cash left",
                       "Coverage",
                       "",
                     ].map((h) => (
@@ -419,16 +457,26 @@ export function FinanceEarningsView({
                       <td className="pr-4 font-medium">
                         {moneyText(row.net, currency)}
                       </td>
+                      <td className="pr-4">
+                        {moneyText(row.charging_cost_total, currency)}
+                        {!!row.missing_charging_cost_count && (
+                          <p className="mt-1 text-xs text-accent-amber">{row.missing_charging_cost_count} unknown</p>
+                        )}
+                      </td>
+                      <td className="pr-4">{moneyText(row.estimated_cash_after_costs, currency)}</td>
                       <td className="max-w-xs pr-4 text-xs text-text-dim">
                         {row.complete
                           ? "Entered day coverage"
                           : row.reasons.join(" · ")}
                       </td>
                       <td>
-                        {user?.role === "trickee_admin" && (
+                        {canReviewCosts && (
                           <button
                             className={button}
-                            onClick={() => setSelected(row)}
+                            onClick={() => {
+                              setSelectedExpenseId(null);
+                              setSelected(row);
+                            }}
                           >
                             Review day
                           </button>
@@ -440,18 +488,22 @@ export function FinanceEarningsView({
               </table>
             </div>
           </section>
-          {selected && user?.role === "trickee_admin" && (
+          {selected && selected.asset_id === assetId && selected.currency === currency &&
+           selected.date >= startDay && selected.date <= endDay && canReviewCosts && (
             <DayCostEditor
-              key={
-                selected.date +
-                selected.owner_key +
-                selected.coverage_revision +
-                refresh
-              }
+              key={JSON.stringify([viewScope, selected.date, selected.owner_key, selected.coverage_revision, selectedExpenseId, refresh])}
               row={selected}
               partnerId={partnerId}
-              onSaved={() => setRefresh((n) => n + 1)}
-              onClose={() => setSelected(null)}
+              chargingSessions={sessions}
+              selectedExpenseId={selectedExpenseId}
+              onSaved={() => {
+                setSelectedExpenseId(null);
+                refreshEarnings();
+              }}
+              onClose={() => {
+                setSelected(null);
+                setSelectedExpenseId(null);
+              }}
             />
           )}
           <section className={panelClass}>

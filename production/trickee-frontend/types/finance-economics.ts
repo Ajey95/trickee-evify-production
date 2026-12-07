@@ -1,3 +1,5 @@
+import type { ChargingCost, ChargingPurchaseFields } from "./finance-charging";
+
 export type RateCard = {
   id: string;
   partner_id: string;
@@ -30,6 +32,7 @@ export type WorkExpense = {
   amount: number;
   note: string;
   is_void: boolean;
+  charging_session_id?: string | null;
 };
 export type DayCoverage = {
   earnings_complete?: boolean;
@@ -46,7 +49,7 @@ export type Efficiency = {
   extra_energy_cost: number | null;
   reason: string;
 };
-export type DailyEconomics = {
+export type DailyEconomics = ChargingPurchaseFields & {
   date: string;
   asset_id: string;
   asset_label: string;
@@ -74,7 +77,7 @@ export type DailyEconomics = {
   coverage: DayCoverage;
   coverage_revision: number;
 };
-export type EconomicsRollup = {
+export type EconomicsRollup = ChargingPurchaseFields & {
   currency: string;
   gross: number | null;
   payout: number | null;
@@ -134,6 +137,7 @@ export type EconomicsData = {
   chart_daily: (EconomicsRollup & { date: string })[];
   totals: EconomicsRollup[];
   trips: TripEconomics[];
+  charging_sessions?: ChargingCost[];
   note: string;
   automatic_bill_collection: "blocked";
 };

@@ -22,7 +22,7 @@ export function FinanceAdminEarnings({
       }}
     >
       <summary className="cursor-pointer font-medium">
-        Review daily earnings, expenses and trip amounts
+        Review daily earnings, charging and trip amounts
       </summary>
       {open && (
         <div className="mt-5 space-y-5">
