@@ -99,7 +99,7 @@ export function AdminChargingCorrection({
           </select>
         </label>
         {!receipt.can_estimate && (
-          <p className="text-xs text-text-dim">Refreshing an estimate requires the charge’s original driver and vehicle to be in the current enrollment.</p>
+          <p className="text-xs text-text-dim">Refreshing an estimate requires the chargeâ€™s original driver and vehicle to be in the current enrollment.</p>
         )}
         {receipt.linked_expense_id && (
           <div className="space-y-2">

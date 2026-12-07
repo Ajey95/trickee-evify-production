@@ -142,9 +142,15 @@ def lock_financial_asset(db, scope, asset_id, user):
     return asset
 
 
-def replay(db, model, user_id, action_id, command_hash, asset_id):
+def replay(db, model, user_id, action_id, command_hash, asset_id, *, accepts_legacy=None):
     row = db.query(model).filter_by(created_by=user_id, action_id=action_id).first()
-    if row and (row.command_hash != command_hash or row.asset_id != asset_id):
+    if row and (
+        row.asset_id != asset_id
+        or (
+            row.command_hash != command_hash
+            and (accepts_legacy is None or not accepts_legacy(row))
+        )
+    ):
         raise HTTPException(
             409, "This submission ID was already used for different values"
         )

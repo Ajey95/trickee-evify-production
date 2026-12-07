@@ -1369,3 +1369,159 @@ def test_audit_a_meter_only_payment_edit_keeps_historical_tariff_evidence(e):
         cleared["charging_efficiency"] == 0.8
         and cleared["source_url"] == published["source_url"]
     )
+
+    body = dict(
+        asset_id=e.asset.id,
+        charging_session_id=sid,
+        entry_id=cleared["linked_expense_id"],
+        expected_revision=2,
+        action_id="void-cleared-meter-payment",
+        local_date=cleared["local_date"],
+        category="charging",
+        amount=25,
+        is_void=True,
+        note="Payment later refunded",
+    )
+    data(e.client.post(MOBILE + "/expenses", json=body))
+    voided = receipt(e, sid)
+    assert voided["linked_expense_id"] is None
+    assert voided["energy_source"] == "battery_capacity_soc"
+    assert voided["energy_kwh"] == 2.5
+    assert voided["amount"] == 29 and voided["estimated_amount"] == 24
+
+    data(
+        statement(
+            e,
+            dict(
+                asset_id=e.asset.id,
+                action_id="trip-after-corrected-charge",
+                expected_revision=0,
+                mode="manual",
+                amount=100,
+                energy_kwh=0.8,
+            ),
+        )
+    )
+    complete(e)
+    day = summary(e)["daily"][0]
+    assert day["charging_cash_paid"] == 0 and day["charging_cost_total"] == 29
+    assert day["energy_cost"] == 11.6
+
+    replacement = data(
+        edit(
+            e,
+            sid,
+            voided["revision"],
+            "manual",
+            "new-payment",
+            amount=27,
+            note="Replacement receipt received",
+        )
+    )
+    assert replacement["linked_expense_id"] != body["entry_id"]
+    assert replacement["energy_source"] == "battery_capacity_soc"
+    assert replacement["energy_kwh"] == 2.5
+    assert replacement["charging_efficiency"] == 0.8
+    assert replacement["amount"] == 27 and replacement["estimated_amount"] == 24
+    assert e.db.get(MobileChargingSession, sid).context["charged_kwh"] == 2
+
+
+def test_review_void_does_not_revive_cleared_station_or_price(e):
+    data(tariff(e, station_place_id="wrong-place"))
+    sid = finish(
+        e,
+        start_fields=dict(
+            lat=21,
+            lng=72,
+            charger_name="Wrong station",
+            charger_place_id="wrong-place",
+        ),
+    )
+    original = receipt(e, sid)
+    corrected = data(
+        edit(
+            e,
+            sid,
+            original["revision"],
+            "manual",
+            "correct-station",
+            amount=25,
+            latitude=None,
+            longitude=None,
+            station_name=None,
+            station_place_id=None,
+            note="The invoice belongs to a different location",
+        )
+    )
+    data(
+        e.client.post(
+            MOBILE + "/expenses",
+            json=dict(
+                asset_id=e.asset.id,
+                charging_session_id=sid,
+                entry_id=corrected["linked_expense_id"],
+                expected_revision=1,
+                action_id="void-corrected-station",
+                local_date=corrected["local_date"],
+                category="charging",
+                amount=25,
+                is_void=True,
+                note="Payment later refunded",
+            ),
+        )
+    )
+    voided = receipt(e, sid)
+    assert voided["location"]["station_name"] is None
+    assert (
+        voided["location"]["place_id"] is None
+        and voided["location"]["latitude"] is None
+    )
+    assert voided["status"] == "unavailable" and voided["amount"] is None
+    assert voided["tariff_id"] is None and voided["estimated_amount"] == 24
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+@pytest.mark.parametrize("explicit_first", [False, True])
+def test_review_replay_distinguishes_omitted_currency_from_explicit_default(
+    e, legacy, explicit_first
+):
+    from app.models import FinanceChargingCost
+    from app.schemas.finance_charging import ChargingCostCommand
+    from app.services.finance_ingest import digest
+
+    sid = finish(e, start_fields={})
+    initial = receipt(e, sid)
+    usd = data(
+        edit(
+            e,
+            sid,
+            initial["revision"],
+            "estimate",
+            "change-to-usd",
+            currency="USD",
+            note="Record in USD",
+        )
+    )
+    action = "currency-presence"
+    first_values = {"currency": "INR"} if explicit_first else {}
+    changed_values = {} if explicit_first else {"currency": "INR"}
+    request = dict(
+        asset_id=e.asset.id,
+        expected_revision=usd["revision"],
+        mode="estimate",
+        action_id=action,
+        note="Check accounting currency",
+    )
+    url = f"{MOBILE}/charging/{sid}"
+    first = data(e.client.post(url, json=request | first_values))
+    assert first["currency"] == ("INR" if explicit_first else "USD")
+    if legacy:
+        stored = e.db.query(FinanceChargingCost).filter_by(action_id=action).one()
+        encoded = ChargingCostCommand(**(request | first_values)).model_dump(
+            mode="json"
+        )
+        stored.command_hash = digest(encoded | {"session_id": sid})
+        e.db.commit()
+    assert data(e.client.post(url, json=request | first_values)) == first
+    assert e.client.post(url, json=request | changed_values).status_code == 409
+    assert receipt(e, sid)["revision"] == first["revision"]
