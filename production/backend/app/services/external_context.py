@@ -39,6 +39,35 @@ _REDIS_KEY_PREFIX = "trickee:external-context"
 logger = logging.getLogger(__name__)
 
 
+def request_google_json(
+    url: str,
+    *,
+    payload: dict[str, Any],
+    headers: dict[str, str],
+    timeout_seconds: float,
+    max_bytes: int,
+) -> dict[str, Any]:
+    deadline = time.monotonic() + timeout_seconds
+    with httpx.Client(timeout=timeout_seconds, follow_redirects=False) as client:
+        with client.stream(
+            "POST", url, json=payload, headers={**headers, "Accept-Encoding": "identity"},
+        ) as response:
+            response.raise_for_status()
+            if response.headers.get("Content-Encoding", "identity").lower() != "identity":
+                raise ValueError("Unexpected external response encoding")
+            body = bytearray()
+            for chunk in response.iter_bytes():
+                if time.monotonic() > deadline:
+                    raise httpx.ReadTimeout("Google response exceeded the time budget")
+                if len(body) + len(chunk) > max_bytes:
+                    raise ValueError("External response exceeded the size limit")
+                body.extend(chunk)
+    data = json.loads(body)
+    if not isinstance(data, dict):
+        raise ValueError("Expected a JSON object")
+    return data
+
+
 class ExternalContextService:
     def __init__(self) -> None:
         self.settings = get_settings()
@@ -419,7 +448,16 @@ class ExternalContextService:
                 "error": str(exc),
             }
 
-    def nearest_chargers(self, lat: float, lng: float, radius_m: int = 500) -> list[dict[str, Any]]:
+    def nearest_chargers(
+        self, lat: float, lng: float, radius_m: int = 500, *, verified_for_pricing: bool = False,
+    ) -> list[dict[str, Any]]:
+        if verified_for_pricing:
+            api_key = self.settings.google_places_api_key or self.settings.google_maps_api_key
+            if not api_key or not self._consume_provider_quota("google"):
+                return []
+            # The pricing workflow uses fresh Places data. The map cache can contain synthetic or stale stations.
+            return self._fetch_chargers_places_new(lat, lng, radius_m, api_key, for_pricing=True)
+
         # Cache key buckets coordinates to an H3 cell, with rounded-grid fallback.
         # radius_m is included so callers using different radii get independent cache entries;
         # in practice the codebase uses 300 m, 500 m, 750 m, and 1200 m.
@@ -473,7 +511,9 @@ class ExternalContextService:
             logger.warning("Google charger lookup failed; using fallback chargers: %s", exc)
             return self._fallback_chargers(lat, lng, radius_m)
 
-    def _fetch_chargers_places_new(self, lat: float, lng: float, radius_m: int, api_key: str) -> list[dict[str, Any]]:
+    def _fetch_chargers_places_new(
+        self, lat: float, lng: float, radius_m: int, api_key: str, *, for_pricing: bool = False,
+    ) -> list[dict[str, Any]]:
         payload = {
             "includedTypes": ["electric_vehicle_charging_station"],
             "maxResultCount": 10,
@@ -488,18 +528,35 @@ class ExternalContextService:
         headers = {
             "Content-Type": "application/json",
             "X-Goog-Api-Key": api_key,
-            "X-Goog-FieldMask": "places.displayName,places.location,places.rating,places.primaryType,places.types,places.googleMapsUri",
+            "X-Goog-FieldMask": "places.id,places.displayName,places.location,places.primaryType,places.types,places.googleMapsUri",
         }
-        with httpx.Client(timeout=self.settings.external_api_timeout_seconds) as client:
-            resp = client.post("https://places.googleapis.com/v1/places:searchNearby", json=payload, headers=headers)
-            resp.raise_for_status()
-            data = resp.json()
+        url = "https://places.googleapis.com/v1/places:searchNearby"
+        if for_pricing:
+            headers["X-Goog-FieldMask"] += ",places.formattedAddress,places.businessStatus"
+            data = request_google_json(
+                url,
+                payload=payload,
+                headers=headers,
+                timeout_seconds=min(self.settings.external_api_timeout_seconds, 10.0),
+                max_bytes=64_000,
+            )
+        else:
+            headers["X-Goog-FieldMask"] += ",places.rating"
+            with httpx.Client(timeout=self.settings.external_api_timeout_seconds) as client:
+                resp = client.post(url, json=payload, headers=headers)
+                resp.raise_for_status()
+                data = resp.json()
         chargers = []
         for place in data.get("places", [])[:10]:
             loc = place.get("location", {})
             place_lat = loc.get("latitude")
             place_lng = loc.get("longitude")
             if place_lat is None or place_lng is None:
+                continue
+            if for_pricing and (
+                "electric_vehicle_charging_station" not in place.get("types", [])
+                or place.get("businessStatus") not in (None, "OPERATIONAL")
+            ):
                 continue
             display = place.get("displayName") or {}
             chargers.append(
@@ -510,7 +567,9 @@ class ExternalContextService:
                     "distance_m": int(haversine_km(lat, lng, float(place_lat), float(place_lng)) * 1000),
                     "rating": place.get("rating"),
                     "google_maps_uri": place.get("googleMapsUri"),
+                    "place_id": place.get("id"),
                     "source": "google_places_new",
+                    **({"address": place.get("formattedAddress")} if for_pricing else {}),
                 }
             )
         return sorted(chargers, key=lambda item: item["distance_m"])
@@ -542,6 +601,7 @@ class ExternalContextService:
                         "lng": loc["lng"],
                         "distance_m": int(haversine_km(lat, lng, loc["lat"], loc["lng"]) * 1000),
                         "rating": result.get("rating"),
+                        "place_id": result.get("place_id"),
                         "source": "google_places",
                     }
                 )
