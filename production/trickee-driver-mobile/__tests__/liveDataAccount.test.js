@@ -19,7 +19,7 @@ jest.mock('react-native-keychain', () => ({
 }));
 jest.mock('../src/config', () => ({
   Features: {},
-  LIVE_POLL_INTERVAL_MS: 60_000,
+  LIVE_POLL_INTERVAL_MS: 15_000,
   LOCATION_PING_INTERVAL_MS: 60_000,
 }));
 jest.mock('../src/services/mobileLocation', () => ({
@@ -67,13 +67,113 @@ const mobile = name => ({
   driver: {id: `${name}-driver`},
   vehicle: null,
 });
+const assigned = (driver, vehicle) => ({
+  ...mobile('driver-a'),
+  driver: {id: driver},
+  vehicle: {id: vehicle},
+});
+const fix = (lat, captured, driver = 'driver-1', vehicle = 'car-a') => ({
+  driver_id: driver,
+  vehicle_id: vehicle,
+  lat,
+  lng: 76.28,
+  captured_at: new Date(captured).toISOString(),
+});
 let current;
+beforeEach(() => jest.clearAllMocks());
 function Capture() {
   const auth = useAuth();
   const live = useLiveData();
   current = {auth, live};
   return null;
 }
+
+describe('foreground fixes across live polls', () => {
+  let view;
+  const origin = Date.parse('2026-12-07T09:00:00Z');
+  async function poll(milliseconds) {
+    await act(async () => {
+      jest.advanceTimersByTime(milliseconds);
+    });
+  }
+  beforeEach(async () => {
+    jest.useFakeTimers({now: origin});
+    Features.foregroundLocationPings = true;
+    api.login.mockResolvedValue({
+      access_token: 'token-a',
+      user: id('driver-a'),
+    });
+    api.mobileMe.mockResolvedValue(assigned('driver-1', 'car-a'));
+    postForegroundLocation.mockResolvedValue(null);
+    await act(async () => {
+      view = create(
+        <AuthProvider>
+          <LiveDataProvider>
+            <Capture />
+          </LiveDataProvider>
+        </AuthProvider>,
+      );
+    });
+  });
+  afterEach(async () => {
+    await act(async () => {
+      view.unmount();
+    });
+    Features.foregroundLocationPings = false;
+    jest.useRealTimers();
+  });
+  const signIn = () =>
+    act(async () => {
+      await current.auth.login('driver-a', 'test-password');
+    });
+  test('a poll keeps an outstanding fix for the same driver and vehicle', async () => {
+    const outstanding = deferred();
+    postForegroundLocation.mockReturnValueOnce(outstanding.promise);
+    await signIn();
+    await poll(15_000);
+    expect(api.mobileMe).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      outstanding.resolve(fix(9.91, origin));
+    });
+    expect(current.live.getChargingEvidence('car-a').location).toEqual({
+      lat: 9.91,
+      lng: 76.28,
+    });
+  });
+  test('an older capture arriving on a later ping cannot replace newer evidence', async () => {
+    postForegroundLocation.mockResolvedValueOnce(fix(9.92, origin));
+    await signIn();
+    postForegroundLocation.mockResolvedValueOnce(fix(9.91, origin - 1000));
+    await poll(60_000);
+    expect(postForegroundLocation).toHaveBeenCalledTimes(2);
+    expect(current.live.getChargingEvidence('car-a').location).toEqual({
+      lat: 9.92,
+      lng: 76.28,
+    });
+    expect(current.live.telemetry.lat).toBe(9.92);
+  });
+  test.each([
+    ['driver-1', 'car-b'],
+    ['driver-2', 'car-a'],
+  ])(
+    'an assignment change to %s / %s drops a cached fix and rejects its outstanding ping',
+    async (driver, vehicle) => {
+      const outstanding = deferred();
+      postForegroundLocation
+        .mockResolvedValueOnce(fix(9.92, origin))
+        .mockReturnValueOnce(outstanding.promise);
+      await signIn();
+      await poll(60_000);
+      api.mobileMe.mockResolvedValue(assigned(driver, vehicle));
+      await poll(15_000);
+      await act(async () => {
+        outstanding.resolve(fix(9.93, origin + 60_000));
+      });
+      expect(current.live.getChargingEvidence(vehicle)).toEqual({});
+      expect(current.live.telemetry).toBeNull();
+    },
+  );
+});
 
 test('an overlapping old live request cannot pair the new account token with the old user', async () => {
   const old = deferred();

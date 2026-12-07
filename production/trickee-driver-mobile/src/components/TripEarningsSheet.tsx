@@ -1,4 +1,4 @@
-import React, {useEffect, useState, useRef} from 'react';
+import React, {useEffect, useMemo, useState, useRef} from 'react';
 import {
   Modal,
   View,
@@ -51,13 +51,8 @@ export default function TripEarningsSheet({
   onClose,
   onSaved,
 }: Props) {
-  const {user, token} = useAuth();
-  const active = useRef('');
+  const {user, token, sessionKey, isCurrentSession} = useAuth();
   const mounted = useRef(true);
-  const actorKey = `${user?.id}:${sessionId}:${visible}:${
-    initialAssetId || ''
-  }`;
-  active.current = actorKey;
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -70,10 +65,17 @@ export default function TripEarningsSheet({
     [trip, setTrip] = useState<TripEconomics | null>(null),
     [pending, setPending] = useState<QueuedEconomics | null>(null),
     [loading, setLoading] = useState(false),
-    [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [offline, setOffline] = useState(false),
     [reload, setReload] = useState(0);
+  const scope = useMemo(
+    () => ({sessionKey, sessionId, visible, initialAssetId, assetId}),
+    [sessionKey, sessionId, visible, initialAssetId, assetId],
+  );
+  const active = useRef(scope);
+  active.current = scope;
+  const [savingScope, setSavingScope] = useState<typeof scope | null>(null);
+  const busy = savingScope === scope;
   const [mode, setMode] = useState('manual'),
     [basis, setBasis] = useState('payout'),
     [amount, setAmount] = useState(''),
@@ -113,7 +115,6 @@ export default function TripEarningsSheet({
     setBasis('payout');
     setCurrency('INR');
     setRateId('');
-    setBusy(false);
     loadEconomicsContext(user.id, token)
       .then(async result => {
         if (!live) return;
@@ -155,7 +156,7 @@ export default function TripEarningsSheet({
     };
     // The asset choice is loaded separately to avoid refetching enrollment on edits.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, user?.id, token, sessionId, reload]);
+  }, [visible, user?.id, token, sessionKey, initialAssetId, sessionId, reload]);
   useEffect(() => {
     if (!visible || !asset || !user || !token || loadedUser !== user.id) return;
     let live = true;
@@ -254,9 +255,14 @@ export default function TripEarningsSheet({
   }, [asset, visible, user, token, sessionId, completedAt, loadedUser]);
   async function save() {
     if (!user || !token || !asset || !trip) return;
-    const savingKey = actorKey;
-    const live = () => mounted.current && active.current === savingKey;
-    setBusy(true);
+    const live = () =>
+      mounted.current &&
+      active.current === scope &&
+      isCurrentSession(scope.sessionKey);
+    if (!live() || busy) {
+      return;
+    }
+    setSavingScope(scope);
     setError('');
     try {
       const queue = await readEconomicsQueue(user.id);
@@ -293,7 +299,12 @@ export default function TripEarningsSheet({
         energy_cost: energyCost !== '' ? energyCost : null,
         note,
       };
-      await submitEconomics(user.id, token, {kind: 'trip', sessionId, body});
+      await submitEconomics(
+        user.id,
+        token,
+        {kind: 'trip', sessionId, body},
+        live,
+      );
       const left = (await readEconomicsQueue(user.id)).find(q => q.id === id);
       if (!live()) return;
       if (left?.status === 'needs_review') {
@@ -317,7 +328,9 @@ export default function TripEarningsSheet({
             : 'Could not save. Your form is still here.',
         );
     } finally {
-      if (live()) setBusy(false);
+      if (live()) {
+        setSavingScope(null);
+      }
     }
   }
   function removePending() {

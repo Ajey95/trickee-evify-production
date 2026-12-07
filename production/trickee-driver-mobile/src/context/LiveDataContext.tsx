@@ -20,7 +20,7 @@ import {
 } from '../services/backgroundLocation';
 import {startLiveMapSocket, stopLiveMapSocket} from '../services/liveMapSocket';
 import {postForegroundLocation} from '../services/mobileLocation';
-import {chargingEvidence} from '../services/chargingEvidence';
+import {chargingEvidence, utcTime} from '../services/chargingEvidence';
 import {
   consumePendingNativeQuickAction,
   startNativeQuickAccessNotification,
@@ -73,7 +73,7 @@ function isFreshForegroundLocation(location: MobileLocationPoint | null) {
   if (!rawTime) {
     return true;
   }
-  const timestamp = Date.parse(rawTime);
+  const timestamp = utcTime(rawTime);
   return Number.isFinite(timestamp)
     ? Date.now() - timestamp <= FOREGROUND_LOCATION_FRESH_MS
     : true;
@@ -186,8 +186,13 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
     controller: AbortController;
     pending: boolean;
   } | null>(null);
-  const lastLocationPingAt = useRef(0);
-  const foregroundLocationRef = useRef<MobileLocationPoint | null>(null);
+  const foreground = useRef<{
+    sessionKey: object;
+    driverId: string;
+    vehicleId: string | null;
+    lastPingAt: number;
+    location: MobileLocationPoint | null;
+  } | null>(null);
   const rawChargingContext = useRef<{key: object; mobile: MobileMe} | null>(
     null,
   );
@@ -205,7 +210,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         return {};
       return chargingEvidence(
         raw.mobile,
-        foregroundLocationRef.current,
+        foreground.current?.location ?? null,
         vehicleId,
         Date.now(),
         chargingStartedAt,
@@ -288,9 +293,27 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           throw new Error('Live data does not match the signed-in driver.');
         }
         rawChargingContext.current = {key: sessionKey, mobile: meResult};
+        const driverId = meResult.driver.id;
+        const vehicleId =
+          meResult.vehicle?.id ?? meResult.active_trip?.vehicle_id ?? null;
+        // GPS may finish after several polls. Retire it only when its assignment changes.
+        if (
+          foreground.current?.sessionKey !== sessionKey ||
+          foreground.current.driverId !== driverId ||
+          foreground.current.vehicleId !== vehicleId
+        ) {
+          foreground.current = {
+            sessionKey,
+            driverId,
+            vehicleId,
+            lastPingAt: 0,
+            location: null,
+          };
+        }
+        const assignment = foreground.current;
         const liveMeResult = applyForegroundLocation(
           meResult,
-          foregroundLocationRef.current,
+          assignment.location,
         );
         meRef.current = liveMeResult;
         setMe(liveMeResult);
@@ -303,26 +326,44 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         if (
           Features.foregroundLocationPings &&
           token !== 'mock-session-token' &&
-          Date.now() - lastLocationPingAt.current >= LOCATION_PING_INTERVAL_MS
+          Date.now() - assignment.lastPingAt >= LOCATION_PING_INTERVAL_MS
         ) {
-          lastLocationPingAt.current = Date.now();
-          postForegroundLocation(token, meResult, () =>
-            isCurrentSession(sessionKey),
-          )
+          assignment.lastPingAt = Date.now();
+          const ownsFix = () =>
+            isCurrentSession(sessionKey) && foreground.current === assignment;
+          postForegroundLocation(token, meResult, ownsFix)
             .then(location => {
-              if (!location || !live()) {
+              if (
+                !ownsFix() ||
+                !location ||
+                location.driver_id !== driverId ||
+                (location.vehicle_id ?? null) !== vehicleId
+              ) {
                 return;
               }
-              foregroundLocationRef.current = location;
+              const captured = utcTime(location.captured_at);
+              if (
+                !Number.isFinite(captured) ||
+                captured > Date.now() ||
+                (assignment.location &&
+                  captured <= utcTime(assignment.location.captured_at))
+              ) {
+                return;
+              }
+              assignment.location = location;
               setMe(prev => {
-                if (!live()) return prev;
+                if (!ownsFix() || assignment.location !== location) {
+                  return prev;
+                }
                 const next = applyForegroundLocation(prev, location);
                 meRef.current = next;
                 return next;
               });
             })
             .catch(err => {
-              if (!live()) return;
+              if (!ownsFix()) {
+                return;
+              }
               console.warn(
                 'Foreground location ping failed',
                 err instanceof Error ? err.message : err,
@@ -344,7 +385,6 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         }
 
         if (Features.liveWebSocket && token !== 'mock-session-token') {
-          const driverId = meResult.driver?.id;
           // The socket is reused across polls for the authenticated driver.
           const socketIsCurrent = () =>
             isCurrentSession(sessionKey) &&
@@ -360,7 +400,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
                 const next = mergeLiveMapSnapshot(
                   prev,
                   snapshot,
-                  foregroundLocationRef.current,
+                  foreground.current?.location ?? null,
                 );
                 meRef.current = next;
                 return next;
@@ -533,8 +573,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
   // Initial load whenever a token becomes available.
   useEffect(() => {
     rawChargingContext.current = null;
-    foregroundLocationRef.current = null;
-    lastLocationPingAt.current = 0;
+    foreground.current = null;
     meRef.current = null;
     setMe(null);
     setAlerts([]);
@@ -550,6 +589,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
       stopLiveMapSocket();
     }
     return () => {
+      foreground.current = null;
       latestRequest.current?.controller.abort();
       latestRequest.current = null;
       stopLiveMapSocket();

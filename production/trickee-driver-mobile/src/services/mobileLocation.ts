@@ -5,6 +5,7 @@ import {enqueueLocation} from './offlineQueue';
 import type {MobileMe, TrackingState} from './types';
 
 type LocationSnapshot = {
+  timestamp?: number;
   lat: number;
   lng: number;
   accuracy_m?: number;
@@ -62,6 +63,7 @@ export function getCurrentLocation(): Promise<LocationSnapshot> {
       position => {
         const {coords} = position;
         resolve({
+          timestamp: position.timestamp,
           lat: coords.latitude,
           lng: coords.longitude,
           accuracy_m: coords.accuracy,
@@ -89,9 +91,10 @@ export function locationPayloadFor(
   me: MobileMe,
   idPrefix = 'loc',
 ): MobileLocationPayload {
+  const {timestamp, ...coords} = location;
   return {
-    ...location,
-    captured_at: new Date().toISOString(),
+    ...coords,
+    captured_at: new Date(timestamp ?? Date.now()).toISOString(),
     battery_pct:
       me.latest_telemetry?.soc ?? me.vehicle?.latest?.soc ?? undefined,
     tracking_state: trackingStateFor(me),

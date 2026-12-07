@@ -7,7 +7,7 @@ export function reportedChargingKwh(raw: string) {
 }
 
 const MAX_AGE_MS = 5 * 60_000;
-function utcTime(timestamp: string | null | undefined) {
+export function utcTime(timestamp: string | null | undefined) {
   if (!timestamp) return NaN;
   // The mobile API serializes both UTC-naive and offset timestamps.
   return Date.parse(

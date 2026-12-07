@@ -50,7 +50,6 @@ import type {
   WorkExpense,
   EconomicsCommand,
 } from '../../services/economicsTypes';
-import {ApiError} from '../../services/api';
 import {
   chargingExpenseAuditNote,
   chargingExpenseOptions,
@@ -65,6 +64,7 @@ function previousDay(day: string, count: number) {
 }
 export default function EarningsScreen() {
   const {user, token, sessionKey, isCurrentSession, restore} = useAuth();
+  const userId = user?.id;
   const [assets, setAssets] = useState<DriverFinanceAsset[]>([]),
     [assetId, setAssetId] = useState(''),
     [day, setDay] = useState(''),
@@ -96,7 +96,7 @@ export default function EarningsScreen() {
       isCurrentSession(scope.sessionKey),
     [scope, isCurrentSession],
   );
-  const editingScope = useMemo(() => ({}), [scope, currency]);
+  const editingScope = useMemo(() => ({scope, currency}), [scope, currency]);
   const activeEditing = useRef(editingScope);
   activeEditing.current = editingScope;
   const isEditingCurrent = useCallback(
@@ -112,17 +112,19 @@ export default function EarningsScreen() {
   const asset = assets.find(a => a.id === assetId);
   const start = day && period === 'week' ? previousDay(day, 6) : day;
   useEffect(() => {
-    if (!user || !token || !isCurrentSession(sessionKey)) return;
+    if (!userId || !token || !isCurrentSession(sessionKey)) {
+      return;
+    }
     let live = true;
     setContextUser('');
     setData(null);
     setQueue([]);
     setError('');
-    loadEconomicsContext(user.id, token)
+    loadEconomicsContext(userId, token)
       .then(result => {
         if (!live || !isCurrentSession(sessionKey)) return;
         setAssets(result.data.assets);
-        setContextUser(user.id);
+        setContextUser(userId);
         setOffline(result.cached);
         setAssetId(current =>
           result.data.assets.some(a => a.id === current)
@@ -143,7 +145,7 @@ export default function EarningsScreen() {
     return () => {
       live = false;
     };
-  }, [user?.id, token, sessionKey, isCurrentSession]);
+  }, [userId, token, sessionKey, isCurrentSession]);
   useEffect(() => {
     setError('');
     setSyncing(false);

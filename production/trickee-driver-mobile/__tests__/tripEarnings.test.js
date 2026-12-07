@@ -3,18 +3,26 @@ const renderer = require('react-test-renderer');
 const {act} = renderer;
 jest.setTimeout(30000);
 const {Alert} = require('react-native');
+const AsyncStorage = require('@react-native-async-storage/async-storage');
+const {
+  readEconomicsQueue,
+  flushEconomics,
+} = require('../src/services/economicsQueue');
 const mockAuth = {
   user: {id: 'driver-a', driver_id: 'profile-a'},
   token: 'token-a',
+  sessionKey: {},
+  isCurrentSession: key => key === mockAuth.sessionKey,
 };
 const mockContext = jest.fn();
 const mockTrip = jest.fn();
-const mockRead = jest.fn();
-const mockSubmit = jest.fn();
+const mockStatement = jest.fn();
+const mockStorage = new Map();
 jest.mock('../src/context/AuthContext', () => ({useAuth: () => mockAuth}));
 jest.mock('../src/services/api', () => ({
   api: {
     economicsTrip: (...args) => mockTrip(...args),
+    saveEconomicsStatement: (...args) => mockStatement(...args),
     tripEarningsCollection: jest.fn(),
   },
   ApiError: class extends Error {},
@@ -22,11 +30,11 @@ jest.mock('../src/services/api', () => ({
 jest.mock('../src/services/economicsCache', () => ({
   loadEconomicsContext: (...args) => mockContext(...args),
 }));
-jest.mock('../src/services/economicsQueue', () => ({
-  economicsActionId: () => 'stable-action',
-  readEconomicsQueue: (...args) => mockRead(...args),
-  submitEconomics: (...args) => mockSubmit(...args),
-  removeEconomicsCopy: jest.fn(),
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(async key => mockStorage.get(key) ?? null),
+  setItem: jest.fn(async (key, value) => {
+    mockStorage.set(key, value);
+  }),
 }));
 jest.mock('../src/components/EarningsControls', () => ({
   EarningsField: props => require('react').createElement('Field', props),
@@ -99,22 +107,21 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockAuth.user = {id: 'driver-a', driver_id: 'profile-a'};
   mockAuth.token = 'token-a';
-  mockRead.mockResolvedValue([]);
-  mockSubmit.mockResolvedValue({});
+  mockAuth.sessionKey = {};
+  mockStorage.clear();
+  mockStatement.mockResolvedValue({id: 'statement-a', revision: 1});
   mockTrip.mockResolvedValue({...trip});
   mockContext.mockResolvedValue({
     cached: false,
     data: {
-      assets: [
-        {
-          id: 'asset-a',
-          label: 'Test',
-          partner_name: 'QA',
-          timezone: 'Asia/Kolkata',
-          can_write: true,
-          rates: [card],
-        },
-      ],
+      assets: ['asset-a', 'asset-b'].map(id => ({
+        id,
+        label: id,
+        partner_name: 'QA',
+        timezone: 'Asia/Kolkata',
+        can_write: true,
+        rates: [card],
+      })),
     },
   });
   jest.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -130,17 +137,15 @@ test('gross fare with an unknown fee sends unknown payout inputs, not a zero fee
   await act(async () => {
     await button('Save reported amount').props.onPress();
   });
-  expect(mockSubmit).toHaveBeenCalledWith(
-    'driver-a',
+  expect(mockStatement).toHaveBeenCalledWith(
     'token-a',
+    'trip-a',
     expect.objectContaining({
-      body: expect.objectContaining({
-        mode: 'manual',
-        amount_basis: 'gross',
-        amount: '250',
-        platform_fee: null,
-        expected_revision: 0,
-      }),
+      mode: 'manual',
+      amount_basis: 'gross',
+      amount: '250',
+      platform_fee: null,
+      expected_revision: 0,
     }),
   );
 });
@@ -151,7 +156,7 @@ test('local estimate carries the assigned source and locality to shared server c
   await act(async () => {
     await button('Save local-rate estimate').props.onPress();
   });
-  expect(mockSubmit.mock.calls[0][2].body).toEqual(
+  expect(mockStatement.mock.calls[0][2]).toEqual(
     expect.objectContaining({
       mode: 'local_rate',
       rate_card_id: 'rate-a',
@@ -163,38 +168,96 @@ test('local estimate carries the assigned source and locality to shared server c
 });
 test('a reviewed bill cannot be edited and a pending submission blocks a second copy', async () => {
   mockTrip.mockResolvedValue({...trip, can_edit: false, effective_payout: 200});
-  mockRead.mockResolvedValue([
-    {
-      id: 'pending-a',
-      kind: 'trip',
-      sessionId: 'trip-a',
-      body: {asset_id: 'asset-a'},
-      status: 'needs_review',
-    },
-  ]);
+  mockStorage.set(
+    'trickee.finance.commands.v2:driver-a',
+    JSON.stringify([
+      {
+        id: 'pending-a',
+        kind: 'trip',
+        sessionId: 'trip-a',
+        body: {asset_id: 'asset-a', action_id: 'pending-a'},
+        status: 'needs_review',
+      },
+    ]),
+  );
   await open();
   act(() => field('Driver payout').props.onChange('300'));
   expect(button('Save reported amount').props.disabled).toBe(true);
-  expect(mockSubmit).not.toHaveBeenCalled();
+  expect(mockStatement).not.toHaveBeenCalled();
 });
-test('an old account upload cannot close or update a new account trip sheet', async () => {
-  let finish;
-  mockSubmit.mockImplementation(
-    () =>
-      new Promise(resolve => {
-        finish = resolve;
-      }),
-  );
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => {
+    resolve = done;
+  });
+  return {resolve, promise};
+}
+test.each(['account', 'asset', 'new login for the same account'])(
+  'a change of %s during the append read discards the unsaved trip',
+  async change => {
+    const started = deferred();
+    const release = deferred();
+    const close = jest.fn();
+    await open({onClose: close});
+    act(() => field('Driver payout').props.onChange('200'));
+    AsyncStorage.getItem
+      .mockResolvedValueOnce(null)
+      .mockImplementationOnce(() => {
+        started.resolve();
+        return release.promise;
+      });
+    let saving;
+    await act(async () => {
+      saving = button('Save reported amount').props.onPress();
+      await started.promise;
+    });
+    if (change === 'asset') {
+      await act(async () => choice('Finance asset').props.onChange('asset-b'));
+    } else {
+      if (change === 'account') {
+        mockAuth.user = {id: 'driver-b', driver_id: 'profile-b'};
+      }
+      mockAuth.sessionKey = {};
+      await act(async () =>
+        tree.update(
+          React.createElement(Sheet, {
+            visible: true,
+            sessionId: 'trip-a',
+            initialAssetId: 'asset-a',
+            onClose: close,
+          }),
+        ),
+      );
+    }
+    await act(async () => {
+      release.resolve(null);
+      await saving;
+    });
+    expect(AsyncStorage.setItem).not.toHaveBeenCalled();
+    expect(mockStatement).not.toHaveBeenCalled();
+    expect(await readEconomicsQueue('driver-a')).toEqual([]);
+    expect(close).not.toHaveBeenCalled();
+  },
+);
+test('an accepted trip stays with its original account when the login changes during the write', async () => {
+  const started = deferred();
+  const release = deferred();
+  AsyncStorage.setItem.mockImplementationOnce(async (key, value) => {
+    started.resolve();
+    await release.promise;
+    mockStorage.set(key, value);
+  });
   const close = jest.fn();
   await open({onClose: close});
   act(() => field('Driver payout').props.onChange('200'));
   let saving;
   await act(async () => {
     saving = button('Save reported amount').props.onPress();
-    await Promise.resolve();
+    await started.promise;
   });
   mockAuth.user = {id: 'driver-b', driver_id: 'profile-b'};
   mockAuth.token = 'token-b';
+  mockAuth.sessionKey = {};
   await act(async () =>
     tree.update(
       React.createElement(Sheet, {
@@ -206,9 +269,25 @@ test('an old account upload cannot close or update a new account trip sheet', as
     ),
   );
   await act(async () => {
-    finish({});
+    release.resolve();
     await saving;
   });
   expect(close).not.toHaveBeenCalled();
   expect(Alert.alert).not.toHaveBeenCalled();
+  expect(mockStatement).not.toHaveBeenCalled();
+  expect(await readEconomicsQueue('driver-b')).toEqual([]);
+  expect(await readEconomicsQueue('driver-a')).toMatchObject([
+    {
+      kind: 'trip',
+      sessionId: 'trip-a',
+      body: {asset_id: 'asset-a', amount: '200'},
+    },
+  ]);
+  await flushEconomics('driver-a', 'fresh-token-a');
+  expect(mockStatement).toHaveBeenCalledWith(
+    'fresh-token-a',
+    'trip-a',
+    expect.objectContaining({amount: '200'}),
+  );
+  expect(await readEconomicsQueue('driver-a')).toEqual([]);
 });
