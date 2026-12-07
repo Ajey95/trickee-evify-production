@@ -24,31 +24,31 @@
 ### Task 1: External station and tariff discovery
 **Files:** Create `production/backend/app/services/charging_price_lookup.py`, `production/backend/tests/test_charging_price_lookup.py`; modify only `production/backend/app/services/external_context.py`, `production/backend/app/config.py`, backend `.env.example` if necessary.
 **Produces:** `lookup_charging_price` as specified. No DB or finance-scope logic here; another task owns that.
-- [ ] Write failing provider-contract tests, including missing credentials, fallback/ambiguous stations, no grounding, wrong units/currencies, numeric/source mismatch, timeout and safely bounded response handling.
-- [ ] Observe RED, implement using existing Google discovery/quota services and server-side Search grounding. Preserve Google attribution support and document credential/source coverage limits.
-- [ ] Run focused and existing external-context tests; self-review. Return exact files and verification evidence; coordinator owns commits to avoid shared-index races.
+- [x] Write failing provider-contract tests, including missing credentials, fallback/ambiguous stations, no grounding, wrong units/currencies, numeric/source mismatch, timeout and safely bounded response handling.
+- [x] Observe RED; implement bounded station investigation. Review ruling: generated Search citations cannot verify current operator tariffs, so pricing remains unavailable/ineligible; no billable Search requests.
+- [x] Run focused and existing external-context tests; self-review. Return exact files and verification evidence; coordinator owns commits to avoid shared-index races.
 
 ### Task 2: Finance ledger, lifecycle and costing
 **Files:** New charging models/schemas/service/router/worker test files under backend; migration `0018_finance_charging_costs.py`; modify model exports, `main.py`, `routers/mobile.py`, finance economics/daily services and router, existing expense schema/model/serializer for nullable `charging_session_id`. Do not modify Task 1-owned files.
 **Consumes:** provider interface from Task 1 (mock boundary while independent work runs).
 **Produces:** all APIs, ChargingCostView/ChargingTariffCommand and daily response fields defined in the spec.
-- [ ] Write behavior/migration tests for automatic queue/resolve, optional manual amounts, reviewed/geofence/station rate choice, energy evidence, source failures, sticky overrides/exclusion, idempotency/stale writes, ownership/revocation/history, duplicate expense links, voids, timezone and no double debit.
-- [ ] Observe RED; implement models/additive migration and shared services. Provider I/O outside financial locks; separate background DB sessions. Add pending-work retry entry point and charging-end hook.
-- [ ] Verify mixed old/new schemas migrate safely locally, RLS/constraints compile for PostgreSQL, focused regressions pass. Return evidence and remaining gates; no production DB writes.
+- [x] Write behavior/migration tests for automatic queue/resolve, optional manual amounts, reviewed/geofence/station rate choice, energy evidence, source failures, sticky overrides/exclusion, idempotency/stale writes, ownership/revocation/history, duplicate expense links, voids, timezone and no double debit.
+- [x] Observe RED; implement models/additive migration and shared services. Provider I/O outside financial locks; separate background DB sessions. Add pending-work retry entry point and charging-end hook.
+- [x] Verify mixed old/new schemas migrate safely locally, RLS/constraints compile for PostgreSQL, focused regressions pass. Return evidence and remaining gates; no production DB writes.
 
 ### Task 3: Driver application
 **Files:** Under `production/trickee-driver-mobile` only. Extend API/types, queue/cache as needed, Daily earnings charging component and optional charging-session link in expense controls, charging end's optional kWh input. No backend/website edits.
 **Consumes:** shared spec API. Daily summary has root `charging_sessions`; use optional new totals for compatibility.
-- [ ] Write failing behavior tests for manual/estimate/exclude commands, stable retry IDs, account/asset switches and linked charging expense behavior.
-- [ ] Implement readable source-aware charging rows and correction forms, optional manual amounts, original estimate comparison and clear purchase-vs-consumed-energy totals.
-- [ ] Run meaningful mobile suites and TypeScript. Do not change hosted origin/signing or perform a native build; coordinator handles packaging after integration.
+- [x] Write failing behavior tests for manual/estimate/exclude commands, stable retry IDs, account/asset switches and linked charging expense behavior.
+- [x] Implement readable source-aware charging rows and correction forms, optional manual amounts, original estimate comparison and clear purchase-vs-consumed-energy totals.
+- [x] Run meaningful mobile suites and TypeScript. Do not change hosted origin/signing or perform a native build; coordinator handles packaging after integration.
 
 ### Task 4: Finance/admin website
 **Files:** Under `production/trickee-frontend` only. Read its AGENTS.md and local Next guide before edits. Extend finance API types, shared charging display, admin tariffs/corrections and finance read-only breakdown/chart.
 **Consumes:** exact spec API/types; no backend/mobile edits.
-- [ ] Write failing behavior/contract checks for scoped read-only vs admin writes, incomplete totals, correction reasons/revisions, duplicate submission and company switches.
-- [ ] Add charging comparison analytics and source-aware detail; admin station/geofence rate publishing and audited corrections. Provide Maps/Search investigation links; do not frame/render or persist restricted grounding HTML under standard provider terms.
-- [ ] Run relevant tests, types, lint and production build once dependencies/paths permit. No production writes or deployment.
+- [x] Write failing behavior/contract checks for scoped read-only vs admin writes, incomplete totals, correction reasons/revisions, duplicate submission and company switches.
+- [x] Add charging comparison analytics and source-aware detail; admin station/geofence rate publishing and audited corrections. Provide Maps/Search investigation links; do not frame/render or persist restricted grounding HTML under standard provider terms.
+- [x] Run relevant tests, types, lint and production build once dependencies/paths permit. No production writes or deployment.
 
 ### Task 5: Integrate, review and demonstrate
 **Files:** Project milestone logs, release/progress context, isolated QA scripts/data outside Git where appropriate.
