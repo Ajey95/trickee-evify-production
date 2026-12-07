@@ -24,3 +24,13 @@ test('a cached Android position keeps its native capture time in the location pa
     captured_at: '2026-12-07T10:00:00.000Z',
   });
 });
+test('a GPS ping cannot publish an old vehicle SOC as a fresh socket measurement', () => {
+  const payload = locationPayloadFor(
+    {lat: 9, lng: 76},
+    {
+      vehicle: {id: 'car-a', latest: {soc: 81}},
+      latest_telemetry: {soc: 79},
+    },
+  );
+  expect(payload.battery_pct).toBeUndefined();
+});

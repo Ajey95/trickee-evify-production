@@ -92,11 +92,10 @@ export function locationPayloadFor(
   idPrefix = 'loc',
 ): MobileLocationPayload {
   const {timestamp, ...coords} = location;
+  // GPS has no vehicle SOC measurement. Echoing HTTP SOC would give it this fix's timestamp.
   return {
     ...coords,
     captured_at: new Date(timestamp ?? Date.now()).toISOString(),
-    battery_pct:
-      me.latest_telemetry?.soc ?? me.vehicle?.latest?.soc ?? undefined,
     tracking_state: trackingStateFor(me),
     vehicle_id: me.vehicle?.id ?? me.active_trip?.vehicle_id ?? undefined,
     idempotency_key: `${idPrefix}-${Date.now()}`,

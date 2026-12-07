@@ -134,6 +134,130 @@ describe('foreground fixes across live polls', () => {
     lng: 76.28,
     recorded_at: new Date(time).toISOString(),
   });
+  test.each([undefined, 81])(
+    'a newer phone fix carries forward vehicle measurements despite a battery echo of %s',
+    async batteryEcho => {
+      Features.liveWebSocket = true;
+      const pending = deferred();
+      postForegroundLocation.mockReturnValueOnce(pending.promise);
+      await signIn();
+      const socket = startLiveMapSocket.mock.calls[0][0];
+      await act(async () =>
+        socket.onSnapshot({
+          vehicle_points: [
+            {
+              ...socketPoint('driver-1', 'car-a', 9, origin),
+              soc: 36,
+              speed: 20,
+            },
+          ],
+        }),
+      );
+      await poll(15_000);
+      expect(current.live.telemetry).toMatchObject({
+        lat: 9,
+        soc: 36,
+        speed: 20,
+      });
+      await act(async () =>
+        pending.resolve({
+          ...fix(10, origin + 15_000),
+          battery_pct: batteryEcho,
+        }),
+      );
+      expect(current.live.telemetry).toMatchObject({
+        lat: 10,
+        soc: 36,
+        speed: 20,
+      });
+      expect(current.live.getChargingEvidence('car-a')).toEqual({
+        location: {lat: 10, lng: 76.28},
+      });
+      api.mobileMe.mockResolvedValue(assigned('driver-1', 'car-b'));
+      postForegroundLocation.mockResolvedValueOnce(
+        fix(12, origin + 20_000, 'driver-1', 'car-b'),
+      );
+      await poll(15_000);
+      expect(current.live.telemetry).toMatchObject({
+        lat: 12,
+        vehicle_id: 'car-b',
+        soc: null,
+        speed: null,
+      });
+    },
+  );
+  test('the native speed in km/h wins over the same phone capture relayed by the socket', async () => {
+    Features.liveWebSocket = true;
+    const pending = deferred();
+    postForegroundLocation.mockReturnValueOnce(pending.promise);
+    await signIn();
+    const socket = startLiveMapSocket.mock.calls[0][0];
+    await act(async () =>
+      socket.onSnapshot({
+        vehicle_points: [
+          {
+            ...socketPoint('driver-1', 'car-a', 10, origin),
+            speed: 5,
+          },
+        ],
+      }),
+    );
+    await act(async () => pending.resolve({...fix(10, origin), speed_mps: 5}));
+    expect(current.live.telemetry).toMatchObject({lat: 10, speed: 18});
+  });
+  test('each displayed vehicle measurement follows its own capture time across coordinate-only updates', async () => {
+    Features.liveWebSocket = true;
+    await signIn();
+    const socket = startLiveMapSocket.mock.calls[0][0];
+    await act(async () =>
+      socket.onSnapshot({
+        vehicle_points: [
+          {
+            ...socketPoint('driver-1', 'car-a', 9, origin),
+            soc: 36,
+            speed: 20,
+          },
+        ],
+      }),
+    );
+    await poll(15_000);
+    await act(async () =>
+      socket.onSnapshot({
+        vehicle_points: [socketPoint('driver-1', 'car-a', 10, origin + 15_000)],
+      }),
+    );
+    expect(current.live.telemetry).toMatchObject({lat: 10, soc: 36, speed: 20});
+    api.mobileMe.mockResolvedValue({
+      ...assigned('driver-1', 'car-a'),
+      latest_telemetry: {
+        driver_id: 'driver-1',
+        vehicle_id: 'car-a',
+        soc: 41,
+        recorded_at: new Date(origin + 5_000).toISOString(),
+      },
+    });
+    await poll(15_000);
+    expect(current.live.telemetry).toMatchObject({lat: 10, soc: 41, speed: 20});
+    await act(async () =>
+      socket.onSnapshot({
+        vehicle_points: [
+          {
+            ...socketPoint('driver-1', 'car-a', 8, origin + 10_000),
+            soc: 43,
+            speed: 24,
+          },
+        ],
+      }),
+    );
+    expect(current.live.telemetry).toMatchObject({lat: 10, soc: 43, speed: 24});
+    expect(current.live.getChargingEvidence('car-a').soc).toBe(41);
+    expect(
+      current.live.getChargingEvidence(
+        'car-a',
+        new Date(origin + 10_000).toISOString(),
+      ).soc,
+    ).toBeUndefined();
+  });
   test('the reused driver socket filters by both the current vehicle and driver', async () => {
     Features.liveWebSocket = true;
     await signIn();

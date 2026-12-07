@@ -65,53 +65,7 @@ const LiveDataContext = createContext<LiveDataValue | undefined>(undefined);
 
 const LOCATION_OVERLAY_FRESH_MS = 90_000;
 
-function isFreshForegroundLocation(location: MobileLocationPoint | null) {
-  if (!location) {
-    return false;
-  }
-  const rawTime = location.captured_at ?? location.received_at;
-  if (!rawTime) {
-    return true;
-  }
-  const timestamp = utcTime(rawTime);
-  return Number.isFinite(timestamp)
-    ? Date.now() - timestamp <= LOCATION_OVERLAY_FRESH_MS
-    : true;
-}
-
-function applyForegroundLocation(
-  current: MobileMe | null,
-  location: MobileLocationPoint | null,
-): MobileMe | null {
-  if (!current || !isFreshForegroundLocation(location)) {
-    return current;
-  }
-  const previousTelemetry = current.latest_telemetry ?? current.vehicle?.latest;
-  const latestTelemetry: Telemetry = {
-    ...(previousTelemetry ?? {
-      id: `device-${current.driver?.id ?? 'location'}`,
-    }),
-    driver_id: location!.driver_id ?? previousTelemetry?.driver_id ?? null,
-    vehicle_id: location!.vehicle_id ?? previousTelemetry?.vehicle_id ?? null,
-    lat: location!.lat,
-    lng: location!.lng,
-    soc: location!.battery_pct ?? previousTelemetry?.soc ?? null,
-    speed:
-      location!.speed_mps != null
-        ? Math.max(0, location!.speed_mps * 3.6)
-        : previousTelemetry?.speed ?? null,
-    recorded_at:
-      location!.captured_at ?? previousTelemetry?.recorded_at ?? null,
-  };
-  return {
-    ...current,
-    latest_telemetry: latestTelemetry,
-    vehicle: current.vehicle
-      ? {...current.vehicle, latest: latestTelemetry}
-      : current.vehicle,
-  };
-}
-
+type Measurement = {value: number; captured: number};
 type LiveAssignment = {
   sessionKey: object;
   driverId: string;
@@ -119,7 +73,39 @@ type LiveAssignment = {
   lastPingAt: number;
   location: MobileLocationPoint | null;
   socketPoint: LiveMapVehiclePoint | null;
+  soc?: Measurement;
+  speed?: Measurement;
 };
+
+// SOC, speed and coordinates can come from three different samples.
+function rememberMeasurements(
+  assignment: LiveAssignment,
+  captured: number,
+  soc?: number | null,
+  speed?: number | null,
+) {
+  if (!Number.isFinite(captured) || captured > Date.now()) {
+    return false;
+  }
+  let changed = false;
+  if (
+    soc != null &&
+    Number.isFinite(soc) &&
+    (!assignment.soc || captured > assignment.soc.captured)
+  ) {
+    assignment.soc = {value: soc, captured};
+    changed = true;
+  }
+  if (
+    speed != null &&
+    Number.isFinite(speed) &&
+    (!assignment.speed || captured > assignment.speed.captured)
+  ) {
+    assignment.speed = {value: speed, captured};
+    changed = true;
+  }
+  return changed;
+}
 
 function displayLiveLocation(current: MobileMe, assignment: LiveAssignment) {
   const point = assignment.socketPoint;
@@ -128,30 +114,33 @@ function displayLiveLocation(current: MobileMe, assignment: LiveAssignment) {
   const rawTime =
     previousTelemetry?.lat != null && previousTelemetry.lng != null
       ? utcTime(previousTelemetry.recorded_at)
-      : NaN;
+      : -Infinity;
   const foregroundTime = utcTime(foregroundLocation?.captured_at);
   const socketTime = utcTime(point?.recorded_at);
-  if (!point || (foregroundLocation && foregroundTime >= socketTime)) {
-    return foregroundTime < rawTime
-      ? current
-      : applyForegroundLocation(current, foregroundLocation);
-  }
-  // Retain the socket watermark after its display overlay expires so Redis replays stay rejected.
-  if (
-    socketTime < rawTime ||
-    Date.now() - socketTime > LOCATION_OVERLAY_FRESH_MS
-  ) {
+  const useForeground =
+    foregroundLocation && (!point || foregroundTime >= socketTime);
+  const location = useForeground ? foregroundLocation : point;
+  const captured = useForeground ? foregroundTime : socketTime;
+  const overlay =
+    location &&
+    (!Number.isFinite(rawTime) || captured >= rawTime) &&
+    Date.now() - captured <= LOCATION_OVERLAY_FRESH_MS;
+  if (!previousTelemetry && !overlay) {
     return current;
   }
   const latestTelemetry: Telemetry = {
     ...(previousTelemetry ?? {id: `live-${current.driver.id}`}),
-    driver_id: point.driver_id,
-    vehicle_id: point.vehicle_id ?? previousTelemetry?.vehicle_id ?? null,
-    lat: point.lat,
-    lng: point.lng,
-    soc: point.soc ?? previousTelemetry?.soc ?? null,
-    speed: point.speed ?? previousTelemetry?.speed ?? null,
-    recorded_at: point.recorded_at,
+    ...(overlay && {
+      driver_id: assignment.driverId,
+      vehicle_id: assignment.vehicleId,
+      lat: location.lat,
+      lng: location.lng,
+      recorded_at: useForeground
+        ? foregroundLocation.captured_at
+        : point?.recorded_at,
+    }),
+    soc: assignment.soc?.value ?? previousTelemetry?.soc ?? null,
+    speed: assignment.speed?.value ?? previousTelemetry?.speed ?? null,
   };
 
   return {
@@ -310,6 +299,22 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           };
         }
         const assignment = foreground.current;
+        for (const reading of [
+          meResult.vehicle?.latest,
+          meResult.latest_telemetry,
+        ]) {
+          if (
+            reading?.driver_id === driverId &&
+            reading.vehicle_id === vehicleId
+          ) {
+            rememberMeasurements(
+              assignment,
+              utcTime(reading.recorded_at),
+              reading.soc,
+              reading.speed,
+            );
+          }
+        }
         const liveMeResult = displayLiveLocation(meResult, assignment);
         meRef.current = liveMeResult;
         setMe(liveMeResult);
@@ -347,6 +352,17 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
                 return;
               }
               assignment.location = location;
+              if (
+                location.speed_mps != null &&
+                Number.isFinite(location.speed_mps) &&
+                (!assignment.speed || captured >= assignment.speed.captured)
+              ) {
+                // The same phone fix may have reached the socket first in metres per second.
+                assignment.speed = {
+                  value: Math.max(0, location.speed_mps * 3.6),
+                  captured,
+                };
+              }
               setMe(prev => {
                 const raw = rawChargingContext.current;
                 if (!raw || !ownsFix() || assignment.location !== location) {
@@ -404,13 +420,26 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
               if (
                 !point ||
                 !Number.isFinite(captured) ||
-                captured > Date.now() ||
-                captured <= utcTime(currentAssignment.location?.captured_at) ||
-                captured <= utcTime(currentAssignment.socketPoint?.recorded_at)
+                captured > Date.now()
               ) {
                 return;
               }
-              currentAssignment.socketPoint = point;
+              const metricsChanged = rememberMeasurements(
+                currentAssignment,
+                captured,
+                point.soc,
+                point.speed,
+              );
+              const latestPhone = currentAssignment.location;
+              const latestSocket = currentAssignment.socketPoint;
+              if (
+                (!latestPhone || captured > utcTime(latestPhone.captured_at)) &&
+                (!latestSocket || captured > utcTime(latestSocket.recorded_at))
+              ) {
+                currentAssignment.socketPoint = point;
+              } else if (!metricsChanged) {
+                return;
+              }
               setMe(prev => {
                 const raw = rawChargingContext.current;
                 if (
