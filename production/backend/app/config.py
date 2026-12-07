@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_SECRET_KEY = "change-me-generate-with-secrets-token-hex"
@@ -73,6 +73,21 @@ class Settings(BaseSettings):
     intelligence_rate_limit_per_minute: int = 90
     ai_rate_limit_per_minute: int = 20
     websocket_ticket_rate_limit_per_minute: int = 30
+
+    # Deployment policy values require vehicle/model validation before live use.
+    supervisor_max_age_seconds: float = Field(default=15, gt=0, le=600)
+    supervisor_max_gap_seconds: float = Field(default=10, gt=0, le=600)
+    supervisor_clock_skew_seconds: float = Field(default=2, ge=0, le=10)
+    supervisor_prediction_max_age_seconds: float = Field(default=15, gt=0, le=600)
+    supervisor_model_cadence_seconds: float | None = Field(default=None, gt=0, le=600)
+    supervisor_anchor_max_age_seconds: float = Field(default=120, gt=0, le=600)
+    supervisor_gps_max_age_seconds: float = Field(default=5, gt=0, le=30)
+    supervisor_gps_max_gap_seconds: float = Field(default=10, gt=0, le=60)
+    supervisor_hot_battery_c: float = Field(default=60, ge=40, le=80)
+    decision_concurrency_limit: int = Field(default=16, ge=1, le=32)
+    decision_deadline_ms: float = Field(default=200, gt=0, le=2000)
+    decision_target_p90_ms: float = Field(default=100, gt=0)
+    decision_target_p95_ms: float = Field(default=200, gt=0)
 
     model_config = SettingsConfigDict(
         env_file=".env",

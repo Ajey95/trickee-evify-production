@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.models import Prediction, Telemetry, Vehicle
 from app.services.physics import compute_range_factors
 from app.services.soc_quality import latest_plausible_soc_segment
+from app.services.prediction_supervisor import POLICY_VERSION, validate_window
 
 
 FEATURE_COLS = [
@@ -166,6 +167,9 @@ class AiEngine:
             )
 
         window = clean_segment[-SEQ_LEN:]
+        reasons = validate_window(window)
+        if reasons:
+            raise ValueError("V4.1 input ineligible: " + ",".join(reasons))
         feature_matrix = np.array([self.telemetry_to_features(row) for row in window], dtype=np.float32)
         x_scaled = self.scaler.transform(feature_matrix).astype(np.float32)
         x_tensor = torch.tensor(x_scaled).unsqueeze(0)
@@ -173,6 +177,9 @@ class AiEngine:
         with torch.no_grad():
             pred_scaled = self.model(x_tensor).numpy().reshape(-1, 1)
         predicted_delta = float(self.y_scaler.inverse_transform(pred_scaled)[0][0])
+
+        if not np.isfinite(predicted_delta) or abs(predicted_delta) > 5:
+            raise ValueError("V4.1 output rejected: nonfinite or implausible SOC delta")
 
         current = window[-1]
         predicted_next_soc = max(0.0, min(100.0, current.soc + predicted_delta))
@@ -203,6 +210,9 @@ class AiEngine:
             thermal_factor=range_now["thermal_factor"],
             aggression_factor=range_now["aggression_factor"],
             window_size=SEQ_LEN,
+            input_quality={"version": 1, "policy_version": POLICY_VERSION,
+                           "sample_ids": [row.id for row in window],
+                           "input_end_at": current.recorded_at.isoformat()},
         )
         db.add(prediction)
         db.commit()

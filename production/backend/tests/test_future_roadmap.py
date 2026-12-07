@@ -484,12 +484,10 @@ def test_live_decision_returns_range_wait_charge_and_nudge(db_session):
 
     decision = live_driver_decision(db_session, driver, destination={"lat": 21.18, "lng": 72.84})
 
-    assert decision["personalized_range"]["estimated_range_km"] >= 0
-    assert decision["wait_classification"]["is_wait"] is True
-    assert decision["charging_recommendation"]["action"] in {"charge_now", "charge_during_wait", "detour_to_charger"}
-    assert decision["route_recommendation"]["personalized_eta_min"] >= decision["route_recommendation"]["traffic_duration_min"]
-    assert "destination_charge_plan" in decision["route_recommendation"]
-    assert "Destination needs" in decision["route_recommendation"]["destination_charge_plan"]["message"]
+    assert decision["personalized_range"]["estimated_range_km"] is None
+    assert decision["supervision"]["can_authorize"] is False
+    assert decision["charging_recommendation"]["action"] == "review_required"
+    assert decision["route_recommendation"]["recommended_route"] is None
     assert decision["driver_nudge"]["message"]
 
 

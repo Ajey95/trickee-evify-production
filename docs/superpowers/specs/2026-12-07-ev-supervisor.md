@@ -19,3 +19,11 @@ Provisional server decision targets: p90 <=100 ms, p95 <=200 ms; configurable 20
 ## Validation and limits
 
 Fault tests: missing/malformed fields, valid zero values, old/future/gapped windows, missing flags, stale or mismatched cached prediction, impossible SOC jump, non-finite output, missing GPS/anchor, GPS gap, charging, expired/deadline result, spoofed caller SOC/range, route/charging bypasses and cold external dependencies. Run the full backend suite and migration upgrade/downgrade/upgrade on a disposable SQLite DB. Production Postgres and physical vehicle validation remain separate gates. Existing 5-minute model training cadence versus live cadence must be made explicit; configuration is not field validation.
+
+## Implementation rulings
+
+- The checkpoint contains no training-cadence metadata. `SUPERVISOR_MODEL_CADENCE_SECONDS` therefore defaults to unset and model authorization remains blocked until verified. Fixture cadence is explicitly synthetic (5 s); it is not evidence about training.
+- Missing core fields reject the whole batch before telemetry writes. A reported battery fault for an existing authorized vehicle is durably latched independently, even if that packet/batch is rejected; later healthy packets cannot clear it. Admin clearance requires inspection confirmation, review note and fresh complete healthy readings, writes an audit event atomically, and invalidates older predictions.
+- Historical telemetry remains queryable, but records lacking provenance cannot authorize new advice. Optional missing signals are nullable; rollback refuses existing nulls rather than inventing values.
+- Existing hypothetical route helpers remain available to tests/analysis; production route entrypoints require exact-coordinate, fresh road context. Synthetic named alternatives are never approved. With current charger providers, no verified availability/compatibility feed exists, so no charging detour is approved.
+- Initial benchmark used TestClient without a persistent event loop and failed latency targets. Preserve that report; repeat with a persistent ASGI event loop, then report all measured requests including deadline misses. This is application-boundary testing, not a production load guarantee.

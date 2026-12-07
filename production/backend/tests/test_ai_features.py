@@ -57,11 +57,11 @@ def test_assistant_battery_question_calls_battery_tool(db_session):
     user, driver, vehicle = _seed_ai_context(db_session)
     result = assistant_answer(db_session, user, driver, vehicle, "app", "What is my battery status?", {"lat": 21.17, "lng": 72.83})
     assert result["intent"] == "CURRENT_BATTERY_STATUS"
-    assert "get_battery_prediction" in result["tools_called"]
+    assert "prediction_supervisor" in result["tools_called"]
     assert result["orchestrator_agent"] == "driver_copilot_orchestrator"
     assert result["specialist_agent"] == "battery_guard_agent"
-    assert result["grounded"] is True
-    assert result["grounded_evidence"]
+    assert result["supervision"]["can_authorize"] is False
+    assert "unavailable" in result["answer"].lower()
 
 
 def test_assistant_safety_critical_escalates_without_llm(db_session):
@@ -75,14 +75,16 @@ def test_assistant_safety_critical_escalates_without_llm(db_session):
 def test_battery_insight_data_is_grounded(db_session):
     user, driver, vehicle = _seed_ai_context(db_session)
     result = battery_insight(db_session, user, driver, vehicle, 42, {}, {})
-    assert "42%" in result["range_translation"]
+    assert "unavailable" in result["range_translation"].lower()
+    assert result["supervision"]["can_authorize"] is False
     assert 0 <= result["confidence"] <= 1
 
 
 def test_charger_recommendation_does_not_fake_availability(db_session):
     user, driver, vehicle = _seed_ai_context(db_session)
     result = recommend_charger(db_session, user, driver, vehicle, 21.17, 72.83, 28, 20, 15)
-    assert result["recommended_charger"]["availability_confirmed"] is False
+    assert result["recommended_charger"] is None
+    assert result["decision_authorized"] is False
     assert "Availability is not confirmed" in result["reason"]
 
 

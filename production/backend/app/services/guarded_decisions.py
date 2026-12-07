@@ -1,0 +1,102 @@
+"""Realtime decisions: server evidence only, no network or generative calls."""
+from time import perf_counter
+
+from fastapi import HTTPException
+
+from app.models import Telemetry
+from app.services.access import assert_driver_access, assert_vehicle_access
+from app.services.decision_latency import decision_latency
+from app.services.external_context import external_context
+from app.services.prediction_supervisor import guard_decision, supervise_vehicle, timestamp, utcnow
+
+
+def resolve_vehicle(db, user, *, vehicle_id=None, driver_id=None):
+    driver_id = driver_id or (user.driver_id if user.role == 'driver' else None)
+    latest = None
+    if driver_id:
+        assert_driver_access(db, user, driver_id)
+        latest = (db.query(Telemetry).filter(Telemetry.driver_id == driver_id)
+                  .order_by(Telemetry.recorded_at.desc()).first())
+        if vehicle_id and latest and latest.vehicle_id != vehicle_id:
+            raise HTTPException(422, 'Driver and vehicle do not match current server records')
+    vehicle_id = vehicle_id or (latest.vehicle_id if latest else None)
+    return assert_vehicle_access(db, user, vehicle_id) if vehicle_id else None
+
+
+def evidence(db, vehicle):
+    if vehicle:
+        return supervise_vehicle(db, vehicle)
+    return {'vehicle_id': None, 'mode': 'unavailable', 'source': None, 'can_authorize': False,
+            'range_lower_km': None, 'estimated_soc_pct': None, 'reason_codes': ['vehicle_context_required'],
+            'expires_at': utcnow().isoformat()+'Z'}
+
+
+def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervision=None):
+    started = perf_counter()
+    state = supervision if supervision is not None else evidence(db, vehicle)
+    state = guard_decision(state)
+    result = {'ranked_routes': [], 'recommended_route': None, 'fallback_route': None,
+              'best_informational_route': None, 'all_routes_infeasible': None,
+              'route_status': 'battery_unavailable', 'route_source': None,
+              'decision_authorized': False, 'supervision': state,
+              'nudge': {'message': 'Route confidence is unavailable. Check the vehicle display.'}}
+    if state['can_authorize']:
+        from app.services.prediction_supervisor import finite
+        from app.services.geo import haversine_km
+        server_origin = state.get("location")
+        if server_origin and origin:
+            if not (finite(origin.get("lat")) and finite(origin.get("lng"))) or haversine_km(origin["lat"], origin["lng"], server_origin["lat"], server_origin["lng"]) > .1:
+                server_origin = None
+        origin = server_origin
+        context = external_context.cached_decision_directions(origin, destination) if origin and destination else None
+        if not context or context.get('source') != 'google_directions' or timestamp(context['expires_at']) <= utcnow():
+            result.update(route_status='context_unavailable')
+            result['nudge']['message'] = 'Route details need refreshing before a recommendation is available.'
+        else:
+            state = {**state, 'expires_at': min(timestamp(state['expires_at']), timestamp(context['expires_at'])).isoformat()+'Z'}
+            distance = context.get('distance_km')
+            from app.services.prediction_supervisor import finite
+            valid = finite(distance) and distance > 0 and not context.get('incident_closure')
+            feasible = bool(valid and distance*1.15 <= state['range_lower_km'])
+            route = {'route': 'A', 'name': 'Verified road route', 'distance_km': distance,
+                     'personalized_eta_min': context.get('duration_traffic_min'), 'is_feasible': feasible,
+                     'feasibility_reason': None if feasible else 'Insufficient verified range or route evidence.',
+                     'source': context['source']}
+            result.update(ranked_routes=[route], best_informational_route=route,
+                          recommended_route=route if feasible else None, all_routes_infeasible=not feasible,
+                          decision_authorized=feasible, route_status='route_available' if feasible else 'review_required',
+                          route_source=context['source'], supervision=state)
+            result['nudge']['message'] = 'Route is within the current planning reserve.' if feasible else 'Review range and charging before this journey.'
+    elapsed_ms = (perf_counter()-started)*1000
+    result['supervision'] = guard_decision(result['supervision'], elapsed_ms=elapsed_ms)
+    if not result['supervision']['can_authorize']:
+        result.update(recommended_route=None, fallback_route=None, decision_authorized=False)
+        for route in result['ranked_routes']:
+            route['is_feasible'] = False
+    decision_latency.observe('route', elapsed_ms)
+    return result
+
+
+def guarded_charging_decision(db, vehicle, *, origin=None, destination=None, supervision=None):
+    started = perf_counter()
+    state = supervision if supervision is not None else evidence(db, vehicle)
+    route = guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state)
+    state = route['supervision']
+    # No charger provider currently supplies verified availability/compatibility.
+    # Do not turn a nearby place into an authorized charging detour.
+    direct = route['decision_authorized'] and state['estimated_soc_pct'] >= 25
+    result = {'chosen_option': 'OPTION_C' if direct else 'UNAVAILABLE',
+              'action': 'continue_delivery' if direct else 'review_required',
+              'message': 'Continue on the verified route within the current reserve.' if direct else
+                         'Charging guidance needs verified battery and charger data. Availability is not confirmed.',
+              'selected_charger': None, 'recommended_charger': None, 'alternatives': [],
+              'reason': 'Availability is not confirmed.', 'availability_confirmed': False,
+              'decision_authorized': direct, 'supervision': state, 'wait_window': None,
+              'route_recommendation': route, 'fallback_used': state['mode'] != 'verified'}
+    elapsed_ms = (perf_counter()-started)*1000
+    result['supervision'] = guard_decision(state, elapsed_ms=elapsed_ms)
+    if not result['supervision']['can_authorize']:
+        result.update(chosen_option='UNAVAILABLE', action='review_required', decision_authorized=False,
+                      selected_charger=None, recommended_charger=None)
+    decision_latency.observe('charging', elapsed_ms)
+    return result

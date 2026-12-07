@@ -45,6 +45,7 @@ class ExternalContextService:
         # Cache keys use H3 cells when available, falling back to rounded lat/lng grids.
         self._charger_cache: dict[tuple[Any, ...], tuple[float, list[dict[str, Any]]]] = {}
         self._weather_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
+        self._decision_directions_cache = {}
         self._directions_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
         self._elevation_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
         self._quota_counters: dict[tuple[str, str], int] = {}
@@ -359,9 +360,27 @@ class ExternalContextService:
             }
 
         result = self._fetch_directions(origin, destination)
+        if result.get("source") == "google_directions":
+            from datetime import timedelta
+            key = (origin["lat"], origin["lng"], destination["lat"], destination["lng"])
+            if len(self._decision_directions_cache) >= 2048:
+                self._decision_directions_cache.pop(next(iter(self._decision_directions_cache)))
+            self._decision_directions_cache[key] = {**result, "expires_at": (datetime.now(timezone.utc)+timedelta(seconds=30)).isoformat()}
+
         self._directions_cache[cache_key] = (time.monotonic(), result)
         self._write_persistent_cache(persistent_key, result, _DIRECTIONS_CACHE_TTL_SECONDS)
         return result
+
+    def cached_decision_directions(self, origin, destination):
+        """Exact-coordinate, locally cached, freshly fetched road evidence only."""
+        from copy import deepcopy
+        if not isinstance(origin, dict) or not isinstance(destination, dict):
+            return None
+        key = (origin.get("lat"), origin.get("lng"), destination.get("lat"), destination.get("lng"))
+        value = self._decision_directions_cache.get(key)
+        if not value or datetime.fromisoformat(value["expires_at"]) <= datetime.now(timezone.utc):
+            return None
+        return deepcopy(value)
 
     def _fetch_directions(self, origin: dict[str, float], destination: dict[str, float]) -> dict[str, Any]:
         if not self.settings.google_maps_api_key:

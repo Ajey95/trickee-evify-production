@@ -22,13 +22,13 @@ CAN_ALIASES = {
 
     "battery_voltage": ["Battery Voltage", "battVoltage", "BatteryVoltage", "battery_voltage"],
 
-    "current": ["Battery Current", "battCurrent", "current"],
+    "current": ["Battery Current", "BatteryCurrent", "battCurrent", "current"],
 
     "mcu_dc_current": ["MCU DC Current", "mcuDcCurrent"],
 
     "mcu_speed": ["MCU Speed", "mcuSpeed", "vehicle_speed"],
 
-    "temp_max": ["Max Temperature", "maxTemp", "maximum_temperature", "MCUTemperature"],
+    "temp_max": ["Max Temperature", "maxTemp", "maximum_temperature", "MaxCellTemp"],
 
     "cycle_count": ["BatteryCycle", "cycleCount", "bms_chargingcycles"],
 
@@ -158,6 +158,14 @@ def observed_number(value: Any) -> float | None:
 
 
 
+def unit_number(value, allowed_units):
+    if isinstance(value, str):
+        match = re.fullmatch(r"\s*([-+]?\d+(?:\.\d+)?)\s*(.*?)\s*", value)
+        if not match or match.group(2).lower() not in allowed_units:
+            return None
+    return observed_number(value)
+
+
 def observed_bool(value: Any) -> bool | None:
 
     if value is True or value == 1 or str(value).strip().lower() in {"1", "true", "yes", "on", "charging"}:
@@ -222,7 +230,7 @@ def _selected_current(payload: dict[str, Any], can: dict[str, Any]) -> float | N
 
     for key in ("current", "mcu_dc_current"):
 
-        current = observed_number(_first(payload, can, CAN_ALIASES[key]))
+        current = unit_number(_first(payload, can, CAN_ALIASES[key]), {"", "a"})
 
         if current is not None and abs(current) <= 150:
 
@@ -236,9 +244,9 @@ def _selected_current(payload: dict[str, Any], can: dict[str, Any]) -> float | N
 
 def _selected_speed(payload: dict[str, Any], can: dict[str, Any]) -> float | None:
 
-    direct = observed_number(_first(payload, can, ["Speed", "speed"]))
+    direct = unit_number(_first(payload, can, ["Speed", "speed"]), {"", "km/h", "kmph", "kph"})
 
-    return direct if direct is not None else observed_number(_first(payload, can, CAN_ALIASES["mcu_speed"]))
+    return direct if direct is not None else unit_number(_first(payload, can, CAN_ALIASES["mcu_speed"]), {"", "km/h", "kmph", "kph"})
 
 
 
@@ -246,9 +254,9 @@ def _selected_speed(payload: dict[str, Any], can: dict[str, Any]) -> float | Non
 
 def _selected_temp_max(payload: dict[str, Any], can: dict[str, Any]) -> float | None:
 
-    values = [observed_number(_first(payload, can, CAN_ALIASES["temp_max"]))]
+    values = [unit_number(_first(payload, can, CAN_ALIASES["temp_max"]), {"", "c", "\u00b0c"})]
 
-    values += [observed_number(value) for key, value in {**can, **payload}.items()
+    values += [unit_number(value, {"", "c", "\u00b0c"}) for key, value in {**can, **payload}.items()
 
                if str(key).lower().startswith("cell_temperature")]
 
@@ -266,7 +274,8 @@ def normalize_evify_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
     can = _can_dict(payload)
 
-    number = lambda key: observed_number(_first(payload, can, CAN_ALIASES[key]))
+    units = {"battery_voltage": {"", "v"}, "soc": {"", "%"}, "soh": {"", "%"}}
+    number = lambda key: unit_number(_first(payload, can, CAN_ALIASES[key]), units[key]) if key in units else observed_number(_first(payload, can, CAN_ALIASES[key]))
 
     cell_min, cell_max = number("cell_min_mv"), number("cell_max_mv")
 
@@ -324,7 +333,10 @@ def normalize_evify_payload(payload: dict[str, Any]) -> dict[str, Any]:
 
     row["input_quality"] = {
 
-        "version": 1, "source": "evify", "observed_fields": [key for key in signals if row[key] is not None],
+        "version": 1, "source": "evify",
+        "current_source": "pack" if unit_number(_first(payload, can, CAN_ALIASES["current"]), {"", "a"}) is not None and abs(unit_number(_first(payload, can, CAN_ALIASES["current"]), {"", "a"})) <= 150 else "mcu_dc",
+        "bms_fault_active": observed_bool(payload.get("bms_fault_active")),
+        "observed_fields": [key for key in signals if row[key] is not None],
 
         "missing_fields": [key for key in signals if row[key] is None],
 

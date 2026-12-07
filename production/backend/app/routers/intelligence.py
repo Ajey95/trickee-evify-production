@@ -3,6 +3,8 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Any
 
+from starlette.concurrency import run_in_threadpool
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -15,6 +17,7 @@ from app.services.access import assert_driver_access, assert_vehicle_access
 from app.services.auth import get_current_user, require_roles
 from app.services.rate_limit import check_rate_limit
 from app.services.charging_decision_engine import choose_charging_option
+from app.services.guarded_decisions import guarded_charging_decision, guarded_route_scores, resolve_vehicle, evidence
 from app.services.daily_impact_report import build_daily_impact_report
 from app.services.driver_behavior import compute_driver_behavior
 from app.services.external_context import external_context
@@ -213,16 +216,19 @@ async def driver_live_decision_post(
     current_user: User = Depends(get_current_user),
 ):
     await _limit_intelligence(request, current_user, "live-decision")
-    driver = assert_driver_access(db, current_user, driver_id)
-    return ok(
-        live_driver_decision(
-            db,
-            driver,
-            destination=payload.destination.model_dump() if payload.destination else None,
-            order_context=payload.order_context,
-            persist_nudge=payload.persist_nudge,
+    def compute():
+        driver = assert_driver_access(db, current_user, driver_id)
+        return ok(
+            live_driver_decision(
+                db,
+                driver,
+                destination=payload.destination.model_dump() if payload.destination else None,
+                order_context=payload.order_context,
+                persist_nudge=payload.persist_nudge,
+            )
         )
-    )
+
+    return await run_in_threadpool(compute)
 
 
 @router.get("/fleet/live")
@@ -421,27 +427,58 @@ async def assign_delivery_order(
     current_user: User = Depends(require_roles("trickee_admin", "fleet_operator")),
 ):
     await _limit_intelligence(request, current_user, "order-assignment")
-    available_drivers = _scoped_assignment_drivers(db, current_user, payload.available_drivers)
-    order_payload = payload.order.to_engine_payload()
-    result = assign_order(available_drivers, order_payload)
-    record = persist_order_assignment(
-        db,
-        user=current_user,
-        available_drivers=available_drivers,
-        order=order_payload,
-        result=result,
-    )
-    db.commit()
-    assigned = result.get("assigned_driver") or {}
-    return ok(
-        {
-            **result,
-            "assigned_driver_id": assigned.get("driver_id"),
-            "assignment_score": assigned.get("assignment_score"),
-            "strategy": assigned.get("strategy") or result.get("reason"),
-            "decision_record_id": record.id,
-        }
-    )
+    def compute():
+        available_drivers = _scoped_assignment_drivers(db, current_user, payload.available_drivers)
+        order_payload = payload.order.to_engine_payload()
+        from time import perf_counter
+        decision_started = perf_counter()
+        verified_drivers = []
+        for candidate in available_drivers:
+            if (perf_counter()-decision_started)*1000 > get_settings().decision_deadline_ms:
+                verified_drivers = []
+                break
+            vehicle = resolve_vehicle(db, current_user, vehicle_id=candidate.get("vehicle_id"), driver_id=candidate.get("driver_id"))
+            state = evidence(db, vehicle)
+            pickup, dropoff = order_payload.get("restaurant_location"), order_payload.get("customer_location")
+            route = guarded_route_scores(db, vehicle, destination=pickup, supervision=state)
+            second = external_context.cached_decision_directions(pickup, dropoff) if pickup and dropoff else None
+            if not route["decision_authorized"] or not second or second.get("source") != "google_directions":
+                continue
+            from app.services.prediction_supervisor import finite, timestamp, utcnow
+            distance = second.get("distance_km")
+            if not finite(distance) or distance <= 0 or timestamp(second["expires_at"]) <= utcnow():
+                continue
+            total = route["recommended_route"]["distance_km"] + distance
+            if total*1.3 > state["range_lower_km"]:
+                continue
+            candidate.update(soc=state["estimated_soc_pct"], current_range_km=state["range_lower_km"],
+                             supervision={**state, "expires_at": min(timestamp(state["expires_at"]), timestamp(second["expires_at"])).isoformat()+"Z"},
+                             distance_to_restaurant_km=route["recommended_route"]["distance_km"])
+            order_payload["delivery_distance_km"] = distance
+            verified_drivers.append(candidate)
+        available_drivers = verified_drivers
+        result = assign_order(available_drivers, order_payload)
+        result["decision_authorized"] = result.get("assigned_driver") is not None
+        record = persist_order_assignment(
+            db,
+            user=current_user,
+            available_drivers=available_drivers,
+            order=order_payload,
+            result=result,
+        )
+        db.commit()
+        assigned = result.get("assigned_driver") or {}
+        return ok(
+            {
+                **result,
+                "assigned_driver_id": assigned.get("driver_id"),
+                "assignment_score": assigned.get("assignment_score"),
+                "strategy": assigned.get("strategy") or result.get("reason"),
+                "decision_record_id": record.id,
+            }
+        )
+
+    return await run_in_threadpool(compute)
 
 
 @router.post("/charging/decision")
@@ -452,20 +489,27 @@ async def charging_decision(
     current_user: User = Depends(get_current_user),
 ):
     await _limit_intelligence(request, current_user, "charging-decision")
-    try:
-        driver_payload, order_payload = payload.engine_payloads()
-    except ValueError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
-    driver_id = driver_payload.get("driver_id")
-    vehicle_id = driver_payload.get("vehicle_id")
-    if driver_id:
-        assert_driver_access(db, current_user, str(driver_id))
-    if vehicle_id:
-        assert_vehicle_access(db, current_user, str(vehicle_id))
-    result = choose_charging_option(driver_payload, order_payload)
-    record = persist_charging_decision(db, driver=driver_payload, order=order_payload, result=result)
-    db.commit()
-    return ok({**result, "decision_record_id": record.id})
+    def compute():
+        try:
+            driver_payload, order_payload = payload.engine_payloads()
+        except ValueError as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        driver_id = driver_payload.get("driver_id")
+        vehicle_id = driver_payload.get("vehicle_id")
+        if driver_id:
+            assert_driver_access(db, current_user, str(driver_id))
+        if vehicle_id:
+            assert_vehicle_access(db, current_user, str(vehicle_id))
+        vehicle = resolve_vehicle(db, current_user, vehicle_id=vehicle_id, driver_id=driver_id)
+        if vehicle:
+            driver_payload["vehicle_id"] = vehicle.id
+        result = guarded_charging_decision(db, vehicle, origin=driver_payload.get("location"),
+                                           destination=order_payload.get("customer_location") or order_payload.get("restaurant_location"))
+        record = persist_charging_decision(db, driver=driver_payload, order=order_payload, result=result)
+        db.commit()
+        return ok({**result, "decision_record_id": record.id})
+
+    return await run_in_threadpool(compute)
 
 
 @router.get("/history/driver-behavior")

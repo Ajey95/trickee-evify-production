@@ -30,3 +30,6 @@ service-account*.json
 .DS_Store
 Thumbs.db
 .vercel
+
+# Local implementation evidence and execution ledger
+.superpowers/

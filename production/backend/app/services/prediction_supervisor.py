@@ -1,0 +1,220 @@
+"""Bounded, deterministic evidence gate shared by inference and decisions.
+
+GPS fallback is informational: its uncertainty is heuristic, not calibrated.
+This module never calls an external provider, LLM, or model inference.
+"""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+import math
+from time import perf_counter
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.models import MobileLocationPoint, Prediction, Telemetry, Vehicle
+from app.services.geo import haversine_km
+from app.services.soc_quality import is_plausible_soc_transition
+
+POLICY_VERSION = 'ev-supervisor-v1'
+MODEL_FIELDS = ('soc', 'current', 'battery_voltage', 'soh', 'power', 'speed', 'ignition_on',
+                'charge_plug', 'regen_status', 'throttle_status', 'temp_max', 'temp_rise_rate',
+                'cycle_count', 'cell_imbalance_mv', 'wh_throughput', 'r_internal_mohm',
+                'voltage_sag_v', 'power_density', 'minute_of_day', 'day_of_week')
+CORE_FIELDS = ('soc', 'current', 'battery_voltage', 'speed', 'temp_max', 'soh')
+
+
+def utcnow():
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def timestamp(value):
+    if isinstance(value, str):
+        value = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+
+
+def finite(value):
+    return isinstance(value, (float, int)) and math.isfinite(value)
+
+
+def trusted(row):
+    quality = row.input_quality or {}
+    return quality.get('version') == 1 and quality.get('source') == 'evify'
+
+
+def validate_window(rows, *, now=None):
+    now, settings = now or utcnow(), get_settings()
+    reasons = []
+    if len(rows) != 20:
+        return ['insufficient_window']
+    age = (now - timestamp(rows[-1].recorded_at)).total_seconds()
+    if age > settings.supervisor_max_age_seconds:
+        reasons.append('stale_telemetry')
+    if age < -settings.supervisor_clock_skew_seconds:
+        reasons.append('future_telemetry')
+    cadence = settings.supervisor_model_cadence_seconds
+    if cadence is None:
+        reasons.append('model_cadence_unconfigured')
+    for index, row in enumerate(rows):
+        if not trusted(row):
+            reasons.append('unverified_input_provenance')
+        if (row.input_quality or {}).get('current_source') == 'mcu_dc':
+            reasons.append('unvalidated_current_proxy')
+        if any(not finite(getattr(row, field, None)) for field in MODEL_FIELDS):
+            reasons.append('missing_or_nonfinite_model_input')
+        if not (0 <= row.soc <= 100 and 0 <= row.soh <= 100 and 0 < row.battery_voltage <= 2000
+                and abs(row.current) <= 150 and 0 <= row.speed <= 180 and -60 <= row.temp_max <= 150):
+            reasons.append('implausible_model_input')
+        if row.temp_max >= settings.supervisor_hot_battery_c or (row.input_quality or {}).get("bms_fault_active") is True:
+            reasons.append("battery_fault")
+        if row.charge_plug is not False:
+            reasons.append('charging_or_unknown_charge_state')
+        if index:
+            previous = rows[index-1]
+            gap = (timestamp(row.recorded_at) - timestamp(previous.recorded_at)).total_seconds()
+            if gap <= 0 or gap > settings.supervisor_max_gap_seconds:
+                reasons.append('discontinuous_window')
+            if cadence is not None and abs(gap-cadence) > cadence * .2:
+                reasons.append('model_cadence_mismatch')
+            if not is_plausible_soc_transition(previous.soc, row.soc, previous.recorded_at, row.recorded_at):
+                reasons.append('implausible_soc_transition')
+    return sorted(set(reasons))
+
+
+def guard_decision(result, *, now=None, elapsed_ms=0):
+    result = {**result, 'reason_codes': list(result.get('reason_codes', []))}
+    try:
+        expired = timestamp(result['expires_at']) <= (now or utcnow())
+    except (ValueError, TypeError, KeyError, AttributeError):
+        expired = True
+    late = elapsed_ms > get_settings().decision_deadline_ms
+    if expired or late:
+        result.update(can_authorize=False, mode='unavailable', range_lower_km=None)
+        result['reason_codes'] += ['decision_expired'] if expired else ['decision_deadline_exceeded']
+    return result
+
+
+def _base(vehicle, now, reasons):
+    return {'vehicle_id': vehicle.id, 'policy_version': POLICY_VERSION,
+            'mode': 'unavailable', 'source': None, 'can_authorize': False,
+            'evaluated_at': now.isoformat()+'Z', 'expires_at': now.isoformat()+'Z',
+            'reason_codes': list(reasons), 'range_lower_km': None,
+            'estimated_soc_pct': None, 'input_end_at': None, 'prediction_id': None,
+            'confidence': 'unavailable'}
+
+
+def _gps_fallback(db, vehicle, rows, now, result):
+    settings = get_settings()
+    anchors = [row for row in rows if trusted(row) and row.charge_plug is False
+               and all(finite(getattr(row, field, None)) for field in CORE_FIELDS)
+               and 0 <= row.soc <= 100 and row.temp_max < settings.supervisor_hot_battery_c
+               and 0 <= (now-timestamp(row.recorded_at)).total_seconds() <= settings.supervisor_anchor_max_age_seconds]
+    if not anchors:
+        result['reason_codes'].append('no_trusted_soc_anchor')
+        return result
+    anchor = anchors[-1]
+    # A known transition into charging/unknown state invalidates an older anchor.
+    if any(row.recorded_at >= anchor.recorded_at and row.charge_plug is not False for row in rows):
+        result['reason_codes'].append('charging_or_unknown_charge_state')
+        return result
+    if not (finite(vehicle.battery_capacity_kwh) and vehicle.battery_capacity_kwh > 0
+            and finite(vehicle.max_range_km) and vehicle.max_range_km > 0):
+        result['reason_codes'].append('invalid_vehicle_specs')
+        return result
+    points = (db.query(MobileLocationPoint).filter(MobileLocationPoint.vehicle_id == vehicle.id,
+              MobileLocationPoint.captured_at >= anchor.recorded_at,
+              MobileLocationPoint.captured_at <= now+timedelta(seconds=settings.supervisor_clock_skew_seconds))
+              .order_by(MobileLocationPoint.captured_at).limit(257).all())
+    if len(points) < 2 or len(points) > 256:
+        result['reason_codes'].append('insufficient_or_excess_gps_coverage')
+        return result
+    if ((points[0].captured_at-anchor.recorded_at).total_seconds() > settings.supervisor_gps_max_gap_seconds
+            or not 0 <= (now-points[-1].captured_at).total_seconds() <= settings.supervisor_gps_max_age_seconds):
+        result['reason_codes'].append('stale_or_uncovered_gps')
+        return result
+    distance = 0.0
+    for index, point in enumerate(points):
+        if not (finite(point.accuracy_m) and 0 <= point.accuracy_m <= 30
+                and finite(point.lat) and -90 <= point.lat <= 90
+                and finite(point.lng) and -180 <= point.lng <= 180
+                and point.source == 'android_app' and point.tracking_state == 'ready'):
+            result['reason_codes'].append('unusable_gps')
+            return result
+        if index:
+            previous = points[index-1]
+            dt = (point.captured_at-previous.captured_at).total_seconds()
+            km = haversine_km(previous.lat, previous.lng, point.lat, point.lng)
+            if dt <= 0 or dt > settings.supervisor_gps_max_gap_seconds or km*1000/dt > 45:
+                result['reason_codes'].append('gapped_or_implausible_gps')
+                return result
+            distance += km
+    elapsed = (now-anchor.recorded_at).total_seconds()
+    wh_per_km = vehicle.battery_capacity_kwh*1000/vehicle.max_range_km*1.5
+    used_wh = distance*wh_per_km + elapsed/3600*40
+    soc = max(0, anchor.soc-used_wh/(vehicle.battery_capacity_kwh*10))
+    lower_soc = max(0, soc-2-elapsed/60)
+    expiry = min(anchor.recorded_at+timedelta(seconds=settings.supervisor_anchor_max_age_seconds),
+                 points[-1].captured_at+timedelta(seconds=settings.supervisor_gps_max_age_seconds))
+    result.update(mode='estimated', source='gps_vehicle_baseline', estimated_soc_pct=round(soc, 3),
+                  range_lower_km=round(lower_soc/100*vehicle.battery_capacity_kwh*1000/wh_per_km, 3),
+                  expires_at=expiry.isoformat()+'Z', input_end_at=points[-1].captured_at.isoformat()+'Z',
+                  confidence='heuristic_unvalidated', anchor_at=anchor.recorded_at.isoformat()+'Z')
+    result['reason_codes'].append('fallback_informational_only')
+    return result
+
+
+def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None):
+    from app.services.decision_latency import decision_latency
+    started = perf_counter()
+    now = timestamp(now) if now else utcnow()
+    settings = get_settings()
+    # Read only the window contract, not full ORM entities/relationships. This is
+    # also immune to a request Session returning an older identity-map snapshot.
+    columns = [getattr(Telemetry, field) for field in (*MODEL_FIELDS, 'id', 'recorded_at', 'input_quality', 'lat', 'lng')]
+    rows = list(reversed(db.execute(select(*columns).where(Telemetry.vehicle_id == vehicle.id)
+                         .order_by(Telemetry.recorded_at.desc()).limit(20)).all()))
+    reasons = validate_window(rows[-20:], now=now)
+    result = _base(vehicle, now, reasons)
+    result["location"] = {"lat": rows[-1].lat, "lng": rows[-1].lng} if rows and finite(rows[-1].lat) and finite(rows[-1].lng) and -90 <= rows[-1].lat <= 90 and -180 <= rows[-1].lng <= 180 else None
+    recent_fault = bool(vehicle.safety_hold_reason) or any((finite(row.temp_max) and row.temp_max >= settings.supervisor_hot_battery_c)
+                       or (row.input_quality or {}).get('bms_fault_active') is True for row in rows)
+    if recent_fault:
+        result.update(mode='fault', reason_codes=['battery_fault_requires_review'])
+    elif not reasons:
+        prediction = (db.query(Prediction).filter(Prediction.vehicle_id == vehicle.id)
+                      .order_by(Prediction.predicted_at.desc()).first())
+        quality = prediction.input_quality if prediction else None
+        if not prediction or not quality or quality.get('policy_version') != POLICY_VERSION:
+            result['reason_codes'].append('no_verified_prediction')
+        elif not -settings.supervisor_clock_skew_seconds <= (now-prediction.predicted_at).total_seconds() <= settings.supervisor_prediction_max_age_seconds:
+            result['reason_codes'].append('stale_prediction')
+        elif vehicle.safety_reviewed_at and prediction.predicted_at < vehicle.safety_reviewed_at:
+            result['reason_codes'].append('prediction_predates_safety_review')
+        elif quality.get('sample_ids') != [row.id for row in rows[-20:]]:
+            result['reason_codes'].append('prediction_input_mismatch')
+        elif not (finite(prediction.predicted_range_km) and finite(prediction.predicted_next_soc)
+                  and 0 <= prediction.predicted_range_km <= vehicle.max_range_km
+                  and 0 <= prediction.predicted_next_soc <= 100
+                  and abs(prediction.predicted_next_soc-rows[-1].soc) <= 5):
+            result['reason_codes'].append('implausible_prediction')
+        else:
+            expiry = min(rows[-1].recorded_at+timedelta(seconds=settings.supervisor_max_age_seconds),
+                         prediction.predicted_at+timedelta(seconds=settings.supervisor_prediction_max_age_seconds))
+            # Engineering reserve, not a calibrated probabilistic interval.
+            lower = max(0, prediction.predicted_range_km*.8 - vehicle.max_range_km*.1)
+            result.update(mode='verified', source='v4.1', can_authorize=True,
+                          range_lower_km=round(lower, 3), estimated_soc_pct=prediction.predicted_next_soc,
+                          expires_at=expiry.isoformat()+'Z', input_end_at=rows[-1].recorded_at.isoformat()+'Z',
+                          prediction_id=prediction.id, confidence='engineering_reserve')
+    if result['mode'] == 'unavailable' and rows:
+        # A broken time/physical sequence cannot supply a trusted fallback anchor.
+        unsafe = {'future_telemetry', 'implausible_soc_transition', 'implausible_model_input'}
+        if not unsafe.intersection(result['reason_codes']):
+            result = _gps_fallback(db, vehicle, rows, now, result)
+    elapsed_ms = (perf_counter()-started)*1000
+    decision_latency.observe('supervisor', elapsed_ms)
+    result['latency_ms'] = round(elapsed_ms, 3)
+    # Preserve unavailable/fault reasons; only active results have an expiry to enforce.
+    return guard_decision(result, now=now, elapsed_ms=elapsed_ms) if result['mode'] in {'verified', 'estimated'} else result

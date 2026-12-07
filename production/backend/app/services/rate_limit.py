@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import time
 from collections import defaultdict, deque
@@ -32,7 +33,7 @@ async def _redis_increment(key: str, window_seconds: int, redis_url: str) -> int
     except Exception:
         return None
 
-    client = Redis.from_url(redis_url, decode_responses=True)
+    client = Redis.from_url(redis_url, decode_responses=True, socket_connect_timeout=.025, socket_timeout=.025, retry_on_timeout=False)
     try:
         pipe = client.pipeline()
         pipe.incr(key)
@@ -61,7 +62,11 @@ async def check_rate_limit(
     key = f"rate:{namespace}:{_hash_key(identity)}"
 
     if settings.redis_url:
-        count = await _redis_increment(key, window_seconds, settings.redis_url)
+        try:
+            count = await asyncio.wait_for(_redis_increment(key, window_seconds, settings.redis_url),
+                                           timeout=min(.05, settings.decision_deadline_ms / 5000))
+        except TimeoutError:
+            count = None
         if count is not None:
             if count > limit:
                 raise HTTPException(

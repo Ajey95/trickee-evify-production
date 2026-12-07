@@ -12,6 +12,8 @@ from app.services.ai import AIToolRegistry, ToolResult, llm_client
 from app.services.ai.safety import clamp_sentences, sanitize_text
 from app.services.live_intelligence import fleet_live_overview, live_driver_decision
 from app.services.physics import compute_range_factors
+from app.services.guarded_decisions import guarded_charging_decision
+from app.services.prediction_supervisor import supervise_vehicle
 
 
 def tool_data(results: list[ToolResult], name: str) -> dict[str, Any]:
@@ -90,128 +92,17 @@ def deterministic_driver_profile(db: Session, driver: Driver, user: User | None 
 
 
 def battery_insight(db: Session, user: User, driver: Driver, vehicle: Vehicle, current_soc: float, trip_context: dict[str, Any], environment_context: dict[str, Any]) -> dict[str, Any]:
-    registry = AIToolRegistry(db, user, feature="battery_insight")
-    results = [
-        registry.call("get_driver_profile", {"driver_id": driver.id}),
-        registry.call("get_battery_prediction", {"vehicle_id": vehicle.id}),
-        registry.call("get_driver_baseline", {"driver_id": driver.id}),
-    ]
-    prediction = tool_data(results, "get_battery_prediction")
-    baseline = tool_data(results, "get_driver_baseline")
-    latest = latest_vehicle_telemetry(db, vehicle.id)
-    range_km = float(prediction.get("predicted_range_km") or 0.0)
-    if latest and not range_km:
-        range_km = compute_range_factors(
-            soc=current_soc,
-            soh=latest.soh,
-            temp_max=latest.temp_max,
-            power_density=latest.power_density,
-            max_range_km=vehicle.max_range_km,
-        )["dynamic_range_km"]
-    baseline_current = float(baseline.get("avg_current_a") or driver.avg_current_30m or 0.0)
-    latest_current = abs(float(latest.current)) if latest else baseline_current
-    delta_pct = ((latest_current - baseline_current) / max(baseline_current, 1.0)) * 100
-    confidence = float(baseline.get("confidence") or 0.35)
-    fallback = (
-        f"Your {current_soc:.0f}% battery means around {range_km:.0f} km today. "
-        f"Current drain is {abs(delta_pct):.0f}% {'higher' if delta_pct >= 0 else 'lower'} than baseline."
-    )
-    llm = llm_client.compose(
-        feature="battery_insight",
-        system="You explain EV battery status using only provided telemetry and baseline facts.",
-        facts={
-            "current_soc": current_soc,
-            "range_km": round(range_km, 1),
-            "baseline": baseline,
-            "latest_current_a": round(latest_current, 2),
-            "environment": environment_context,
-            "trip_context": trip_context,
-        },
-        fallback=fallback,
-    )
-    llm_client.record(db, user=user, feature="battery_insight", result=llm, driver_id=driver.id, vehicle_id=vehicle.id, tool_calls=[r.name for r in results])
-    risk_flag = "Battery margin is acceptable."
-    if current_soc <= 15:
-        risk_flag = "Battery is in critical range. Ask fleet support before taking a longer trip."
-    elif current_soc <= 25:
-        risk_flag = "Battery is low. Prefer a route with charging backup."
-    return {
-        "range_translation": f"Your {current_soc:.0f}% battery is about {range_km:.0f} km today.",
-        "drain_comparison": f"Drain is {abs(delta_pct):.0f}% {'above' if delta_pct >= 0 else 'below'} your baseline.",
-        "risk_flag": risk_flag,
-        "cause_explanation": llm.text,
-        "confidence": round(confidence, 2),
-        "fallback_used": llm.fallback_used,
-    }
+    state = supervise_vehicle(db, vehicle)
+    available = state["mode"] in {"verified", "estimated"}
+    return {"range_translation": f"Planning range estimate: {state['range_lower_km']:.0f} km after reserve." if available else "Current range is unavailable.",
+            "drain_comparison": "Needs verified comparison data.", "risk_flag": "unknown" if state["mode"] != "fault" else "critical",
+            "cause_explanation": "Check the vehicle display when battery confidence is unavailable.",
+            "confidence": 0.5 if state["can_authorize"] else 0.0, "fallback_used": state["mode"] != "verified", "supervision": state}
 
 
 def recommend_charger(db: Session, user: User, driver: Driver, vehicle: Vehicle, lat: float, lng: float, soc: float, destination_km: float, available_time_min: float) -> dict[str, Any]:
-    registry = AIToolRegistry(db, user, feature="charger_recommendation")
-    profile_result = registry.call("get_driver_profile", {"driver_id": driver.id})
-    charger_result = registry.call("get_nearest_charger", {"driver_id": driver.id, "lat": lat, "lng": lng, "radius_m": 2500})
-    profile = profile_result.data
-    chargers = charger_result.data.get("chargers") or []
-    if not chargers:
-        chargers = [
-            {
-                **charger,
-                "distance_m": int(((float(charger["lat"]) - lat) ** 2 + (float(charger["lng"]) - lng) ** 2) ** 0.5 * 111_000),
-                "source": "static_fallback",
-            }
-            for charger in CHARGERS
-        ]
-        chargers.sort(key=lambda row: row["distance_m"])
-    alternatives: list[dict[str, Any]] = []
-    prefers_fast = bool(profile.get("prefers_fast_chargers", soc < 35))
-    for charger in chargers:
-        distance_km = float(charger.get("distance_m") or 0) / 1000
-        rating = float(charger.get("rating") or 0.0)
-        ctype = "fast" if "fast" in str(charger.get("type") or "").lower() else "unknown"
-        estimated_gain = max(0, min(45, round((available_time_min / 15) * (22 if ctype == "fast" or prefers_fast else 11))))
-        score = max(0, 40 - distance_km * 12) + rating * 8 + (12 if ctype == "fast" and prefers_fast else 4) + (10 if soc < 30 else 0) - max(0, destination_km - soc * 0.85) * 0.5
-        alternatives.append(
-            {
-                "name": charger.get("name"),
-                "distance_km": round(distance_km, 2),
-                "rating": rating or None,
-                "charger_type": ctype,
-                "amenities": charger.get("amenities") or [],
-                "estimated_soc_gain": estimated_gain,
-                "availability_confirmed": False,
-                "score": round(score, 2),
-                "lat": charger.get("lat"),
-                "lng": charger.get("lng"),
-            }
-        )
-    alternatives.sort(key=lambda row: row["score"], reverse=True)
-    recommended = alternatives[0] if alternatives else None
-    if not recommended:
-        return {
-            "recommended_charger": None,
-            "reason": "No charger context is available for this location.",
-            "alternatives": [],
-            "fallback_used": True,
-        }
-    fallback = (
-        f"{recommended['name']} is the best current option at {recommended['distance_km']} km away. "
-        "Availability is not confirmed."
-    )
-    llm = llm_client.compose(
-        feature="charger_recommendation",
-        system="You explain a charger recommendation. Never invent charger slots or availability.",
-        facts={"recommended": recommended, "driver_profile": profile, "soc": soc, "available_time_min": available_time_min},
-        fallback=fallback,
-    )
-    llm_client.record(db, user=user, feature="charger_recommendation", result=llm, driver_id=driver.id, vehicle_id=vehicle.id, tool_calls=[profile_result.name, charger_result.name])
-    reason = llm.text
-    if "availability" not in reason.lower():
-        reason = f"{reason} Availability is not confirmed."
-    return {
-        "recommended_charger": {k: v for k, v in recommended.items() if k != "score"},
-        "reason": reason,
-        "alternatives": [{k: v for k, v in row.items() if k != "score"} for row in alternatives[1:4]],
-        "fallback_used": llm.fallback_used,
-    }
+    # SOC and distance supplied by the caller do not establish current battery evidence.
+    return guarded_charging_decision(db, vehicle, origin={"lat": lat, "lng": lng})
 
 
 def fleet_summary(db: Session, user: User, fleet_id: str | None, summary_type: str) -> dict[str, Any]:
@@ -361,6 +252,15 @@ def assistant_answer(db: Session, user: User, driver: Driver, vehicle: Vehicle, 
             "confidence": confidence,
             "escalated": True,
         }
+    if intent in {"CURRENT_BATTERY_STATUS", "CAN_REACH_DESTINATION", "WHY_BATTERY_DRAINING", "BEST_ROUTE_FOR_BATTERY", "CHARGER_RECOMMENDATION"}:
+        state = supervise_vehicle(db, vehicle)
+        answer = "Current battery or route confidence is unavailable. Check the vehicle display."
+        if intent == "CURRENT_BATTERY_STATUS" and state["mode"] in {"verified", "estimated"}:
+            answer = f"Planning range estimate: {state['range_lower_km']:.0f} km after reserve."
+        return {"intent": intent, "answer": answer, "tools_called": ["prediction_supervisor"],
+                "orchestrator_agent": "driver_copilot_orchestrator", "specialist_agent": specialist_agent,
+                "grounded_evidence": [], "confidence": 0.5 if state["can_authorize"] else 0,
+                "escalated": False, "supervision": state}
     registry = AIToolRegistry(db, user, feature="assistant")
     calls: list[ToolResult] = []
     if intent in {"CURRENT_BATTERY_STATUS", "CAN_REACH_DESTINATION", "WHY_BATTERY_DRAINING"}:

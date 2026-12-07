@@ -68,6 +68,7 @@ def ingest_evify_payload(
     user: User | None = None,
     commit: bool = True,
 ) -> tuple[Telemetry, Any | None]:
+    latch_reported_fault(db, payload, user=user)
     normalized = validate_core_inputs(payload)
     if not normalized["vehicle_code"]:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing Evify vehicle registration")
@@ -138,6 +139,8 @@ def ingest_evify_payloads_bulk(
     *,
     user: User | None = None,
 ) -> list[Telemetry]:
+    for payload in payloads:
+        latch_reported_fault(db, payload, user=user)
     normalized_rows = [validate_core_inputs(payload) for payload in payloads]
     missing_vehicle = next((row for row in normalized_rows if not row["vehicle_code"]), None)
     if missing_vehicle is not None:
@@ -259,3 +262,22 @@ def ingest_evify_payloads_bulk(
         update_wait_event(db, row)
         maybe_create_charging_alert(db, row) or maybe_create_driver_risk_alert(db, row)
     return result_rows
+
+
+def latch_reported_fault(db, payload, *, user=None):
+    """Retain safety evidence even when the rest of a packet cannot be ingested."""
+    from app.services.evify_adapter import _can_dict, _selected_temp_max, observed_bool
+    from app.services.prediction_supervisor import utcnow
+    temperature = _selected_temp_max(payload, _can_dict(payload))
+    fault = observed_bool(payload.get("bms_fault_active")) is True
+    if not fault and (temperature is None or temperature < get_settings().supervisor_hot_battery_c):
+        return
+    code = payload.get("RegNo") or payload.get("VehicleId") or payload.get("vehicle_id") or payload.get("vehicleCode")
+    vehicle = db.query(Vehicle).filter(Vehicle.vehicle_code == code).first()
+    if vehicle is None:
+        return
+    if user and user.role != "trickee_admin" and vehicle.fleet_id != user.fleet_id:
+        raise HTTPException(403, "Vehicle belongs to another fleet")
+    vehicle.safety_hold_reason = "reported_battery_fault" if fault else "hot_battery"
+    vehicle.safety_hold_at = utcnow()
+    db.commit()

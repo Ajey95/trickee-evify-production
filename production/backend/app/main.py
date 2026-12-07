@@ -8,6 +8,7 @@ from app.routers import admin, alerts, assistant, auth, battery, chargers, drive
 from app.services.ai_engine import FEATURE_COLS, SEQ_LEN, ai_engine
 from app.services.security import SecurityMiddleware, http_exception_handler, unhandled_exception_handler
 from app.services.ws_manager import manager
+from app.services.decision_latency import DecisionLatencyMiddleware
 
 settings = get_settings()
 logging.basicConfig(
@@ -18,6 +19,7 @@ logging.basicConfig(
 app = FastAPI(title=settings.app_name, version="1.0.0")
 
 app.add_middleware(SecurityMiddleware)
+app.add_middleware(DecisionLatencyMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origin_list,

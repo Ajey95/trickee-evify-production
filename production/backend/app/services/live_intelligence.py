@@ -6,6 +6,9 @@ from typing import Any
 from sqlalchemy import and_, desc, func
 from sqlalchemy.orm import Session
 
+from app.services.guarded_decisions import guarded_route_scores, guarded_charging_decision, evidence
+from app.services.decision_latency import decision_latency
+
 from app.models import Driver, NudgeEvent, Telemetry, User, Vehicle, WaitEvent
 from app.services.alert_service import CHARGERS
 from app.services.access import assert_driver_access
@@ -311,58 +314,28 @@ def live_driver_decision(
     order_context: dict[str, Any] | None = None,
     persist_nudge: bool = False,
 ) -> dict[str, Any]:
-    profile = live_driver_profile(db, driver)
+    from time import perf_counter
+    started = perf_counter()
     latest = _latest_driver_row(db, driver)
-    personalized_range = _personalized_range(db, latest, driver, profile)
-    profile["personalized_range"] = personalized_range
-
-    wait = classify_wait(latest, order_context=order_context) if latest else None
-    charging = _charging_recommendation(latest, profile, wait, order_context)
-    route = _route_recommendation(latest, destination, profile, float(driver.personal_factor or 1.1))
-    nudge_message = (
-        route["message"]
-        if route.get("status") == "charge_first"
-        else charging["message"]
-        if charging["action"] != "continue_delivery"
-        else route["message"]
-    )
-
-    if persist_nudge and latest and driver.id:
-        db.add(
-            NudgeEvent(
-                driver_id=driver.id,
-                vehicle_id=latest.vehicle_id,
-                nudge_type="live_personalization",
-                channel="dashboard",
-                message=nudge_message,
-                payload={
-                    "archetype": profile.get("archetype"),
-                    "charging": charging,
-                    "route": route,
-                    "personalized_range": personalized_range,
-                    "wait": wait,
-                },
-                status="created",
-                created_at=datetime.utcnow(),
-            )
-        )
+    vehicle = db.get(Vehicle, latest.vehicle_id) if latest else None
+    state = evidence(db, vehicle)
+    origin = {"lat": latest.lat, "lng": latest.lng} if latest and _valid_gps(latest) else None
+    route = guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state)
+    charging = guarded_charging_decision(db, vehicle, origin=origin, destination=destination, supervision=state)
+    message = route["nudge"]["message"] if route["decision_authorized"] else charging["message"]
+    if persist_nudge:
+        db.add(NudgeEvent(driver_id=driver.id, vehicle_id=vehicle.id if vehicle else None,
+                         nudge_type="live_personalization", channel="dashboard", message=message,
+                         payload={"supervision": state, "route": route, "charging": charging}, status="created"))
         db.commit()
-
-    return {
-        "driver_id": driver.id,
-        "driver_code": driver.driver_code,
-        "generated_at": datetime.utcnow().isoformat(),
-        "profile": profile,
-        "personalized_range": personalized_range,
-        "wait_classification": wait,
-        "charging_recommendation": charging,
-        "route_recommendation": route,
-        "driver_nudge": {
-            "channel": "dashboard",
-            "message": nudge_message,
-            "severity": charging.get("urgency", "low"),
-        },
-    }
+    result = {"driver_id": driver.id, "driver_code": driver.driver_code, "generated_at": datetime.utcnow().isoformat(),
+              "profile": {"profile_status": "supervised", "supervision": state},
+              "personalized_range": {"estimated_range_km": state["range_lower_km"], "source": state["source"]},
+              "wait_classification": None, "charging_recommendation": charging, "route_recommendation": route,
+              "driver_nudge": {"channel": "dashboard", "message": message, "severity": "high" if state["mode"] == "fault" else "low"},
+              "supervision": state}
+    decision_latency.observe("live", (perf_counter()-started)*1000)
+    return result
 
 
 def fleet_live_overview(db: Session, user: User, window_minutes: int = 7 * 24 * 60) -> dict[str, Any]:

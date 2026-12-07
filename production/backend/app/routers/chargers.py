@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from starlette.concurrency import run_in_threadpool
+
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -43,18 +45,21 @@ async def charger_recommendation(
         window_seconds=3600,
         subject=f"driver:{payload.driver_id}",
     )
-    driver = assert_driver_access(db, current_user, payload.driver_id)
-    vehicle = assert_vehicle_access(db, current_user, payload.vehicle_id)
-    result = recommend_charger(
-        db,
-        current_user,
-        driver,
-        vehicle,
-        payload.lat,
-        payload.lng,
-        payload.soc,
-        payload.destination_km,
-        payload.available_time_min,
-    )
-    db.commit()
-    return ok(result)
+    def compute():
+        driver = assert_driver_access(db, current_user, payload.driver_id)
+        vehicle = assert_vehicle_access(db, current_user, payload.vehicle_id)
+        result = recommend_charger(
+            db,
+            current_user,
+            driver,
+            vehicle,
+            payload.lat,
+            payload.lng,
+            payload.soc,
+            payload.destination_km,
+            payload.available_time_min,
+        )
+        db.commit()
+        return ok(result)
+
+    return await run_in_threadpool(compute)

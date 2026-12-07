@@ -40,3 +40,22 @@ def test_bad_core_input_rejected_before_single_or_bulk_writes(db_session, bad):
             ingest(db_session, data)
         assert exc.value.status_code == 422
         assert db_session.query(Telemetry).count() == 0
+
+
+def test_rejected_packet_still_latches_reported_battery_fault(db_session):
+    from app.models import Fleet, Vehicle
+    vehicle = Vehicle(fleet=Fleet(name='Fault test', city='Surat'), vehicle_code='V1')
+    db_session.add(vehicle); db_session.commit()
+    with pytest.raises(HTTPException):
+        ingest_evify_payload(db_session, {'RegNo': 'V1', 'eventTime': datetime.utcnow().isoformat(),
+                                          'bms_fault_active': True})
+    db_session.refresh(vehicle)
+    assert vehicle.safety_hold_reason == 'reported_battery_fault'
+
+
+def test_wrong_units_do_not_become_valid_core_measurements():
+    row = normalize_evify_payload({'RegNo': 'V1', 'eventTime': datetime.utcnow().isoformat(),
+                                   'current': '5 V', 'BatteryVoltage': '52 A', 'Speed': '20 rpm'})
+    assert row['current'] is None
+    assert row['battery_voltage'] is None
+    assert row['speed'] is None

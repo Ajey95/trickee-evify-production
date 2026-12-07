@@ -1,3 +1,12 @@
+from starlette.concurrency import run_in_threadpool
+from app.services.prediction_supervisor import supervise_vehicle
+from app.services.decision_latency import decision_latency
+
+from typing import Literal
+from pydantic import BaseModel, Field
+from app.models import SecurityEvent, Telemetry
+from app.services.prediction_supervisor import utcnow, validate_window
+
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
@@ -29,13 +38,30 @@ async def infer_vehicle(
         subject=f"user:{current_user.id}",
     )
     vehicle = assert_vehicle_access(db, current_user, vehicle_id)
+    prediction = None
+    inference_status = "complete"
     try:
-        result = ai_engine.infer_vehicle(db, vehicle)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return ok({"prediction": prediction_dict(result.prediction), "feature_columns": result.feature_columns})
+        result = await run_in_threadpool(ai_engine.infer_vehicle, db, vehicle)
+        prediction = prediction_dict(result.prediction)
+    except ValueError:
+        inference_status = "input_or_output_ineligible"
+    except RuntimeError:
+        inference_status = "model_unavailable"
+    supervision = supervise_vehicle(db, vehicle)
+    if not supervision["can_authorize"]:
+        prediction = None
+    return ok({"prediction": prediction, "supervision": supervision, "inference_status": inference_status})
+
+
+@router.get("/supervisor/metrics")
+def supervisor_metrics(current_user: User = Depends(require_roles("trickee_admin", "fleet_operator"))):
+    return ok(decision_latency.snapshot())
+
+
+@router.get("/{vehicle_id}/status")
+def prediction_status(vehicle_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return ok(supervise_vehicle(db, assert_vehicle_access(db, current_user, vehicle_id)))
+
 
 
 @router.get("/{vehicle_id}/history")
@@ -54,3 +80,33 @@ def prediction_history(
         .all()
     )
     return ok([prediction_dict(row) for row in rows])
+
+
+class SafetyHoldReviewRequest(BaseModel):
+    inspection_confirmed: Literal[True]
+    review_note: str = Field(min_length=15, max_length=500)
+
+
+@router.post("/{vehicle_id}/safety-hold/clear")
+def clear_safety_hold(vehicle_id: str, payload: SafetyHoldReviewRequest,
+                      db: Session = Depends(get_db),
+                      current_user: User = Depends(require_roles("trickee_admin"))):
+    # Check role here too: internal callers must not bypass the dependency.
+    if current_user.role != "trickee_admin":
+        raise HTTPException(403, "Safety review requires an administrator")
+    vehicle = assert_vehicle_access(db, current_user, vehicle_id)
+    rows = list(reversed(db.query(Telemetry).filter(Telemetry.vehicle_id == vehicle.id)
+                         .order_by(Telemetry.recorded_at.desc()).limit(20).all()))
+    reasons = validate_window(rows)
+    if reasons or any((row.input_quality or {}).get("bms_fault_active") is True for row in rows):
+        raise HTTPException(409, "A complete fresh healthy window is required before clearance")
+    if len(payload.review_note.strip()) < 15:
+        raise HTTPException(422, "A meaningful review note is required")
+    previous = vehicle.safety_hold_reason
+    vehicle.safety_hold_reason = None
+    vehicle.safety_reviewed_at = utcnow()
+    db.add(SecurityEvent(user_id=current_user.id, event_type="vehicle_safety_hold_cleared",
+                         event_metadata={"vehicle_id": vehicle.id, "previous_reason": previous,
+                                         "inspection_confirmed": True, "review_note": payload.review_note}))
+    db.commit()
+    return ok({"vehicle_id": vehicle.id, "safety_hold_active": False, "prediction_status": "fresh_prediction_required"})
