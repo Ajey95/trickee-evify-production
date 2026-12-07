@@ -1,3 +1,5 @@
+> Website/backend released on 2026-12-05 at main `9ad676d`, Vercel `dpl_5e1EQcTSsUfAPrPmJmxCyHkE6ASq`, Cloud Run `trickee-backend-earnings1205a` at 100%, migration 0017. See `finance-website-release-2026-12-05.md`. The internal Android APK is now built and startup-tested; see `driver-earnings-android-release-2026-12-07.md`. Public signing, native 16 KB compatibility, real-device/account qualification and real rate-card setup remain pending. Earlier checkpoints below are history.
+
 # Net earnings implementation status — 2026-12-05
 
 - Branch: `codex/driver-net-earnings`, from production main `ac53a5b`; original main checkout preserved.

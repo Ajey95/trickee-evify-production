@@ -28,6 +28,7 @@ if (!(requestedApplicationId in [privateApplicationId, publicApplicationId])) {
     throw new GradleException("Unsupported Trickee application ID: ${requestedApplicationId}")
 }
 def requestedAppLabel = requestedApplicationId == publicApplicationId ? "VRTrickee" : "Trickee"
+def requestedArchitectures = (project.findProperty("reactNativeArchitectures") ?: "armeabi-v7a,arm64-v8a,x86,x86_64").split(",")
 if (requestedApplicationId == publicApplicationId && !hasReleaseSigning) {
     throw new GradleException("Public VRTrickee releases require android/signing.properties")
 }
@@ -42,9 +43,14 @@ android {
         applicationId requestedApplicationId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 10
-        versionName "1.0.9"
+        versionCode 11
+        versionName "1.0.10"
         manifestPlaceholders = [appLabel: requestedAppLabel]
+        // Transitive AARs can contain extra ABIs without Reanimated's runtime.
+        // Package only the architectures selected for the native compilation.
+        ndk {
+            abiFilters(*requestedArchitectures)
+        }
     }
 
     signingConfigs {

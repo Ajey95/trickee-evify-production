@@ -91,3 +91,8 @@ Rollback: disable the finance feature/access, or route traffic to the previous b
 ## 2026-12-05 local net-earnings implementation
 
 The new driver, finance and admin implementation is on `codex/driver-net-earnings`; it is not included in the historical production release above. See `finance-net-earnings-2026-12-05.md` for behavior, admin setup, calculations and verification; `docs/qa/` contains optional local synthetic UI checks. Migration 0017 adds finance-scoped statements, expenses, day declarations and reviewed rate cards. Publish/assign real locality and energy rates before estimates are available. The two input modes do not enable automatic bill retrieval. Native APK packaging remains gated by Gradle repository access, alongside the normal production rollout and device checks.
+
+
+## 2026-12-05 website/backend deployment
+
+The net-earnings backend and website are live at main `9ad676d`. Migration 0017 and all 15 finance tables/RLS/grants were verified in production, and live desktop/phone/public/protected-API checks passed. Automatic bills remain blocked. See `finance-website-release-2026-12-05.md` for exact deployment IDs, the resolved old-revision startup incident and the important rollback limitation. Do not route to the old revision unchanged against schema 0017. Android packaging and reviewed real tariffs remain separate gates.

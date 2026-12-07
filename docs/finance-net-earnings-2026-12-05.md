@@ -1,3 +1,5 @@
+> Deployment update: the backend and website are now live. See `finance-website-release-2026-12-05.md` for verified revisions, migration, live checks and the transition incident. The internal Android APK is now built and startup-tested; see `driver-earnings-android-release-2026-12-07.md` for the artifact and public-release limitations. Real tariff setup remains pending. Earlier checkpoints below are history.
+
 # Driver, finance and admin net earnings — 2026-12-05
 
 ## Implemented behavior
@@ -20,7 +22,7 @@ Amounts remain separated by company-local day, driver owner, currency and source
 
 - No real locality tariffs, electricity prices or vehicle benchmarks have been invented, scraped or published. Admin must supply a dated HTTPS source and publish/assign reviewed cards before local estimates can be used. Card validity covers at most 366 days; publication requires a source review within 90 days.
 - Actual automatic provider bill retrieval remains blocked. Manual declarations, admin-reviewed amounts and locality estimates work independently; there is no newly enabled bill-fetching worker.
-- This branch has not been pushed or deployed for this task. Apply additive migration `0017_finance_economics` in the normal backend release before rolling out the updated website/app. Preserve existing secret references, flags and data; there is no production seed.
+- At the original implementation checkpoint this branch had not yet been pushed or deployed; the subsequent website/backend release is recorded in the linked release document. Apply additive migration `0017_finance_economics` in the normal backend release before rolling out the updated website/app. Preserve existing secret references, flags and data; there is no production seed.
 - SQLite upgrade/downgrade and PostgreSQL DDL/RLS compilation are checked locally. Live PostgreSQL application/concurrency/load qualification remains a release check.
 - Company/driver/vehicle mapping and finance enrollment must be configured. Completion events apply to enrolled trips; no historical operational telemetry is automatically exposed to finance roles.
 - Binary bill uploads, OCR, platform integrations and insurer premium decisions are outside these two input modes.
