@@ -1,3 +1,6 @@
+import time
+from unittest.mock import Mock
+
 import httpx
 import pytest
 
@@ -174,6 +177,30 @@ def test_legacy_or_synthetic_discovery_cannot_verify_a_station(google, monkeypat
     assert_unavailable(result)
     assert result["location"]["place_id"] is None
     assert not google[2]
+
+
+@pytest.fixture
+def short_uptime(monkeypatch):
+    clock = Mock(wraps=time)
+    clock.monotonic.return_value = 10.0
+    monkeypatch.setattr("app.services.external_context.time", clock)
+    return clock
+
+
+def test_nearest_chargers_fetches_on_cache_miss_early_in_host_uptime(google, short_uptime):
+    service, _, requests, _ = google
+    assert service.nearest_chargers(LAT, LNG)[0]["name"] == NAME
+    assert len(requests) == 1
+
+
+def test_nearest_chargers_reuses_a_cached_empty_result(google, short_uptime, monkeypatch):
+    service = google[0]
+    fetch = Mock(return_value=[])
+    monkeypatch.setattr(service, "_fetch_chargers", fetch)
+    assert service.nearest_chargers(LAT, LNG) == []
+    short_uptime.monotonic.return_value = 20.0
+    assert service.nearest_chargers(LAT, LNG) == []
+    fetch.assert_called_once_with(LAT, LNG, 500)
 
 
 def test_station_lookup_ignores_existing_places_cache(google):

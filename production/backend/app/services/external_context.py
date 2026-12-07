@@ -470,9 +470,11 @@ class ExternalContextService:
             ),
             radius_m,
         )
-        cached_at, cached_result = self._charger_cache.get(cache_key, (0.0, []))
-        if time.monotonic() - cached_at < _CHARGER_CACHE_TTL_SECONDS:
-            return cached_result
+        cached = self._charger_cache.get(cache_key)
+        if cached is not None:
+            cached_at, cached_result = cached
+            if time.monotonic() - cached_at < _CHARGER_CACHE_TTL_SECONDS:
+                return cached_result
         persistent_key = self._cache_name("chargers", cache_key)
         persistent = self._read_persistent_cache(persistent_key)
         if persistent is not None:
