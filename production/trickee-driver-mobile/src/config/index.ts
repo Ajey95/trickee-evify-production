@@ -18,7 +18,7 @@ import {Platform} from 'react-native';
 
 /** Hosted backend origin (Cloud Run / custom domain). No trailing slash. */
 const HOSTED_API_ORIGIN =
-  'https://trickee-backend-397358873357.asia-southeast1.run.app';
+  'https://trickee-backend-397358873357.asia-south1.run.app';
 
 /**
  * Flip to true once you have a deployed backend URL. When false, the app talks

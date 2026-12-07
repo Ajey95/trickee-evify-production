@@ -32,9 +32,9 @@ describe('VRTrickee Android release identity', () => {
     );
   });
 
-  test('advances the crash-fixed public candidate for the API 36 submission', () => {
-    expect(appGradle).toContain('versionCode 10');
-    expect(appGradle).toContain('versionName "1.0.9"');
+  test('gives the earnings update a newer installable Android version', () => {
+    expect(appGradle).toContain('versionCode 11');
+    expect(appGradle).toContain('versionName "1.0.10"');
     expect(rootGradle).toContain('compileSdkVersion = 36');
     expect(rootGradle).toContain('targetSdkVersion = 36');
   });

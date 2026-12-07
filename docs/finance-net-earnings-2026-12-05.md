@@ -1,4 +1,4 @@
-> Deployment update: the backend and website are now live. See `finance-website-release-2026-12-05.md` for verified revisions, migration, live checks and the transition incident. The implementation checkpoint below predates that deployment; native Android packaging and real tariff setup remain pending.
+> Deployment update: the backend and website are now live. See `finance-website-release-2026-12-05.md` for verified revisions, migration, live checks and the transition incident. The internal Android APK is now built and startup-tested; see `driver-earnings-android-release-2026-12-07.md` for the artifact and public-release limitations. Real tariff setup remains pending. Earlier checkpoints below are history.
 
 # Driver, finance and admin net earnings — 2026-12-05
 
