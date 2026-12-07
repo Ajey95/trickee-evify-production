@@ -11,6 +11,8 @@ export type ChargingCorrection = {
   kwh: string;
   latitude: string;
   longitude: string;
+  stationDecision?: 'keep' | 'clear';
+  clearMeter?: boolean;
 };
 
 function decimal(value: string, places: number, limit: number) {
@@ -32,6 +34,48 @@ export function meterKwhInput(raw: string) {
   return value;
 }
 
+function chargingReason(raw: string, required: boolean) {
+  const note = raw.trim();
+  if (
+    (required || note) &&
+    (note.length < 3 || note.length > 255 || !/[\p{L}\p{N}]/u.test(note))
+  ) {
+    throw new Error('Enter a reason with at least three characters.');
+  }
+  return note;
+}
+
+export function chargingExpenseAuditNote(sessionId: unknown, note: string) {
+  return sessionId ? chargingReason(note, true) : note;
+}
+
+function coordinatesChanged(
+  receipt: ChargingCostView,
+  form: ChargingCorrection,
+) {
+  return (
+    (form.latitude.trim() &&
+      Number(form.latitude) !== receipt.location.latitude) ||
+    (form.longitude.trim() &&
+      Number(form.longitude) !== receipt.location.longitude)
+  );
+}
+
+export function chargingEstimateReasonRequired(
+  receipt: ChargingCostView,
+  form: ChargingCorrection,
+) {
+  return (
+    ['manual', 'excluded'].includes(receipt.status) ||
+    !!form.clearMeter ||
+    form.stationDecision === 'clear' ||
+    !!coordinatesChanged(receipt, form) ||
+    (!!form.kwh.trim() &&
+      (receipt.energy_source !== 'driver_reported' ||
+        Number(form.kwh) !== receipt.energy_kwh))
+  );
+}
+
 export function chargingCommand(
   receipt: ChargingCostView,
   mode: ChargingCostMode,
@@ -42,9 +86,10 @@ export function chargingCommand(
   if (mode !== 'manual' && receipt.linked_expense_id) {
     throw new Error('Void the linked charging payment in Expenses first.');
   }
-  const note = form.note.trim();
-  if (mode !== 'estimate' && note.length < 3) {
-    throw new Error('Enter a reason with at least three characters.');
+  if (mode === 'estimate' && !receipt.can_estimate) {
+    throw new Error(
+      'Refreshing an estimate requires the current finance enrollment.',
+    );
   }
   const body: Record<string, unknown> = {
     asset_id: receipt.asset_id,
@@ -53,7 +98,7 @@ export function chargingCommand(
     expected_revision: receipt.revision,
     mode,
   };
-  if (note) body.note = note;
+
   if (mode === 'manual') {
     const amount = form.amount.trim();
     if (!decimal(amount, 2, 999999999999.99)) {
@@ -62,8 +107,18 @@ export function chargingCommand(
     body.amount = amount;
   }
   if (mode !== 'exclude') {
-    const kwh = meterKwhInput(form.kwh);
+    const kwh = form.clearMeter ? null : meterKwhInput(form.kwh);
     if (kwh !== undefined) body.charged_kwh = kwh;
+    if (form.stationDecision === 'clear') {
+      body.station_name = null;
+      body.station_place_id = null;
+    } else if (form.stationDecision === 'keep' && receipt.location.place_id) {
+      body.station_place_id = receipt.location.place_id;
+    } else if (receipt.location.place_id && coordinatesChanged(receipt, form)) {
+      throw new Error(
+        'Confirm or remove the recorded station identity when correcting coordinates.',
+      );
+    }
     const lat = form.latitude.trim();
     const lng = form.longitude.trim();
     if (lat || lng) {
@@ -80,6 +135,11 @@ export function chargingCommand(
       body.longitude = Number(lng);
     }
   }
+  const note = chargingReason(
+    form.note,
+    mode !== 'estimate' || chargingEstimateReasonRequired(receipt, form),
+  );
+  if (note) body.note = note;
   if (mode === 'estimate' && ['manual', 'excluded'].includes(receipt.status)) {
     body.replace_manual = true;
   }

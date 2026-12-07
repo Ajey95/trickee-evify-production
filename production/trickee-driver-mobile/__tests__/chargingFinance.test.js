@@ -14,6 +14,7 @@ const receipt = {
   revision: 0,
   asset_id: 'asset-a',
   can_edit: true,
+  can_estimate: true,
   owner_key: 'driver-a',
   currency: 'INR',
   local_date: '2026-12-07',
@@ -60,7 +61,7 @@ test('refreshing an estimate sends no amount and explicitly restores an excluded
     chargingCommand(
       {...receipt, status: 'excluded'},
       'estimate',
-      form,
+      {...form, note: 'Confirmed this charging stop'},
       'restore-1',
     ),
   ).toMatchObject({
@@ -236,4 +237,51 @@ test('charging-end SOC must be in the active session even when a pre-start vehic
     location: {lat: 9.97, lng: 76.28},
     soc: 35,
   });
+});
+
+test('a plain refresh preserves SOC evidence while user meter corrections need a reason', () => {
+  const soc = {
+    ...receipt,
+    can_estimate: true,
+    energy_source: 'battery_capacity_soc',
+    energy_kwh: 2.5,
+  };
+  expect(
+    chargingCommand(soc, 'estimate', form, 'refresh').body,
+  ).not.toHaveProperty('charged_kwh');
+  expect(() =>
+    chargingCommand(soc, 'estimate', {...form, kwh: '2.5'}, 'meter'),
+  ).toThrow(/reason/i);
+  expect(() =>
+    chargingCommand(
+      {...soc, can_estimate: false},
+      'estimate',
+      form,
+      'historical',
+    ),
+  ).toThrow(/enrollment/i);
+});
+
+test('clearing a mistaken station does not require a replacement location', () => {
+  expect(
+    chargingCommand(
+      receipt,
+      'estimate',
+      {
+        ...form,
+        stationDecision: 'clear',
+        note: 'Incorrect saved station',
+      },
+      'clear-station',
+    ).body,
+  ).toMatchObject({station_name: null, station_place_id: null});
+});
+
+test('a linked payment requires a meaningful expense note', () => {
+  const {chargingExpenseAuditNote} = require('../src/services/chargingFinance');
+  expect(() => chargingExpenseAuditNote('session-a', '   ')).toThrow(/reason/i);
+  expect(chargingExpenseAuditNote('session-a', '   Duplicate charge  ')).toBe(
+    'Duplicate charge',
+  );
+  expect(chargingExpenseAuditNote(undefined, '')).toBe('');
 });

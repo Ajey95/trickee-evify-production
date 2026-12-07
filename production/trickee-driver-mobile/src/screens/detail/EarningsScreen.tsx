@@ -52,6 +52,7 @@ import type {
 } from '../../services/economicsTypes';
 import {ApiError} from '../../services/api';
 import {
+  chargingExpenseAuditNote,
   chargingExpenseOptions,
   linkedChargingExpense,
   scopedChargingSessions,
@@ -687,6 +688,7 @@ function DriverDayReview({
     [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const linkedId = editing?.charging_session_id;
+  const linkedPayment = !!(linkedId || (category === 'charging' && chargingId));
   const availableCharges = chargingExpenseOptions(charges, editing?.entry_id);
   const base = {asset_id: asset.id, local_date: day, currency};
   async function save(
@@ -708,13 +710,18 @@ function DriverDayReview({
         ) {
           throw new Error('Select an available completed charge for this day.');
         }
+        const link = linkedChargingExpense(
+          String(body.category),
+          chargingId,
+          linkedId,
+          body.is_void === true,
+        );
         body = {
           ...body,
-          ...linkedChargingExpense(
-            String(body.category),
-            chargingId,
-            linkedId,
-            body.is_void === true,
+          ...link,
+          note: chargingExpenseAuditNote(
+            link.charging_session_id,
+            String(body.note ?? ''),
           ),
         };
       }
@@ -845,7 +852,11 @@ function DriverDayReview({
         numeric
       />
       <EarningsField
-        label="Receipt / expense note"
+        label={
+          linkedPayment
+            ? 'Linked payment correction reason'
+            : 'Receipt / expense note'
+        }
         value={note}
         onChange={setNote}
       />
@@ -884,7 +895,7 @@ function DriverDayReview({
                         expected_revision: editing.revision,
                         category: editing.category,
                         amount: String(editing.amount),
-                        note: editing.note,
+                        note: linkedId ? note : editing.note,
                         is_void: true,
                       });
                     },
@@ -914,7 +925,7 @@ function DriverDayReview({
           onPress={() => {
             setEditing(expense);
             setAmount(String(expense.amount));
-            setNote(expense.note);
+            setNote(expense.charging_session_id ? '' : expense.note);
             setCategory(expense.category);
             setChargingId(expense.charging_session_id || '');
           }}>

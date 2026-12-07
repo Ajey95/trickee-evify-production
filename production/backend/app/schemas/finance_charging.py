@@ -12,6 +12,11 @@ Currency = Annotated[str, Field(pattern="^[A-Z]{3}$")]
 Station = Annotated[str, Field(min_length=1, max_length=255)]
 
 
+def has_charging_reason(note: str | None) -> bool:
+    value = (note or "").strip()
+    return len(value) >= 3 and any(char.isalnum() for char in value)
+
+
 class ChargingCostCommand(Strict):
     asset_id: str
     partner_id: str | None = None
@@ -31,7 +36,9 @@ class ChargingCostCommand(Strict):
 
     @model_validator(mode="after")
     def check_command(self):
-        if (self.latitude is None) != (self.longitude is None):
+        if (self.latitude is None) != (self.longitude is None) or len(
+            self.model_fields_set & {"latitude", "longitude"}
+        ) == 1:
             raise ValueError("Supply both charging coordinates")
         if self.mode == "manual" and self.amount is None:
             raise ValueError("Supply the amount paid")
@@ -121,6 +128,7 @@ class ChargingCostView(Strict):
     reason: str | None
     correction_note: str | None
     can_edit: bool
+    can_estimate: bool
     tariff_id: str | None
     google_search_html: None = None
     linked_expense_id: str | None = None

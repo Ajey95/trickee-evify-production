@@ -42,15 +42,11 @@ def read_charge(
 ):
     scope = driver_scope(db, user, asset_id)
     row = require_receipt(db, scope, asset_id, session_id, user)
-    return ok(
-        receipt_view(
-            row,
-            enrolled(
-                db.get(FinanceAsset, asset_id),
-                db.get(MobileChargingSession, session_id),
-            ),
-        )
+    current = enrolled(
+        db.get(FinanceAsset, asset_id),
+        db.get(MobileChargingSession, session_id),
     )
+    return ok(receipt_view(row, current, current))
 
 
 @driver.post("/charging/{session_id}", response_model=ApiResponse[ChargingCostView])

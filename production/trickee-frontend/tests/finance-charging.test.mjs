@@ -14,7 +14,7 @@ const row = {
 const receipt = {
   session_id: "session-a", asset_id: "vehicle-a", owner_key: "historical-driver",
   local_date: "2026-12-07", currency: "INR", revision: 0, status: "unavailable",
-  can_edit: true,
+  can_edit: true, can_estimate: true,
 };
 const chargeDraft = {
   mode: "manual", amount: "0", charged_kwh: "", latitude: "", longitude: "",
@@ -219,4 +219,40 @@ test("leaving a company cancels a pending request before it can use a later sess
   gate.close();
   await outcome;
   assert.equal(job.isCurrent(), false);
+});
+
+test("selecting a tariff cannot inject another station identity", () => {
+  const station = { ...receipt, can_estimate: true, location: { place_id: "station-a" } };
+  const tariffs = [{ id: "matched", station_place_id: "station-a" }, { id: "other", station_place_id: "station-b" }];
+  const draft = { ...chargeDraft, mode: "estimate", tariff_id: "other" };
+  assert.throws(() => charging.chargingCorrection("trickee_admin", "company-a", station, draft, tariffs), /station/i);
+  const unchanged = charging.chargingCorrection("trickee_admin", "company-a", station, { ...draft, tariff_id: "matched" }, tariffs);
+  assert.equal(unchanged.tariff_id, "matched");
+  assert.equal(Object.hasOwn(unchanged, "station_place_id"), false);
+});
+
+test("a plain refresh keeps recorded evidence while a clear is explicit and audited", () => {
+  const soc = { ...receipt, can_estimate: true, location: {}, energy_source: "battery_capacity_soc", energy_kwh: 2.5 };
+  const draft = { ...chargeDraft, mode: "estimate", note: "", amount: "" };
+  assert.deepEqual(charging.chargingCorrection("trickee_admin", "company-a", soc, draft), {
+    asset_id: "vehicle-a", partner_id: "company-a", currency: "INR", expected_revision: 0, mode: "estimate",
+  });
+  assert.throws(() => charging.chargingCorrection("trickee_admin", "company-a", soc, { ...draft, charged_kwh: "2.5" }), /reason/i);
+  assert.throws(() => charging.chargingCorrection("trickee_admin", "company-a", { ...soc, can_estimate: false }, draft), /enrollment/i);
+  const clear = charging.chargingCorrection("trickee_admin", "company-a", soc, {
+    ...draft, clear_meter: true, clear_station: true, clear_position: true, tariff_id: null, note: "Wrong inputs",
+  });
+  assert.equal(clear.charged_kwh, null);
+  assert.equal(clear.tariff_id, null);
+  assert.equal(clear.station_place_id, null);
+  assert.equal(clear.station_name, null);
+  assert.equal(clear.latitude, null);
+  assert.equal(clear.longitude, null);
+});
+
+test("linked payment submit and void require a fresh explanation while standalone payments may omit it", () => {
+  assert.throws(() => charging.expenseAuditNote("session", "   "), /reason/i);
+  assert.throws(() => charging.expenseAuditNote("session", "..."), /reason/i);
+  assert.equal(charging.expenseAuditNote("session", "  Duplicate receipt  "), "Duplicate receipt");
+  assert.equal(charging.expenseAuditNote(undefined, ""), "");
 });

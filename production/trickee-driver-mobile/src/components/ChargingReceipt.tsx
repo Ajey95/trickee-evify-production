@@ -2,12 +2,14 @@ import React, {useRef, useState} from 'react';
 import {Alert, Linking, Text, TouchableOpacity, View} from 'react-native';
 import {
   EarningsButton,
+  EarningsChoice,
   EarningsField,
   earningMoney,
   earningsStyles as s,
 } from './EarningsControls';
 import {
   chargingCommand,
+  chargingEstimateReasonRequired,
   type ChargingCorrection,
 } from '../services/chargingFinance';
 import {
@@ -113,6 +115,8 @@ export function ChargingReceipt({
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const {location, currency} = receipt;
+  const reasonRequired =
+    mode !== 'estimate' || chargingEstimateReasonRequired(receipt, form);
   const paymentsLocked = !!receipt.linked_expense_id;
   const searchLocation =
     [location.station_name, location.area].filter(Boolean).join(' ') ||
@@ -265,6 +269,11 @@ export function ChargingReceipt({
               before refreshing or excluding this charge.
             </Text>
           )}
+          {!receipt.can_estimate && (
+            <Text style={s.small}>
+              Refreshing an estimate requires the current finance enrollment.
+            </Text>
+          )}
           {pending && (
             <Text style={s.accent}>
               Charging change saved on this device. See Saved submissions.
@@ -282,7 +291,9 @@ export function ChargingReceipt({
                   ? 'Restore estimate'
                   : 'Refresh estimate'
               }
-              disabled={pending || busy || paymentsLocked}
+              disabled={
+                pending || busy || paymentsLocked || !receipt.can_estimate
+              }
               onPress={() => open('estimate')}
             />
             {receipt.status !== 'excluded' && (
@@ -305,12 +316,46 @@ export function ChargingReceipt({
               )}
               {mode !== 'exclude' && (
                 <>
-                  <EarningsField
-                    label="Purchased meter kWh (optional)"
-                    value={form.kwh}
-                    onChange={field('kwh')}
-                    numeric
-                  />
+                  {!form.clearMeter && (
+                    <EarningsField
+                      label="Purchased meter kWh (optional)"
+                      value={form.kwh}
+                      onChange={field('kwh')}
+                      numeric
+                    />
+                  )}
+                  {receipt.energy_source === 'driver_reported' && (
+                    <EarningsChoice
+                      label="Reported meter reading"
+                      value={form.clearMeter ? 'clear' : 'keep'}
+                      onChange={value =>
+                        setForm(previous => ({
+                          ...previous,
+                          clearMeter: value === 'clear',
+                        }))
+                      }
+                      options={[
+                        {value: 'keep', label: 'Keep or correct'},
+                        {value: 'clear', label: 'Clear reading'},
+                      ]}
+                    />
+                  )}
+                  {(location.place_id || location.station_name) && (
+                    <EarningsChoice
+                      label="Recorded station identity"
+                      value={form.stationDecision ?? ''}
+                      onChange={value =>
+                        setForm(previous => ({
+                          ...previous,
+                          stationDecision: value === 'keep' ? 'keep' : 'clear',
+                        }))
+                      }
+                      options={[
+                        {value: 'keep', label: 'Confirm recorded station'},
+                        {value: 'clear', label: 'Remove station details'},
+                      ]}
+                    />
+                  )}
                   <Text style={s.small}>
                     Leave coordinates blank to keep the recorded location.
                     Changes apply to the cost record.
@@ -329,9 +374,9 @@ export function ChargingReceipt({
               )}
               <EarningsField
                 label={
-                  mode === 'estimate'
-                    ? 'Correction reason (optional)'
-                    : 'Correction reason'
+                  reasonRequired
+                    ? 'Correction reason'
+                    : 'Correction reason (optional)'
                 }
                 value={form.note}
                 onChange={field('note')}

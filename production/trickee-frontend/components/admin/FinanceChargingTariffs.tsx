@@ -197,6 +197,9 @@ export function FinanceChargingTariffs({ partnerId, timezone }: { partnerId: str
         <ul className="grid gap-3 sm:grid-cols-2">
           {tariffs?.map((tariff) => {
             const source = httpsLink(tariff.source_url);
+            const stationMap = tariff.station_place_id
+              ? new URLSearchParams({ api: "1", query: tariff.name, query_place_id: tariff.station_place_id })
+              : null;
             const activeLabel = !tariff.is_active ? "Retired" : tariff.valid_to < today ? "Expired" : tariff.valid_from > today ? "Scheduled" : "Published";
             return (
               <li key={tariff.id} className="space-y-2 rounded-xl border border-bg-border p-4 text-sm">
@@ -210,6 +213,9 @@ export function FinanceChargingTariffs({ partnerId, timezone }: { partnerId: str
                 <p>{moneyText(tariff.unit_price_per_kwh, tariff.currency, 4)}/kWh · {moneyText(tariff.session_fee, tariff.currency)} fixed fee · {Number((tariff.charging_efficiency * 100).toFixed(4))}% efficiency</p>
                 <p className="text-xs text-text-dim">Valid {tariff.valid_from} to {tariff.valid_to}</p>
                 {source && <a className="text-xs text-accent-teal underline-offset-2 hover:underline" href={source} target="_blank" rel="noopener noreferrer">Operator source · reviewed {tariff.source_checked_on}</a>}
+                {stationMap && (
+                  <a className="block text-xs text-accent-teal underline-offset-2 hover:underline" href={`https://www.google.com/maps/search/?${stationMap}`} target="_blank" rel="noopener noreferrer">Verify station in Maps</a>
+                )}
                 {tariff.is_active && (
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button type="button" className={chargingButton} disabled={busy} onClick={() => startPublication(tariff)}>Replace tariff</button>

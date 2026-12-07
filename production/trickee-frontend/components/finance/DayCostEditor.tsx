@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { useFinanceSubmission } from "@/hooks/useFinanceSubmission";
-import { availableChargingSessions, chargingLocationLabel, chargingStatusLabels, expenseChargingLink } from "@/lib/finance-charging";
+import { availableChargingSessions, chargingLocationLabel, chargingStatusLabels, expenseAuditNote, expenseChargingLink } from "@/lib/finance-charging";
 import type { ChargingCost } from "@/types/finance-charging";
 import { economicsApi, moneyText } from "@/lib/finance-economics";
 import type { DailyEconomics, WorkExpense } from "@/types/finance-economics";
@@ -26,7 +26,7 @@ export function DayCostEditor({
   const initialExpense = row.expenses.find((item) => item.entry_id === selectedExpenseId);
   const [category, setCategory] = useState<WorkExpense["category"]>(initialExpense?.category ?? "toll"),
     [amount, setAmount] = useState(initialExpense ? String(initialExpense.amount) : ""),
-    [note, setNote] = useState(initialExpense?.note ?? ""),
+    [note, setNote] = useState(initialExpense?.charging_session_id ? "" : initialExpense?.note ?? ""),
     [editing, setEditing] = useState<WorkExpense | null>(initialExpense ?? null),
     [sessionId, setSessionId] = useState(initialExpense?.charging_session_id ?? "");
   const [earnings, setEarnings] = useState(!!row.coverage.earnings_complete),
@@ -37,6 +37,7 @@ export function DayCostEditor({
   const { busy, error, submit } = useFinanceSubmission();
   const reviewHeading = useRef<HTMLHeadingElement>(null);
   const activeLink = editing?.charging_session_id;
+  const linkedPayment = !!(activeLink || (category === "charging" && sessionId));
   const linkedReceipt = chargingSessions.find((item) => item.session_id === activeLink);
   const availableSessions = availableChargingSessions(chargingSessions, row, editing);
 
@@ -55,7 +56,7 @@ export function DayCostEditor({
   function selectExpense(item: WorkExpense | null) {
     setEditing(item);
     setAmount(item ? String(item.amount) : "");
-    setNote(item?.note ?? "");
+    setNote(item?.charging_session_id ? "" : item?.note ?? "");
     setCategory(item?.category ?? "toll");
     setSessionId(item?.charging_session_id ?? "");
   }
@@ -72,7 +73,7 @@ export function DayCostEditor({
           expected_revision: editing?.revision ?? 0,
           category: submittedCategory,
           amount: voided && editing ? String(editing.amount) : amount,
-          note: voided && editing ? editing.note : note,
+          note: expenseAuditNote(session, voided && editing && !session ? editing.note : note),
           is_void: voided,
           ...(session ? { charging_session_id: session } : {}),
         };
@@ -153,8 +154,10 @@ export function DayCostEditor({
             />
           </label>
           <label className="block text-xs text-text-dim">
-            Receipt or explanation
+            {linkedPayment ? "Reason for recording, correcting or voiding this payment" : "Receipt or explanation"}
             <input
+              required={linkedPayment}
+              minLength={linkedPayment ? 3 : undefined}
               maxLength={255}
               className={inputClass + " mt-1"}
               value={note}

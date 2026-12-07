@@ -3,6 +3,7 @@ import type {
   ChargingCostCommand,
   ChargingLocation,
   ChargingPurchaseFields,
+  ChargingTariff,
   ChargingTariffCommand,
 } from "../types/finance-charging";
 import type { DailyEconomics, WorkExpense } from "../types/finance-economics";
@@ -152,7 +153,7 @@ function stationReference(raw: string) {
 export function chargingReason(raw: string, optional = false) {
   const note = raw.trim();
   if (optional && !note) return undefined;
-  if (note.length < 3 || note.length > 255) throw new Error("Enter a reason between 3 and 255 characters.");
+  if (note.length < 3 || note.length > 255 || !/[\p{L}\p{N}]/u.test(note)) throw new Error("Enter a reason between 3 and 255 characters.");
   return note;
 }
 
@@ -164,7 +165,10 @@ export type ChargingCorrectionDraft = {
   longitude: string;
   station_name: string;
   station_reference: string;
-  tariff_id: string;
+  tariff_id: string | null;
+  clear_station?: boolean;
+  clear_meter?: boolean;
+  clear_position?: boolean;
   note: string;
   replace_manual: boolean;
 };
@@ -173,11 +177,44 @@ export function canCorrectCharging(role: string | undefined, receipt: ChargingCo
   return role === "trickee_admin" && receipt.can_edit;
 }
 
+export function expenseAuditNote(sessionId: string | undefined, note: string) {
+  return sessionId ? chargingReason(note) ?? "" : note;
+}
+
+export function chargingTariffOptions(
+  tariffs: ChargingTariff[],
+  receipt: ChargingCost,
+  draft: ChargingCorrectionDraft,
+) {
+  let station: string | null | undefined = draft.clear_station ? null : receipt.location?.place_id;
+  if (draft.station_reference.trim()) {
+    try {
+      station = stationReference(draft.station_reference);
+    } catch {
+      station = undefined;
+    }
+  }
+  return tariffs.filter((tariff) => station ? tariff.station_place_id === station : !tariff.station_place_id);
+}
+
+export function estimateReasonRequired(receipt: ChargingCost, draft: ChargingCorrectionDraft) {
+  const location = receipt.location;
+  return ["excluded", "manual"].includes(receipt.status) ||
+    !!draft.clear_station || !!draft.clear_meter || !!draft.clear_position || draft.tariff_id !== "" ||
+    (!!draft.latitude.trim() && Number(draft.latitude) !== location?.latitude) ||
+    (!!draft.longitude.trim() && Number(draft.longitude) !== location?.longitude) ||
+    (!!draft.station_name.trim() && draft.station_name.trim() !== location?.station_name) ||
+    (!!draft.station_reference.trim() && draft.station_reference.trim() !== location?.place_id) ||
+    (!!draft.charged_kwh.trim() &&
+      (receipt.energy_source !== "driver_reported" || Number(draft.charged_kwh) !== receipt.energy_kwh));
+}
+
 export function chargingCorrection(
   role: string | undefined,
   partnerId: string,
   receipt: ChargingCost,
   draft: ChargingCorrectionDraft,
+  tariffs: ChargingTariff[] = [],
 ): Omit<ChargingCostCommand, "action_id"> {
   if (!partnerId || !canCorrectCharging(role, receipt)) {
     throw new Error("This charging receipt is read-only.");
@@ -185,32 +222,48 @@ export function chargingCorrection(
   if (draft.mode !== "manual" && receipt.linked_expense_id) {
     throw new Error("Void the linked payment before changing the estimate.");
   }
+  if (draft.mode === "estimate" && !receipt.can_estimate) {
+    throw new Error("Automatic estimates require the original driver and vehicle to be in the current enrollment.");
+  }
   const replacesDecision = draft.mode === "estimate" && ["excluded", "manual"].includes(receipt.status);
   if (replacesDecision && !draft.replace_manual) {
     throw new Error("Confirm that this estimate can replace the prior decision.");
   }
-  const note = chargingReason(draft.note, draft.mode === "estimate");
   const base = {
     partner_id: partnerId,
     asset_id: receipt.asset_id,
     expected_revision: receipt.revision,
     currency: receipt.currency,
     mode: draft.mode,
-    ...(note ? { note } : {}),
   };
-  if (draft.mode === "exclude") return base;
+  if (draft.mode === "exclude") return { ...base, note: chargingReason(draft.note) };
+  const coordinates = draft.clear_position
+    ? { latitude: null, longitude: null }
+    : position(draft.latitude.trim(), draft.longitude.trim());
   const place = stationReference(draft.station_reference);
   const station = draft.station_name.trim();
   if (station.length > 255) throw new Error("Enter a station name up to 255 characters.");
   const charged = draft.charged_kwh.trim() &&
     decimal(draft.charged_kwh, "meter energy in kWh", 0, 10000, 6);
+  if (draft.tariff_id && !chargingTariffOptions(tariffs, receipt, draft).some((item) => item.id === draft.tariff_id)) {
+    throw new Error("Confirm a matching station reference before applying this tariff.");
+  }
+  const location = receipt.location;
+  if (location?.place_id && !place && !draft.clear_station &&
+      ((station && station !== location.station_name) ||
+       (coordinates.latitude !== undefined &&
+        (coordinates.latitude !== location.latitude || coordinates.longitude !== location.longitude)))) {
+    throw new Error("Confirm or clear the station reference when changing the financial location.");
+  }
+  const note = chargingReason(draft.note, draft.mode === "estimate" && !estimateReasonRequired(receipt, draft));
   return {
     ...base,
-    ...position(draft.latitude.trim(), draft.longitude.trim()),
-    ...(charged ? { charged_kwh: charged } : {}),
-    ...(station ? { station_name: station } : {}),
-    ...(place ? { station_place_id: place } : {}),
-    ...(draft.tariff_id ? { tariff_id: draft.tariff_id } : {}),
+    ...coordinates,
+    ...(note ? { note } : {}),
+    ...(draft.clear_meter ? { charged_kwh: null } : charged ? { charged_kwh: charged } : {}),
+    ...(station ? { station_name: station } : draft.clear_station ? { station_name: null } : {}),
+    ...(place ? { station_place_id: place } : draft.clear_station ? { station_place_id: null } : {}),
+    ...(draft.tariff_id !== "" ? { tariff_id: draft.tariff_id } : {}),
     ...(replacesDecision ? { replace_manual: true } : {}),
     ...(draft.mode === "manual" ? { amount: decimal(draft.amount, "payment amount", 0, 999999999999.99, 2) } : {}),
   };

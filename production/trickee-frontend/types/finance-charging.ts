@@ -32,6 +32,7 @@ export type ChargingCost = {
   reason: string | null;
   correction_note: string | null;
   can_edit: boolean;
+  can_estimate: boolean;
   tariff_id: string | null;
   linked_expense_id?: string | null;
 };
@@ -81,12 +82,12 @@ export type ChargingCostCommand = {
   currency: string;
   mode: "estimate" | "manual" | "exclude";
   amount?: string;
-  charged_kwh?: string;
-  tariff_id?: string;
-  station_name?: string;
-  station_place_id?: string;
-  latitude?: number;
-  longitude?: number;
+  charged_kwh?: string | null;
+  tariff_id?: string | null;
+  station_name?: string | null;
+  station_place_id?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   note?: string;
   replace_manual?: boolean;
 };

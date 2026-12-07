@@ -72,8 +72,11 @@ def purchase_snapshot(db, scope, asset, driver_id, start_date, end_date):
             payments.append(payment)
         else:
             row = row or initial_receipt(partner, asset.id, session)
-            can_edit = scope.is_admin or bool(driver_id and enrolled(asset, session))
-            receipts.append((row, session, receipt_view(row, can_edit)))
+            current = enrolled(asset, session)
+            can_edit = scope.is_admin or bool(driver_id and current)
+            receipts.append(
+                (row, session, receipt_view(row, can_edit, can_edit and current))
+            )
     receipts.sort(key=lambda entry: (entry[1].ended_at, entry[1].id))
     return receipts, payments
 

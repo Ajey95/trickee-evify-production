@@ -58,6 +58,7 @@ export type ChargingCostView = {
   reason: string | null;
   correction_note: string | null;
   can_edit: boolean;
+  can_estimate: boolean;
   tariff_id: string | null;
   linked_expense_id?: string | null;
 };

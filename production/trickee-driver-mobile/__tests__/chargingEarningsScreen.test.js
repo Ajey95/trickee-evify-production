@@ -72,6 +72,7 @@ function result(id, driver, start, end, station) {
     charging_efficiency: 1,
     source: 'reviewed_tariff',
     can_edit: true,
+    can_estimate: true,
     location: {area: 'Kochi', station_name: station},
   };
   return {
@@ -186,6 +187,9 @@ test('the expense form sends the selected completed charging session with the pa
     });
     await act(async () => {
       labeled(view, 'Expense amount').props.onChange('25');
+      labeled(view, 'Linked payment correction reason').props.onChange(
+        'Meter receipt',
+      );
     });
     await act(async () => {
       labeled(view, 'Save expense').props.onPress();
@@ -244,6 +248,9 @@ test.each([
         });
         await act(async () => {
           labeled(view, 'Expense amount').props.onChange('25');
+          labeled(view, 'Linked payment correction reason').props.onChange(
+            'Meter receipt',
+          );
         });
       }
       // The form first reads waiting entries. Hold the following read inside the real append.

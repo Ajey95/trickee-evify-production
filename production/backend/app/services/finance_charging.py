@@ -12,8 +12,14 @@ from app.models import (
 )
 from app.models.finance import FinanceAsset, FinancePartner, FinanceEarningsOutbox
 from app.models.finance_economics import FinanceExpense
+from app.schemas.finance_charging import has_charging_reason
 from app.schemas.finance_economics import ExpenseCommand
-from app.services.charging_evidence import empty_basis, estimate, location_view
+from app.services.charging_evidence import (
+    empty_basis,
+    estimate,
+    location_view,
+    purchased_energy,
+)
 from app.services.charging_tariffs import select_tariff
 from app.services import charging_price_lookup
 from app.services.finance_access import FinanceScope
@@ -160,14 +166,35 @@ def pricing_inputs_changed(basis, inputs):
     )
 
 
+POSITION_FIELDS = {"latitude", "longitude", "station_name"}
+CHARGING_INPUT_FIELDS = POSITION_FIELDS | {
+    "station_place_id",
+    "charged_kwh",
+    "tariff_id",
+    "currency",
+}
+
+
+def changed_inputs(before, after, fields=CHARGING_INPUT_FIELDS):
+    return any(before.get(field) != after.get(field) for field in fields)
+
+
 def manual_pricing_basis(db, partner, asset, charge, row, inputs):
     previous = (row.payment or {}).get("pricing_basis") or row.basis
-    if pricing_inputs_changed(previous, inputs):
+    pricing_fields = CHARGING_INPUT_FIELDS - {"charged_kwh"}
+    if changed_inputs(row.inputs, inputs, pricing_fields) or pricing_inputs_changed(
+        previous, inputs
+    ):
         return estimate(db, partner, asset, charge, row.local_date, inputs)
+    if inputs.get("charged_kwh") != row.inputs.get("charged_kwh"):
+        quantity, source = purchased_energy(
+            db, asset, charge, row.local_date, inputs, previous["charging_efficiency"]
+        )
+        return previous | {"energy_kwh": quantity, "energy_source": source}
     return previous
 
 
-def receipt_view(row, can_edit=False):
+def receipt_view(row, can_edit=False, can_estimate=False):
     basis = row.basis.copy()
     amount = basis["estimated_amount"] if row.status == "estimated" else None
     payment = row.payment or {}
@@ -204,6 +231,7 @@ def receipt_view(row, can_edit=False):
         status=row.status,
         amount=amount,
         can_edit=can_edit,
+        can_estimate=can_estimate,
         linked_expense_id=payment.get("entry_id"),
         correction_note=row.correction_note,
     )
@@ -298,6 +326,10 @@ def expense_link(db, scope, asset, user, owner, command, previous):
         raise HTTPException(422, "Keep the currency of the charging receipt")
     if row.payment and row.payment["entry_id"] != command.entry_id:
         raise HTTPException(409, "This session already has a linked payment")
+    if not has_charging_reason(command.note):
+        raise HTTPException(
+            422, "Enter a reason for creating, editing or voiding this linked payment"
+        )
     return row
 
 
@@ -363,39 +395,49 @@ def investigated(db, partner, row, inputs):
 
 def merged_inputs(row, command):
     updates = command.model_dump(
-        mode="json",
-        include={
-            "latitude",
-            "longitude",
-            "station_name",
-            "station_place_id",
-            "charged_kwh",
-            "tariff_id",
-            "currency",
-        },
-        exclude_none=True,
+        mode="json", include=CHARGING_INPUT_FIELDS, exclude_unset=True
     )
+    if command.mode == "manual":
+        updates["currency"] = command.currency
     if command.charged_kwh is not None:
         updates["charged_kwh"] = float(command.charged_kwh)
-    # A changed position/station must not inherit a previous explicit match.
-    previous = row.inputs.copy()
-    if any(
-        key in updates and updates[key] != previous.get(key)
-        for key in ("latitude", "longitude", "station_name", "station_place_id")
+    inputs = row.inputs | updates
+    if (
+        row.inputs.get("station_place_id")
+        and "station_place_id" not in updates
+        and changed_inputs(row.inputs, inputs, POSITION_FIELDS)
     ):
-        previous.pop("tariff_id", None)
-        if "station_place_id" not in updates:
-            previous.pop("station_place_id", None)
-        if "station_name" not in updates:
-            previous.pop("station_name", None)
-    return previous | updates
+        raise HTTPException(
+            422,
+            "Confirm or clear the station reference when changing the financial location",
+        )
+    return inputs
+
+
+def validate_estimate_reason(row, command, inputs):
+    if (
+        row.status in {"manual", "excluded"} or changed_inputs(row.inputs, inputs)
+    ) and not has_charging_reason(command.note):
+        raise HTTPException(422, "Enter a reason for changing the charging estimate")
 
 
 def record_charging(db, scope, sid, command, user):
     from app.services.finance_economics import record_expense
 
     row = require_receipt(db, scope, command.asset_id, sid, user)
-    hashed = digest(command.model_dump(mode="json") | {"session_id": sid})
+    payload = command.model_dump(mode="json") | {"session_id": sid}
+    # Keep unchanged historical command hashes while distinguishing an explicit
+    # clear from a previously equivalent omitted optional field.
+    cleared = sorted(
+        field
+        for field in CHARGING_INPUT_FIELDS & command.model_fields_set
+        if payload[field] is None
+    )
+    if cleared:
+        payload["cleared_fields"] = cleared
+    hashed = digest(payload)
+    asset = db.get(FinanceAsset, command.asset_id)
+    charge = db.get(MobileChargingSession, sid)
     if user.role == "driver" and not enrolled(
         db.get(FinanceAsset, command.asset_id), db.get(MobileChargingSession, sid)
     ):
@@ -416,11 +458,11 @@ def record_charging(db, scope, sid, command, user):
     # Avoid external requests on replays, stale revisions or guarded decisions.
     old = previous_action()
     if old:
-        return receipt_view(old, True)
+        return receipt_view(old, True, enrolled(asset, charge))
     check_revision(row, command.expected_revision)
-    asset = db.get(FinanceAsset, command.asset_id)
-    charge = db.get(MobileChargingSession, sid)
-    inputs = merged_inputs(row, command)
+    if command.mode in {"manual", "exclude"} and not has_charging_reason(command.note):
+        raise HTTPException(422, "Enter a reason for correcting this charging receipt")
+    inputs = merged_inputs(row, command) if command.mode != "exclude" else row.inputs
     investigation = None
     if (
         command.mode == "estimate"
@@ -431,6 +473,7 @@ def record_charging(db, scope, sid, command, user):
             raise HTTPException(
                 403, "Charge no longer belongs to the current enrollment"
             )
+        validate_estimate_reason(row, command, inputs)
         investigation = investigated(
             db, db.get(FinancePartner, scope.partner_id), row, inputs
         )
@@ -451,9 +494,10 @@ def record_charging(db, scope, sid, command, user):
         )
     old = previous_action()
     if old:
-        return receipt_view(old, True)
+        return receipt_view(old, True, enrolled(asset, charge))
     row = require_receipt(db, scope, asset.id, sid, user)
     check_revision(row, command.expected_revision)
+    inputs = merged_inputs(row, command) if command.mode != "exclude" else row.inputs
     kwargs = dict(
         note=command.note, user_id=user.id, action_id=command.action_id, hashed=hashed
     )
@@ -521,6 +565,7 @@ def record_charging(db, scope, sid, command, user):
                 raise HTTPException(
                     403, "Charge no longer belongs to the current enrollment"
                 )
+            validate_estimate_reason(row, command, inputs)
             inputs.pop("excluded", None)
             basis = estimate(
                 db,
@@ -534,7 +579,7 @@ def record_charging(db, scope, sid, command, user):
             row = append_revision(
                 db, row, status=basis["status"], basis=basis, inputs=inputs, **kwargs
             )
-    return receipt_view(row, True)
+    return receipt_view(row, True, enrolled(asset, charge))
 
 
 def resolve_pending(db, receipt_id):
