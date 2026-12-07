@@ -45,6 +45,7 @@ jest.mock('../src/components/EarningsControls', () => ({
   earningsDay: () => '2026-12-04',
 }));
 const Sheet = require('../src/components/TripEarningsSheet').default;
+const {ApiError} = require('../src/services/api');
 const card = {
   id: 'rate-a',
   partner_id: 'company-a',
@@ -192,6 +193,87 @@ function deferred() {
   });
   return {resolve, promise};
 }
+test.each([0, 503])(
+  'offline trip draft starts clean after switching assets (status %i)',
+  async status => {
+    mockTrip
+      .mockResolvedValueOnce({
+        ...trip,
+        mode: 'manual',
+        effective_currency: 'USD',
+        command: {
+          amount_basis: 'gross',
+          amount: '500',
+          platform_fee: '21',
+          distance_km: '15',
+          energy_kwh: '2',
+          energy_cost: '40',
+          ride_reference: 'A-receipt',
+          note: 'A-note',
+        },
+      })
+      .mockRejectedValueOnce(Object.assign(new ApiError('offline'), {status}));
+    await open({completedAt: trip.completed_at});
+    expect(field('Gross customer fare').props.value).toBe('500');
+    await act(async () => choice('Finance asset').props.onChange('asset-b'));
+    expect(choice('Amount means').props.value).toBe('payout');
+    expect(field('Currency').props.value).toBe('INR');
+    expect(field('Driver payout').props.value).toBe('');
+    expect(button('Save reported amount').props.disabled).toBe(true);
+    expect(mockStatement).not.toHaveBeenCalled();
+    for (const label of [
+      'Work distance (km, if known)',
+      'Work energy used (kWh, if known)',
+      'Energy cost for this trip (optional override)',
+      'Ride / order reference (optional)',
+      'Note (optional)',
+    ]) {
+      expect(field(label).props.value).toBe('');
+    }
+    act(() => choice('Amount means').props.onChange('gross'));
+    expect(field('Platform fee (if known)').props.value).toBe('');
+    act(() => field('Gross customer fare').props.onChange('250'));
+    await act(async () => button('Save reported amount').props.onPress());
+    expect(mockStatement).toHaveBeenCalledWith(
+      'token-a',
+      'trip-a',
+      expect.objectContaining({
+        asset_id: 'asset-b',
+        amount: '250',
+        currency: 'INR',
+        platform_fee: null,
+        energy_cost: null,
+        ride_reference: null,
+        note: '',
+      }),
+    );
+  },
+);
+test('offline trip editing uses the pending copy for the newly selected asset', async () => {
+  mockStorage.set(
+    'trickee.finance.commands.v2:driver-a',
+    JSON.stringify([
+      {
+        id: 'pending-b',
+        kind: 'trip',
+        sessionId: 'trip-a',
+        body: {asset_id: 'asset-b', action_id: 'pending-b'},
+        status: 'needs_review',
+      },
+    ]),
+  );
+  mockTrip
+    .mockResolvedValueOnce(trip)
+    .mockRejectedValueOnce(
+      Object.assign(new ApiError('offline'), {status: 503}),
+    );
+  await open({completedAt: trip.completed_at});
+  await act(async () => choice('Finance asset').props.onChange('asset-b'));
+  act(() => field('Driver payout').props.onChange('250'));
+  expect(button('Save reported amount').props.disabled).toBe(true);
+  expect(button('Remove local copy and refresh')).toBeDefined();
+  expect(mockStatement).not.toHaveBeenCalled();
+});
 test.each(['account', 'asset', 'new login for the same account'])(
   'a change of %s during the append read discards the unsaved trip',
   async change => {

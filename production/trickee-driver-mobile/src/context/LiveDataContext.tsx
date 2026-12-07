@@ -31,7 +31,7 @@ import {
 import type {
   Alert,
   Driver,
-  LiveMapSnapshot,
+  LiveMapVehiclePoint,
   MobileLocationPoint,
   MobileMe,
   Telemetry,
@@ -63,7 +63,7 @@ type LiveDataValue = {
 
 const LiveDataContext = createContext<LiveDataValue | undefined>(undefined);
 
-const FOREGROUND_LOCATION_FRESH_MS = 90_000;
+const LOCATION_OVERLAY_FRESH_MS = 90_000;
 
 function isFreshForegroundLocation(location: MobileLocationPoint | null) {
   if (!location) {
@@ -75,7 +75,7 @@ function isFreshForegroundLocation(location: MobileLocationPoint | null) {
   }
   const timestamp = utcTime(rawTime);
   return Number.isFinite(timestamp)
-    ? Date.now() - timestamp <= FOREGROUND_LOCATION_FRESH_MS
+    ? Date.now() - timestamp <= LOCATION_OVERLAY_FRESH_MS
     : true;
 }
 
@@ -112,42 +112,46 @@ function applyForegroundLocation(
   };
 }
 
-function mergeLiveMapSnapshot(
-  current: MobileMe | null,
-  snapshot: LiveMapSnapshot,
-  foregroundLocation: MobileLocationPoint | null = null,
-): MobileMe | null {
-  if (!current?.driver) {
-    return current;
-  }
+type LiveAssignment = {
+  sessionKey: object;
+  driverId: string;
+  vehicleId: string | null;
+  lastPingAt: number;
+  location: MobileLocationPoint | null;
+  socketPoint: LiveMapVehiclePoint | null;
+};
 
-  const point = snapshot.vehicle_points.find(
-    row =>
-      row.driver_id === current.driver.id ||
-      (current.vehicle?.id && row.vehicle_id === current.vehicle.id),
-  );
-  if (!point) {
-    return current;
-  }
-
+function displayLiveLocation(current: MobileMe, assignment: LiveAssignment) {
+  const point = assignment.socketPoint;
+  const foregroundLocation = assignment.location;
   const previousTelemetry = current.latest_telemetry ?? current.vehicle?.latest;
-  const freshForeground = isFreshForegroundLocation(foregroundLocation);
+  const rawTime =
+    previousTelemetry?.lat != null && previousTelemetry.lng != null
+      ? utcTime(previousTelemetry.recorded_at)
+      : NaN;
+  const foregroundTime = utcTime(foregroundLocation?.captured_at);
+  const socketTime = utcTime(point?.recorded_at);
+  if (!point || (foregroundLocation && foregroundTime >= socketTime)) {
+    return foregroundTime < rawTime
+      ? current
+      : applyForegroundLocation(current, foregroundLocation);
+  }
+  // Retain the socket watermark after its display overlay expires so Redis replays stay rejected.
+  if (
+    socketTime < rawTime ||
+    Date.now() - socketTime > LOCATION_OVERLAY_FRESH_MS
+  ) {
+    return current;
+  }
   const latestTelemetry: Telemetry = {
     ...(previousTelemetry ?? {id: `live-${current.driver.id}`}),
     driver_id: point.driver_id,
     vehicle_id: point.vehicle_id ?? previousTelemetry?.vehicle_id ?? null,
-    lat: freshForeground ? foregroundLocation!.lat : point.lat,
-    lng: freshForeground ? foregroundLocation!.lng : point.lng,
+    lat: point.lat,
+    lng: point.lng,
     soc: point.soc ?? previousTelemetry?.soc ?? null,
-    speed:
-      freshForeground && foregroundLocation!.speed_mps != null
-        ? Math.max(0, foregroundLocation!.speed_mps * 3.6)
-        : point.speed ?? previousTelemetry?.speed ?? null,
-    recorded_at: freshForeground
-      ? foregroundLocation!.captured_at ??
-        previousTelemetry?.recorded_at ??
-        null
-      : point.recorded_at ?? previousTelemetry?.recorded_at ?? null,
+    speed: point.speed ?? previousTelemetry?.speed ?? null,
+    recorded_at: point.recorded_at,
   };
 
   return {
@@ -186,13 +190,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
     controller: AbortController;
     pending: boolean;
   } | null>(null);
-  const foreground = useRef<{
-    sessionKey: object;
-    driverId: string;
-    vehicleId: string | null;
-    lastPingAt: number;
-    location: MobileLocationPoint | null;
-  } | null>(null);
+  const foreground = useRef<LiveAssignment | null>(null);
   const rawChargingContext = useRef<{key: object; mobile: MobileMe} | null>(
     null,
   );
@@ -308,13 +306,11 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
             vehicleId,
             lastPingAt: 0,
             location: null,
+            socketPoint: null,
           };
         }
         const assignment = foreground.current;
-        const liveMeResult = applyForegroundLocation(
-          meResult,
-          assignment.location,
-        );
+        const liveMeResult = displayLiveLocation(meResult, assignment);
         meRef.current = liveMeResult;
         setMe(liveMeResult);
         setAlerts(alertsResult);
@@ -352,10 +348,11 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
               }
               assignment.location = location;
               setMe(prev => {
-                if (!ownsFix() || assignment.location !== location) {
+                const raw = rawChargingContext.current;
+                if (!raw || !ownsFix() || assignment.location !== location) {
                   return prev;
                 }
-                const next = applyForegroundLocation(prev, location);
+                const next = displayLiveLocation(raw.mobile, assignment);
                 meRef.current = next;
                 return next;
               });
@@ -394,14 +391,36 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
             token,
             driverId,
             onSnapshot: snapshot => {
-              if (!socketIsCurrent()) return;
+              const currentAssignment = foreground.current;
+              if (!socketIsCurrent() || !currentAssignment) {
+                return;
+              }
+              const point = snapshot.vehicle_points.find(
+                row =>
+                  row.driver_id === currentAssignment.driverId &&
+                  (row.vehicle_id ?? null) === currentAssignment.vehicleId,
+              );
+              const captured = utcTime(point?.recorded_at);
+              if (
+                !point ||
+                !Number.isFinite(captured) ||
+                captured > Date.now() ||
+                captured <= utcTime(currentAssignment.location?.captured_at) ||
+                captured <= utcTime(currentAssignment.socketPoint?.recorded_at)
+              ) {
+                return;
+              }
+              currentAssignment.socketPoint = point;
               setMe(prev => {
-                if (!socketIsCurrent()) return prev;
-                const next = mergeLiveMapSnapshot(
-                  prev,
-                  snapshot,
-                  foreground.current?.location ?? null,
-                );
+                const raw = rawChargingContext.current;
+                if (
+                  !raw ||
+                  !socketIsCurrent() ||
+                  foreground.current !== currentAssignment
+                ) {
+                  return prev;
+                }
+                const next = displayLiveLocation(raw.mobile, currentAssignment);
                 meRef.current = next;
                 return next;
               });

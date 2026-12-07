@@ -120,12 +120,66 @@ describe('foreground fixes across live polls', () => {
       view.unmount();
     });
     Features.foregroundLocationPings = false;
+    Features.liveWebSocket = false;
     jest.useRealTimers();
   });
   const signIn = () =>
     act(async () => {
       await current.auth.login('driver-a', 'test-password');
     });
+  const socketPoint = (driver, car, lat, time) => ({
+    driver_id: driver,
+    vehicle_id: car,
+    lat,
+    lng: 76.28,
+    recorded_at: new Date(time).toISOString(),
+  });
+  test('the reused driver socket filters by both the current vehicle and driver', async () => {
+    Features.liveWebSocket = true;
+    await signIn();
+    const socket = startLiveMapSocket.mock.calls[0][0];
+    api.mobileMe.mockResolvedValue(assigned('driver-1', 'car-b'));
+    await poll(15_000);
+    expect(current.live.telemetry).toBeNull();
+    await act(async () =>
+      socket.onSnapshot({
+        vehicle_points: [
+          socketPoint('driver-1', 'car-a', 8, origin),
+          socketPoint('driver-2', 'car-b', 9, origin),
+        ],
+      }),
+    );
+    expect(current.live.telemetry).toBeNull();
+    await act(async () =>
+      socket.onSnapshot({
+        vehicle_points: [socketPoint('driver-1', 'car-b', 10, origin + 15_000)],
+      }),
+    );
+    expect(current.live.telemetry).toMatchObject({
+      vehicle_id: 'car-b',
+      lat: 10,
+    });
+  });
+  test('the socket cannot replay an older point after the foreground overlay expires', async () => {
+    Features.liveWebSocket = true;
+    postForegroundLocation.mockResolvedValueOnce(fix(9.92, origin));
+    await signIn();
+    const socket = startLiveMapSocket.mock.calls[0][0];
+    expect(current.live.telemetry.lat).toBe(9.92);
+    await poll(105_000);
+    const deliver = (lat, time) =>
+      act(async () =>
+        socket.onSnapshot({
+          vehicle_points: [socketPoint('driver-1', 'car-a', lat, time)],
+        }),
+      );
+    await deliver(8, origin - 1000);
+    expect(current.live.telemetry?.lat).not.toBe(8);
+    await deliver(10, origin + 100_000);
+    expect(current.live.telemetry.lat).toBe(10);
+    await deliver(9, origin + 90_000);
+    expect(current.live.telemetry.lat).toBe(10);
+  });
   test('a poll keeps an outstanding fix for the same driver and vehicle', async () => {
     const outstanding = deferred();
     postForegroundLocation.mockReturnValueOnce(outstanding.promise);

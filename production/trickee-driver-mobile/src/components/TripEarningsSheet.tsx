@@ -52,6 +52,8 @@ export default function TripEarningsSheet({
   onSaved,
 }: Props) {
   const {user, token, sessionKey, isCurrentSession} = useAuth();
+  const userId = user?.id;
+  const driverId = user?.driver_id;
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -69,12 +71,14 @@ export default function TripEarningsSheet({
     [offline, setOffline] = useState(false),
     [reload, setReload] = useState(0);
   const scope = useMemo(
-    () => ({sessionKey, sessionId, visible, initialAssetId, assetId}),
-    [sessionKey, sessionId, visible, initialAssetId, assetId],
+    () => ({sessionKey, driverId, sessionId, visible, initialAssetId, assetId}),
+    [sessionKey, driverId, sessionId, visible, initialAssetId, assetId],
   );
   const active = useRef(scope);
   active.current = scope;
   const [savingScope, setSavingScope] = useState<typeof scope | null>(null);
+  const [loadedScope, setLoadedScope] = useState<typeof scope | null>(null);
+  const draftReady = loadedScope === scope;
   const busy = savingScope === scope;
   const [mode, setMode] = useState('manual'),
     [basis, setBasis] = useState('payout'),
@@ -104,17 +108,7 @@ export default function TripEarningsSheet({
     setError('');
     setPending(null);
     setLoadedUser('');
-    setAmount('');
-    setFee('');
-    setDistance('');
-    setEnergy('');
-    setEnergyCost('');
-    setReference('');
-    setNote('');
-    setMode('manual');
-    setBasis('payout');
-    setCurrency('INR');
-    setRateId('');
+    setLoadedScope(null);
     loadEconomicsContext(user.id, token)
       .then(async result => {
         if (!live) return;
@@ -158,16 +152,55 @@ export default function TripEarningsSheet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, user?.id, token, sessionKey, initialAssetId, sessionId, reload]);
   useEffect(() => {
-    if (!visible || !asset || !user || !token || loadedUser !== user.id) return;
+    if (!visible || !asset || !userId || !token || loadedUser !== userId) {
+      return;
+    }
     let live = true;
     setLoading(true);
     setError('');
+    setLoadedScope(null);
     Promise.all([
-      api.economicsTrip(token, sessionId, asset.id),
-      readEconomicsQueue(user.id),
+      api
+        .economicsTrip(token, sessionId, asset.id)
+        .catch((e): TripEconomics => {
+          if (
+            !completedAt ||
+            !(e instanceof ApiError && (e.status === 0 || e.status >= 500))
+          ) {
+            throw e;
+          }
+          return {
+            job_id: '',
+            session_id: sessionId,
+            asset_id: asset.id,
+            owner_key: driverId || '',
+            completed_at: completedAt,
+            local_date: earningsDay(completedAt, asset.timezone),
+            status: 'pending_sync',
+            ride_reference: null,
+            revision: 0,
+            bill_revision: 0,
+            source_reference: null,
+            mode: null,
+            command: null,
+            calculation: null,
+            effective_payout: null,
+            effective_income_source: 'unavailable',
+            effective_currency: 'INR',
+            can_edit: true,
+            counted_once: true,
+          };
+        }),
+      readEconomicsQueue(userId),
     ])
       .then(([row, queue]) => {
-        if (!live) return;
+        if (
+          !live ||
+          active.current !== scope ||
+          !isCurrentSession(scope.sessionKey)
+        ) {
+          return;
+        }
         setTrip(row);
         setPending(
           queue.find(
@@ -208,43 +241,16 @@ export default function TripEarningsSheet({
             ? String(command.rate_card_id)
             : available[0]?.id || '',
         );
+        setLoadedScope(scope);
       })
-      .catch(async e => {
-        if (!live) return;
-        if (
-          completedAt &&
-          e instanceof ApiError &&
-          (e.status === 0 || e.status >= 500)
-        ) {
-          setOffline(true);
-          setTrip({
-            job_id: '',
-            session_id: sessionId,
-            asset_id: asset.id,
-            owner_key: user.driver_id || '',
-            completed_at: completedAt,
-            local_date: earningsDay(completedAt, asset.timezone),
-            status: 'pending_sync',
-            ride_reference: null,
-            revision: 0,
-            bill_revision: 0,
-            source_reference: null,
-            mode: null,
-            command: null,
-            calculation: null,
-            effective_payout: null,
-            effective_income_source: 'unavailable',
-            effective_currency: 'INR',
-            can_edit: true,
-            counted_once: true,
-          });
-          setRateId(asset.rates[0]?.id || '');
-        } else
+      .catch(e => {
+        if (live) {
           setError(
             e instanceof Error
               ? e.message
               : 'Could not load the completed trip',
           );
+        }
       })
       .finally(() => {
         if (live) setLoading(false);
@@ -252,21 +258,36 @@ export default function TripEarningsSheet({
     return () => {
       live = false;
     };
-  }, [asset, visible, user, token, sessionId, completedAt, loadedUser]);
-  async function save() {
-    if (!user || !token || !asset || !trip) return;
-    const live = () =>
+  }, [
+    asset,
+    visible,
+    userId,
+    driverId,
+    token,
+    sessionId,
+    completedAt,
+    loadedUser,
+    scope,
+    isCurrentSession,
+  ]);
+  function currentDraft() {
+    return (
+      draftReady &&
       mounted.current &&
       active.current === scope &&
-      isCurrentSession(scope.sessionKey);
-    if (!live() || busy) {
+      isCurrentSession(scope.sessionKey)
+    );
+  }
+  async function save() {
+    if (!user || !token || !asset || !trip) return;
+    if (!currentDraft() || busy) {
       return;
     }
     setSavingScope(scope);
     setError('');
     try {
       const queue = await readEconomicsQueue(user.id);
-      if (!live()) return;
+      if (!currentDraft()) return;
       if (
         queue.some(
           q =>
@@ -303,10 +324,10 @@ export default function TripEarningsSheet({
         user.id,
         token,
         {kind: 'trip', sessionId, body},
-        live,
+        currentDraft,
       );
       const left = (await readEconomicsQueue(user.id)).find(q => q.id === id);
-      if (!live()) return;
+      if (!currentDraft()) return;
       if (left?.status === 'needs_review') {
         setPending(left);
         setError(left.lastError || 'Refresh and review this entry');
@@ -321,20 +342,22 @@ export default function TripEarningsSheet({
       onSaved?.();
       onClose();
     } catch (e) {
-      if (live())
+      if (currentDraft())
         setError(
           e instanceof Error
             ? e.message
             : 'Could not save. Your form is still here.',
         );
     } finally {
-      if (live()) {
+      if (currentDraft()) {
         setSavingScope(null);
       }
     }
   }
   function removePending() {
-    if (!user || !pending) return;
+    if (!user || !pending || !currentDraft()) {
+      return;
+    }
     Alert.alert(
       'Remove this local copy?',
       'This does not undo any record already saved on the server. Refresh and review the trip before entering new values.',
@@ -344,9 +367,20 @@ export default function TripEarningsSheet({
           text: 'Remove local copy',
           style: 'destructive',
           onPress: () => {
+            if (!currentDraft()) {
+              return;
+            }
             removeEconomicsCopy(user.id, pending.id)
-              .then(() => setReload(n => n + 1))
-              .catch(e => setError(e.message));
+              .then(() => {
+                if (currentDraft()) {
+                  setReload(n => n + 1);
+                }
+              })
+              .catch(e => {
+                if (currentDraft()) {
+                  setError(e.message);
+                }
+              });
           },
         },
       ],
@@ -400,13 +434,13 @@ export default function TripEarningsSheet({
               }))}
             />
           )}
-          {offline && (
+          {(offline || (draftReady && trip?.status === 'pending_sync')) && (
             <Text style={s.accent}>
               Offline enrollment copy · entries are validated by the server when
               synced.
             </Text>
           )}
-          {loadedUser === user?.id && pending && (
+          {draftReady && pending && (
             <View style={s.card}>
               <Text style={s.accent}>
                 A saved entry is {pending.status.replace('_', ' ')}.
@@ -420,7 +454,7 @@ export default function TripEarningsSheet({
               />
             </View>
           )}
-          {loadedUser === user?.id &&
+          {draftReady &&
             asset &&
             trip &&
             trip.session_id === sessionId &&
