@@ -18,7 +18,7 @@ Provisional server decision targets: p90 <=100 ms, p95 <=200 ms; configurable 20
 
 ## Validation and limits
 
-Fault tests: missing/malformed fields, valid zero values, old/future/gapped windows, missing flags, stale or mismatched cached prediction, impossible SOC jump, non-finite output, missing GPS/anchor, GPS gap, charging, expired/deadline result, spoofed caller SOC/range, route/charging bypasses and cold external dependencies. Run the full backend suite and migration upgrade/downgrade/upgrade on a disposable SQLite DB. Production Postgres and physical vehicle validation remain separate gates. Existing 5-minute model training cadence versus live cadence must be made explicit; configuration is not field validation.
+Fault tests: missing/malformed fields, valid zero values, old/future/gapped windows, missing flags, stale or mismatched cached prediction, impossible SOC jump, non-finite output, missing GPS/anchor, GPS gap, charging, expired/deadline result, spoofed caller SOC/range, route/charging bypasses and cold external dependencies. Run the full backend suite and migration upgrade/downgrade/upgrade on a disposable SQLite DB. Production Postgres and physical vehicle validation remain separate gates. Training and live sample cadence must be independently established; configuration is not field validation.
 
 ## Implementation rulings
 

@@ -84,6 +84,21 @@ python scripts/benchmark_decisions.py --samples 300 --concurrency 4 --vehicles 5
 
 The load harness uses a separate temporary uvicorn process on loopback and a disposable SQLite WAL database. It exercises verified, GPS-estimated and unavailable states, and reports both client/server percentiles, modes and every HTTP status. Model outputs, road context and identity are synthetic fixtures; JWT/JWKS, real providers, real model execution/accuracy, concurrent ingestion/inference, production Postgres, device and WAN latency are excluded. Fixtures are refreshed between batches of 100 requests to represent repeated fresh scenarios; clocks are never overridden. The command fails on target misses, unexpected modes or non-200 responses. Eight simultaneous clients exceeded the provisional p90 budget on this host, so the default admission envelope is four per process. The retained eight-client and initial in-process reports failed their targets; it is not production evidence.
 
+### Measured local result
+
+[Final report](benchmarks/ev-supervisor-local-final-2026-12-07.json), code revision `3189562`, clean code tree: 50 synthetic vehicles, 4 concurrent HTTP clients, 2 decision workers, 300 samples per operation/state (2,700 HTTP requests plus 900 serial supervisor evaluations). Worst server percentiles across verified, estimated and unavailable states:
+
+| Operation | p90 ms | p95 ms |
+| --- | ---: | ---: |
+| Supervisor, serial | 6.435 | 6.970 |
+| Route HTTP | 57.041 | 59.791 |
+| Charging HTTP | 61.898 | 67.958 |
+| Live decision HTTP | 73.555 | 78.170 |
+
+Every percentile target passed. **The strict overall benchmark reports `passed=false`: four GPS-estimated charging requests exceeded the 200 ms issuance deadline and returned 503 with no decision** (maximum server duration 215.613 ms; 2,696 measured HTTP 200s, zero capacity rejections). This preserves evidence of tail stalls rather than claiming every request is instantaneous. The worst client-observed p90/p95 were 82.019/86.334 ms on loopback. Reports retain all statuses and timings. The local interpreter differs from the pinned production environment and emitted a saved-scaler scikit-learn version warning; real inference compatibility and accuracy were not tested by this benchmark.
+
+Validation: 141 backend tests passed. Alembic 0014 upgrade/downgrade/upgrade and refusal of evidence-destroying rollback passed against a disposable SQLite database built from the prior schema. Independent source review's timing, safety-state and consumer-bypass findings were fixed with regression coverage. No production database was modified.
+
 ## Migration and release boundaries
 
 Apply Alembic 0014 only through the normal migration process. It adds provenance, safety hold/revision fields, nullable optional inputs and lookup indexes. The isolated SQLite migration check starts from the exact previous schema, exercises upgrade/downgrade/upgrade and verifies that rollback refuses null evidence. Rollback also refuses active safety holds. Earlier migrations require Postgres extensions, so the check does not claim to validate the complete migration history on SQLite.
