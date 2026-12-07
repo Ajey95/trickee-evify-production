@@ -84,7 +84,11 @@ const stable = (value: unknown): string =>
 export function readEconomicsQueue(userId: string) {
   return serial(userId, () => read(userId));
 }
-export function enqueueEconomics(userId: string, input: EconomicsCommand) {
+export function enqueueEconomics(
+  userId: string,
+  input: EconomicsCommand,
+  isCurrent?: () => boolean,
+) {
   return serial(userId, async () => {
     const id = input.body.action_id;
     if (typeof id !== 'string' || !id || id.length > 80)
@@ -119,6 +123,10 @@ export function enqueueEconomics(userId: string, input: EconomicsCommand) {
       status: 'pending',
       attempts: 0,
     };
+    if (isCurrent && !isCurrent())
+      throw new Error(
+        'Your earnings selection changed before this entry was saved.',
+      );
     await write(userId, [...rows, row]);
     return row;
   });
@@ -142,16 +150,22 @@ export function retryEconomics(userId: string, id: string) {
   );
 }
 
-async function upload(userId: string, token: string) {
+async function upload(
+  userId: string,
+  token: string,
+  isCurrent?: () => boolean,
+) {
   if (!token) throw new Error('Sign in to sync earnings');
   const snapshot = await readEconomicsQueue(userId);
   let flushed = 0;
   let authRequired = false;
   for (const row of snapshot.filter(item => item.status === 'pending')) {
+    if (isCurrent && !isCurrent()) break;
     if (
       !(await readEconomicsQueue(userId)).some(current => current.id === row.id)
     )
       continue;
+    if (isCurrent && !isCurrent()) break;
     try {
       if (!(await confirmed(token, row)))
         throw new ApiError(
@@ -235,10 +249,16 @@ async function confirmed(token: string, row: QueuedEconomics) {
     receipt.revision >= 1
   );
 }
-export function flushEconomics(userId: string, token: string) {
+export function flushEconomics(
+  userId: string,
+  token: string,
+  isCurrent?: () => boolean,
+) {
   const current = uploading.get(userId);
   if (current) return current;
-  const promise = upload(userId, token).finally(() => uploading.delete(userId));
+  const promise = upload(userId, token, isCurrent).finally(() =>
+    uploading.delete(userId),
+  );
   uploading.set(userId, promise);
   return promise;
 }
@@ -247,12 +267,20 @@ export async function submitEconomics(
   userId: string,
   token: string,
   command: EconomicsCommand,
+  isCurrent?: () => boolean,
 ) {
-  await enqueueEconomics(userId, command);
-  let result = await flushEconomics(userId, token);
+  await enqueueEconomics(userId, command, isCurrent);
+  // An append already handed to storage belongs to its original account.
+  if (isCurrent && !isCurrent()) return;
+  let result = await flushEconomics(userId, token, isCurrent);
   // A concurrent append can land after the uploader took its snapshot.
-  while (result.pending && result.flushed && !result.authRequired)
-    result = await flushEconomics(userId, token);
+  while (
+    result.pending &&
+    result.flushed &&
+    !result.authRequired &&
+    (!isCurrent || isCurrent())
+  )
+    result = await flushEconomics(userId, token, isCurrent);
   return result;
 }
 export const economicsActionId = () =>

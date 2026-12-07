@@ -1,4 +1,5 @@
 import {beforeEach, expect, jest, test} from '@jest/globals';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 const mockStorage = new Map<string, string>();
 jest.mock('@react-native-async-storage/async-storage', () => ({
   __esModule: true,
@@ -175,13 +176,11 @@ test('charging retries preserve the same action ID, asset, session and revision 
   const save = api.saveEconomicsCharging as jest.Mock<
     (...args: unknown[]) => Promise<unknown>
   >;
-  save
-    .mockRejectedValueOnce(new ApiError('Offline', 0))
-    .mockResolvedValueOnce({
-      session_id: 'charge-a',
-      asset_id: 'asset-a',
-      revision: 1,
-    });
+  save.mockRejectedValueOnce(new ApiError('Offline', 0)).mockResolvedValueOnce({
+    session_id: 'charge-a',
+    asset_id: 'asset-a',
+    revision: 1,
+  });
   await q.enqueueEconomics('alice', charge('charge-manual'));
   await q.flushEconomics('bob', 'bob-token');
   await q.flushEconomics('alice', 'alice-token');
@@ -240,4 +239,96 @@ test('a blocked exclude is retained for driver review', async () => {
   expect(await q.readEconomicsQueue('alice')).toMatchObject([
     {id: 'charge-exclude', status: 'needs_review'},
   ]);
+});
+
+test('a charging draft that leaves its scope during the serialized storage read is never appended', async () => {
+  const q = queue();
+  const storage = jest.mocked(AsyncStorage);
+  let respond: (value: null) => void = () => {};
+  let started: () => void = () => {};
+  const reading = new Promise<void>(resolve => {
+    started = resolve;
+  });
+  storage.getItem.mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        respond = resolve;
+        started();
+      }),
+  );
+  let active = true;
+  const submission = q.submitEconomics(
+    'alice',
+    'alice-token',
+    charge('old-draft'),
+    () => active,
+  );
+  const rejected = expect(submission).rejects.toThrow(
+    /scope|selection|changed/i,
+  );
+  await reading;
+  active = false;
+  respond(null);
+  await rejected;
+  expect(await q.readEconomicsQueue('alice')).toEqual([]);
+  expect(api.saveEconomicsCharging).not.toHaveBeenCalled();
+});
+
+test('a linked expense accepted before a scope switch stays in its original queue without a direct upload', async () => {
+  const q = queue();
+  const storage = jest.mocked(AsyncStorage);
+  let finish: () => void = () => {};
+  let started: () => void = () => {};
+  const writing = new Promise<void>(resolve => {
+    started = resolve;
+  });
+  storage.setItem.mockImplementationOnce(
+    (storageKey: string, json: string) =>
+      new Promise<void>(resolve => {
+        mockStorage.set(storageKey, json);
+        finish = resolve;
+        started();
+      }),
+  );
+  let active = true;
+  const command = {
+    kind: 'expense',
+    body: {
+      asset_id: 'asset-a',
+      action_id: 'paid-a',
+      entry_id: 'expense-a',
+      category: 'charging',
+      charging_session_id: 'charge-a',
+      amount: '25',
+      currency: 'INR',
+      local_date: '2026-12-07',
+      expected_revision: 0,
+    },
+  };
+  const submitted = q.submitEconomics(
+    'alice',
+    'alice-token',
+    command,
+    () => active,
+  );
+  await writing;
+  active = false;
+  finish();
+  await submitted;
+  expect(api.saveEconomicsExpense).not.toHaveBeenCalled();
+  expect(await q.readEconomicsQueue('bob')).toEqual([]);
+  expect(await q.readEconomicsQueue('alice')).toMatchObject([
+    {id: 'paid-a', body: command.body},
+  ]);
+  (
+    api.saveEconomicsExpense as jest.Mock<
+      (...args: unknown[]) => Promise<unknown>
+    >
+  ).mockResolvedValueOnce({id: 'server-expense', revision: 1});
+  await q.flushEconomics('alice', 'alice-new-token');
+  expect(api.saveEconomicsExpense).toHaveBeenCalledWith(
+    'alice-new-token',
+    command.body,
+  );
+  expect(await q.readEconomicsQueue('alice')).toEqual([]);
 });

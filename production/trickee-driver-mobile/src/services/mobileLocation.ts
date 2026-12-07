@@ -103,21 +103,31 @@ export function locationPayloadFor(
 export async function postOrQueueLocation(
   token: string,
   payload: MobileLocationPayload,
+  isCurrent?: () => boolean,
 ) {
   try {
     return await api.postLocation(token, payload);
   } catch (err) {
-    await enqueueLocation(payload);
+    if (!isCurrent || isCurrent()) await enqueueLocation(payload);
     throw err;
   }
 }
 
-export async function postForegroundLocation(token: string, me: MobileMe) {
+export async function postForegroundLocation(
+  token: string,
+  me: MobileMe,
+  isCurrent: () => boolean,
+) {
   const allowed = await ensureForegroundLocationPermission();
-  if (!allowed) {
+  if (!allowed || !isCurrent()) {
     return null;
   }
 
   const location = await getCurrentLocation();
-  return postOrQueueLocation(token, locationPayloadFor(location, me));
+  if (!isCurrent()) return null;
+  return postOrQueueLocation(
+    token,
+    locationPayloadFor(location, me),
+    isCurrent,
+  );
 }

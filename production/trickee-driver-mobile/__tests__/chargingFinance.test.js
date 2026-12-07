@@ -203,3 +203,37 @@ test('charging completion can omit kWh and preserves a known zero', () => {
   expect(reportedChargingKwh('12.500001')).toBe(12.500001);
   expect(() => reportedChargingKwh('12000')).toThrow(/kWh/i);
 });
+
+test('charging-end SOC must be in the active session even when a pre-start vehicle sample is recent', () => {
+  const at = Date.parse('2026-12-07T08:00:00Z');
+  const start = '2026-12-07T07:59:00';
+  const raw = {
+    driver: {id: 'driver-a'},
+    latest_telemetry: {
+      vehicle_id: 'car-a',
+      driver_id: 'driver-a',
+      lat: 9.97,
+      lng: 76.28,
+      soc: 32,
+      recorded_at: '2026-12-07T07:58:30Z',
+    },
+  };
+  expect(chargingEvidence(raw, null, 'car-a', at, start)).toEqual({
+    location: {lat: 9.97, lng: 76.28},
+  });
+  expect(chargingEvidence(raw, null, 'car-a', at, null)).toEqual({
+    location: {lat: 9.97, lng: 76.28},
+  });
+  const newer = {
+    ...raw,
+    latest_telemetry: {
+      ...raw.latest_telemetry,
+      soc: 35,
+      recorded_at: '2026-12-07T07:59:35Z',
+    },
+  };
+  expect(chargingEvidence(newer, null, 'car-a', at, start)).toEqual({
+    location: {lat: 9.97, lng: 76.28},
+    soc: 35,
+  });
+});

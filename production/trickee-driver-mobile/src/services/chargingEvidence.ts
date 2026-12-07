@@ -7,13 +7,15 @@ export function reportedChargingKwh(raw: string) {
 }
 
 const MAX_AGE_MS = 5 * 60_000;
-function fresh(timestamp: string | null | undefined, now: number) {
-  if (!timestamp) return false;
+function utcTime(timestamp: string | null | undefined) {
+  if (!timestamp) return NaN;
   // The mobile API serializes both UTC-naive and offset timestamps.
-  const time = Date.parse(
+  return Date.parse(
     /(?:Z|[+-]\d\d:\d\d)$/i.test(timestamp) ? timestamp : timestamp + 'Z',
   );
-  return Number.isFinite(time) && time <= now && now - time <= MAX_AGE_MS;
+}
+function fresh(time: number, now: number) {
+  return time <= now && now - time <= MAX_AGE_MS;
 }
 
 function coordinates(
@@ -35,28 +37,42 @@ export function chargingEvidence(
   foreground: MobileLocationPoint | null,
   vehicleId: string | null | undefined,
   now = Date.now(),
+  chargingStartedAt?: string | null,
 ): {location?: {lat: number; lng: number}; soc?: number} {
   if (!raw?.driver?.id) return {};
   const driverId = raw.driver.id;
-  const reading = [raw.latest_telemetry, raw.vehicle?.latest].find(
-    row =>
-      row?.driver_id === driverId &&
-      !!vehicleId &&
-      row.vehicle_id === vehicleId &&
-      fresh(row.recorded_at, now),
-  );
+  const readings = [raw.latest_telemetry, raw.vehicle?.latest]
+    .filter(
+      row =>
+        row?.driver_id === driverId &&
+        !!vehicleId &&
+        row.vehicle_id === vehicleId,
+    )
+    .map(row => ({row, time: utcTime(row?.recorded_at)}))
+    .filter(({time}) => fresh(time, now))
+    .sort((a, b) => b.time - a.time);
   const ownFix =
     foreground?.driver_id === driverId &&
     (!foreground.vehicle_id || foreground.vehicle_id === vehicleId) &&
-    fresh(foreground.captured_at, now)
+    fresh(utcTime(foreground.captured_at), now)
       ? coordinates(foreground)
       : undefined;
-  const location = ownFix ?? coordinates(reading);
-  const soc = reading?.soc;
+  const location =
+    ownFix ?? readings.map(({row}) => coordinates(row)).find(Boolean);
+  const earliestSoc =
+    chargingStartedAt === undefined
+      ? now - MAX_AGE_MS
+      : utcTime(chargingStartedAt);
+  const soc = readings.find(
+    ({row, time}) =>
+      time >= earliestSoc &&
+      row?.soc != null &&
+      Number.isFinite(row.soc) &&
+      row.soc >= 0 &&
+      row.soc <= 100,
+  )?.row?.soc;
   return {
     ...(location ? {location} : {}),
-    ...(soc != null && Number.isFinite(soc) && soc >= 0 && soc <= 100
-      ? {soc}
-      : {}),
+    ...(soc != null ? {soc} : {}),
   };
 }

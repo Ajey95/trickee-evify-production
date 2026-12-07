@@ -155,7 +155,7 @@ export function ChargingReceipt({
         );
       }
       attempted = true;
-      await submitEconomics(userId, token, command);
+      await submitEconomics(userId, token, command, isCurrent);
       const waiting = (await readEconomicsQueue(userId)).find(
         item => item.id === command.body.action_id,
       );
@@ -319,13 +319,11 @@ export function ChargingReceipt({
                     label="Corrected latitude (optional)"
                     value={form.latitude}
                     onChange={field('latitude')}
-                    numeric
                   />
                   <EarningsField
                     label="Corrected longitude (optional)"
                     value={form.longitude}
                     onChange={field('longitude')}
-                    numeric
                   />
                 </>
               )}

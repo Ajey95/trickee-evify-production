@@ -34,7 +34,7 @@ const ISSUE_OPTIONS: {type: IssueType; label: string; icon: string}[] = [
 const key = (action: string) => `${action}-${Date.now()}`;
 
 const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
-  const {token, user} = useAuth();
+  const {token, user, sessionKey, isCurrentSession} = useAuth();
   const {me, telemetry, refresh, getChargingEvidence} = useLiveData();
   const [busy, setBusy] = useState<string | null>(null);
   const [showIssues, setShowIssues] = useState(false);
@@ -83,7 +83,7 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
     });
 
   function changeCharging() {
-    if (!token || !user || user.id !== me?.user.id) return;
+    if (!token || !user || user.id !== me?.user.id || !isCurrentSession(sessionKey)) return;
     let chargedKwh: number | undefined;
     try {
       if (activeCharging) chargedKwh = reportedChargingKwh(meterKwh);
@@ -95,7 +95,7 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
       if (activeCharging) {
         await api.endCharging(token, {
           charging_session_id: activeCharging.id,
-          soc_end: getChargingEvidence(activeCharging.vehicle_id).soc,
+          soc_end: getChargingEvidence(activeCharging.vehicle_id, activeCharging.started_at ?? null).soc,
           charged_kwh: chargedKwh,
           idempotency_key: key('charge-end'),
         });

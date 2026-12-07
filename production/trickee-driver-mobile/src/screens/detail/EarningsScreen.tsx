@@ -63,7 +63,7 @@ function previousDay(day: string, count: number) {
   return d.toISOString().slice(0, 10);
 }
 export default function EarningsScreen() {
-  const {user, token, restore} = useAuth();
+  const {user, token, sessionKey, isCurrentSession, restore} = useAuth();
   const [assets, setAssets] = useState<DriverFinanceAsset[]>([]),
     [assetId, setAssetId] = useState(''),
     [day, setDay] = useState(''),
@@ -83,11 +83,17 @@ export default function EarningsScreen() {
   const active = useRef<object | null>(null);
   const mounted = useRef(true);
   const loadSequence = useRef(0);
-  const scope = useMemo(() => ({}), [user?.id, token, assetId, day, period]);
+  const scope = useMemo(
+    () => ({sessionKey, assetId, day, period}),
+    [sessionKey, assetId, day, period],
+  );
   active.current = scope;
   const isCurrent = useCallback(
-    () => mounted.current && active.current === scope,
-    [scope],
+    () =>
+      mounted.current &&
+      active.current === scope &&
+      isCurrentSession(scope.sessionKey),
+    [scope, isCurrentSession],
   );
   const editingScope = useMemo(() => ({}), [scope, currency]);
   const activeEditing = useRef(editingScope);
@@ -105,7 +111,7 @@ export default function EarningsScreen() {
   const asset = assets.find(a => a.id === assetId);
   const start = day && period === 'week' ? previousDay(day, 6) : day;
   useEffect(() => {
-    if (!user || !token) return;
+    if (!user || !token || !isCurrentSession(sessionKey)) return;
     let live = true;
     setContextUser('');
     setData(null);
@@ -113,7 +119,7 @@ export default function EarningsScreen() {
     setError('');
     loadEconomicsContext(user.id, token)
       .then(result => {
-        if (!live) return;
+        if (!live || !isCurrentSession(sessionKey)) return;
         setAssets(result.data.assets);
         setContextUser(user.id);
         setOffline(result.cached);
@@ -131,12 +137,12 @@ export default function EarningsScreen() {
         setTrip(null);
       })
       .catch(e => {
-        if (live) setError(e.message);
+        if (live && isCurrentSession(sessionKey)) setError(e.message);
       });
     return () => {
       live = false;
     };
-  }, [user?.id, token]);
+  }, [user?.id, token, sessionKey, isCurrentSession]);
   useEffect(() => {
     setError('');
     setSyncing(false);
@@ -144,7 +150,15 @@ export default function EarningsScreen() {
     setTrip(null);
   }, [scope]);
   const load = useCallback(async () => {
-    if (!user || !token || !assetId || !day || contextUser !== user.id) return;
+    if (
+      !user ||
+      !token ||
+      !assetId ||
+      !day ||
+      contextUser !== user.id ||
+      !isCurrent()
+    )
+      return;
     const actor = user.id;
     const sequence = ++loadSequence.current;
     const live = () => isCurrent() && loadSequence.current === sequence;
@@ -185,7 +199,7 @@ export default function EarningsScreen() {
     if (!isCurrent()) return;
     setSyncing(true);
     try {
-      const result = await flushEconomics(user.id, token);
+      const result = await flushEconomics(user.id, token, isCurrent);
       const waiting = await readEconomicsQueue(user.id);
       if (!isCurrent()) return;
       setQueue(waiting);
@@ -724,10 +738,15 @@ function DriverDayReview({
           'A matching entry is pending. Sync or review it first.',
         );
       const id = economicsActionId();
-      await submitEconomics(userId, token, {
-        kind,
-        body: {...base, ...body, action_id: id},
-      });
+      await submitEconomics(
+        userId,
+        token,
+        {
+          kind,
+          body: {...base, ...body, action_id: id},
+        },
+        isCurrent,
+      );
       const pending = (await readEconomicsQueue(userId)).find(q => q.id === id);
       if (!isCurrent()) return;
       if (pending?.status === 'needs_review')

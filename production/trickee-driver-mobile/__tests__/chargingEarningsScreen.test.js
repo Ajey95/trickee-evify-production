@@ -1,4 +1,5 @@
 import React from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Alert} from 'react-native';
 import {act, create} from 'react-test-renderer';
 import EarningsScreen from '../src/screens/detail/EarningsScreen';
@@ -6,10 +7,8 @@ import {
   loadEconomicsContext,
   loadEconomicsDay,
 } from '../src/services/economicsCache';
-import {
-  readEconomicsQueue,
-  submitEconomics,
-} from '../src/services/economicsQueue';
+import {readEconomicsQueue} from '../src/services/economicsQueue';
+import {api} from '../src/services/api';
 
 let mockAuth;
 jest.mock('../src/context/AuthContext', () => ({useAuth: () => mockAuth}));
@@ -23,18 +22,26 @@ jest.mock('../src/services/economicsCache', () => ({
   loadEconomicsContext: jest.fn(),
   loadEconomicsDay: jest.fn(),
 }));
-jest.mock('../src/services/economicsQueue', () => ({
-  economicsActionId: () => 'new-action',
-  readEconomicsQueue: jest.fn(),
-  submitEconomics: jest.fn(),
+const mockStorage = new Map();
+jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(async key => mockStorage.get(key) ?? null),
+  setItem: jest.fn(async (key, value) => {
+    mockStorage.set(key, value);
+  }),
 }));
-jest.mock('../src/services/api', () => ({ApiError: class extends Error {}}));
+jest.mock('../src/services/api', () => ({
+  ApiError: class extends Error {},
+  api: {saveEconomicsCharging: jest.fn(), saveEconomicsExpense: jest.fn()},
+}));
 
 const day = '2026-12-07';
 const restore = () => Promise.resolve();
+const isCurrentSession = key => key === mockAuth.sessionKey;
 const login = id => ({
   user: {id, driver_id: `driver-${id}`},
   token: `token-${id}`,
+  sessionKey: {},
+  isCurrentSession,
   restore,
 });
 const asset = id => ({
@@ -99,9 +106,12 @@ function deferred() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockStorage.clear();
   mockAuth = login('alice');
-  readEconomicsQueue.mockResolvedValue([]);
-  submitEconomics.mockResolvedValue({});
+  api.saveEconomicsExpense.mockResolvedValue({
+    id: 'expense-receipt',
+    revision: 1,
+  });
   loadEconomicsContext.mockResolvedValue({
     data: {assets: [asset('car-a'), asset('car-b')]},
     cached: false,
@@ -180,17 +190,13 @@ test('the expense form sends the selected completed charging session with the pa
     await act(async () => {
       labeled(view, 'Save expense').props.onPress();
     });
-    expect(submitEconomics).toHaveBeenCalledWith(
-      'alice',
+    expect(api.saveEconomicsExpense).toHaveBeenCalledWith(
       'token-alice',
       expect.objectContaining({
-        kind: 'expense',
-        body: expect.objectContaining({
-          asset_id: 'car-a',
-          category: 'charging',
-          amount: '25',
-          charging_session_id: charge.value,
-        }),
+        asset_id: 'car-a',
+        category: 'charging',
+        amount: '25',
+        charging_session_id: charge.value,
       }),
     );
   } finally {
@@ -201,3 +207,86 @@ test('the expense form sends the selected completed charging session with the pa
     alert.mockRestore();
   }
 });
+
+test.each([
+  {kind: 'charging correction', switchScope: 'vehicle'},
+  {kind: 'linked expense', switchScope: 'day'},
+])(
+  '$kind is dropped if the $switchScope changes during the durable queue read',
+  async ({kind, switchScope}) => {
+    loadEconomicsDay.mockImplementation((user, _token, car, start, end) =>
+      Promise.resolve(result(car, user, start, end, 'Receipt station')),
+    );
+    const readStarted = deferred();
+    const release = deferred();
+    let view;
+    try {
+      await act(async () => {
+        view = create(<EarningsScreen />);
+      });
+      if (kind === 'charging correction') {
+        await act(async () => {
+          labeled(view, 'Enter paid amount').props.onPress();
+        });
+        await act(async () => {
+          labeled(view, 'Paid amount (INR)').props.onChange('25');
+        });
+        await act(async () => {
+          labeled(view, 'Correction reason').props.onChange('Meter receipt');
+        });
+      } else {
+        await act(async () => {
+          labeled(view, 'Add expense').props.onChange('charging');
+        });
+        const select = labeled(view, 'Link to a completed charge (optional)');
+        await act(async () => {
+          select.props.onChange(select.props.options[1].value);
+        });
+        await act(async () => {
+          labeled(view, 'Expense amount').props.onChange('25');
+        });
+      }
+      // The form first reads waiting entries. Hold the following read inside the real append.
+      AsyncStorage.getItem
+        .mockResolvedValueOnce(null)
+        .mockImplementationOnce(() => {
+          readStarted.resolve();
+          return release.promise;
+        });
+      await act(async () => {
+        labeled(
+          view,
+          kind === 'charging correction' ? 'Save payment' : 'Save expense',
+        ).props.onPress();
+        await readStarted.promise;
+      });
+
+      if (switchScope === 'vehicle') {
+        await act(async () => {
+          labeled(view, 'Finance vehicle').props.onChange('car-b');
+        });
+      } else {
+        await act(async () => {
+          labeled(view, 'Work day (YYYY-MM-DD)').props.onChange('2025-12-01');
+        });
+        await act(async () => {
+          labeled(view, 'Load work day').props.onPress();
+        });
+      }
+
+      await act(async () => {
+        release.resolve(null);
+        await readEconomicsQueue('alice');
+      });
+      expect(api.saveEconomicsCharging).not.toHaveBeenCalled();
+      expect(api.saveEconomicsExpense).not.toHaveBeenCalled();
+      expect(await readEconomicsQueue('alice')).toEqual([]);
+    } finally {
+      release.resolve(null);
+      if (view)
+        await act(async () => {
+          view.unmount();
+        });
+    }
+  },
+);

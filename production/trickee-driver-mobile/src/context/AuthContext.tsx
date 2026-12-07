@@ -21,6 +21,22 @@ type StoredSession = {
   refreshToken?: string;
 };
 
+type AuthSession = {
+  key: object;
+  token: string;
+  user: User;
+};
+
+let storageTail = Promise.resolve();
+function inAuthStorage<T>(operation: () => Promise<T>) {
+  const next = storageTail.then(operation);
+  storageTail = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
 async function saveStoredSession(session: StoredSession) {
   await Keychain.setGenericPassword(
     'trickee-session',
@@ -65,13 +81,15 @@ async function readStoredSession(): Promise<StoredSession | null> {
 type AuthContextValue = {
   token: string | null;
   user: User | null;
+  sessionKey: object | null;
+  isCurrentSession: (key: object | null) => boolean;
   loading: boolean;
   error: string | null;
   login: (email: string, password: string) => Promise<void>;
   googleLogin: (idToken: string) => Promise<void>;
   logout: () => Promise<void>;
   restore: () => Promise<boolean>;
-  setUser: (user: User) => void;
+  setUser: (user: User, key: object) => void;
 };
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -79,30 +97,59 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export const AuthProvider: React.FC<{children: React.ReactNode}> = ({
   children,
 }) => {
-  const [token, setToken] = useState<string | null>(null);
-  const [user, setUserState] = useState<User | null>(null);
+  const [session, setSession] = useState<AuthSession | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const restoringRef = useRef(false);
+  const operation = useRef(0);
+  const currentKey = useRef<object | null>(null);
+  const token = session?.token ?? null;
+  const user = session?.user ?? null;
+  const sessionKey = session?.key ?? null;
 
-  const persistSession = useCallback(async (data: LoginResponse) => {
-    const stored = await readStoredSession();
-    await saveStoredSession({
-      accessToken: data.access_token,
-      refreshToken: data.refresh_token || stored?.refreshToken,
-    });
-    setToken(data.access_token);
-    setUserState(data.user);
-  }, []);
+  const commitSession = useCallback(
+    (identity: {token: string; user: User} | null) => {
+      const next = identity ? {...identity, key: {}} : null;
+      currentKey.current = next?.key ?? null;
+      setSession(next);
+    },
+    [],
+  );
+  const isCurrentSession = useCallback(
+    (key: object | null) => !!key && currentKey.current === key,
+    [],
+  );
+  const persistSession = useCallback(
+    (data: LoginResponse, isCurrent: () => boolean, refreshToken?: string) =>
+      inAuthStorage(async () => {
+        if (!isCurrent()) return false;
+        const previous = await readStoredSession();
+        if (!isCurrent()) return false;
+        await saveStoredSession({
+          accessToken: data.access_token,
+          refreshToken: data.refresh_token || refreshToken,
+        });
+        if (!isCurrent()) {
+          if (previous) await saveStoredSession(previous);
+          else await clearStoredSession();
+          return false;
+        }
+        commitSession({token: data.access_token, user: data.user});
+        return true;
+      }),
+    [commitSession],
+  );
 
   const login = useCallback(
     async (email: string, password: string) => {
+      const attempt = ++operation.current;
       setLoading(true);
       setError(null);
       try {
         const data = await api.login(email, password);
-        await persistSession(data);
+        await persistSession(data, () => operation.current === attempt);
       } catch (err) {
+        if (operation.current !== attempt) return;
         if (
           Features.mockBackendFallback &&
           err instanceof ApiError &&
@@ -116,8 +163,7 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({
             full_name: 'Demo Driver',
             role: 'driver',
           };
-          setToken(mockToken);
-          setUserState(mockUser);
+          commitSession({token: mockToken, user: mockUser});
           return;
         }
         const message =
@@ -127,20 +173,22 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({
         setError(message);
         throw err;
       } finally {
-        setLoading(false);
+        if (operation.current === attempt) setLoading(false);
       }
     },
-    [persistSession],
+    [commitSession, persistSession],
   );
 
   const googleLogin = useCallback(
     async (idToken: string) => {
+      const attempt = ++operation.current;
       setLoading(true);
       setError(null);
       try {
         const data = await api.googleLogin(idToken);
-        await persistSession(data);
+        await persistSession(data, () => operation.current === attempt);
       } catch (err) {
+        if (operation.current !== attempt) return;
         const message =
           err instanceof ApiError
             ? err.message
@@ -148,31 +196,40 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({
         setError(message);
         throw err;
       } finally {
-        setLoading(false);
+        if (operation.current === attempt) setLoading(false);
       }
     },
     [persistSession],
   );
 
   const logout = useCallback(async () => {
-    const current = token;
-    const savedRefreshToken = (await readStoredSession())?.refreshToken;
-    setToken(null);
-    setUserState(null);
+    if (!isCurrentSession(sessionKey)) return;
+    ++operation.current;
+    commitSession(null);
     setError(null);
-    await clearStoredSession();
-    if (current) {
-      api.logout(current, savedRefreshToken).catch(() => undefined);
+    setLoading(false);
+    const savedRefreshToken = await inAuthStorage(async () => {
+      const stored = await readStoredSession();
+      await clearStoredSession();
+      return stored?.accessToken === token ? stored.refreshToken : undefined;
+    });
+    if (token) {
+      api.logout(token, savedRefreshToken).catch(() => undefined);
     }
-  }, [token]);
+  }, [token, sessionKey, isCurrentSession, commitSession]);
 
   const restore = useCallback(async () => {
     if (restoringRef.current) {
       return token != null;
     }
     restoringRef.current = true;
+    const attempt = operation.current;
+    const key = currentKey.current;
+    const isCurrent = () =>
+      operation.current === attempt && currentKey.current === key;
     try {
-      const stored = await readStoredSession();
+      const stored = await inAuthStorage(readStoredSession);
+      if (!isCurrent()) return false;
       const saved = stored?.accessToken;
       const savedRefreshToken = stored?.refreshToken;
       if (!saved && !savedRefreshToken) {
@@ -181,11 +238,11 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({
       if (saved) {
         try {
           const me = await api.me(saved);
-          setToken(saved);
-          setUserState(me);
+          if (!isCurrent()) return false;
+          commitSession({token: saved, user: me});
           return true;
         } catch (err) {
-          if (!(err instanceof ApiError && err.isAuth)) {
+          if (!isCurrent() || !(err instanceof ApiError && err.isAuth)) {
             return false;
           }
         }
@@ -194,24 +251,37 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({
         return false;
       }
       const refreshed = await api.refresh(savedRefreshToken);
-      await persistSession(refreshed);
-      return true;
+      return await persistSession(refreshed, isCurrent, savedRefreshToken);
     } catch (err) {
       if (err instanceof ApiError && err.isAuth) {
-        await clearStoredSession();
+        await inAuthStorage(async () => {
+          if (isCurrent()) await clearStoredSession();
+        });
       }
       return false;
     } finally {
       restoringRef.current = false;
     }
-  }, [persistSession, token]);
+  }, [commitSession, persistSession, token]);
 
-  const setUser = useCallback((next: User) => setUserState(next), []);
+  const setUser = useCallback(
+    (next: User, key: object) => {
+      if (!isCurrentSession(key)) return;
+      setSession(current =>
+        current?.key === key && current.user.id === next.id
+          ? {...current, user: next}
+          : current,
+      );
+    },
+    [isCurrentSession],
+  );
 
   const value = useMemo(
     () => ({
       token,
       user,
+      sessionKey,
+      isCurrentSession,
       loading,
       error,
       login,
@@ -220,7 +290,19 @@ export const AuthProvider: React.FC<{children: React.ReactNode}> = ({
       restore,
       setUser,
     }),
-    [token, user, loading, error, login, googleLogin, logout, restore, setUser],
+    [
+      token,
+      user,
+      sessionKey,
+      isCurrentSession,
+      loading,
+      error,
+      login,
+      googleLogin,
+      logout,
+      restore,
+      setUser,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
