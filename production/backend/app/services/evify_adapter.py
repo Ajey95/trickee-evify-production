@@ -331,7 +331,13 @@ def normalize_evify_payload(payload: dict[str, Any]) -> dict[str, Any]:
         row["lat"], row["lng"] = None, None
     signals = [key for key in row if key not in {"vehicle_code", "driver_code", "recorded_at", "lat", "lng"}]
 
-    row["input_quality"] = {
+    bms_observed_at = None
+    if payload.get("bms_observed_at") is not None:
+        try:
+            bms_observed_at = parse_time(payload["bms_observed_at"]).isoformat()+"Z"
+        except (ValueError, TypeError):
+            pass
+    row["input_quality"] = {"bms_observed_at": bms_observed_at,
 
         "version": 1, "source": "evify",
         "current_source": "pack" if unit_number(_first(payload, can, CAN_ALIASES["current"]), {"", "a"}) is not None and abs(unit_number(_first(payload, can, CAN_ALIASES["current"]), {"", "a"})) <= 150 else "mcu_dc",

@@ -22,8 +22,8 @@ def soc_to_ocv(soc: float) -> float:
 
 
 def compute_r_internal_mohm(cycle_count: int, soh: float) -> float:
-    r_age = R0_BASE * (1.0 + 0.003 * float(cycle_count or 0))
-    r_soh = r_age * (1.0 + (100.0 - float(soh or 100.0)) / 200.0)
+    r_age = R0_BASE * (1.0 + 0.003 * float(cycle_count))
+    r_soh = r_age * (1.0 + (100.0 - float(soh)) / 200.0)
     return round(r_soh * 1000.0, 2)
 
 
@@ -60,7 +60,7 @@ def compute_range_factors(
     power_density: float,
     max_range_km: float,
 ) -> dict[str, float]:
-    soh_factor = clamp(float(soh) / 100.0, 0.50, 1.05)
+    soh_factor = clamp(float(soh) / 100.0, 0.0, 1.0)
     thermal_factor = clamp(1.0 - max(0.0, (float(temp_max) - 30.0) / 100.0), 0.70, 1.0)
     aggression_factor = clamp(1.0 - min(0.25, abs(float(power_density)) * 1.8), 0.75, 1.0)
     usable_soc_factor = clamp(float(soc) / 100.0, 0.0, 1.0)

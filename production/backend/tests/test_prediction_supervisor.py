@@ -28,6 +28,7 @@ def seed_window(db, *, now=None):
                         power=156, power_density=.08, temp_rise_rate=0, voltage_sag_v=1, r_internal_mohm=55,
                         minute_of_day=500, day_of_week=1,
                         input_quality={'version': 1, 'source': 'evify', 'missing_fields': [], 'current_source': 'pack'})
+        row.input_quality = {**row.input_quality, "bms_observed_at": row.recorded_at.isoformat()+"Z"}
         db.add(row); rows.append(row)
     db.flush()
     prediction = Prediction(vehicle_id=vehicle.id, driver_id=driver.id, predicted_at=now,
@@ -51,7 +52,7 @@ def test_only_fresh_bound_model_prediction_can_authorize(db_session):
     assert supervisor.supervise_vehicle(db_session, vehicle, now=now)['can_authorize'] is False
 
 
-@pytest.mark.parametrize('fault', ['stale', 'future', 'gap', 'missing', 'legacy', 'soc_jump', 'nonfinite', 'proxy_current'])
+@pytest.mark.parametrize('fault', ['stale', 'future', 'gap', 'missing', 'legacy', 'soc_jump', 'nonfinite', 'proxy_current', 'zero_health'])
 def test_invalid_window_cannot_authorize(db_session, fault):
     now, vehicle, rows, prediction, *_ = seed_window(db_session)
     if fault == 'stale': now += timedelta(minutes=5)
@@ -61,6 +62,7 @@ def test_invalid_window_cannot_authorize(db_session, fault):
     if fault == 'legacy': rows[-1].input_quality = None
     if fault == 'soc_jump': rows[-1].soc = 90
     if fault == 'nonfinite': rows[-1].current = float('inf')
+    if fault == 'zero_health': rows[-1].soh = 0
     if fault == 'proxy_current': rows[-1].input_quality = {'version': 1, 'source': 'evify', 'current_source': 'mcu_dc'}
     db_session.commit()
     result = supervisor.supervise_vehicle(db_session, vehicle, now=now)
@@ -68,13 +70,14 @@ def test_invalid_window_cannot_authorize(db_session, fault):
     assert result['reason_codes']
 
 
-@pytest.mark.parametrize('fault', ['stale', 'mismatch', 'nonfinite', 'negative_range', 'soc_outlier'])
+@pytest.mark.parametrize('fault', ['stale', 'mismatch', 'nonfinite', 'negative_range', 'soc_outlier', 'soc_range_disagreement'])
 def test_bad_cached_prediction_does_not_bypass_supervisor(db_session, fault):
     now, vehicle, rows, prediction, *_ = seed_window(db_session)
     if fault == 'stale': prediction.predicted_at -= timedelta(minutes=2)
     if fault == 'mismatch': prediction.input_quality = {**prediction.input_quality, 'sample_ids': ['other']}
     if fault == 'nonfinite': prediction.predicted_range_km = float('inf')
     if fault == 'negative_range': prediction.predicted_range_km = -10
+    if fault == 'soc_range_disagreement': prediction.predicted_range_km = 84
     if fault == 'soc_outlier': prediction.predicted_next_soc = 99
     db_session.commit()
     assert supervisor.supervise_vehicle(db_session, vehicle, now=now)['can_authorize'] is False
@@ -214,3 +217,57 @@ def test_broken_model_asset_does_not_prevent_fallback_service_start(monkeypatch)
     engine = AiEngine()
     assert engine.ready is False
     assert engine.model is None
+
+
+def test_gps_heartbeat_cannot_refresh_old_bms_signals(db_session):
+    now, vehicle, rows, *_ = seed_window(db_session)
+    for row in rows:
+        row.input_quality = {**row.input_quality, 'bms_observed_at': min(row.recorded_at, now-timedelta(seconds=40)).isoformat()}
+    db_session.commit()
+    result = supervisor.supervise_vehicle(db_session, vehicle, now=now)
+    assert not result['can_authorize']
+    assert 'stale_bms_signals' in result['reason_codes']
+
+
+def test_unknown_bms_observation_time_cannot_authorize(db_session):
+    now, vehicle, rows, *_ = seed_window(db_session)
+    rows[-1].input_quality = {key: value for key, value in rows[-1].input_quality.items() if key != 'bms_observed_at'}
+    db_session.commit()
+    result = supervisor.supervise_vehicle(db_session, vehicle, now=now)
+    assert not result['can_authorize']
+    assert 'bms_observation_time_unknown' in result['reason_codes']
+
+
+def test_permit_expires_with_oldest_required_bms_observation(db_session):
+    now, vehicle, rows, *_ = seed_window(db_session)
+    for row in rows:
+        row.input_quality = {**row.input_quality, 'bms_observed_at': (row.recorded_at-timedelta(seconds=14)).isoformat()}
+    db_session.commit()
+    result = supervisor.supervise_vehicle(db_session, vehicle, now=now)
+    assert result['can_authorize'] is True
+    assert supervisor.timestamp(result['expires_at']) == now+timedelta(seconds=1)
+    assert not supervisor.guard_decision(result, now=now+timedelta(seconds=2))['can_authorize']
+
+
+@pytest.mark.parametrize('offset,reason', [(5, 'discontinuous_bms_window'), (10, 'discontinuous_bms_window'),
+                                          (2, 'bms_cadence_mismatch')])
+def test_healthy_packet_times_cannot_mask_bad_bms_sequence(db_session, offset, reason):
+    now, vehicle, rows, *_ = seed_window(db_session)
+    rows[-1].input_quality = {**rows[-1].input_quality, 'bms_observed_at': (now-timedelta(seconds=offset)).isoformat()}
+    db_session.commit()
+    result = supervisor.supervise_vehicle(db_session, vehicle, now=now)
+    assert result['can_authorize'] is False
+    assert reason in result['reason_codes']
+
+
+def test_fallback_uses_bms_anchor_time_not_newer_gps_packet_time(db_session):
+    now, vehicle, rows, _, driver, user = seed_window(db_session)
+    anchor_at = now-timedelta(seconds=40)
+    for row in rows:
+        row.input_quality = {**row.input_quality, "bms_observed_at": min(row.recorded_at, anchor_at).isoformat()+"Z"}
+    db_session.commit()
+    add_gps(db_session, vehicle, driver, user, anchor_at)
+    result = supervisor.supervise_vehicle(db_session, vehicle, now=now)
+    assert result["mode"] == "estimated"
+    assert result["anchor_at"] == anchor_at.isoformat()+"Z"
+    assert result["estimated_soc_pct"] < 50

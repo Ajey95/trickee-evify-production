@@ -7,7 +7,8 @@ This branch adds strict telemetry ingestion, source freshness/continuity checks,
 - Missing, malformed, non-finite or wrong-unit core fields (`soc`, `soh`, pack voltage/current, speed, maximum battery temperature) return 422. Missing/invalid event time is never replaced with receipt time. Future timestamps beyond the configured tolerance are rejected before they can pin the latest window. Valid zero values and false flags are preserved.
 - Optional model fields remain null, with input-quality provenance. Single/bulk ingestion rejects cross-fleet driver binding. A batch is validated before telemetry writes; reported faults for existing authorized vehicles are latched independently even when the rest of a packet/batch is rejected.
 - Historical rows without provenance remain readable for analysis but cannot authorize current driving advice. Do not backfill provenance to make old defaults appear observed.
-- V4.1 requires 20 complete, ordered readings, matching configured training cadence, finite/plausible values and SOC transitions. MCU-current substitution is preserved for ingestion but cannot silently satisfy the pack-current model contract.
+- A separate `bms_observed_at` UTC timestamp must represent the oldest actual BMS observation among required battery signals. Gateway receipt/GPS timestamps must not fill it. Missing or stale BMS time blocks model authorization; GPS fallback ages and integrates from the original BMS/SOC observation, not a newer packet timestamp. The backend cannot independently prove that a gateway reports this timestamp honestly.
+- V4.1 requires 20 complete, ordered readings, matching configured training cadence, finite/plausible values and SOC transitions. Both packet times and actual BMS observation times must be continuous and match cadence; duplicate or regressing BMS observations cannot form a fresh window. Permits expire at the earliest packet, BMS or prediction deadline. MCU-current substitution is preserved for ingestion but cannot silently satisfy the pack-current model contract.
 - Persisted predictions bind their exact sample IDs, source end time, policy version and safety revision. Missing/corrupt model assets leave fallback/status service available; they do not make the entire API fail startup.
 
 ## Operating modes
@@ -44,7 +45,7 @@ This records a human inspection assertion; it is not remote proof that a physica
 
 ## Configuration and commissioning
 
-The checkpoint includes feature order, architecture and sequence length, but **no training sampling cadence**. `SUPERVISOR_MODEL_CADENCE_SECONDS` deliberately has no default. Authorization stays blocked until that cadence and the feature/aggregation semantics have been independently checked. The benchmark's five-second cadence belongs only to its synthetic fixture.
+The checkpoint includes feature order, architecture and sequence length, but **no training sampling cadence**. `SUPERVISOR_MODEL_CADENCE_SECONDS` deliberately has no default. Authorization stays blocked until that cadence, BMS observation timestamps and the feature/aggregation semantics have been independently checked. The benchmark's five-second cadence belongs only to its synthetic fixture.
 
 | Setting | Initial value |
 | --- | --- |
@@ -61,7 +62,7 @@ The checkpoint includes feature order, architecture and sequence length, but **n
 | `DECISION_TARGET_P95_MS` | 200 |
 | `DECISION_DEADLINE_MS` | 200 |
 | `DECISION_WORKER_COUNT` | 2 per event loop |
-| `DECISION_CONCURRENCY_LIMIT` | 16 per process; calibrate against the measured load envelope |
+| `DECISION_CONCURRENCY_LIMIT` | 4 per process; excess requests fail fast; scale replicas for additional capacity |
 
 Do not guess a cadence or widen ages until a window passes. Match training preprocessing, establish vehicle/spec/signal provenance, validate fallback/error coverage on untouched real trips, and obtain vehicle-specific fault limits. A loaded model (`/health` `model_ready=true`) is different from eligible data or an authorized decision. `/health` also reports whether cadence is configured.
 
@@ -78,10 +79,10 @@ Run from `production/backend`:
 ```powershell
 python -m pytest -q
 python scripts/check_supervisor_migration.py
-python scripts/benchmark_decisions.py --samples 300 --concurrency 8 --vehicles 50 --workers 2 --output ../../docs/benchmarks/ev-supervisor-local-2026-12-07.json
+python scripts/benchmark_decisions.py --samples 300 --concurrency 4 --vehicles 50 --workers 2 --output ../../docs/benchmarks/ev-supervisor-local-final-2026-12-07.json
 ```
 
-The load harness uses a separate temporary uvicorn process on loopback and a disposable SQLite WAL database. It exercises verified, GPS-estimated and unavailable states, and reports both client/server percentiles, modes and every HTTP status. Model outputs, road context and identity are synthetic fixtures; JWT/JWKS, real providers, real model execution/accuracy, production Postgres, device and WAN latency are excluded. The command fails on target misses, unexpected modes or non-200 responses. The retained initial in-process report failed its targets; it is not production evidence.
+The load harness uses a separate temporary uvicorn process on loopback and a disposable SQLite WAL database. It exercises verified, GPS-estimated and unavailable states, and reports both client/server percentiles, modes and every HTTP status. Model outputs, road context and identity are synthetic fixtures; JWT/JWKS, real providers, real model execution/accuracy, concurrent ingestion/inference, production Postgres, device and WAN latency are excluded. Fixtures are refreshed between batches of 100 requests to represent repeated fresh scenarios; clocks are never overridden. The command fails on target misses, unexpected modes or non-200 responses. Eight simultaneous clients exceeded the provisional p90 budget on this host, so the default admission envelope is four per process. The retained eight-client and initial in-process reports failed their targets; it is not production evidence.
 
 ## Migration and release boundaries
 

@@ -125,7 +125,7 @@ def fixture_http_client(url, user_id, workers):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--samples', type=int, default=300)
-    parser.add_argument('--concurrency', type=int, default=8)
+    parser.add_argument('--concurrency', type=int, default=4)
     parser.add_argument('--vehicles', type=int, default=50)
     parser.add_argument('--workers', type=int, default=2)
     parser.add_argument('--output', required=True)
@@ -173,7 +173,8 @@ def main():
                                 charge_plug=False, ignition_on=True, regen_status=False, throttle_status=True,
                                 cycle_count=12, cell_imbalance_mv=5, wh_throughput=20, power=156, power_density=.08,
                                 temp_rise_rate=0, voltage_sag_v=1, r_internal_mohm=55, minute_of_day=500, day_of_week=1,
-                                input_quality={'version': 1, 'source': 'evify', 'missing_fields': [], 'current_source': 'pack'})
+                                input_quality={'version': 1, 'source': 'evify', 'missing_fields': [], 'current_source': 'pack',
+                                'bms_observed_at': (anchor-timedelta(seconds=(19-index)*5)).isoformat()+'Z'})
                             db.add(row); rows.append(row)
                         db.flush()
                         db.add(Prediction(vehicle_id=vehicle_id, driver_id=driver_id, predicted_at=anchor,
@@ -219,8 +220,11 @@ def main():
                         return elapsed, server_ms, response.status_code, actual_mode
                     # Exercise dependency setup before measuring, without excluding slow measured requests.
                     request(0)
+                    samples = []
                     with ThreadPoolExecutor(max_workers=args.concurrency) as pool:
-                        samples = list(pool.map(request, range(args.samples)))
+                        for offset in range(0, args.samples, 100):
+                            refresh(mode)  # Fresh independent fixture batches, no clock overrides.
+                            samples.extend(pool.map(request, range(offset, min(offset+100, args.samples))))
                     results[f'{mode}/{operation}_http'] = {
                         'client_observed': distribution([row[0] for row in samples]),
                         'server_observed': distribution([row[1] for row in samples]),
@@ -243,8 +247,8 @@ def main():
     versions = {name: importlib.metadata.version(name) for name in ('fastapi', 'sqlalchemy', 'anyio', 'uvicorn', 'httpx', 'torch', 'pydantic')}
     report = {'code_revision': revision, 'code_tree_clean': code_clean, 'package_versions': versions, 'transport': 'loopback HTTP; separate uvicorn server process', 'runtime_metrics': runtime_metrics, 'generated_at_utc': datetime.utcnow().isoformat()+'Z', 'synthetic_only': True,
         'environment': {'python': platform.python_version(), 'os': platform.platform(), 'processor': platform.processor()},
-        'workload': vars(args), 'database': 'temporary SQLite WAL; 20 telemetry rows and one prediction per vehicle',
-        'exclusions': ['real model execution/accuracy', 'JWT/JWKS verification', 'device/mobile/WAN', 'production Postgres',
+        'workload': vars(args), 'database': 'temporary SQLite WAL; 20 telemetry rows and one prediction per vehicle', 'fixture_refresh': 'between batches of 100 HTTP requests; not concurrent with measured reads',
+        'exclusions': ['concurrent ingestion/inference workload', 'real model execution/accuracy', 'JWT/JWKS verification', 'device/mobile/WAN', 'production Postgres',
                        'real route provider; fixture prewarms exact-coordinate context'],
         'percentile_method': 'nearest_rank', 'targets': targets, 'results': results,
         'failures': failures, 'passed': not failures}

@@ -322,3 +322,7 @@ alembic upgrade head && python -m app.utils.seed && uvicorn app.main:app --host 
 ```
 
 The seed script is guarded and will skip if users already exist, so deploy restarts will not wipe demo data.
+
+## Prediction supervision
+
+Live route/charging decisions now require the shared telemetry supervisor. Model cadence is intentionally unconfigured until verified; missing BMS observation time cannot be refreshed by GPS heartbeats. See [implementation and commissioning notes](../../docs/ev-supervisor.md) for the API contract, migration, fallback limits and latency benchmark.

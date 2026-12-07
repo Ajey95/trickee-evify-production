@@ -85,7 +85,7 @@ class Settings(BaseSettings):
     supervisor_gps_max_gap_seconds: float = Field(default=10, gt=0, le=60)
     supervisor_hot_battery_c: float = Field(default=60, ge=40, le=80)
     decision_worker_count: int = Field(default=2, ge=1, le=4)
-    decision_concurrency_limit: int = Field(default=16, ge=1, le=32)
+    decision_concurrency_limit: int = Field(default=4, ge=1, le=32)
     decision_deadline_ms: float = Field(default=200, gt=0, le=2000)
     decision_target_p90_ms: float = Field(default=100, gt=0)
     decision_target_p95_ms: float = Field(default=200, gt=0)
