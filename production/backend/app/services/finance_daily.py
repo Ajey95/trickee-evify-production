@@ -20,6 +20,9 @@ from app.services.finance_energy import dec, money
 from app.services.finance_economics import statement_dict, expense_dict
 
 
+from app.services.charging_projection import charging_rows, consumption_estimate
+
+
 def latest(rows, key):
     result = {}
     for row in rows:
@@ -63,6 +66,8 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
         .all(),
         lambda r: (r.owner_key, r.local_date, r.currency),
     )
+    receipts = charging_rows(db, scope, asset, driver_id)
+    charging_sessions = []
     buckets = {}
     trips = []
     counted = set()
@@ -81,7 +86,9 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
                 driver_reference=(
                     asset.driver_reference
                     if owner == asset.operational_driver_id and asset.driver_verified
-                    else "Asset amounts" if owner == "asset" else "Driver trip"
+                    else "Asset amounts"
+                    if owner == "asset"
+                    else "Driver trip"
                 ),
                 payout=Decimal(0),
                 gross=Decimal(0),
@@ -91,6 +98,8 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
                 energy_known=True,
                 other_expenses=Decimal(0),
                 charging_cash_paid=Decimal(0),
+                charging_estimated_cost=Decimal(0),
+                missing_charging_cost_count=0,
                 charging_stop_count=0,
                 reported_trip_count=0,
                 estimated_trip_count=0,
@@ -164,6 +173,18 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
             if calculation.get("currency") == currency
             else None
         )
+        if cost is None and calculation.get("currency") == currency:
+            fallback = consumption_estimate(
+                receipts, trip, currency, calculation.get("energy_kwh")
+            )
+            if fallback is not None:
+                cost, charge_id = fallback
+                calculation = dict(
+                    calculation,
+                    energy_cost=cost,
+                    energy_cost_source="charging_receipt_estimate",
+                    charging_session_id=charge_id,
+                )
         if cost is None:
             b["energy_known"] = False
         else:
@@ -225,6 +246,16 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
                 )
             ] += 1
 
+    receipt_ids = {charge.id for _, charge, _ in receipts}
+    for row, charge, view in receipts:
+        if start_date <= row.local_date <= end_date:
+            charging_sessions.append(view)
+            b = bucket(row.driver_id, row.local_date, view["currency"])
+            b["charging_stop_count"] += 1
+            if view["status"] == "estimated":
+                b["charging_estimated_cost"] += dec(view["amount"])
+            elif view["status"] in {"pending", "unavailable"}:
+                b["missing_charging_cost_count"] += 1
     if eligible_trips:
         for charge in (
             db.query(MobileChargingSession)
@@ -234,11 +265,14 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
             owner, currency, trip_user = eligible_trips[charge.trip_session_id]
             day = local_day(charge.started_at)
             if (
-                charge.driver_id == owner
+                charge.ended_at is None
+                and charge.id not in receipt_ids
+                and charge.driver_id == owner
                 and charge.user_id == trip_user
                 and start_date <= day <= end_date
             ):
-                bucket(owner, day, currency)["charging_stop_count"] += 1
+                old_bucket = bucket(owner, day, currency)
+                old_bucket["charging_stop_count"] += 1
     for expense in expenses.values():
         if (
             expense.is_void
@@ -316,7 +350,9 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
                 else (
                     "needs_improvement"
                     if adequate and ratio > 1.2
-                    else "within_benchmark" if adequate else "insufficient_data"
+                    else "within_benchmark"
+                    if adequate
+                    else "insufficient_data"
                 )
             ),
             wh_per_km=(
@@ -362,6 +398,12 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
         energy = float(b["energy_cost"]) if b.pop("energy_known") else None
         other = float(b["other_expenses"])
         cash = float(b["charging_cash_paid"])
+        estimate = money(b["charging_estimated_cost"])
+        purchases = (
+            None
+            if b["missing_charging_cost_count"]
+            else money(b["charging_cash_paid"] + b["charging_estimated_cost"])
+        )
         b.pop("energy_sources")
         daily.append(
             {
@@ -372,6 +414,13 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
                 "energy_cost": energy,
                 "other_expenses": other,
                 "charging_cash_paid": cash,
+                "charging_estimated_cost": estimate,
+                "charging_cost_total": purchases,
+                "estimated_cash_after_costs": money(
+                    dec(payout) - dec(other) - dec(purchases)
+                )
+                if cash_complete and purchases is not None
+                else None,
                 "energy_cost_source": cost_source,
                 "net": (
                     money(dec(payout) - dec(energy) - dec(other)) if complete else None
@@ -405,6 +454,9 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
             "charging_cash_paid",
             "net",
             "cash_after_recorded_costs",
+            "charging_estimated_cost",
+            "charging_cost_total",
+            "estimated_cash_after_costs",
         ):
             values[field] = (
                 money(sum((dec(r[field]) for r in rows), Decimal(0)))
@@ -422,6 +474,7 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
             "unpaid_trip_count",
             "unresolved_trip_count",
             "charging_stop_count",
+            "missing_charging_cost_count",
         ):
             values[field] = sum(r[field] for r in rows)
         return values
@@ -444,6 +497,7 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
         chart_daily=chart,
         totals=totals,
         trips=trips,
+        charging_sessions=charging_sessions,
         calculation_version="net-earnings-v1",
         automatic_bill_collection="blocked",
         note="Estimated operating take-home before EMI/insurance. Charging cash and consumed-energy cost are separate; recovered energy is already included once.",

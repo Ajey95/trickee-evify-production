@@ -73,6 +73,7 @@ class FinanceExpense(AssetRow, Base):
         Index("ix_finance_expense_day", "partner_id", "asset_id", "local_date"),
     )
     owner_key: Mapped[str] = mapped_column(String(40), default="asset")
+    charging_session_id: Mapped[str | None] = mapped_column(ForeignKey("mobile_charging_sessions.id"))
     entry_id: Mapped[str] = mapped_column(String(80))
     revision: Mapped[int] = mapped_column(Integer)
     local_date: Mapped[date] = mapped_column(Date)

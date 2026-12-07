@@ -1,0 +1,526 @@
+"""Charging receipt lifecycle. Every writer takes partner then asset locks."""
+
+from datetime import timezone
+from zoneinfo import ZoneInfo
+from fastapi import HTTPException
+from app.models import (
+    FinanceChargingCost,
+    MobileChargingSession,
+    MobileTripSession,
+    User,
+)
+from app.models.finance import FinanceAsset, FinancePartner, FinanceEarningsOutbox
+from app.models.finance_economics import FinanceExpense
+from app.schemas.finance_economics import ExpenseCommand
+from app.services.charging_evidence import empty_basis, estimate, location_view
+from app.services.charging_tariffs import select_tariff
+from app.services import charging_price_lookup
+from app.services.finance_access import FinanceScope
+from app.services.finance_economics import (
+    check_revision,
+    lock_asset,
+    lock_financial_asset,
+    replay,
+)
+from app.services.finance_ingest import digest
+
+
+def latest_receipt(db, partner_id, asset_id, session_id):
+    return (
+        db.query(FinanceChargingCost)
+        .filter_by(partner_id=partner_id, asset_id=asset_id, session_id=session_id)
+        .order_by(FinanceChargingCost.revision.desc())
+        .first()
+    )
+
+
+def enrolled(asset, charge):
+    return bool(
+        asset.enrollment_active
+        and asset.operational_vehicle_id == charge.vehicle_id
+        and asset.operational_driver_id == charge.driver_id
+        and (not asset.enrolled_at or asset.enrolled_at <= charge.started_at)
+    )
+
+
+def enqueue_charging(db, charge):
+    if not charge.ended_at or not charge.vehicle_id:
+        return []
+    assets = (
+        db.query(FinanceAsset.partner_id, FinanceAsset.id)
+        .join(FinancePartner)
+        .filter(
+            FinanceAsset.operational_driver_id == charge.driver_id,
+            FinanceAsset.operational_vehicle_id == charge.vehicle_id,
+            FinanceAsset.enrollment_active.is_(True),
+            FinancePartner.is_active.is_(True),
+        )
+        .order_by(FinanceAsset.partner_id, FinanceAsset.id)
+        .all()
+    )
+    jobs = []
+    for partner_id, asset_id in assets:
+        try:
+            asset = lock_asset(db, FinanceScope(charge.user_id, partner_id), asset_id)
+        except HTTPException:
+            continue
+        if not enrolled(asset, charge):
+            continue
+        old = latest_receipt(db, partner_id, asset_id, charge.id)
+        if old:
+            continue
+        partner = db.get(FinancePartner, partner_id)
+        row = initial_receipt(partner, asset_id, charge, queued=True)
+        db.add(row)
+        db.flush()
+        jobs.append(row.id)
+    return jobs
+
+
+def initial_receipt(partner, asset_id, charge, *, queued=False):
+    local_day = (
+        charge.ended_at.replace(tzinfo=timezone.utc)
+        .astimezone(ZoneInfo(partner.timezone))
+        .date()
+    )
+    inputs = dict(
+        latitude=charge.lat,
+        longitude=charge.lng,
+        station_name=charge.charger_name,
+        station_place_id=charge.charger_place_id,
+        charged_kwh=(charge.context or {}).get("charged_kwh"),
+        currency="INR",
+    )
+    status = "pending" if queued else "unavailable"
+    reason = (
+        "Charging price review queued"
+        if queued
+        else "Historical trip-linked charge awaits review"
+    )
+    return FinanceChargingCost(
+        partner_id=partner.id,
+        asset_id=asset_id,
+        session_id=charge.id,
+        user_id=charge.user_id,
+        driver_id=charge.driver_id,
+        local_date=local_day,
+        revision=1 if queued else 0,
+        status=status,
+        inputs=inputs,
+        basis=empty_basis(inputs, reason, status),
+    )
+
+
+def historical_charges(db, partner_id, asset_id):
+    # Only a completed, confirmed finance trip can attribute an old charge.
+    # Keep standalone legacy charges unassigned after vehicle/driver changes.
+    charge, trip = MobileChargingSession, MobileTripSession
+    return (
+        db.query(charge)
+        .join(trip, trip.id == charge.trip_session_id)
+        .join(FinanceEarningsOutbox, FinanceEarningsOutbox.origin_id == trip.id)
+        .filter(
+            FinanceEarningsOutbox.partner_id == partner_id,
+            FinanceEarningsOutbox.asset_id == asset_id,
+            FinanceEarningsOutbox.origin == "mobile_session",
+            trip.status == "completed",
+            charge.driver_id == trip.driver_id,
+            charge.user_id == trip.user_id,
+            charge.vehicle_id == trip.vehicle_id,
+            charge.started_at >= trip.started_at,
+            charge.ended_at >= charge.started_at,
+            charge.ended_at <= trip.ended_at,
+            ~db.query(FinanceChargingCost.id)
+            .filter(FinanceChargingCost.session_id == charge.id)
+            .exists(),
+        )
+    )
+
+
+def receipt_view(row, can_edit=False):
+    basis = row.basis.copy()
+    amount = basis["estimated_amount"] if row.status == "estimated" else None
+    payment = row.payment or {}
+    if row.status == "manual":
+        amount = payment["amount"]
+        basis.update(source="manual", currency=payment["currency"], reason=None)
+        amended = location_view(row.inputs)
+        if any(
+            amended[k] != basis["location"].get(k)
+            for k in ("latitude", "longitude", "place_id")
+        ) or (
+            amended["station_name"]
+            and amended["station_name"] != basis["location"].get("station_name")
+        ):
+            basis["location"] = amended
+        if payment.get("charged_kwh") is not None:
+            basis.update(
+                energy_kwh=payment["charged_kwh"], energy_source="driver_reported"
+            )
+    if row.status == "excluded":
+        basis.update(reason=row.correction_note)
+    return basis | dict(
+        session_id=row.session_id,
+        asset_id=row.asset_id,
+        owner_key=row.driver_id,
+        revision=row.revision,
+        local_date=row.local_date.isoformat(),
+        status=row.status,
+        amount=amount,
+        can_edit=can_edit,
+        linked_expense_id=payment.get("entry_id"),
+        correction_note=row.correction_note,
+    )
+
+
+def require_receipt(db, scope, asset_id, sid, user):
+    row = latest_receipt(db, scope.partner_id, asset_id, sid)
+    if not row:
+        charge = (
+            historical_charges(db, scope.partner_id, asset_id)
+            .filter(MobileChargingSession.id == sid)
+            .first()
+        )
+        if charge:
+            row = initial_receipt(
+                db.get(FinancePartner, scope.partner_id), asset_id, charge
+            )
+    if not row or (
+        user.role == "driver"
+        and (row.user_id != user.id or row.driver_id != user.driver_id)
+    ):
+        raise HTTPException(404, "Charging receipt not found")
+    return row
+
+
+def append_revision(
+    db,
+    previous,
+    *,
+    status,
+    basis=None,
+    inputs=None,
+    payment=None,
+    note=None,
+    user_id=None,
+    action_id=None,
+    hashed=None,
+):
+    row = FinanceChargingCost(
+        partner_id=previous.partner_id,
+        asset_id=previous.asset_id,
+        session_id=previous.session_id,
+        driver_id=previous.driver_id,
+        user_id=previous.user_id,
+        local_date=previous.local_date,
+        revision=previous.revision + 1,
+        status=status,
+        basis=previous.basis if basis is None else basis,
+        inputs=previous.inputs if inputs is None else inputs,
+        payment=payment,
+        correction_note=note,
+        created_by=user_id,
+        action_id=action_id,
+        command_hash=hashed,
+    )
+    db.add(row)
+    db.flush()
+    return row
+
+
+def expense_link(db, scope, asset, user, owner, command, previous):
+    session_id = command.charging_session_id
+    if previous and previous.charging_session_id:
+        if not previous.is_void and session_id not in (
+            None,
+            previous.charging_session_id,
+        ):
+            raise HTTPException(
+                409, "Void the existing linked payment before switching sessions"
+            )
+        session_id = session_id or previous.charging_session_id
+    if not session_id:
+        return None
+    row = require_receipt(db, scope, asset.id, session_id, user)
+    if user.role == "driver" and not enrolled(
+        asset, db.get(MobileChargingSession, session_id)
+    ):
+        raise HTTPException(
+            403, "This charge is outside your current finance enrollment"
+        )
+    if (
+        row.driver_id != owner
+        or command.category != "charging"
+        or command.local_date != row.local_date
+    ):
+        raise HTTPException(
+            422, "Charging payment must match the receipt driver, day and category"
+        )
+    if (row.payment or row.basis.get("tariff_id")) and command.currency != receipt_view(
+        row
+    )["currency"]:
+        raise HTTPException(422, "Keep the currency of the charging receipt")
+    if row.payment and row.payment["entry_id"] != command.entry_id:
+        raise HTTPException(409, "This session already has a linked payment")
+    return row
+
+
+def payment_snapshot(expense, charged_kwh=None):
+    return dict(
+        entry_id=expense.entry_id,
+        revision=expense.revision,
+        amount=float(expense.amount),
+        currency=expense.currency,
+        charged_kwh=charged_kwh,
+    )
+
+
+def apply_linked_expense(db, row, expense):
+    if expense.is_void:
+        status = "excluded" if row.inputs.get("excluded") else row.basis["status"]
+        return append_revision(
+            db, row, status=status, note=expense.note, user_id=expense.created_by
+        )
+    snapshot = payment_snapshot(expense, (row.payment or {}).get("charged_kwh"))
+    return append_revision(
+        db,
+        row,
+        status="manual",
+        note=expense.note,
+        payment=snapshot,
+        user_id=expense.created_by,
+    )
+
+
+def investigated(db, partner, row, inputs):
+    # A reviewed match requires no external call. Re-evaluate even this match
+    # under lock at apply time in case a reviewer retired/replaced its tariff.
+    match, _ = select_tariff(
+        db,
+        partner,
+        row.local_date,
+        location_view(inputs),
+        inputs["currency"],
+        inputs.get("tariff_id"),
+    )
+    if match or inputs.get("latitude") is None or inputs.get("tariff_id"):
+        return None
+    lat, lng = inputs["latitude"], inputs["longitude"]
+    db.commit()
+    try:
+        return charging_price_lookup.lookup_charging_price(
+            latitude=lat,
+            longitude=lng,
+            station_place_id=inputs.get("station_place_id"),
+            station_name=inputs.get("station_name"),
+        )
+    except Exception:
+        return {
+            "status": "unavailable",
+            "reason": "Station lookup failed. Use a reviewed tariff or enter the paid amount.",
+        }
+
+
+def merged_inputs(row, command):
+    updates = command.model_dump(
+        mode="json",
+        include={
+            "latitude",
+            "longitude",
+            "station_name",
+            "station_place_id",
+            "charged_kwh",
+            "tariff_id",
+            "currency",
+        },
+        exclude_none=True,
+    )
+    if command.charged_kwh is not None:
+        updates["charged_kwh"] = float(command.charged_kwh)
+    # A changed position/station must not inherit a previous explicit match.
+    previous = row.inputs.copy()
+    if any(
+        key in updates and updates[key] != previous.get(key)
+        for key in ("latitude", "longitude", "station_name", "station_place_id")
+    ):
+        previous.pop("tariff_id", None)
+        if "station_place_id" not in updates:
+            previous.pop("station_place_id", None)
+        if "station_name" not in updates:
+            previous.pop("station_name", None)
+    return previous | updates
+
+
+def record_charging(db, scope, sid, command, user):
+    from app.services.finance_economics import record_expense
+
+    row = require_receipt(db, scope, command.asset_id, sid, user)
+    hashed = digest(command.model_dump(mode="json") | {"session_id": sid})
+    if user.role == "driver" and not enrolled(
+        db.get(FinanceAsset, command.asset_id), db.get(MobileChargingSession, sid)
+    ):
+        raise HTTPException(
+            403, "This charge is outside your current finance enrollment"
+        )
+
+    def previous_action():
+        return replay(
+            db,
+            FinanceChargingCost,
+            user.id,
+            command.action_id,
+            hashed,
+            command.asset_id,
+        )
+
+    # Avoid external requests on replays, stale revisions or guarded decisions.
+    old = previous_action()
+    if old:
+        return receipt_view(old, True)
+    check_revision(row, command.expected_revision)
+    asset = db.get(FinanceAsset, command.asset_id)
+    charge = db.get(MobileChargingSession, sid)
+    inputs = merged_inputs(row, command)
+    investigation = None
+    if (
+        command.mode == "estimate"
+        and not row.payment
+        and (row.status != "excluded" or command.replace_manual)
+    ):
+        if not enrolled(asset, charge):
+            raise HTTPException(
+                403, "Charge no longer belongs to the current enrollment"
+            )
+        investigation = investigated(
+            db, db.get(FinancePartner, scope.partner_id), row, inputs
+        )
+    asset = lock_financial_asset(db, scope, command.asset_id, user)
+    actor = db.query(User).filter_by(id=scope.user_id).populate_existing().first()
+    expected_role = "trickee_admin" if scope.is_admin else "driver"
+    if (
+        not actor
+        or actor.role != expected_role
+        or not actor.is_active
+        or actor.deleted_at
+    ):
+        raise HTTPException(403, "Finance account access has changed")
+    user = actor
+    if user.role == "driver" and not enrolled(asset, charge):
+        raise HTTPException(
+            403, "This charge is outside your current finance enrollment"
+        )
+    old = previous_action()
+    if old:
+        return receipt_view(old, True)
+    row = require_receipt(db, scope, asset.id, sid, user)
+    check_revision(row, command.expected_revision)
+    kwargs = dict(
+        note=command.note, user_id=user.id, action_id=command.action_id, hashed=hashed
+    )
+    if command.mode == "manual":
+        if (
+            row.basis["estimated_amount"] is not None
+            and command.currency != row.basis["currency"]
+        ):
+            raise HTTPException(422, "Keep the currency of the original estimate")
+        payment = row.payment or {}
+        # Reusing a voided stable entry needs its latest expense revision.
+        entry_id = payment.get("entry_id", "charge-" + sid)
+        previous = (
+            db.query(FinanceExpense)
+            .filter_by(
+                partner_id=scope.partner_id,
+                asset_id=asset.id,
+                owner_key=row.driver_id,
+                entry_id=entry_id,
+            )
+            .order_by(FinanceExpense.revision.desc())
+            .first()
+        )
+        if previous and previous.charging_session_id != sid:
+            raise HTTPException(409, "This expense identifier is already in use")
+        expense_command = ExpenseCommand(
+            asset_id=asset.id,
+            charging_session_id=sid,
+            local_date=row.local_date,
+            currency=command.currency,
+            category="charging",
+            amount=command.amount,
+            note=command.note,
+            entry_id=entry_id,
+            expected_revision=previous.revision if previous else 0,
+            action_id="charge-" + digest([user.id, command.action_id])[:64],
+        )
+        expense = record_expense(
+            db, scope, expense_command, user, row.driver_id, sync_receipt=False
+        )
+        row = append_revision(
+            db,
+            row,
+            status="manual",
+            payment=payment_snapshot(
+                db.get(FinanceExpense, expense["id"]), inputs.get("charged_kwh")
+            ),
+            inputs=inputs,
+            **kwargs,
+        )
+    else:
+        if row.payment:
+            raise HTTPException(
+                409, "Void the linked payment before changing this estimate"
+            )
+        if command.mode == "exclude":
+            row = append_revision(
+                db,
+                row,
+                status="excluded",
+                inputs=row.inputs | {"excluded": True},
+                **kwargs,
+            )
+        else:
+            if row.status in {"manual", "excluded"} and not command.replace_manual:
+                raise HTTPException(409, "Confirm replacement of this human decision")
+            if not enrolled(asset, charge):
+                raise HTTPException(
+                    403, "Charge no longer belongs to the current enrollment"
+                )
+            inputs.pop("excluded", None)
+            basis = estimate(
+                db,
+                db.get(FinancePartner, scope.partner_id),
+                asset,
+                charge,
+                row.local_date,
+                inputs,
+                investigation,
+            )
+            row = append_revision(
+                db, row, status=basis["status"], basis=basis, inputs=inputs, **kwargs
+            )
+    return receipt_view(row, True)
+
+
+def resolve_pending(db, receipt_id):
+    initial = db.get(FinanceChargingCost, receipt_id)
+    if not initial:
+        return False
+    scope = FinanceScope(initial.user_id, initial.partner_id)
+    row = latest_receipt(db, initial.partner_id, initial.asset_id, initial.session_id)
+    if row.id != initial.id or row.status != "pending":
+        return False
+    asset = db.get(FinanceAsset, row.asset_id)
+    charge = db.get(MobileChargingSession, row.session_id)
+    partner = db.get(FinancePartner, row.partner_id)
+    if not partner.is_active or not enrolled(asset, charge):
+        return False
+    investigation = investigated(db, partner, row, row.inputs)
+    asset = lock_asset(db, scope, initial.asset_id)
+    row = latest_receipt(db, scope.partner_id, asset.id, initial.session_id)
+    if row.id != initial.id or row.status != "pending" or not enrolled(asset, charge):
+        return False
+    basis = estimate(
+        db, partner, asset, charge, row.local_date, row.inputs, investigation
+    )
+    append_revision(db, row, status=basis["status"], basis=basis)
+    db.commit()
+    return True

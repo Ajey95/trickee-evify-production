@@ -119,6 +119,7 @@ class ExpenseCommand(Strict):
     asset_id: str
     partner_id: str | None = None
     owner_key: str | None = Field(default=None, max_length=40)
+    charging_session_id: str | None = Field(default=None, max_length=36)
     entry_id: str = Field(min_length=1, max_length=80)
     action_id: str = Field(min_length=1, max_length=80)
     expected_revision: int = Field(ge=0)

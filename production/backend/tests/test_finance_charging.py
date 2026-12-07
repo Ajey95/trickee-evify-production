@@ -1,0 +1,813 @@
+from datetime import date, datetime, timedelta
+import pytest
+from sqlalchemy.orm import sessionmaker
+from app import database
+from app.models import MobileChargingSession, MobileLocationPoint, Vehicle
+from test_finance_economics import env as env  # shared pytest fixture
+from test_finance_economics import statement, complete, summary
+
+TARIFFS = "/api/v1/admin/finance/economics/charging-tariffs"
+MOBILE = "/api/v1/mobile/finance/economics"
+WHEN = datetime(2026, 12, 4, 7)
+
+
+@pytest.fixture
+def e(env, monkeypatch):
+    monkeypatch.setattr(database, "SessionLocal", sessionmaker(bind=env.db.get_bind()))
+    return env
+
+
+def data(response):
+    assert response.status_code == 200, response.text
+    return response.json()["data"]
+
+
+def tariff(e, **changes):
+    e.current[0] = e.admin
+    payload = dict(
+        partner_id=e.partner.id,
+        action_id="rate",
+        name="Depot A",
+        region="Surat",
+        latitude=21,
+        longitude=72,
+        radius_m=150,
+        currency="INR",
+        unit_price_per_kwh=10,
+        session_fee=4,
+        charging_efficiency=0.8,
+        valid_from="2026-12-01",
+        valid_to="2026-12-31",
+        source_url="https://example.org/operator",
+        source_checked_on=date.today().isoformat(),
+    )
+    return e.client.post(TARIFFS, json=payload | changes)
+
+
+def finish(e, *, started=WHEN, ended=None, kwh=2, start_fields=None, end_fields=None):
+    e.current[0] = e.user
+    row = MobileChargingSession(
+        user_id=e.user.id,
+        driver_id=e.driver.id,
+        vehicle_id=e.trip.vehicle_id,
+        started_at=started,
+        **(start_fields if start_fields is not None else dict(lat=21, lng=72)),
+    )
+    e.db.add(row)
+    e.db.commit()
+    body = dict(
+        charging_session_id=row.id,
+        ended_at=(ended or started + timedelta(minutes=30)).isoformat(),
+    )
+    if kwh is not None:
+        body["charged_kwh"] = kwh
+    result = data(
+        e.client.post("/api/v1/mobile/charging/end", json=body | (end_fields or {}))
+    )
+    assert result["context"].get("charged_kwh") == kwh
+    return row.id
+
+
+def receipt(e, sid):
+    return data(
+        e.client.get(f"{MOBILE}/charging/{sid}", params={"asset_id": e.asset.id})
+    )
+
+
+def edit(e, sid, receipt_revision, mode, action, **values):
+    return e.client.post(
+        f"{MOBILE}/charging/{sid}",
+        json=dict(
+            asset_id=e.asset.id,
+            expected_revision=receipt_revision,
+            mode=mode,
+            action_id=action,
+        )
+        | values,
+    )
+
+
+def test_purchase_estimate_and_consumption_are_distinct(e):
+    data(tariff(e))
+    sid = finish(e)
+    view = receipt(e, sid)
+    assert (view["status"], view["amount"], view["energy_source"]) == (
+        "estimated",
+        24,
+        "driver_reported",
+    )
+    assert view["unit_price_per_kwh"] == 10 and view["charging_efficiency"] == 0.8
+    data(
+        statement(
+            e,
+            dict(
+                asset_id=e.asset.id,
+                action_id="trip",
+                expected_revision=0,
+                mode="manual",
+                amount=100,
+                energy_kwh=0.8,
+            ),
+        )
+    )
+    complete(e)
+    result = summary(e)
+    assert result["charging_sessions"][0]["session_id"] == sid
+    for day in [result["daily"][0], result["totals"][0], result["chart_daily"][0]]:
+        assert (day["energy_cost"], day["net"], day["charging_cash_paid"]) == (
+            12,
+            88,
+            0,
+        )
+        assert (
+            day["charging_estimated_cost"],
+            day["charging_cost_total"],
+            day["estimated_cash_after_costs"],
+        ) == (24, 24, 76)
+
+
+def test_manual_payment_replay_void_and_sticky_exclusion(e):
+    data(tariff(e))
+    sid = finish(e)
+    original = receipt(e, sid)
+
+    def manual(amount=18):
+        return edit(
+            e,
+            sid,
+            original["revision"],
+            "manual",
+            "manual",
+            amount=amount,
+            note="Paid at depot",
+        )
+
+    corrected = data(manual())
+    assert corrected["amount"] == 18 and corrected["estimated_amount"] == 24
+    assert data(manual()) == corrected and manual(17).status_code == 409
+    assert (
+        edit(
+            e, sid, original["revision"], "exclude", "stale", note="Wrong stop"
+        ).status_code
+        == 409
+    )
+    assert (
+        edit(
+            e, sid, corrected["revision"], "estimate", "retry", replace_manual=True
+        ).status_code
+        == 409
+    )
+    day = summary(e)["daily"][0]
+    assert (
+        day["charging_estimated_cost"],
+        day["charging_cash_paid"],
+        day["charging_cost_total"],
+    ) == (0, 18, 18)
+    expense = day["expenses"][0]
+    payload = dict(
+        asset_id=e.asset.id,
+        entry_id="duplicate",
+        charging_session_id=sid,
+        category="charging",
+        local_date=view_day(original),
+        amount=16,
+        expected_revision=0,
+        action_id="duplicate",
+    )
+    assert e.client.post(MOBILE + "/expenses", json=payload).status_code == 409
+    payload.update(
+        entry_id=expense["entry_id"],
+        expected_revision=expense["revision"],
+        action_id="change",
+    )
+    changed = data(e.client.post(MOBILE + "/expenses", json=payload))
+    assert receipt(e, sid)["amount"] == 16
+    assert data(e.client.post(MOBILE + "/expenses", json=payload)) == changed
+    payload.update(
+        expected_revision=changed["revision"], action_id="void", is_void=True
+    )
+    data(e.client.post(MOBILE + "/expenses", json=payload))
+    restored = receipt(e, sid)
+    assert restored["amount"] == 24 and restored["status"] == "estimated"
+    excluded = data(
+        edit(e, sid, restored["revision"], "exclude", "ignore", note="Personal charge")
+    )
+    assert excluded["amount"] is None
+    assert edit(e, sid, excluded["revision"], "estimate", "normal").status_code == 409
+    assert (
+        data(
+            edit(
+                e, sid, excluded["revision"], "estimate", "replace", replace_manual=True
+            )
+        )["amount"]
+        == 24
+    )
+
+
+def view_day(view):
+    return view["local_date"]
+
+
+def test_reviewed_tariff_replay_supersession_and_historical_amount(e):
+    first = data(tariff(e))
+    assert data(tariff(e))["id"] == first["id"]
+    assert tariff(e, session_fee=9).status_code == 409
+    sid = finish(e)
+    replacement = data(
+        tariff(
+            e,
+            action_id="new",
+            supersedes_tariff_id=first["id"],
+            unit_price_per_kwh=0,
+            session_fee=0,
+        )
+    )
+    assert receipt_after_driver(e, sid)["amount"] == 24
+    assert receipt(e, finish(e))["amount"] == 0
+    e.current[0] = e.admin
+    url = TARIFFS + "/" + replacement["id"] + "/retire"
+    body = dict(partner_id=e.partner.id, action_id="retire", note="Contract ended")
+    assert not data(e.client.post(url, json=body))["is_active"]
+    assert not data(e.client.post(url, json=body))["is_active"]
+    assert e.client.post(url, json=body | dict(note="different")).status_code == 409
+    assert receipt(e, finish(e))["amount"] is None
+
+
+def receipt_after_driver(e, sid):
+    e.current[0] = e.user
+    return receipt(e, sid)
+
+
+def test_unknown_ambiguous_currency_and_exact_station(e):
+    data(tariff(e))
+    data(tariff(e, action_id="overlap", name="Depot B"))
+    assert receipt(e, finish(e))["status"] == "unavailable"
+    data(
+        tariff(e, action_id="station", station_place_id="chosen", unit_price_per_kwh=15)
+    )
+    sid = finish(e, start_fields=dict(lat=21, lng=72, charger_place_id="chosen"))
+    assert receipt(e, sid)["amount"] == 34
+    bad = data(
+        edit(e, sid, receipt(e, sid)["revision"], "estimate", "usd", currency="USD")
+    )
+    assert bad["amount"] is None
+    incomplete = summary(e)["totals"]
+    assert all(
+        r["charging_cost_total"] is None and r["missing_charging_cost_count"] == 1
+        for r in incomplete
+    )
+
+
+def test_soc_with_efficiency_and_missing_energy(e):
+    data(tariff(e))
+    e.db.get(Vehicle, e.trip.vehicle_id).battery_capacity_kwh = 8
+    e.db.commit()
+    view = receipt(
+        e,
+        finish(
+            e,
+            kwh=None,
+            start_fields=dict(lat=21, lng=72, soc_start=20),
+            end_fields={"soc_end": 45},
+        ),
+    )
+    assert view["energy_kwh"] == 2.5 and view["amount"] == 29
+    for end in (15, None):
+        view = receipt(
+            e,
+            finish(
+                e,
+                kwh=None,
+                start_fields=dict(lat=21, lng=72, soc_start=20),
+                end_fields={"soc_end": end},
+            ),
+        )
+        assert view["amount"] is None and view["energy_kwh"] is None
+
+
+def test_reassigned_session_history_and_local_midnight(e):
+    sid = finish(e, started=datetime(2026, 12, 4, 18, 20))
+    assert receipt(e, sid)["local_date"] == "2026-12-05"
+    e.db.delete(e.job)
+    e.asset.operational_driver_id = None
+    e.asset.enrollment_active = False
+    e.db.commit()
+    assert not receipt(e, sid)["can_edit"]
+    assert data(e.client.get(MOBILE + "/context"))["assets"][0]["id"] == e.asset.id
+    assert (
+        edit(
+            e,
+            sid,
+            receipt(e, sid)["revision"],
+            "manual",
+            "denied",
+            amount=2,
+            note="Receipt",
+        ).status_code
+        == 403
+    )
+    e.current[0] = e.outsider
+    assert e.client.get(
+        f"{MOBILE}/charging/{sid}", params={"asset_id": e.asset.id}
+    ).status_code in (403, 404)
+
+
+def test_worker_rechecks_after_lookup_and_keeps_manual_payment(e, monkeypatch):
+    from app.services import charging_price_lookup
+    from app.models import FinanceChargingCost
+
+    raced = []
+
+    def lookup(**kwargs):
+        # This request takes a second session and creates a payment while the worker is in I/O.
+        current = e.db.query(FinanceChargingCost).filter_by(status="pending").one()
+        raced.append(
+            data(
+                edit(
+                    e,
+                    current.session_id,
+                    current.revision,
+                    "manual",
+                    "race",
+                    amount=12,
+                    note="Printed receipt",
+                )
+            )
+        )
+        return {
+            "status": "available",
+            "ledger_eligible": False,
+            "unit_price_per_kwh": 75,
+            "location": {"station_name": "Ephemeral name", "area": "Ephemeral address"},
+            "google_search_html": "ephemeral html",
+        }
+
+    monkeypatch.setattr(charging_price_lookup, "lookup_charging_price", lookup)
+    sid = finish(e)
+    view = receipt(e, sid)
+    assert raced and view["status"] == "manual" and view["amount"] == 12
+    assert (
+        view["estimated_amount"] is None
+        and e.db.query(FinanceChargingCost).count() == 2
+    )
+    assert view["location"]["area"] is None and view["google_search_html"] is None
+
+
+@pytest.mark.parametrize("provider_behavior", ["failure", "ineligible", "revoked"])
+def test_ineligible_source_and_revocation_never_price_a_receipt(
+    e, monkeypatch, provider_behavior
+):
+    from app.services import charging_price_lookup
+
+    def lookup(**kwargs):
+        if provider_behavior == "failure":
+            raise TimeoutError("unavailable")
+        if provider_behavior == "revoked":
+            e.asset.enrollment_active = False
+            e.db.commit()
+        return {
+            "status": "available",
+            "source": "google_search",
+            "ledger_eligible": False,
+            "unit_price_per_kwh": 5,
+            "session_fee": 0,
+            "currency": "INR",
+            "location": {
+                "place_id": "Station",
+                "station_name": "Restricted provider",
+                "area": "Restricted address",
+            },
+            "google_search_html": "restricted html",
+        }
+
+    monkeypatch.setattr(charging_price_lookup, "lookup_charging_price", lookup)
+    view = receipt(e, finish(e))
+    assert view["amount"] is None and view["google_search_html"] is None
+    assert "Restricted" not in str(view)
+    assert view["status"] == (
+        "pending" if provider_behavior == "revoked" else "unavailable"
+    )
+
+
+def test_worker_command_retries_only_latest_pending_and_repeated_end_is_immutable(
+    e, monkeypatch
+):
+    from app.workers import charging_costs
+
+    with monkeypatch.context() as patch:
+        patch.setattr(charging_costs, "resolve_one", lambda receipt_id: False)
+        data(tariff(e))
+        sid = finish(e)
+        assert receipt(e, sid)["status"] == "pending"
+    assert charging_costs.run_once() == 1 and charging_costs.run_once() == 0
+    prior = receipt(e, sid)
+    op = data(
+        e.client.post(
+            "/api/v1/mobile/charging/end",
+            json=dict(charging_session_id=sid, charged_kwh=90),
+        )
+    )
+    assert op["context"]["charged_kwh"] == 2 and receipt(e, sid) == prior
+
+
+@pytest.mark.parametrize(
+    ("age", "own", "expect"), [(2, True, 24), (10, True, None), (2, False, None)]
+)
+def test_gps_fallback_requires_fresh_own_sample(e, age, own, expect):
+    data(tariff(e))
+    e.db.add(
+        MobileLocationPoint(
+            user_id=e.user.id if own else e.outsider.id,
+            driver_id=e.driver.id,
+            vehicle_id=e.trip.vehicle_id,
+            captured_at=WHEN + timedelta(minutes=30 - age),
+            lat=21,
+            lng=72,
+        )
+    )
+    e.db.commit()
+    sid = finish(e, start_fields={})
+    assert receipt(e, sid)["amount"] == expect
+
+
+def test_expense_edit_invalidates_stale_manual_form(e):
+    sid = finish(e)
+    view = receipt(e, sid)
+    body = dict(
+        asset_id=e.asset.id,
+        entry_id="receipt-external",
+        action_id="external",
+        expected_revision=0,
+        local_date=view["local_date"],
+        category="charging",
+        charging_session_id=sid,
+        amount=11,
+    )
+    data(e.client.post(MOBILE + "/expenses", json=body))
+    assert (
+        edit(
+            e, sid, view["revision"], "manual", "stale", amount=19, note="Old form"
+        ).status_code
+        == 409
+    )
+    view = receipt(e, sid)
+    assert view["amount"] == 11 and view["linked_expense_id"] == "receipt-external"
+    data(
+        e.client.post(
+            MOBILE + "/expenses",
+            json=body | dict(expected_revision=1, action_id="void", is_void=True),
+        )
+    )
+    assert (
+        edit(
+            e,
+            sid,
+            view["revision"],
+            "manual",
+            "stale-again",
+            amount=15,
+            note="Other form",
+        ).status_code
+        == 409
+    )
+
+
+def test_future_and_expired_prior_purchases_cannot_price_consumption(e):
+    data(tariff(e, valid_from="2026-11-01"))
+    finish(e, started=WHEN - timedelta(days=8))
+    finish(e, started=WHEN + timedelta(hours=3))
+    data(
+        statement(
+            e,
+            dict(
+                asset_id=e.asset.id,
+                action_id="trip",
+                expected_revision=0,
+                mode="manual",
+                amount=90,
+                energy_kwh=1,
+            ),
+        )
+    )
+    complete(e)
+    assert summary(e)["daily"][0]["energy_cost"] is None
+    finish(
+        e, started=WHEN, start_fields=dict(lat=21, lng=72, trip_session_id=e.trip.id)
+    )
+    assert summary(e)["daily"][0]["energy_cost"] == 15
+    data(
+        statement(
+            e,
+            dict(
+                asset_id=e.asset.id,
+                action_id="trip-fix",
+                expected_revision=1,
+                mode="manual",
+                amount=90,
+                energy_kwh=1,
+                energy_cost=8,
+            ),
+        )
+    )
+    assert summary(e)["daily"][0]["net"] == 82
+    complete(
+        e,
+        action_id="day-fix",
+        expected_revision=1,
+        energy_cost_override=6,
+        energy_reference="Meter diary",
+    )
+    assert summary(e)["daily"][0]["net"] == 84
+
+
+def test_driver_new_enrollment_cannot_change_old_receipt(e):
+    sid = finish(e)
+    original = receipt(e, sid)
+    e.asset.enrolled_at = WHEN + timedelta(days=1)
+    e.db.commit()
+    assert not receipt(e, sid)["can_edit"]
+    assert (
+        edit(
+            e,
+            sid,
+            original["revision"],
+            "manual",
+            "late",
+            amount=12,
+            note="Prior enrollment",
+        ).status_code
+        == 403
+    )
+
+
+def test_manual_location_correction_keeps_operational_location_intact(e):
+    sid = finish(e)
+    corrected = data(
+        edit(
+            e,
+            sid,
+            receipt(e, sid)["revision"],
+            "manual",
+            "other-place",
+            amount=9,
+            latitude=23,
+            longitude=75,
+            station_name="Private yard",
+            note="Actual home meter",
+        )
+    )
+    assert (
+        corrected["location"]["latitude"] == 23
+        and corrected["location"]["station_name"] == "Private yard"
+    )
+    row = e.db.get(MobileChargingSession, sid)
+    assert (row.lat, row.lng) == (21, 72)
+
+
+def test_home_charge_does_not_silently_pick_a_public_geofence(e):
+    data(tariff(e))
+    sid = finish(e, start_fields=dict(lat=21, lng=72, charger_name="Home"))
+    assert receipt(e, sid)["amount"] is None
+
+
+def test_signed_plugged_telemetry_and_inadequate_coverage(e):
+    from app.models import Telemetry
+    from test_finance_economics import rate
+
+    rate(e)  # explicitly reviewed positive current = discharge
+    data(tariff(e))
+    for minute in (0, 5, 10, 15, 20, 25, 30):
+        e.db.add(
+            Telemetry(
+                vehicle_id=e.trip.vehicle_id,
+                driver_id=e.driver.id,
+                recorded_at=WHEN + timedelta(minutes=minute),
+                current=-20,
+                battery_voltage=100,
+                soc=50,
+                speed=0,
+                temp_max=30,
+                soh=95,
+                charge_plug=True,
+            )
+        )
+    e.db.commit()
+    view = receipt(e, finish(e, kwh=None))
+    assert (view["energy_kwh"], view["energy_source"], view["amount"]) == (
+        1.25,
+        "charging_telemetry",
+        16.5,
+    )
+    e.db.query(Telemetry).filter(
+        Telemetry.recorded_at < WHEN + timedelta(minutes=15)
+    ).delete()
+    e.db.commit()
+    assert receipt(e, finish(e, kwh=None))["energy_kwh"] is None
+
+
+def test_expired_tariff_and_groundless_station_selection_are_ineligible(e):
+    data(tariff(e, valid_to="2026-12-03"))
+    data(tariff(e, action_id="public", station_place_id="different-depot"))
+    sid = finish(e)
+    assert receipt(e, sid)["amount"] is None
+    assert (
+        tariff(
+            e,
+            action_id="stale",
+            source_checked_on=(date.today() - timedelta(days=91)).isoformat(),
+        ).status_code
+        == 422
+    )
+
+
+def test_admin_and_partner_scopes_for_tariffs_and_corrections(e):
+    from app.models import User
+    from app.models.finance import FinanceMembership
+
+    data(tariff(e))
+    sid = finish(e)
+    url = "/api/v1/admin/finance/economics/charging/" + sid
+    body = dict(
+        asset_id=e.asset.id,
+        action_id="admin-edit",
+        expected_revision=receipt(e, sid)["revision"],
+        mode="manual",
+        amount=40,
+        note="Paper receipt",
+    )
+    assert (
+        e.client.post(url, json=body | {"partner_id": e.partner.id}).status_code == 403
+    )
+    e.current[0] = e.admin
+    assert e.client.post(url, json=body).status_code == 422
+    assert e.client.post(url, json=body | {"partner_id": e.other.id}).status_code == 404
+    assert (
+        data(e.client.post(url, json=body | {"partner_id": e.partner.id}))["amount"]
+        == 40
+    )
+    partner_user = User(
+        email="finance@example.org", full_name="Finance", role="finance_partner"
+    )
+    e.db.add(partner_user)
+    e.db.flush()
+    e.db.add(FinanceMembership(partner_id=e.partner.id, user_id=partner_user.id))
+    e.db.commit()
+    e.current[0] = partner_user
+    finance = "/api/v1/finance/economics"
+    assert (
+        data(
+            e.client.get(
+                finance + "/charging-tariffs", params={"partner_id": e.partner.id}
+            )
+        )[0]["name"]
+        == "Depot A"
+    )
+    assert (
+        e.client.get(
+            finance + "/charging-tariffs", params={"partner_id": e.other.id}
+        ).status_code
+        == 403
+    )
+    assert (
+        e.client.post(url, json=body | {"partner_id": e.partner.id}).status_code == 403
+    )
+    view = data(
+        e.client.get(
+            finance,
+            params=dict(
+                asset_id=e.asset.id,
+                partner_id=e.partner.id,
+                start_date="2026-12-04",
+                end_date="2026-12-04",
+            ),
+        )
+    )["charging_sessions"][0]
+    assert not view["can_edit"] and view["amount"] == 40
+
+
+def test_pre_migration_charge_bound_to_confirmed_trip_can_be_reviewed(e):
+    linked = MobileChargingSession(
+        user_id=e.user.id,
+        driver_id=e.driver.id,
+        vehicle_id=e.trip.vehicle_id,
+        trip_session_id=e.trip.id,
+        started_at=e.trip.started_at,
+        ended_at=e.trip.started_at + timedelta(minutes=5),
+        lat=21,
+        lng=72,
+    )
+    e.db.add(linked)
+    e.db.commit()
+    e.current[0] = e.user
+    view = receipt(e, linked.id)
+    assert (
+        view["revision"] == 0
+        and view["amount"] is None
+        and view["owner_key"] == e.driver.id
+    )
+    assert summary(e)["charging_sessions"][0]["session_id"] == linked.id
+    assert summary(e)["daily"][0]["missing_charging_cost_count"] == 1
+    fixed = data(
+        edit(e, linked.id, 0, "manual", "historic", amount=29, note="Kept receipt")
+    )
+    assert fixed["revision"] == 1 and fixed["amount"] == 29
+    assert (
+        len(summary(e)["charging_sessions"]) == 1
+        and summary(e)["daily"][0]["charging_cost_total"] == 29
+    )
+
+
+def test_new_unpriced_charge_manual_amount_in_explicit_currency(e):
+    sid = finish(e)
+    view = receipt(e, sid)
+    fixed = data(
+        edit(
+            e,
+            sid,
+            view["revision"],
+            "manual",
+            "usd-payment",
+            amount=3,
+            currency="USD",
+            note="USD settlement",
+        )
+    )
+    assert fixed["amount"] == 3 and fixed["currency"] == "USD"
+    assert (
+        next(x for x in summary(e)["totals"] if x["currency"] == "USD")[
+            "charging_cost_total"
+        ]
+        == 3
+    )
+
+
+def test_estimate_rechecks_actor_role_after_external_io(e, monkeypatch):
+    from app.services import charging_price_lookup
+
+    sid = finish(e)
+    previous = receipt(e, sid)
+
+    def lookup(**kwargs):
+        with database.SessionLocal() as second:
+            from app.models import User
+
+            actor = second.get(User, e.user.id)
+            actor.role = "finance_partner"
+            second.commit()
+        return {"status": "unavailable", "reason": "No verified source"}
+
+    monkeypatch.setattr(charging_price_lookup, "lookup_charging_price", lookup)
+    result = edit(e, sid, previous["revision"], "estimate", "cross-role")
+    assert result.status_code == 403
+
+
+def test_voided_payment_entry_can_be_relinked_without_double_count(e):
+    data(tariff(e))
+    first, second = finish(e), finish(e)
+    body = dict(
+        asset_id=e.asset.id,
+        entry_id="paper",
+        action_id="create",
+        expected_revision=0,
+        local_date="2026-12-04",
+        category="charging",
+        charging_session_id=first,
+        amount=10,
+    )
+    data(e.client.post(MOBILE + "/expenses", json=body))
+    assert (
+        e.client.post(
+            MOBILE + "/expenses",
+            json=body
+            | dict(expected_revision=1, action_id="move", charging_session_id=second),
+        ).status_code
+        == 409
+    )
+    data(
+        e.client.post(
+            MOBILE + "/expenses",
+            json=body | dict(expected_revision=1, action_id="void", is_void=True),
+        )
+    )
+    data(
+        e.client.post(
+            MOBILE + "/expenses",
+            json=body
+            | dict(expected_revision=2, action_id="relink", charging_session_id=second),
+        )
+    )
+    assert receipt(e, first)["amount"] == 24 and receipt(e, second)["amount"] == 10
+    assert summary(e)["daily"][0]["charging_cost_total"] == 34
+
+
+def test_openapi_publishes_charging_receipt_wire_contract(e):
+    schema = e.client.app.openapi()
+    path = "/api/v1/mobile/finance/economics/charging/{session_id}"
+    for method in ("get", "post"):
+        response = schema["paths"][path][method]["responses"]["200"]["content"][
+            "application/json"
+        ]["schema"]
+        model = schema["components"]["schemas"][response["$ref"].split("/")[-1]]
+        assert {"$ref": "#/components/schemas/ChargingCostView"} in model["properties"][
+            "data"
+        ]["anyOf"]

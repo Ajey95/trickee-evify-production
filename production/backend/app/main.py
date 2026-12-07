@@ -8,6 +8,7 @@ from app.routers import admin, alerts, assistant, auth, battery, chargers, drive
 from app.services.ai_engine import FEATURE_COLS, SEQ_LEN, ai_engine
 from app.services.security import SecurityMiddleware, http_exception_handler, unhandled_exception_handler
 from app.services.ws_manager import manager
+from app.routers import charging_costs
 from app.routers.finance import router as finance_router, admin_router as finance_admin_router, driver_router as finance_driver_router
 from app.routers.finance_economics import router as economics_router, admin_router as economics_admin_router, driver_router as economics_driver_router
 
@@ -49,6 +50,9 @@ app.include_router(mobile.router, prefix=settings.api_prefix)
 app.include_router(finance_router, prefix=settings.api_prefix)
 app.include_router(finance_admin_router, prefix=settings.api_prefix)
 app.include_router(finance_driver_router, prefix=settings.api_prefix)
+app.include_router(charging_costs.driver, prefix=settings.api_prefix)
+app.include_router(charging_costs.admin, prefix=settings.api_prefix)
+app.include_router(charging_costs.finance, prefix=settings.api_prefix)
 app.include_router(economics_router, prefix=settings.api_prefix)
 app.include_router(economics_admin_router, prefix=settings.api_prefix)
 app.include_router(economics_driver_router, prefix=settings.api_prefix)

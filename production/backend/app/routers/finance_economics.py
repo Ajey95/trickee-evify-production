@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.config import get_settings
-from app.models import User, MobileTripSession
+from app.models import User, MobileTripSession, FinanceChargingCost
 from app.models.finance import FinancePartner, FinanceAsset, FinanceEarningsOutbox
 from app.models.finance_economics import FinanceRateCard
 from app.schemas.finance_economics import (
@@ -263,6 +263,10 @@ def export_daily(
         "documented_trip_count",
         "unresolved_trip_count",
         "energy_cost_source",
+        "charging_estimated_cost",
+        "charging_cost_total",
+        "estimated_cash_after_costs",
+        "missing_charging_cost_count",
     ]
     out = io.StringIO()
     writer = csv.writer(out)
@@ -343,6 +347,12 @@ def driver_context(
         )
         .all()
     }
+    historical.update(
+        r[0]
+        for r in db.query(FinanceChargingCost.asset_id)
+        .filter_by(user_id=user.id, driver_id=user.driver_id)
+        .distinct()
+    )
     rows = (
         db.query(FinanceAsset)
         .join(FinancePartner)

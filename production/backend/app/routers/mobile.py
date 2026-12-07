@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
@@ -24,6 +24,7 @@ from app.models import (
 )
 from app.schemas.api import ok
 from app.services.auth import get_current_user
+from app.services.charging_evidence import own_coordinates, utc_naive
 from app.services.live_state import store_live_vehicle_point
 from app.services.mobile import (
     active_charging_for_driver,
@@ -137,6 +138,7 @@ class ChargingStartRequest(BaseModel):
 
 
 class ChargingEndRequest(BaseModel):
+    charged_kwh: float | None = Field(default=None, ge=0, le=10000, allow_inf_nan=False)
     model_config = ConfigDict(extra="forbid")
 
     charging_session_id: str | None = Field(default=None, max_length=36)
@@ -422,17 +424,26 @@ async def start_charging(
     await _limit_mobile(request, current_user, "mobile-charging-start")
     existing = existing_by_idempotency(db, MobileChargingSession, payload.idempotency_key)
     if existing:
+        if existing.user_id != current_user.id or existing.driver_id != driver.id:
+            raise HTTPException(409, "Charging submission ID already used")
         return ok(mobile_charging_session_dict(existing), "Charging already started")
     trip = active_trip_for_driver(db, driver.id, payload.trip_session_id)
     vehicle = resolve_mobile_vehicle(db, driver.id, payload.vehicle_id or (trip.vehicle_id if trip else None))
+    if trip and (trip.user_id != current_user.id or (vehicle and trip.vehicle_id != vehicle.id)):
+        raise HTTPException(404, "Your charging trip was not found")
+    at = utc_naive(payload.started_at)
+    if payload.location:
+        lat, lng = payload.location.lat, payload.location.lng
+    else:
+        lat, lng = own_coordinates(db, current_user.id, driver.id, vehicle.id if vehicle else None, at)
     row = MobileChargingSession(
         trip_session_id=trip.id if trip else None,
         user_id=current_user.id,
         driver_id=driver.id,
         vehicle_id=vehicle.id if vehicle else None,
-        started_at=payload.started_at,
-        lat=payload.location.lat if payload.location else None,
-        lng=payload.location.lng if payload.location else None,
+        started_at=at,
+        lat=lat,
+        lng=lng,
         charger_name=payload.charger_name,
         charger_place_id=payload.charger_place_id,
         soc_start=payload.soc_start,
@@ -449,19 +460,44 @@ async def start_charging(
 async def end_charging(
     payload: ChargingEndRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
     driver = require_mobile_driver(db, current_user)
     await _limit_mobile(request, current_user, "mobile-charging-end")
-    row = active_charging_for_driver(db, driver.id, payload.charging_session_id)
+    from app.services.finance_charging import enqueue_charging
+    from app.workers.charging_costs import resolve_one
+
+    query = db.query(MobileChargingSession).filter_by(driver_id=driver.id, user_id=current_user.id)
+    if payload.charging_session_id:
+        query = query.filter_by(id=payload.charging_session_id)
+    elif payload.idempotency_key:
+        # An offline end retry may arrive after another session has started.
+        old = query.filter(MobileChargingSession.context["end_action_id"].as_string() == payload.idempotency_key).first()
+        if old:
+            return ok(mobile_charging_session_dict(old), "Charging already ended")
+    if not payload.charging_session_id:
+        query = query.filter(MobileChargingSession.ended_at.is_(None))
+    row = query.order_by(MobileChargingSession.started_at.desc()).with_for_update().populate_existing().first()
     if not row:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active charging session")
-    row.ended_at = payload.ended_at
+        raise HTTPException(status_code=404, detail="No active charging session")
+    if row.ended_at:
+        return ok(mobile_charging_session_dict(row), "Charging already ended")
+    at = utc_naive(payload.ended_at)
+    if at < row.started_at:
+        raise HTTPException(422, "Charging end precedes its start")
+    row.ended_at = at
     row.soc_end = payload.soc_end
-    row.duration_seconds = close_duration_seconds(row.started_at, payload.ended_at)
+    row.context = dict(row.context or {}, charged_kwh=payload.charged_kwh, end_action_id=payload.idempotency_key)
+    if row.lat is None or row.lng is None:
+        row.lat, row.lng = own_coordinates(db, current_user.id, driver.id, row.vehicle_id, at)
+    row.duration_seconds = close_duration_seconds(row.started_at, at)
     row.updated_at = datetime.utcnow()
+    jobs = enqueue_charging(db, row) if get_settings().finance_enabled else []
     db.commit()
+    for receipt_id in jobs:
+        background_tasks.add_task(resolve_one, receipt_id)
     db.refresh(row)
     return ok(mobile_charging_session_dict(row), "Charging ended")
 
