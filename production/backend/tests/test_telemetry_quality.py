@@ -1,0 +1,42 @@
+from datetime import datetime
+
+import pytest
+from fastapi import HTTPException
+
+from app.models import Telemetry
+from app.services.evify_adapter import normalize_evify_payload
+from app.services.telemetry_ingest import ingest_evify_payload, ingest_evify_payloads_bulk
+
+
+@pytest.mark.parametrize('field', ['soc', 'current', 'battery_voltage', 'soh', 'temp_max', 'speed', 'cycle_count', 'charge_plug', 'regen_status'])
+def test_missing_signal_stays_unknown(field):
+    row = normalize_evify_payload({'RegNo': 'V1', 'eventTime': '2026-12-07T00:00:00Z'})
+    assert row[field] is None
+
+
+@pytest.mark.parametrize('timestamp', [None, '', 'yesterday', '2026-99-99'])
+def test_invalid_source_time_is_never_replaced_with_now(timestamp):
+    with pytest.raises(ValueError):
+        normalize_evify_payload({'RegNo': 'V1', 'eventTime': timestamp})
+
+
+def test_real_zero_and_false_are_observations_not_missing():
+    row = normalize_evify_payload({'RegNo': 'V1', 'eventTime': '2026-12-07T00:00:00Z',
+                                   'current': 0, 'Speed': 0, 'soc': 0,
+                                   'charge_plug_status': 0, 'regen_status': False})
+    assert row['current'] == 0
+    assert row['speed'] == 0
+    assert row['soc'] == 0
+    assert row['charge_plug'] is False
+    assert 'current' in row['input_quality']['observed_fields']
+
+
+@pytest.mark.parametrize('bad', [None, 'broken', float('nan'), float('inf')])
+def test_bad_core_input_rejected_before_single_or_bulk_writes(db_session, bad):
+    payload = {'RegNo': 'V1', 'eventTime': datetime.utcnow().isoformat(), 'soc': 50,
+               'BatteryVoltage': bad, 'current': 3, 'Speed': 20, 'soH': 95, 'maxTemp': 30}
+    for ingest, data in [(ingest_evify_payload, payload), (ingest_evify_payloads_bulk, [payload])]:
+        with pytest.raises(HTTPException) as exc:
+            ingest(db_session, data)
+        assert exc.value.status_code == 422
+        assert db_session.query(Telemetry).count() == 0

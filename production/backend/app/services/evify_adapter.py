@@ -1,170 +1,362 @@
 from __future__ import annotations
 
+
+
 import re
+
+import math
+
 from datetime import datetime, timezone
+
 from typing import Any
 
 
+
+
+
 CAN_ALIASES = {
+
     "soc": ["Battery SOC", "SOC", "soc", "BatteryPercentage"],
+
     "soh": ["SOH", "soH"],
+
     "battery_voltage": ["Battery Voltage", "battVoltage", "BatteryVoltage", "battery_voltage"],
+
     "current": ["Battery Current", "battCurrent", "current"],
+
     "mcu_dc_current": ["MCU DC Current", "mcuDcCurrent"],
+
     "mcu_speed": ["MCU Speed", "mcuSpeed", "vehicle_speed"],
+
     "temp_max": ["Max Temperature", "maxTemp", "maximum_temperature", "MCUTemperature"],
+
     "cycle_count": ["BatteryCycle", "cycleCount", "bms_chargingcycles"],
+
     "cell_min_mv": ["CellVoltage_Min", "minCellVoltage"],
+
     "cell_max_mv": ["CellVoltage_Max", "maxCellVoltage"],
+
     "cell_imbalance_mv": ["cellvoltage_mismatch", "cell_voltage_mismatch", "CellVoltageMismatch"],
+
     "wh_throughput": ["Wh Throughput", "Throughput", "battEnergy", "throughput"],
+
     "charge_plug": ["ChargePlugStatus", "chargePlugStatus", "charge_plug_status"],
+
     "charge_status": ["Battery Charge Status"],
+
     "regen_status": ["MCU Regen Status", "regen_status"],
+
     "throttle_status": ["MCU Throttle Status", "throttle_status"],
+
 }
 
 
+
+
+
 def parse_number(value: Any, default: float = 0.0) -> float:
+
     if value is None:
+
         return default
+
     if isinstance(value, bool):
+
         return float(value)
+
     if isinstance(value, int | float):
+
         return float(value)
+
     text = str(value).strip()
+
     if not text:
+
         return default
+
     match = re.search(r"-?\d+(?:\.\d+)?", text)
+
     return float(match.group(0)) if match else default
 
 
+
+
+
 def parse_bool(value: Any) -> bool:
+
     if isinstance(value, bool):
+
         return value
+
     if isinstance(value, int | float):
+
         return bool(value)
+
     text = str(value).strip().lower()
+
     return text in {"1", "true", "yes", "on", "charging"}
 
 
+
+
+
 def parse_time(value: Any) -> datetime:
+
     if isinstance(value, datetime):
-        return value.replace(tzinfo=None)
+
+        return value.astimezone(timezone.utc).replace(tzinfo=None) if value.tzinfo else value
+
     if isinstance(value, dict):
+
         value = value.get("$date") or value.get("date") or value.get("value")
+
     if not value:
-        return datetime.utcnow()
-    text = str(value).replace("Z", "+00:00")
+
+        raise ValueError("A valid source event timestamp is required")
+
     try:
-        parsed = datetime.fromisoformat(text)
-    except ValueError:
-        return datetime.utcnow()
-    if parsed.tzinfo:
-        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
-    return parsed
+
+        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+
+    except ValueError as exc:
+
+        raise ValueError("Invalid source event timestamp") from exc
+
+    return parsed.astimezone(timezone.utc).replace(tzinfo=None) if parsed.tzinfo else parsed
+
+
+
+
+
+def observed_number(value: Any) -> float | None:
+
+    if value is None or isinstance(value, bool):
+
+        return None
+
+    if isinstance(value, str):
+
+        match = re.fullmatch(r"\s*([-+]?\d+(?:\.\d+)?)\s*(?:[A-Za-z°/%][A-Za-z0-9°/% ._-]*)?\s*", value)
+
+        if not match:
+
+            return None
+
+        value = match.group(1)
+
+    try:
+
+        number = float(value)
+
+    except (ValueError, TypeError, OverflowError):
+
+        return None
+
+    return number if math.isfinite(number) else None
+
+
+
+
+
+def observed_bool(value: Any) -> bool | None:
+
+    if value is True or value == 1 or str(value).strip().lower() in {"1", "true", "yes", "on", "charging"}:
+
+        return True
+
+    if value is False or value == 0 or str(value).strip().lower() in {"false", "no", "off", "0"}:
+
+        return False
+
+    return None
+
+
+
 
 
 def _can_dict(payload: dict[str, Any]) -> dict[str, Any]:
+
     can_data = payload.get("CanData") or payload.get("canData") or []
+
     if isinstance(can_data, dict):
+
         return can_data
+
     can: dict[str, Any] = {}
+
     for item in can_data:
+
         if isinstance(item, dict):
+
             field = item.get("field") or item.get("name") or item.get("Name") or item.get("key")
+
             if field:
+
                 can[str(field)] = item.get("value") if "value" in item else item.get("Value")
+
     return can
 
 
+
+
+
 def _first(payload: dict[str, Any], can: dict[str, Any], aliases: list[str], default: Any = None) -> Any:
+
     for alias in aliases:
+
         if alias in payload:
+
             return payload[alias]
+
         if alias in can:
+
             return can[alias]
+
     return default
 
 
-def _selected_current(payload: dict[str, Any], can: dict[str, Any]) -> float:
-    """Prefer pack current; fall back to MCU DC current when pack current is unusable.
-
-    Evify's latest sample has occasional decoded current spikes above a scooter-scale
-    plausible range. We filter those at ingest so one bad CAN frame does not dominate
-    power density, voltage sag, alerts, or model input.
-    """
-    pack_current = parse_number(_first(payload, can, CAN_ALIASES["current"]))
-    mcu_current = parse_number(_first(payload, can, CAN_ALIASES["mcu_dc_current"]))
-    if 0.05 <= abs(pack_current) <= 150.0:
-        return pack_current
-    if 0.05 <= abs(mcu_current) <= 150.0:
-        return mcu_current
-    return 0.0
 
 
-def _selected_speed(payload: dict[str, Any], can: dict[str, Any]) -> float:
-    if "Speed" in payload or "speed" in payload:
-        speed = parse_number(payload.get("Speed") if "Speed" in payload else payload.get("speed"), 0.0)
-        if speed:
-            return speed
-    return parse_number(_first(payload, can, CAN_ALIASES["mcu_speed"]), 0.0)
+
+def _selected_current(payload: dict[str, Any], can: dict[str, Any]) -> float | None:
+
+    for key in ("current", "mcu_dc_current"):
+
+        current = observed_number(_first(payload, can, CAN_ALIASES[key]))
+
+        if current is not None and abs(current) <= 150:
+
+            return current
+
+    return None
 
 
-def _selected_temp_max(payload: dict[str, Any], can: dict[str, Any]) -> float:
-    direct = parse_number(_first(payload, can, CAN_ALIASES["temp_max"]), 0.0)
-    cell_temps = [
-        parse_number(value)
-        for key, value in {**can, **payload}.items()
-        if str(key).lower().startswith("cell_temperature")
-    ]
-    valid_cell_temps = [value for value in cell_temps if value > 0]
-    if direct > 0 and valid_cell_temps:
-        return max(direct, *valid_cell_temps)
-    if direct > 0:
-        return direct
-    if valid_cell_temps:
-        return max(valid_cell_temps)
-    return 30.0
+
+
+
+def _selected_speed(payload: dict[str, Any], can: dict[str, Any]) -> float | None:
+
+    direct = observed_number(_first(payload, can, ["Speed", "speed"]))
+
+    return direct if direct is not None else observed_number(_first(payload, can, CAN_ALIASES["mcu_speed"]))
+
+
+
+
+
+def _selected_temp_max(payload: dict[str, Any], can: dict[str, Any]) -> float | None:
+
+    values = [observed_number(_first(payload, can, CAN_ALIASES["temp_max"]))]
+
+    values += [observed_number(value) for key, value in {**can, **payload}.items()
+
+               if str(key).lower().startswith("cell_temperature")]
+
+    valid = [value for value in values if value is not None and -60 <= value <= 150]
+
+    return max(valid) if valid else None
+
+
+
 
 
 def normalize_evify_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    """Convert Evify JSON/Mongo-style telemetry into Trickee's canonical fields."""
+
+    """Preserve unknown signals; callers validate core fields before writes."""
+
     can = _can_dict(payload)
 
-    soc = parse_number(_first(payload, can, CAN_ALIASES["soc"], payload.get("soc")))
-    soh = parse_number(_first(payload, can, CAN_ALIASES["soh"], payload.get("soH")), 100.0)
-    voltage = parse_number(_first(payload, can, CAN_ALIASES["battery_voltage"]))
-    current = _selected_current(payload, can)
-    temp_max = _selected_temp_max(payload, can)
-    cycle_count = int(parse_number(_first(payload, can, CAN_ALIASES["cycle_count"]), 0.0))
+    number = lambda key: observed_number(_first(payload, can, CAN_ALIASES[key]))
 
-    cell_min = parse_number(_first(payload, can, CAN_ALIASES["cell_min_mv"]), 0.0)
-    cell_max = parse_number(_first(payload, can, CAN_ALIASES["cell_max_mv"]), 0.0)
-    if 0 < cell_min < 10:
-        cell_min *= 1000.0
-    if 0 < cell_max < 10:
-        cell_max *= 1000.0
-    direct_cell_imbalance = parse_number(_first(payload, can, CAN_ALIASES["cell_imbalance_mv"]), 0.0)
-    cell_imbalance = direct_cell_imbalance or (abs(cell_max - cell_min) if cell_min and cell_max else 0.0)
+    cell_min, cell_max = number("cell_min_mv"), number("cell_max_mv")
 
-    return {
+    if cell_min is not None and 0 < cell_min < 10:
+
+        cell_min *= 1000
+
+    if cell_max is not None and 0 < cell_max < 10:
+
+        cell_max *= 1000
+
+    imbalance = number("cell_imbalance_mv")
+
+    if imbalance is None and cell_min is not None and cell_max is not None:
+
+        imbalance = abs(cell_max - cell_min)
+
+    cycle_count = number("cycle_count")
+
+    row = {
+
         "vehicle_code": payload.get("RegNo") or payload.get("VehicleId") or payload.get("vehicle_id") or payload.get("vehicleCode"),
+
         "driver_code": payload.get("driverID") or payload.get("driver_id") or payload.get("driverCode"),
+
         "recorded_at": parse_time(payload.get("eventTime") or payload.get("event_time") or payload.get("DateTimeOfLog") or payload.get("time")),
-        "soc": soc,
-        "current": current,
-        "battery_voltage": voltage,
-        "speed": _selected_speed(payload, can),
-        "temp_max": temp_max,
-        "soh": soh,
-        "charge_plug": parse_bool(_first(payload, can, CAN_ALIASES["charge_plug"], False)),
-        "ignition_on": parse_bool(payload.get("IgnitionOn") or payload.get("ignition_on")),
-        "regen_status": parse_bool(_first(payload, can, CAN_ALIASES["regen_status"], False)),
-        "throttle_status": parse_bool(_first(payload, can, CAN_ALIASES["throttle_status"], False)),
-        "cycle_count": cycle_count,
-        "cell_imbalance_mv": cell_imbalance,
-        "wh_throughput": parse_number(_first(payload, can, CAN_ALIASES["wh_throughput"]), 0.0),
-        "lat": parse_number(payload.get("Latitude") or payload.get("latitude"), 0.0) or None,
-        "lng": parse_number(payload.get("Longitude") or payload.get("longitude"), 0.0) or None,
+
+        "soc": number("soc"), "soh": number("soh"),
+
+        "battery_voltage": number("battery_voltage"), "current": _selected_current(payload, can),
+
+        "speed": _selected_speed(payload, can), "temp_max": _selected_temp_max(payload, can),
+
+        "cycle_count": int(cycle_count) if cycle_count is not None and cycle_count >= 0 and cycle_count.is_integer() else None,
+
+        "charge_plug": observed_bool(_first(payload, can, CAN_ALIASES["charge_plug"])),
+
+        "ignition_on": observed_bool(_first(payload, can, ["IgnitionOn", "ignition_on"])),
+
+        "regen_status": observed_bool(_first(payload, can, CAN_ALIASES["regen_status"])),
+
+        "throttle_status": observed_bool(_first(payload, can, CAN_ALIASES["throttle_status"])),
+
+        "cell_imbalance_mv": imbalance, "wh_throughput": number("wh_throughput"),
+
+        "lat": observed_number(_first(payload, can, ["Latitude", "latitude"])),
+
+        "lng": observed_number(_first(payload, can, ["Longitude", "longitude"])),
+
     }
+
+    if row["lat"] == 0 and row["lng"] == 0:
+        row["lat"], row["lng"] = None, None
+    signals = [key for key in row if key not in {"vehicle_code", "driver_code", "recorded_at", "lat", "lng"}]
+
+    row["input_quality"] = {
+
+        "version": 1, "source": "evify", "observed_fields": [key for key in signals if row[key] is not None],
+
+        "missing_fields": [key for key in signals if row[key] is None],
+
+    }
+
+    return row
+
+
+
+
+
+def validate_core_inputs(payload: dict[str, Any]) -> dict[str, Any]:
+
+    from fastapi import HTTPException
+
+    try:
+
+        row = normalize_evify_payload(payload)
+
+    except (ValueError, TypeError) as exc:
+
+        raise HTTPException(422, detail=str(exc)) from exc
+
+    limits = {"soc": (0, 100), "soh": (0, 100), "battery_voltage": (0.001, 2000),
+
+              "current": (-150, 150), "speed": (0, 180), "temp_max": (-60, 150)}
+
+    invalid = [key for key, (low, high) in limits.items() if row[key] is None or not low <= row[key] <= high]
+
+    if invalid:
+
+        raise HTTPException(422, detail={"reason": "missing_or_invalid_core_signals", "fields": invalid})
+
+    return row
+

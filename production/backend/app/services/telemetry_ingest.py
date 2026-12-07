@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import Driver, Fleet, Telemetry, User, Vehicle
 from app.services.alert_service import maybe_create_charging_alert, maybe_create_driver_risk_alert
-from app.services.evify_adapter import normalize_evify_payload
+from app.services.evify_adapter import normalize_evify_payload, validate_core_inputs
 from app.services.live_driver_profile import record_soc_rise_charging_event
 from app.services.physics import compute_derived_fields
 from app.services.trip_inference import update_inferred_trip, update_inferred_trips_for_rows
@@ -68,7 +68,7 @@ def ingest_evify_payload(
     user: User | None = None,
     commit: bool = True,
 ) -> tuple[Telemetry, Any | None]:
-    normalized = normalize_evify_payload(payload)
+    normalized = validate_core_inputs(payload)
     if not normalized["vehicle_code"]:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing Evify vehicle registration")
 
@@ -138,7 +138,7 @@ def ingest_evify_payloads_bulk(
     *,
     user: User | None = None,
 ) -> list[Telemetry]:
-    normalized_rows = [normalize_evify_payload(payload) for payload in payloads]
+    normalized_rows = [validate_core_inputs(payload) for payload in payloads]
     missing_vehicle = next((row for row in normalized_rows if not row["vehicle_code"]), None)
     if missing_vehicle is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing Evify vehicle registration")

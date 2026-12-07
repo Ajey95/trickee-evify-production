@@ -44,9 +44,9 @@ def compute_derived_fields(
         "power_density": round(power / CAPACITY_WH, 4),
         "temp_rise_rate": round(clamp(float(temp_max) - float(prev_temp_max), -5.0, 5.0), 4)
         if prev_temp_max is not None
-        else 0.0,
+        else None,
         "voltage_sag_v": round(soc_to_ocv(soc) - float(battery_voltage), 3),
-        "r_internal_mohm": compute_r_internal_mohm(cycle_count, soh),
+        "r_internal_mohm": compute_r_internal_mohm(cycle_count, soh) if cycle_count is not None else None,
         "minute_of_day": recorded_at.hour * 60 + recorded_at.minute,
         "day_of_week": recorded_at.weekday(),
     }
