@@ -17,6 +17,8 @@ from app.services.ai import AIToolRegistry, llm_client
 from app.services.ai.safety import sanitize_payload, sanitize_text
 from app.services.auth import get_current_user
 from app.services.rate_limit import check_rate_limit
+from app.services.decision_worker import run_decision
+from app.services.guarded_decisions import resolve_vehicle, evidence
 
 router = APIRouter(prefix="/notifications", tags=["notifications"])
 
@@ -61,66 +63,24 @@ async def personalize_notification(
         window_seconds=3600,
         subject=f"driver:{payload.driver_id}",
     )
-    assert_driver_access(db, current_user, payload.driver_id)
-    assert_vehicle_access(db, current_user, payload.vehicle_id)
-
-    since = datetime.utcnow() - timedelta(minutes=8)
-    duplicate = (
-        db.query(NotificationPersonalizationLog)
-        .filter(
-            NotificationPersonalizationLog.driver_id == payload.driver_id,
-            NotificationPersonalizationLog.vehicle_id == payload.vehicle_id,
-            NotificationPersonalizationLog.alert_type == payload.alert_type,
-            NotificationPersonalizationLog.created_at >= since,
-        )
-        .order_by(desc(NotificationPersonalizationLog.created_at))
-        .first()
-    )
-    if duplicate:
-        return ok({"message": duplicate.message, "tone": duplicate.tone, "send": False, "fallback_used": duplicate.fallback_used})
-
-    registry = AIToolRegistry(db, current_user, feature="notification_personalization")
-    tools = [
-        registry.call("get_driver_profile", {"driver_id": payload.driver_id}),
-        registry.call("get_battery_prediction", {"vehicle_id": payload.vehicle_id}),
-        registry.call("get_vehicle_state", {"vehicle_id": payload.vehicle_id}),
-    ]
-    if payload.alert_type == "charging_opportunity":
-        latest = (tools[-1].data.get("latest") or {}) if tools[-1].success else {}
-        if latest.get("lat") is not None and latest.get("lng") is not None:
-            tools.append(registry.call("get_nearest_charger", {"driver_id": payload.driver_id, "lat": latest["lat"], "lng": latest["lng"], "radius_m": 2000}))
-    facts = {tool.name: tool.data for tool in tools if tool.success}
-    fallback = _fallback(payload, facts)
-    result = llm_client.compose(
-        feature="notification_personalization",
-        system="You write short EV driver notifications. Backend already decided severity and action. Use only facts provided.",
-        facts={"alert": payload.model_dump(), "tool_facts": facts, "tone": _tone(payload.severity)},
-        fallback=fallback,
-        max_sentences=2,
-        max_tokens=120,
-    )
-    llm_client.record(
-        db,
-        user=current_user,
-        feature="notification_personalization",
-        result=result,
-        driver_id=payload.driver_id,
-        vehicle_id=payload.vehicle_id,
-        tool_calls=[tool.name for tool in tools],
-    )
-    log = NotificationPersonalizationLog(
-        user_id=current_user.id,
-        driver_id=payload.driver_id,
-        vehicle_id=payload.vehicle_id,
-        alert_type=payload.alert_type,
-        severity=payload.severity,
-        action=sanitize_text(payload.action, max_chars=240),
-        message=result.text,
-        tone=_tone(payload.severity),
-        send=True,
-        fallback_used=result.fallback_used,
-        raw_data_summary=sanitize_payload(payload.raw_data),
-    )
-    db.add(log)
-    db.commit()
-    return ok({"message": result.text, "tone": log.tone, "send": True, "fallback_used": result.fallback_used})
+    def compute():
+        vehicle = resolve_vehicle(db, current_user, vehicle_id=payload.vehicle_id, driver_id=payload.driver_id)
+        state = evidence(db, vehicle)
+        send = False
+        message = "Current driving guidance is unavailable. Check the vehicle display."
+        if state["can_authorize"]:
+            if payload.alert_type == "low_soc" and state["estimated_soc_pct"] <= 25:
+                message = "A low battery reading was reported. Check the vehicle display and fleet guidance."
+                send = True
+            elif payload.alert_type == "driving_coaching":
+                message, send = "Review your driving feedback when parked.", True
+            else:
+                message = "A verified route or charging decision is required before sending this guidance."
+        # Caller-authored text is never authority for a vehicle instruction.
+        log = NotificationPersonalizationLog(user_id=current_user.id, driver_id=payload.driver_id,
+            vehicle_id=payload.vehicle_id, alert_type=payload.alert_type, severity=payload.severity,
+            action=message, message=message, tone=_tone(payload.severity), send=send, fallback_used=True,
+            raw_data_summary={"supervision": state})
+        db.add(log); db.commit()
+        return ok({"message": message, "tone": log.tone, "send": send, "fallback_used": True, "supervision": state})
+    return await run_decision(compute)

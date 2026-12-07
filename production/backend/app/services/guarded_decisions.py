@@ -7,7 +7,7 @@ from app.models import Telemetry
 from app.services.access import assert_driver_access, assert_vehicle_access
 from app.services.decision_latency import decision_latency
 from app.services.external_context import external_context
-from app.services.prediction_supervisor import guard_decision, supervise_vehicle, timestamp, utcnow
+from app.services.prediction_supervisor import guard_decision, supervise_vehicle, timestamp, utcnow, recheck_vehicle_safety
 
 
 def resolve_vehicle(db, user, *, vehicle_id=None, driver_id=None):
@@ -68,19 +68,44 @@ def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervis
                           route_source=context['source'], supervision=state)
             result['nudge']['message'] = 'Route is within the current planning reserve.' if feasible else 'Review range and charging before this journey.'
     elapsed_ms = (perf_counter()-started)*1000
-    result['supervision'] = guard_decision(result['supervision'], elapsed_ms=elapsed_ms)
+    result['supervision'] = guard_decision(recheck_vehicle_safety(db, result['supervision']), elapsed_ms=elapsed_ms)
     if not result['supervision']['can_authorize']:
         result.update(recommended_route=None, fallback_route=None, decision_authorized=False)
+        result['nudge']['message'] = 'Current route guidance is unavailable. Check the vehicle display.'
         for route in result['ranked_routes']:
             route['is_feasible'] = False
     decision_latency.observe('route', elapsed_ms)
     return result
 
 
-def guarded_charging_decision(db, vehicle, *, origin=None, destination=None, supervision=None):
+def guarded_itinerary(db, vehicle, *, pickup, destination=None, supervision=None):
+    result = guarded_route_scores(db, vehicle, destination=pickup, supervision=supervision)
+    if not destination or not result["decision_authorized"]:
+        return result
+    context = external_context.cached_decision_directions(pickup, destination)
+    from app.services.prediction_supervisor import finite
+    state = result["supervision"]
+    valid = (context and context.get("source") == "google_directions" and finite(context.get("distance_km"))
+             and context["distance_km"] > 0 and not context.get("incident_closure")
+             and timestamp(context["expires_at"]) > utcnow())
+    if valid:
+        state = {**state, "expires_at": min(timestamp(state["expires_at"]), timestamp(context["expires_at"])).isoformat()+"Z"}
+        total = result["recommended_route"]["distance_km"] + context["distance_km"]
+        valid = total*1.3 <= state["range_lower_km"]
+        result["legs"] = [result["recommended_route"], context]
+        result["total_distance_km"] = total
+    state = recheck_vehicle_safety(db, guard_decision(state))
+    result["supervision"] = state
+    if not valid or not state["can_authorize"]:
+        result.update(decision_authorized=False, recommended_route=None, route_status="itinerary_unavailable")
+        result["nudge"]["message"] = "The complete journey needs verification before continuing."
+    return result
+
+
+def guarded_charging_decision(db, vehicle, *, origin=None, destination=None, pickup=None, supervision=None):
     started = perf_counter()
     state = supervision if supervision is not None else evidence(db, vehicle)
-    route = guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state)
+    route = guarded_itinerary(db, vehicle, pickup=pickup, destination=destination, supervision=state) if pickup else guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state)
     state = route['supervision']
     # No charger provider currently supplies verified availability/compatibility.
     # Do not turn a nearby place into an authorized charging detour.
@@ -94,9 +119,10 @@ def guarded_charging_decision(db, vehicle, *, origin=None, destination=None, sup
               'decision_authorized': direct, 'supervision': state, 'wait_window': None,
               'route_recommendation': route, 'fallback_used': state['mode'] != 'verified'}
     elapsed_ms = (perf_counter()-started)*1000
-    result['supervision'] = guard_decision(state, elapsed_ms=elapsed_ms)
+    result['supervision'] = guard_decision(recheck_vehicle_safety(db, state), elapsed_ms=elapsed_ms)
     if not result['supervision']['can_authorize']:
         result.update(chosen_option='UNAVAILABLE', action='review_required', decision_authorized=False,
-                      selected_charger=None, recommended_charger=None)
+                      selected_charger=None, recommended_charger=None, message='Current charging guidance is unavailable. Check the vehicle display.')
+        result['route_recommendation'].update(decision_authorized=False, recommended_route=None)
     decision_latency.observe('charging', elapsed_ms)
     return result

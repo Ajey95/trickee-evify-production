@@ -59,3 +59,11 @@ def test_wrong_units_do_not_become_valid_core_measurements():
     assert row['current'] is None
     assert row['battery_voltage'] is None
     assert row['speed'] is None
+
+
+def test_first_hot_packet_latches_newly_created_vehicle(db_session):
+    from app.models import Fleet, Vehicle
+    db_session.add(Fleet(name='New vehicle fault', city='Surat')); db_session.commit()
+    row, _ = ingest_evify_payload(db_session, {'RegNo': 'NEW-HOT', 'eventTime': datetime.utcnow().isoformat(),
+        'soc': 50, 'BatteryVoltage': 52, 'current': 3, 'Speed': 0, 'soH': 95, 'maxTemp': 80})
+    assert db_session.get(Vehicle, row.vehicle_id).safety_hold_reason == 'hot_battery'

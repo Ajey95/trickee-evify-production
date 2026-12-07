@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 from typing import Any
 
-from starlette.concurrency import run_in_threadpool
+from app.services.decision_worker import run_decision
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -17,7 +17,7 @@ from app.services.access import assert_driver_access, assert_vehicle_access
 from app.services.auth import get_current_user, require_roles
 from app.services.rate_limit import check_rate_limit
 from app.services.charging_decision_engine import choose_charging_option
-from app.services.guarded_decisions import guarded_charging_decision, guarded_route_scores, resolve_vehicle, evidence
+from app.services.guarded_decisions import guarded_charging_decision, guarded_route_scores, guarded_itinerary, resolve_vehicle, evidence
 from app.services.daily_impact_report import build_daily_impact_report
 from app.services.driver_behavior import compute_driver_behavior
 from app.services.external_context import external_context
@@ -198,13 +198,16 @@ def driver_live_profile(
 
 
 @router.get("/drivers/{driver_id}/live-decision")
-def driver_live_decision_get(
+async def driver_live_decision_get(
     driver_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    driver = assert_driver_access(db, current_user, driver_id)
-    return ok(live_driver_decision(db, driver))
+    def compute():
+        driver = assert_driver_access(db, current_user, driver_id)
+        return ok(live_driver_decision(db, driver))
+
+    return await run_decision(compute)
 
 
 @router.post("/drivers/{driver_id}/live-decision")
@@ -228,7 +231,7 @@ async def driver_live_decision_post(
             )
         )
 
-    return await run_in_threadpool(compute)
+    return await run_decision(compute)
 
 
 @router.get("/fleet/live")
@@ -440,23 +443,21 @@ async def assign_delivery_order(
             vehicle = resolve_vehicle(db, current_user, vehicle_id=candidate.get("vehicle_id"), driver_id=candidate.get("driver_id"))
             state = evidence(db, vehicle)
             pickup, dropoff = order_payload.get("restaurant_location"), order_payload.get("customer_location")
-            route = guarded_route_scores(db, vehicle, destination=pickup, supervision=state)
-            second = external_context.cached_decision_directions(pickup, dropoff) if pickup and dropoff else None
-            if not route["decision_authorized"] or not second or second.get("source") != "google_directions":
+            if not pickup or not dropoff:
                 continue
-            from app.services.prediction_supervisor import finite, timestamp, utcnow
-            distance = second.get("distance_km")
-            if not finite(distance) or distance <= 0 or timestamp(second["expires_at"]) <= utcnow():
-                continue
-            total = route["recommended_route"]["distance_km"] + distance
-            if total*1.3 > state["range_lower_km"]:
+            route = guarded_itinerary(db, vehicle, pickup=pickup, destination=dropoff, supervision=state)
+            if not route["decision_authorized"]:
                 continue
             candidate.update(soc=state["estimated_soc_pct"], current_range_km=state["range_lower_km"],
-                             supervision={**state, "expires_at": min(timestamp(state["expires_at"]), timestamp(second["expires_at"])).isoformat()+"Z"},
-                             distance_to_restaurant_km=route["recommended_route"]["distance_km"])
-            order_payload["delivery_distance_km"] = distance
+                             supervision=route["supervision"], distance_to_restaurant_km=route["legs"][0]["distance_km"])
+            order_payload["delivery_distance_km"] = route["legs"][1]["distance_km"]
             verified_drivers.append(candidate)
-        available_drivers = verified_drivers
+        from app.services.prediction_supervisor import recheck_vehicle_safety
+        available_drivers = []
+        for candidate in verified_drivers:
+            candidate["supervision"] = recheck_vehicle_safety(db, candidate["supervision"])
+            if candidate["supervision"]["can_authorize"]:
+                available_drivers.append(candidate)
         result = assign_order(available_drivers, order_payload)
         result["decision_authorized"] = result.get("assigned_driver") is not None
         record = persist_order_assignment(
@@ -478,7 +479,7 @@ async def assign_delivery_order(
             }
         )
 
-    return await run_in_threadpool(compute)
+    return await run_decision(compute)
 
 
 @router.post("/charging/decision")
@@ -504,12 +505,12 @@ async def charging_decision(
         if vehicle:
             driver_payload["vehicle_id"] = vehicle.id
         result = guarded_charging_decision(db, vehicle, origin=driver_payload.get("location"),
-                                           destination=order_payload.get("customer_location") or order_payload.get("restaurant_location"))
+                                           pickup=order_payload.get("restaurant_location"), destination=order_payload.get("customer_location"))
         record = persist_charging_decision(db, driver=driver_payload, order=order_payload, result=result)
         db.commit()
         return ok({**result, "decision_record_id": record.id})
 
-    return await run_in_threadpool(compute)
+    return await run_decision(compute)
 
 
 @router.get("/history/driver-behavior")

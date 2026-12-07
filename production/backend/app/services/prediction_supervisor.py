@@ -96,6 +96,25 @@ def guard_decision(result, *, now=None, elapsed_ms=0):
     return result
 
 
+def recheck_vehicle_safety(db, result, *, now=None):
+    if result.get("mode") not in {"verified", "estimated"} or not result.get("vehicle_id"):
+        return result
+    current = db.execute(select(Vehicle.safety_hold_reason, Vehicle.safety_reviewed_at, Vehicle.is_active, Vehicle.deleted_at)
+                         .where(Vehicle.id == result["vehicle_id"])).first()
+    reason = None
+    if current is None or current.deleted_at is not None or not current.is_active:
+        reason = "vehicle_unavailable"
+    elif current.safety_hold_reason:
+        reason = "battery_fault_requires_review"
+    elif (current.safety_reviewed_at.isoformat() if current.safety_reviewed_at else None) != result.get("safety_reviewed_at"):
+        reason = "safety_review_changed"
+    if reason:
+        return {**result, "mode": "fault" if current and current.safety_hold_reason else "unavailable",
+                "can_authorize": False, "range_lower_km": None,
+                "reason_codes": list(result.get("reason_codes", []))+[reason]}
+    return guard_decision(result, now=now)
+
+
 def _base(vehicle, now, reasons):
     return {'vehicle_id': vehicle.id, 'policy_version': POLICY_VERSION,
             'mode': 'unavailable', 'source': None, 'can_authorize': False,
@@ -170,6 +189,13 @@ def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None):
     started = perf_counter()
     now = timestamp(now) if now else utcnow()
     settings = get_settings()
+    original_id = vehicle.id
+    vehicle = db.execute(select(Vehicle.id, Vehicle.safety_hold_reason, Vehicle.safety_hold_at,
+                                Vehicle.safety_reviewed_at, Vehicle.battery_capacity_kwh, Vehicle.max_range_km,
+                                Vehicle.is_active, Vehicle.deleted_at).where(Vehicle.id == original_id)).first()
+    if vehicle is None or vehicle.deleted_at is not None or not vehicle.is_active:
+        from types import SimpleNamespace
+        return _base(SimpleNamespace(id=original_id), now, ["vehicle_unavailable"])
     # Read only the window contract, not full ORM entities/relationships. This is
     # also immune to a request Session returning an older identity-map snapshot.
     columns = [getattr(Telemetry, field) for field in (*MODEL_FIELDS, 'id', 'recorded_at', 'input_quality', 'lat', 'lng')]
@@ -177,6 +203,7 @@ def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None):
                          .order_by(Telemetry.recorded_at.desc()).limit(20)).all()))
     reasons = validate_window(rows[-20:], now=now)
     result = _base(vehicle, now, reasons)
+    result["safety_reviewed_at"] = vehicle.safety_reviewed_at.isoformat() if vehicle.safety_reviewed_at else None
     result["location"] = {"lat": rows[-1].lat, "lng": rows[-1].lng} if rows and finite(rows[-1].lat) and finite(rows[-1].lng) and -90 <= rows[-1].lat <= 90 and -180 <= rows[-1].lng <= 180 else None
     recent_fault = bool(vehicle.safety_hold_reason) or any((finite(row.temp_max) and row.temp_max >= settings.supervisor_hot_battery_c)
                        or (row.input_quality or {}).get('bms_fault_active') is True for row in rows)
@@ -213,6 +240,7 @@ def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None):
         unsafe = {'future_telemetry', 'implausible_soc_transition', 'implausible_model_input'}
         if not unsafe.intersection(result['reason_codes']):
             result = _gps_fallback(db, vehicle, rows, now, result)
+    result = recheck_vehicle_safety(db, result, now=now)
     elapsed_ms = (perf_counter()-started)*1000
     decision_latency.observe('supervisor', elapsed_ms)
     result['latency_ms'] = round(elapsed_ms, 3)

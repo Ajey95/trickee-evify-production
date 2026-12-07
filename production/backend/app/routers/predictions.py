@@ -1,6 +1,7 @@
 from starlette.concurrency import run_in_threadpool
 from app.services.prediction_supervisor import supervise_vehicle
 from app.services.decision_latency import decision_latency
+from app.services.decision_worker import run_decision
 
 from typing import Literal
 from pydantic import BaseModel, Field
@@ -59,8 +60,8 @@ def supervisor_metrics(current_user: User = Depends(require_roles("trickee_admin
 
 
 @router.get("/{vehicle_id}/status")
-def prediction_status(vehicle_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
-    return ok(supervise_vehicle(db, assert_vehicle_access(db, current_user, vehicle_id)))
+async def prediction_status(vehicle_id: str, db: Session = Depends(get_db), current_user: User = Depends(get_current_user)):
+    return await run_decision(lambda: ok(supervise_vehicle(db, assert_vehicle_access(db, current_user, vehicle_id))))
 
 
 

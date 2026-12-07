@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from starlette.concurrency import run_in_threadpool
+from app.services.decision_worker import run_decision
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -62,4 +62,4 @@ async def charger_recommendation(
         db.commit()
         return ok(result)
 
-    return await run_in_threadpool(compute)
+    return await run_decision(compute)

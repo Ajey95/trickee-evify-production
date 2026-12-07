@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     supervisor_gps_max_age_seconds: float = Field(default=5, gt=0, le=30)
     supervisor_gps_max_gap_seconds: float = Field(default=10, gt=0, le=60)
     supervisor_hot_battery_c: float = Field(default=60, ge=40, le=80)
+    decision_worker_count: int = Field(default=2, ge=1, le=4)
     decision_concurrency_limit: int = Field(default=16, ge=1, le=32)
     decision_deadline_ms: float = Field(default=200, gt=0, le=2000)
     decision_target_p90_ms: float = Field(default=100, gt=0)
@@ -98,6 +99,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self):
+        if not self.decision_target_p90_ms <= self.decision_target_p95_ms <= self.decision_deadline_ms:
+            raise ValueError("Decision targets must satisfy p90 <= p95 <= deadline")
         if not self.database_url.startswith("sqlite") and self.secret_key == DEFAULT_SECRET_KEY:
             raise ValueError("SECRET_KEY must be set to a non-default value for non-SQLite deployments")
         if self.environment.lower() in {"production", "prod"} and self.database_url.startswith("sqlite"):

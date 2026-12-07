@@ -170,3 +170,15 @@ def test_safety_hold_clear_requires_review_and_invalidates_old_prediction(db_ses
     assert result['data']['safety_hold_active'] is False
     assert db_session.query(SecurityEvent).filter_by(event_type='vehicle_safety_hold_cleared').count() == 1
     assert supervisor.supervise_vehicle(db_session, vehicle)['can_authorize'] is False
+
+
+def test_committed_fault_is_not_hidden_by_vehicle_identity_cache(db_session):
+    from sqlalchemy import text
+    now, vehicle, *_ = seed_window(db_session)
+    assert vehicle.safety_hold_reason is None
+    with db_session.bind.begin() as connection:
+        connection.execute(text('UPDATE vehicles SET safety_hold_reason=:reason WHERE id=:id'),
+                           {'reason': 'reported_battery_fault', 'id': vehicle.id})
+    result = supervisor.supervise_vehicle(db_session, vehicle, now=now)
+    assert result['mode'] == 'fault'
+    assert not result['can_authorize']

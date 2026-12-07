@@ -47,11 +47,13 @@ def main():
     parser.add_argument('--samples', type=int, default=300)
     parser.add_argument('--concurrency', type=int, default=8)
     parser.add_argument('--vehicles', type=int, default=50)
+    parser.add_argument('--workers', type=int, default=2)
     parser.add_argument('--output', required=True)
     args = parser.parse_args()
     if min(args.samples, args.concurrency, args.vehicles) <= 0:
         parser.error('all workload dimensions must be positive')
     settings = get_settings()
+    settings.decision_worker_count = args.workers
     settings.supervisor_model_cadence_seconds = 5  # Synthetic fixture contract, not a claim about V4.1 training.
     settings.global_rate_limit_per_minute = 1_000_000
     settings.intelligence_rate_limit_per_minute = 1_000_000
@@ -163,7 +165,8 @@ def main():
         expected = name.split('/')[0]
         if result.get('observed_modes') != {expected: args.samples}: failures.append(name+'/mode')
         if 'status_counts' in result and result['status_counts'] != {200: args.samples}: failures.append(name+'/status')
-    report = {'generated_at_utc': datetime.utcnow().isoformat()+'Z', 'synthetic_only': True,
+    from app.services.decision_latency import decision_latency
+    report = {'runtime_metrics': decision_latency.snapshot(), 'generated_at_utc': datetime.utcnow().isoformat()+'Z', 'synthetic_only': True,
         'environment': {'python': platform.python_version(), 'os': platform.platform(), 'processor': platform.processor()},
         'workload': vars(args), 'database': 'temporary SQLite WAL; 20 telemetry rows and one prediction per vehicle',
         'exclusions': ['real model execution/accuracy', 'JWT/JWKS verification', 'device/mobile/WAN', 'production Postgres',

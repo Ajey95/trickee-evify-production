@@ -322,6 +322,13 @@ def live_driver_decision(
     origin = {"lat": latest.lat, "lng": latest.lng} if latest and _valid_gps(latest) else None
     route = guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state)
     charging = guarded_charging_decision(db, vehicle, origin=origin, destination=destination, supervision=state)
+    from app.services.prediction_supervisor import recheck_vehicle_safety
+    state = recheck_vehicle_safety(db, charging["supervision"])
+    if not state["can_authorize"]:
+        route.update(decision_authorized=False, recommended_route=None, supervision=state)
+        route["nudge"]["message"] = "Current driving guidance is unavailable. Check the vehicle display."
+        charging.update(decision_authorized=False, chosen_option="UNAVAILABLE", action="review_required", supervision=state,
+                        message="Current driving guidance is unavailable. Check the vehicle display.")
     message = route["nudge"]["message"] if route["decision_authorized"] else charging["message"]
     if persist_nudge:
         db.add(NudgeEvent(driver_id=driver.id, vehicle_id=vehicle.id if vehicle else None,

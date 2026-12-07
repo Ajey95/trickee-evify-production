@@ -424,7 +424,7 @@ def record_soc_rise_charging_event(db: Session, row: Telemetry, prev: Telemetry 
     return event
 
 
-def live_driver_profile(db: Session, driver: Driver, window_minutes: int = 7 * 24 * 60) -> dict[str, Any]:
+def _historical_driver_profile(db: Session, driver: Driver, window_minutes: int = 7 * 24 * 60) -> dict[str, Any]:
     baseline = _baseline_for(driver)
     baseline_archetype = _baseline_archetype_for(driver)
     latest = (
@@ -654,3 +654,19 @@ def live_driver_profile(db: Session, driver: Driver, window_minutes: int = 7 * 2
         },
         "next_best_action": _profile_action(latest, battery_risk_score, nearest_charger, archetype),
     }
+
+
+def live_driver_profile(db: Session, driver: Driver, window_minutes: int = 7 * 24 * 60) -> dict[str, Any]:
+    """Historical analytics must not act as a second route/charging controller."""
+    from app.models import Vehicle
+    from app.services.guarded_decisions import evidence
+    result = _historical_driver_profile(db, driver, window_minutes)
+    latest = (_telemetry_base_query(db, driver).order_by(Telemetry.recorded_at.desc()).first())
+    vehicle = db.get(Vehicle, latest.vehicle_id) if latest else None
+    state = evidence(db, vehicle)
+    result["supervision"] = state
+    result["analysis_only"] = True
+    result["next_best_action"] = "Check current driving guidance and the vehicle display before acting."
+    result.setdefault("charging", {})["nearest_charger"] = None
+    result["charging"]["availability_confirmed"] = False
+    return result

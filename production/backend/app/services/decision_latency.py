@@ -15,7 +15,7 @@ class DecisionLatency:
         self._lock = Lock()
 
     def observe(self, operation, elapsed_ms):
-        if operation not in {'supervisor', 'route', 'charging', 'live', 'decision_http'}:
+        if operation not in {'supervisor', 'route', 'charging', 'live', 'decision_http', 'decision_queue'}:
             return
         with self._lock:
             self._samples.setdefault(operation, deque(maxlen=4096)).append(elapsed_ms)
@@ -55,7 +55,7 @@ class DecisionLatencyMiddleware:
     @staticmethod
     def _guarded(path):
         return (path.startswith('/api/v1/routes/') or path == '/api/v1/chargers/recommend'
-                or path.endswith('/live-decision') or path.endswith('/charging/decision')
+                or path == '/api/v1/notifications/personalize' or path.endswith('/live-decision') or path.endswith('/charging/decision')
                 or path.endswith('/orders/assign') or (path.startswith('/api/v1/predictions/') and path.endswith('/status')))
 
     async def __call__(self, scope, receive, send):

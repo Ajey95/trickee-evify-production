@@ -1,4 +1,4 @@
-from starlette.concurrency import run_in_threadpool
+from app.services.decision_worker import run_decision
 
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, ConfigDict, Field
@@ -75,28 +75,32 @@ def _personal_factor_for_request(db: Session, user: User, driver_id: str | None,
 
 
 @router.post("/score")
-def score_routes(
+async def score_routes(
     payload: RouteScoreRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    vehicle = resolve_vehicle(db, current_user, vehicle_id=payload.vehicle_id, driver_id=payload.driver_id)
-    return ok(guarded_route_scores(db, vehicle, origin=payload.origin, destination=payload.destination))
+    def compute():
+        vehicle = resolve_vehicle(db, current_user, vehicle_id=payload.vehicle_id, driver_id=payload.driver_id)
+        return ok(guarded_route_scores(db, vehicle, origin=payload.origin, destination=payload.destination))
 
+    return await run_decision(compute)
 
 
 @router.post("/reroute")
-def reroute(
+async def reroute(
     payload: RerouteRequest,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    vehicle = resolve_vehicle(db, current_user, vehicle_id=payload.vehicle_id, driver_id=payload.driver_id)
-    result = guarded_route_scores(db, vehicle, origin=payload.origin, destination=payload.destination)
-    # A single cached route is not evidence of a verified alternative.
-    return ok({**result, "original_route_now": None, "recommended_reroute": None,
-               "reroute_status": "verified_alternative_required"})
+    def compute():
+        vehicle = resolve_vehicle(db, current_user, vehicle_id=payload.vehicle_id, driver_id=payload.driver_id)
+        result = guarded_route_scores(db, vehicle, origin=payload.origin, destination=payload.destination)
+        # A single cached route is not evidence of a verified alternative.
+        return ok({**result, "original_route_now": None, "recommended_reroute": None,
+                   "reroute_status": "verified_alternative_required"})
 
+    return await run_decision(compute)
 
 
 @router.post("/explain")
@@ -121,4 +125,4 @@ async def explain_route(
                    "data_used": {"battery_score": result["supervision"]["can_authorize"],
                                  "traffic_score": result["route_source"] == "google_directions", "charger_context": False}})
 
-    return await run_in_threadpool(compute)
+    return await run_decision(compute)

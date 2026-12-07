@@ -83,7 +83,8 @@ def test_http_deadline_discards_late_positive_response(monkeypatch):
 def test_route_api_does_not_use_request_soc_as_evidence(db_session):
     from app.routers.routes import RouteScoreRequest, score_routes
     _, vehicle, _, _, driver, user = seed_window(db_session, now=datetime.utcnow()-timedelta(minutes=5))
-    result = score_routes(RouteScoreRequest(driver_id=driver.id, soc_start=100), db_session, user)['data']
+    import asyncio
+    result = asyncio.run(score_routes(RouteScoreRequest(driver_id=driver.id, soc_start=100), db_session, user))['data']
     assert result['recommended_route'] is None
     assert result['decision_authorized'] is False
 
@@ -163,3 +164,114 @@ def test_saturated_decision_capacity_rejects_without_queueing(monkeypatch):
                 release.set()
                 await first
     asyncio.run(scenario())
+
+
+def test_profile_cannot_issue_charging_or_continue_advice_during_fault(db_session, monkeypatch):
+    from app.services.live_driver_profile import live_driver_profile
+    _, vehicle, _, _, driver, _ = seed_window(db_session)
+    vehicle.safety_hold_reason = 'reported_battery_fault'; db_session.commit()
+    monkeypatch.setattr(external_context, 'nearest_chargers', lambda *a, **kw: [{'name': 'Unverified', 'distance_m': 50}])
+    monkeypatch.setattr(external_context, 'route_context', lambda *a, **kw: {})
+    result = live_driver_profile(db_session, driver)
+    assert result['supervision']['mode'] == 'fault'
+    assert 'continue delivery' not in result['next_best_action'].lower()
+    assert 'charge now' not in result['next_best_action'].lower()
+    assert result['charging']['nearest_charger'] is None
+
+
+def test_assignment_with_expired_pickup_context_cannot_authorize(db_session, monkeypatch):
+    import asyncio
+    from app.routers.intelligence import OrderAssignmentRequest, assign_delivery_order
+    from starlette.requests import Request
+    _, vehicle, _, _, driver, user = seed_window(db_session)
+    pickup, dropoff = {'lat': 21.18, 'lng': 72.84}, {'lat': 21.19, 'lng': 72.85}
+    def context(origin, destination):
+        if destination == pickup:
+            expires = datetime.utcnow()+timedelta(milliseconds=20)
+        else:
+            time.sleep(.05)
+            expires = datetime.utcnow()+timedelta(seconds=20)
+        return {'source': 'google_directions', 'distance_km': 1, 'expires_at': expires.isoformat()}
+    monkeypatch.setattr(external_context, 'cached_decision_directions', context)
+    payload = OrderAssignmentRequest(available_drivers=[{'driver_id': driver.id, 'vehicle_id': vehicle.id, 'soc': 100}],
+        order={'restaurant_location': pickup, 'customer_location': dropoff, 'delivery_distance_km': 1})
+    request = Request({'type': 'http', 'headers': [], 'client': ('expiry-test', 1)})
+    result = asyncio.run(assign_delivery_order(payload, request, db_session, user))['data']
+    assert not result['decision_authorized']
+    assert result['assigned_driver'] is None
+
+
+def test_charging_order_cannot_skip_far_pickup(db_session, monkeypatch):
+    import asyncio
+    from app.routers.intelligence import ChargingDecisionRequest, charging_decision
+    from starlette.requests import Request
+    _, vehicle, _, _, driver, user = seed_window(db_session)
+    pickup, dropoff = {'lat': 22.18, 'lng': 72.84}, {'lat': 21.19, 'lng': 72.85}
+    def context(origin, destination):
+        return {'source': 'google_directions', 'distance_km': 100 if destination == pickup else 1,
+                'expires_at': (datetime.utcnow()+timedelta(seconds=20)).isoformat()}
+    monkeypatch.setattr(external_context, 'cached_decision_directions', context)
+    payload = ChargingDecisionRequest(driver={'driver_id': driver.id, 'vehicle_id': vehicle.id},
+        order={'restaurant_location': pickup, 'customer_location': dropoff, 'delivery_distance_km': 1})
+    request = Request({'type': 'http', 'headers': [], 'client': ('pickup-test', 1)})
+    result = asyncio.run(charging_decision(payload, request, db_session, user))['data']
+    assert not result['decision_authorized']
+    assert result['chosen_option'] == 'UNAVAILABLE'
+
+
+def test_caller_notification_cannot_override_fault_hold(db_session, monkeypatch):
+    import asyncio
+    from app.routers.notifications import NotificationPersonalizeRequest, personalize_notification
+    from app.services.ai import llm_client
+    from starlette.requests import Request
+    _, vehicle, _, _, driver, user = seed_window(db_session)
+    vehicle.safety_hold_reason = 'reported_battery_fault'; db_session.commit()
+    monkeypatch.setattr(llm_client, 'compose', no_external)
+    payload = NotificationPersonalizeRequest(alert_type='route_change', severity='low',
+        action='Continue delivery along the longer route', vehicle_id=vehicle.id, driver_id=driver.id)
+    request = Request({'type': 'http', 'headers': [], 'client': ('notification-test', 1)})
+    result = asyncio.run(personalize_notification(payload, request, db_session, user))['data']
+    assert result['send'] is False
+    assert payload.action not in result['message']
+
+
+def test_legacy_charging_alert_cannot_bypass_fault_hold(db_session):
+    from app.services.alert_service import maybe_create_charging_alert
+    _, vehicle, rows, _, _, _ = seed_window(db_session)
+    vehicle.safety_hold_reason = 'reported_battery_fault'
+    rows[-1].soc, rows[-1].speed, rows[-1].ignition_on = 10, 0, False
+    db_session.commit()
+    assert maybe_create_charging_alert(db_session, rows[-1]) is None
+
+
+def test_vehicle_warning_copy_is_not_generated_by_llm(db_session, monkeypatch):
+    from app.models import Alert
+    from app.services.ai import llm_client
+    from app.services.alert_service import _personalized_alert_message
+    _, vehicle, _, _, _, user = seed_window(db_session)
+    monkeypatch.setattr(llm_client, 'compose', no_external)
+    alert = Alert(vehicle_id=vehicle.id, alert_type='driver_risk', message='Battery warning reported.', soc_at_alert=10)
+    db_session.add(alert); db_session.flush()
+    message, _, _ = _personalized_alert_message(db_session, alert, 'Battery warning reported.', user)
+    assert message == 'Battery warning reported.'
+
+
+def test_live_reply_withdraws_earlier_route_when_fault_arrives(db_session, monkeypatch):
+    from sqlalchemy import text
+    from app.services.live_intelligence import live_driver_decision
+    _, vehicle, _, _, driver, _ = seed_window(db_session)
+    calls = 0
+    def context(*args):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            with db_session.bind.begin() as connection:
+                connection.execute(text('UPDATE vehicles SET safety_hold_reason=:reason WHERE id=:id'),
+                                   {'reason': 'reported_battery_fault', 'id': vehicle.id})
+        return {'source': 'google_directions', 'distance_km': 1,
+                'expires_at': (datetime.utcnow()+timedelta(seconds=20)).isoformat()}
+    monkeypatch.setattr(external_context, 'cached_decision_directions', context)
+    result = live_driver_decision(db_session, driver, destination={'lat': 21.19, 'lng': 72.85})
+    assert not result['route_recommendation']['decision_authorized']
+    assert result['supervision']['mode'] == 'fault'
+    assert 'within the current' not in result['driver_nudge']['message']
