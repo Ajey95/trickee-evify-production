@@ -347,7 +347,15 @@ def mobile_wait_event_dict(row) -> dict[str, Any]:
 
 
 def mobile_charging_session_dict(row) -> dict[str, Any]:
+    from app.services.charging_sessions import charging_status
+
+    context = dict(row.context or {})
+    cancelled_at = context.pop("cancelled_at", None)
+    context.pop("cancellation", None)
+    context.pop("start_vehicle_unspecified", None)
     return {
+        "status": charging_status(row),
+        "cancelled_at": cancelled_at,
         "id": row.id,
         "trip_session_id": row.trip_session_id,
         "user_id": row.user_id,
@@ -364,7 +372,7 @@ def mobile_charging_session_dict(row) -> dict[str, Any]:
         "confidence": row.confidence,
         "duration_seconds": row.duration_seconds,
         "duration_min": round(row.duration_seconds / 60.0, 1),
-        "context": row.context,
+        "context": context or None,
         "created_at": iso(row.created_at),
         "updated_at": iso(row.updated_at),
     }

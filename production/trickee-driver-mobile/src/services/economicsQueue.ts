@@ -56,7 +56,9 @@ async function read(userId: string): Promise<QueuedEconomics[]> {
         !row ||
         typeof row.id !== 'string' ||
         row.body?.action_id !== row.id ||
-        !['trip', 'expense', 'coverage'].includes(row.kind) ||
+        !['trip', 'expense', 'coverage', 'charging'].includes(row.kind) ||
+        (row.kind === 'charging' &&
+          (typeof row.sessionId !== 'string' || !row.sessionId)) ||
         !['pending', 'needs_review'].includes(row.status),
     )
   ) {
@@ -82,13 +84,19 @@ const stable = (value: unknown): string =>
 export function readEconomicsQueue(userId: string) {
   return serial(userId, () => read(userId));
 }
-export function enqueueEconomics(userId: string, input: EconomicsCommand) {
+export function enqueueEconomics(
+  userId: string,
+  input: EconomicsCommand,
+  isCurrent?: () => boolean,
+) {
   return serial(userId, async () => {
     const id = input.body.action_id;
     if (typeof id !== 'string' || !id || id.length > 80)
       throw new Error('A stable submission ID is required');
     if (input.kind === 'trip' && !input.sessionId)
       throw new Error('Select the completed trip');
+    if (input.kind === 'charging' && !input.sessionId)
+      throw new Error('Select the completed charging session');
     if (JSON.stringify(input).length > 16000)
       throw new Error('The submission is too large');
     const rows = await read(userId);
@@ -115,6 +123,10 @@ export function enqueueEconomics(userId: string, input: EconomicsCommand) {
       status: 'pending',
       attempts: 0,
     };
+    if (isCurrent && !isCurrent())
+      throw new Error(
+        'Your earnings selection changed before this entry was saved.',
+      );
     await write(userId, [...rows, row]);
     return row;
   });
@@ -138,30 +150,24 @@ export function retryEconomics(userId: string, id: string) {
   );
 }
 
-async function upload(userId: string, token: string) {
+async function upload(
+  userId: string,
+  token: string,
+  isCurrent?: () => boolean,
+) {
   if (!token) throw new Error('Sign in to sync earnings');
   const snapshot = await readEconomicsQueue(userId);
   let flushed = 0;
   let authRequired = false;
   for (const row of snapshot.filter(item => item.status === 'pending')) {
+    if (isCurrent && !isCurrent()) break;
     if (
       !(await readEconomicsQueue(userId)).some(current => current.id === row.id)
     )
       continue;
+    if (isCurrent && !isCurrent()) break;
     try {
-      const receipt =
-        row.kind === 'trip'
-          ? await api.saveEconomicsStatement(token, row.sessionId!, row.body)
-          : row.kind === 'expense'
-          ? await api.saveEconomicsExpense(token, row.body)
-          : await api.saveEconomicsCoverage(token, row.body);
-      if (
-        !receipt ||
-        typeof receipt.id !== 'string' ||
-        !receipt.id ||
-        !Number.isInteger(receipt.revision) ||
-        receipt.revision < 1
-      )
+      if (!(await confirmed(token, row)))
         throw new ApiError(
           'The server did not return a submission receipt. Your entry is retained.',
           502,
@@ -212,10 +218,47 @@ async function upload(userId: string, token: string) {
     authRequired,
   };
 }
-export function flushEconomics(userId: string, token: string) {
+
+async function confirmed(token: string, row: QueuedEconomics) {
+  if (row.kind === 'charging') {
+    const receipt = await api.saveEconomicsCharging(
+      token,
+      row.sessionId!,
+      row.body,
+    );
+    return (
+      receipt &&
+      receipt.session_id === row.sessionId &&
+      receipt.asset_id === row.body.asset_id &&
+      Number.isInteger(receipt.revision) &&
+      typeof row.body.expected_revision === 'number' &&
+      receipt.revision === row.body.expected_revision + 1
+    );
+  }
+  const receipt =
+    row.kind === 'trip'
+      ? await api.saveEconomicsStatement(token, row.sessionId!, row.body)
+      : row.kind === 'expense'
+      ? await api.saveEconomicsExpense(token, row.body)
+      : await api.saveEconomicsCoverage(token, row.body);
+  return (
+    receipt &&
+    typeof receipt.id === 'string' &&
+    !!receipt.id &&
+    Number.isInteger(receipt.revision) &&
+    receipt.revision >= 1
+  );
+}
+export function flushEconomics(
+  userId: string,
+  token: string,
+  isCurrent?: () => boolean,
+) {
   const current = uploading.get(userId);
   if (current) return current;
-  const promise = upload(userId, token).finally(() => uploading.delete(userId));
+  const promise = upload(userId, token, isCurrent).finally(() =>
+    uploading.delete(userId),
+  );
   uploading.set(userId, promise);
   return promise;
 }
@@ -224,12 +267,20 @@ export async function submitEconomics(
   userId: string,
   token: string,
   command: EconomicsCommand,
+  isCurrent?: () => boolean,
 ) {
-  await enqueueEconomics(userId, command);
-  let result = await flushEconomics(userId, token);
+  await enqueueEconomics(userId, command, isCurrent);
+  // An append already handed to storage belongs to its original account.
+  if (isCurrent && !isCurrent()) return;
+  let result = await flushEconomics(userId, token, isCurrent);
   // A concurrent append can land after the uploader took its snapshot.
-  while (result.pending && result.flushed && !result.authRequired)
-    result = await flushEconomics(userId, token);
+  while (
+    result.pending &&
+    result.flushed &&
+    !result.authRequired &&
+    (!isCurrent || isCurrent())
+  )
+    result = await flushEconomics(userId, token, isCurrent);
   return result;
 }
 export const economicsActionId = () =>

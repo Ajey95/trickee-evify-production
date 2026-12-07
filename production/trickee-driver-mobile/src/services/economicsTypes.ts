@@ -19,6 +19,57 @@ export type EconomicsAsset = {
   label: string;
   rate_card_ids: string[];
 };
+export type ChargingCostView = {
+  session_id: string;
+  asset_id: string;
+  owner_key: string;
+  revision: number;
+  local_date: string;
+  status: 'pending' | 'unavailable' | 'estimated' | 'manual' | 'excluded';
+  amount: number | null;
+  estimated_amount: number | null;
+  estimated_currency?: string | null;
+  currency: string;
+  energy_kwh: number | null;
+  energy_source:
+    | 'driver_reported'
+    | 'charging_telemetry'
+    | 'battery_capacity_soc'
+    | null;
+  unit_price_per_kwh: number | null;
+  session_fee: number | null;
+  charging_efficiency: number | null;
+  source:
+    | 'manual'
+    | 'reviewed_tariff'
+    | 'google_search'
+    | 'unavailable'
+    | 'pending';
+  source_url: string | null;
+  source_checked_on: string | null;
+  source_quote: string | null;
+  location: {
+    latitude: number | null;
+    longitude: number | null;
+    area: string | null;
+    station_name: string | null;
+    place_id: string | null;
+    maps_url: string | null;
+  };
+  reason: string | null;
+  correction_note: string | null;
+  can_edit: boolean;
+  can_estimate: boolean;
+  tariff_id: string | null;
+  linked_expense_id?: string | null;
+};
+export type ChargingCostMode = 'estimate' | 'manual' | 'exclude';
+type ChargingTotals = {
+  charging_estimated_cost?: number | null;
+  charging_cost_total?: number | null;
+  estimated_cash_after_costs?: number | null;
+  missing_charging_cost_count?: number;
+};
 export type WorkExpense = {
   id: string;
   asset_id: string;
@@ -31,6 +82,7 @@ export type WorkExpense = {
   amount: number;
   note: string;
   is_void: boolean;
+  charging_session_id?: string | null;
 };
 export type DayCoverage = {
   earnings_complete?: boolean;
@@ -47,7 +99,7 @@ export type Efficiency = {
   extra_energy_cost: number | null;
   reason: string;
 };
-export type DailyEconomics = {
+export type DailyEconomics = ChargingTotals & {
   date: string;
   asset_id: string;
   asset_label: string;
@@ -75,7 +127,7 @@ export type DailyEconomics = {
   coverage: DayCoverage;
   coverage_revision: number;
 };
-export type EconomicsRollup = {
+export type EconomicsRollup = ChargingTotals & {
   currency: string;
   gross: number | null;
   payout: number | null;
@@ -135,6 +187,7 @@ export type EconomicsData = {
   chart_daily: (EconomicsRollup & {date: string})[];
   totals: EconomicsRollup[];
   trips: TripEconomics[];
+  charging_sessions?: ChargingCostView[];
   note: string;
   automatic_bill_collection: 'blocked';
 };
@@ -149,7 +202,7 @@ export type DriverFinanceAsset = {
   rates: RateCard[];
 };
 export type EconomicsCommand = {
-  kind: 'trip' | 'expense' | 'coverage';
+  kind: 'trip' | 'expense' | 'coverage' | 'charging';
   sessionId?: string;
   body: Record<string, unknown>;
 };

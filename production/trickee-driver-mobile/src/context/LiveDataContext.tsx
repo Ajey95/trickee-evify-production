@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {AppState} from 'react-native';
+import {Alert as DriverAlert, AppState} from 'react-native';
 import {
   Features,
   LIVE_POLL_INTERVAL_MS,
@@ -20,6 +20,8 @@ import {
 } from '../services/backgroundLocation';
 import {startLiveMapSocket, stopLiveMapSocket} from '../services/liveMapSocket';
 import {postForegroundLocation} from '../services/mobileLocation';
+import {submitChargingStart} from '../services/chargingStart';
+import {chargingEvidence, utcTime} from '../services/chargingEvidence';
 import {
   consumePendingNativeQuickAction,
   startNativeQuickAccessNotification,
@@ -30,7 +32,8 @@ import {
 import type {
   Alert,
   Driver,
-  LiveMapSnapshot,
+  LiveMapVehiclePoint,
+  MobileChargingSession,
   MobileLocationPoint,
   MobileMe,
   Telemetry,
@@ -50,6 +53,11 @@ type LiveDataValue = {
   lastUpdated: number | null;
   refresh: () => Promise<void>;
   ackAlert: (alertId: string) => Promise<void>;
+  startCharging: () => Promise<MobileChargingSession | undefined>;
+  getChargingEvidence: (
+    vehicleId?: string | null,
+    chargingStartedAt?: string | null,
+  ) => ReturnType<typeof chargingEvidence>;
   // Convenience selectors derived from `me`.
   telemetry: Telemetry | null;
   vehicle: Vehicle | null;
@@ -58,91 +66,84 @@ type LiveDataValue = {
 
 const LiveDataContext = createContext<LiveDataValue | undefined>(undefined);
 
-const FOREGROUND_LOCATION_FRESH_MS = 90_000;
+const LOCATION_OVERLAY_FRESH_MS = 90_000;
 
-function isFreshForegroundLocation(location: MobileLocationPoint | null) {
-  if (!location) {
+type Measurement = {value: number; captured: number};
+type LiveAssignment = {
+  sessionKey: object;
+  driverId: string;
+  vehicleId: string | null;
+  lastPingAt: number;
+  location: MobileLocationPoint | null;
+  socketPoint: LiveMapVehiclePoint | null;
+  soc?: Measurement;
+  speed?: Measurement;
+};
+
+// SOC, speed and coordinates can come from three different samples.
+function rememberMeasurements(
+  assignment: LiveAssignment,
+  captured: number,
+  soc?: number | null,
+  speed?: number | null,
+) {
+  if (!Number.isFinite(captured) || captured > Date.now()) {
     return false;
   }
-  const rawTime = location.captured_at ?? location.received_at;
-  if (!rawTime) {
-    return true;
+  let changed = false;
+  if (
+    soc != null &&
+    Number.isFinite(soc) &&
+    (!assignment.soc || captured > assignment.soc.captured)
+  ) {
+    assignment.soc = {value: soc, captured};
+    changed = true;
   }
-  const timestamp = Date.parse(rawTime);
-  return Number.isFinite(timestamp)
-    ? Date.now() - timestamp <= FOREGROUND_LOCATION_FRESH_MS
-    : true;
+  if (
+    speed != null &&
+    Number.isFinite(speed) &&
+    (!assignment.speed || captured > assignment.speed.captured)
+  ) {
+    assignment.speed = {value: speed, captured};
+    changed = true;
+  }
+  return changed;
 }
 
-function applyForegroundLocation(
-  current: MobileMe | null,
-  location: MobileLocationPoint | null,
-): MobileMe | null {
-  if (!current || !isFreshForegroundLocation(location)) {
-    return current;
-  }
+function displayLiveLocation(current: MobileMe, assignment: LiveAssignment) {
+  const point = assignment.socketPoint;
+  const foregroundLocation = assignment.location;
   const previousTelemetry = current.latest_telemetry ?? current.vehicle?.latest;
-  const latestTelemetry: Telemetry = {
-    ...(previousTelemetry ?? {
-      id: `device-${current.driver?.id ?? 'location'}`,
-    }),
-    driver_id: location!.driver_id ?? previousTelemetry?.driver_id ?? null,
-    vehicle_id: location!.vehicle_id ?? previousTelemetry?.vehicle_id ?? null,
-    lat: location!.lat,
-    lng: location!.lng,
-    soc: location!.battery_pct ?? previousTelemetry?.soc ?? null,
-    speed:
-      location!.speed_mps != null
-        ? Math.max(0, location!.speed_mps * 3.6)
-        : previousTelemetry?.speed ?? null,
-    recorded_at:
-      location!.captured_at ?? previousTelemetry?.recorded_at ?? null,
-  };
-  return {
-    ...current,
-    latest_telemetry: latestTelemetry,
-    vehicle: current.vehicle
-      ? {...current.vehicle, latest: latestTelemetry}
-      : current.vehicle,
-  };
-}
-
-function mergeLiveMapSnapshot(
-  current: MobileMe | null,
-  snapshot: LiveMapSnapshot,
-  foregroundLocation: MobileLocationPoint | null = null,
-): MobileMe | null {
-  if (!current?.driver) {
+  const rawTime =
+    previousTelemetry?.lat != null && previousTelemetry.lng != null
+      ? utcTime(previousTelemetry.recorded_at)
+      : -Infinity;
+  const foregroundTime = utcTime(foregroundLocation?.captured_at);
+  const socketTime = utcTime(point?.recorded_at);
+  const useForeground =
+    foregroundLocation && (!point || foregroundTime >= socketTime);
+  const location = useForeground ? foregroundLocation : point;
+  const captured = useForeground ? foregroundTime : socketTime;
+  const overlay =
+    location &&
+    (!Number.isFinite(rawTime) || captured >= rawTime) &&
+    Date.now() - captured <= LOCATION_OVERLAY_FRESH_MS;
+  if (!previousTelemetry && !overlay) {
     return current;
   }
-
-  const point = snapshot.vehicle_points.find(
-    row =>
-      row.driver_id === current.driver.id ||
-      (current.vehicle?.id && row.vehicle_id === current.vehicle.id),
-  );
-  if (!point) {
-    return current;
-  }
-
-  const previousTelemetry = current.latest_telemetry ?? current.vehicle?.latest;
-  const freshForeground = isFreshForegroundLocation(foregroundLocation);
   const latestTelemetry: Telemetry = {
     ...(previousTelemetry ?? {id: `live-${current.driver.id}`}),
-    driver_id: point.driver_id,
-    vehicle_id: point.vehicle_id ?? previousTelemetry?.vehicle_id ?? null,
-    lat: freshForeground ? foregroundLocation!.lat : point.lat,
-    lng: freshForeground ? foregroundLocation!.lng : point.lng,
-    soc: point.soc ?? previousTelemetry?.soc ?? null,
-    speed:
-      freshForeground && foregroundLocation!.speed_mps != null
-        ? Math.max(0, foregroundLocation!.speed_mps * 3.6)
-        : point.speed ?? previousTelemetry?.speed ?? null,
-    recorded_at: freshForeground
-      ? foregroundLocation!.captured_at ??
-        previousTelemetry?.recorded_at ??
-        null
-      : point.recorded_at ?? previousTelemetry?.recorded_at ?? null,
+    ...(overlay && {
+      driver_id: assignment.driverId,
+      vehicle_id: assignment.vehicleId,
+      lat: location.lat,
+      lng: location.lng,
+      recorded_at: useForeground
+        ? foregroundLocation.captured_at
+        : point?.recorded_at,
+    }),
+    soc: assignment.soc?.value ?? previousTelemetry?.soc ?? null,
+    speed: assignment.speed?.value ?? previousTelemetry?.speed ?? null,
   };
 
   return {
@@ -167,7 +168,9 @@ function currentLocationFromMe(me: MobileMe | null) {
 export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
   children,
 }) => {
-  const {token, logout, setUser} = useAuth();
+  const {token, user, sessionKey, isCurrentSession, logout, setUser} =
+    useAuth();
+  const userId = user?.id;
   const [me, setMe] = useState<MobileMe | null>(null);
   const [alerts, setAlerts] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
@@ -175,22 +178,53 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const appActive = useRef(true);
-  const inFlight = useRef<AbortController | null>(null);
-  const lastLocationPingAt = useRef(0);
-  const foregroundLocationRef = useRef<MobileLocationPoint | null>(null);
-
+  const latestRequest = useRef<{
+    controller: AbortController;
+    pending: boolean;
+  } | null>(null);
+  const foreground = useRef<LiveAssignment | null>(null);
+  const rawChargingContext = useRef<{key: object; mobile: MobileMe} | null>(
+    null,
+  );
   const meRef = useRef<MobileMe | null>(null);
+  const getChargingEvidence = useCallback(
+    (vehicleId?: string | null, chargingStartedAt?: string | null) => {
+      const raw = rawChargingContext.current;
+      if (
+        !token ||
+        token === 'mock-session-token' ||
+        !raw ||
+        raw.key !== sessionKey ||
+        !isCurrentSession(sessionKey)
+      )
+        return {};
+      return chargingEvidence(
+        raw.mobile,
+        foreground.current?.location ?? null,
+        vehicleId,
+        Date.now(),
+        chargingStartedAt,
+      );
+    },
+    [token, sessionKey, isCurrentSession],
+  );
 
   const load = useCallback(
     async (mode: 'initial' | 'refresh' | 'poll') => {
-      if (!token) {
+      if (!token || !sessionKey || !isCurrentSession(sessionKey)) {
         return;
       }
-      if (mode === 'poll' && inFlight.current) {
+      if (mode === 'poll' && latestRequest.current?.pending) {
         return;
       }
       const controller = new AbortController();
-      inFlight.current = controller;
+      latestRequest.current?.controller.abort();
+      const request = {controller, pending: true};
+      latestRequest.current = request;
+      const live = () =>
+        isCurrentSession(sessionKey) &&
+        latestRequest.current === request &&
+        !controller.signal.aborted;
       if (mode === 'refresh') {
         setRefreshing(true);
       }
@@ -244,39 +278,108 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           alertsResult = results[1];
         }
 
-        const liveMeResult = applyForegroundLocation(
-          meResult,
-          foregroundLocationRef.current,
-        );
+        if (!live()) return;
+        if (meResult.user?.id !== userId) {
+          throw new Error('Live data does not match the signed-in driver.');
+        }
+        rawChargingContext.current = {key: sessionKey, mobile: meResult};
+        const driverId = meResult.driver.id;
+        const vehicleId =
+          meResult.vehicle?.id ?? meResult.active_trip?.vehicle_id ?? null;
+        // GPS may finish after several polls. Retire it only when its assignment changes.
+        if (
+          foreground.current?.sessionKey !== sessionKey ||
+          foreground.current.driverId !== driverId ||
+          foreground.current.vehicleId !== vehicleId
+        ) {
+          foreground.current = {
+            sessionKey,
+            driverId,
+            vehicleId,
+            lastPingAt: 0,
+            location: null,
+            socketPoint: null,
+          };
+        }
+        const assignment = foreground.current;
+        for (const reading of [
+          meResult.vehicle?.latest,
+          meResult.latest_telemetry,
+        ]) {
+          if (
+            reading?.driver_id === driverId &&
+            reading.vehicle_id === vehicleId
+          ) {
+            rememberMeasurements(
+              assignment,
+              utcTime(reading.recorded_at),
+              reading.soc,
+              reading.speed,
+            );
+          }
+        }
+        const liveMeResult = displayLiveLocation(meResult, assignment);
         meRef.current = liveMeResult;
         setMe(liveMeResult);
         setAlerts(alertsResult);
 
-        if (meResult.user) {
-          setUser(meResult.user);
-        }
+        setUser(meResult.user, sessionKey);
         setError(null);
         setLastUpdated(Date.now());
 
         if (
           Features.foregroundLocationPings &&
           token !== 'mock-session-token' &&
-          Date.now() - lastLocationPingAt.current >= LOCATION_PING_INTERVAL_MS
+          Date.now() - assignment.lastPingAt >= LOCATION_PING_INTERVAL_MS
         ) {
-          lastLocationPingAt.current = Date.now();
-          postForegroundLocation(token, meResult)
+          assignment.lastPingAt = Date.now();
+          const ownsFix = () =>
+            isCurrentSession(sessionKey) && foreground.current === assignment;
+          postForegroundLocation(token, meResult, ownsFix)
             .then(location => {
-              if (!location) {
+              if (
+                !ownsFix() ||
+                !location ||
+                location.driver_id !== driverId ||
+                (location.vehicle_id ?? null) !== vehicleId
+              ) {
                 return;
               }
-              foregroundLocationRef.current = location;
+              const captured = utcTime(location.captured_at);
+              if (
+                !Number.isFinite(captured) ||
+                captured > Date.now() ||
+                (assignment.location &&
+                  captured <= utcTime(assignment.location.captured_at))
+              ) {
+                return;
+              }
+              assignment.location = location;
+              if (
+                location.speed_mps != null &&
+                Number.isFinite(location.speed_mps) &&
+                (!assignment.speed || captured >= assignment.speed.captured)
+              ) {
+                // The same phone fix may have reached the socket first in metres per second.
+                assignment.speed = {
+                  value: Math.max(0, location.speed_mps * 3.6),
+                  captured,
+                };
+              }
               setMe(prev => {
-                const next = applyForegroundLocation(prev, location);
+                const raw = rawChargingContext.current;
+                if (!raw || !ownsFix() || assignment.location !== location) {
+                  return prev;
+                }
+                const next = displayLiveLocation(raw.mobile, assignment);
                 meRef.current = next;
                 return next;
               });
             })
             .catch(err => {
+              if (!ownsFix()) {
+                return;
+              }
               console.warn(
                 'Foreground location ping failed',
                 err instanceof Error ? err.message : err,
@@ -289,6 +392,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           token !== 'mock-session-token'
         ) {
           startBackgroundLocation(token, meResult).catch(err => {
+            if (!live()) return;
             console.warn(
               'Background location start failed',
               err instanceof Error ? err.message : err,
@@ -297,22 +401,65 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         }
 
         if (Features.liveWebSocket && token !== 'mock-session-token') {
+          // The socket is reused across polls for the authenticated driver.
+          const socketIsCurrent = () =>
+            isCurrentSession(sessionKey) &&
+            rawChargingContext.current?.key === sessionKey &&
+            rawChargingContext.current.mobile.driver?.id === driverId;
           startLiveMapSocket({
             token,
-            driverId: meResult.driver?.id,
+            driverId,
             onSnapshot: snapshot => {
+              const currentAssignment = foreground.current;
+              if (!socketIsCurrent() || !currentAssignment) {
+                return;
+              }
+              const point = snapshot.vehicle_points.find(
+                row =>
+                  row.driver_id === currentAssignment.driverId &&
+                  (row.vehicle_id ?? null) === currentAssignment.vehicleId,
+              );
+              const captured = utcTime(point?.recorded_at);
+              if (
+                !point ||
+                !Number.isFinite(captured) ||
+                captured > Date.now()
+              ) {
+                return;
+              }
+              const metricsChanged = rememberMeasurements(
+                currentAssignment,
+                captured,
+                point.soc,
+                point.speed,
+              );
+              const latestPhone = currentAssignment.location;
+              const latestSocket = currentAssignment.socketPoint;
+              if (
+                (!latestPhone || captured > utcTime(latestPhone.captured_at)) &&
+                (!latestSocket || captured > utcTime(latestSocket.recorded_at))
+              ) {
+                currentAssignment.socketPoint = point;
+              } else if (!metricsChanged) {
+                return;
+              }
               setMe(prev => {
-                const next = mergeLiveMapSnapshot(
-                  prev,
-                  snapshot,
-                  foregroundLocationRef.current,
-                );
+                const raw = rawChargingContext.current;
+                if (
+                  !raw ||
+                  !socketIsCurrent() ||
+                  foreground.current !== currentAssignment
+                ) {
+                  return prev;
+                }
+                const next = displayLiveLocation(raw.mobile, currentAssignment);
                 meRef.current = next;
                 return next;
               });
               setLastUpdated(Date.now());
             },
             onError: err => {
+              if (!socketIsCurrent()) return;
               console.warn(
                 'Live-map WebSocket unavailable',
                 err instanceof Error ? err.message : err,
@@ -321,7 +468,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           });
         }
       } catch (err) {
-        if (controller.signal.aborted) {
+        if (!live()) {
           return;
         }
         if (err instanceof ApiError && err.isAuth) {
@@ -334,21 +481,85 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           );
         }
       } finally {
-        if (inFlight.current === controller) {
-          inFlight.current = null;
-        }
-        setLoading(false);
-        if (mode === 'refresh') {
+        request.pending = false;
+        if (live()) {
+          setLoading(false);
           setRefreshing(false);
         }
       }
     },
-    [token, logout, setUser], // Removed 'me' to prevent function recreation on every poll
+    [token, userId, sessionKey, isCurrentSession, logout, setUser],
   );
+
+  const startCharging = useCallback(async () => {
+    const raw = rawChargingContext.current;
+    if (
+      !token ||
+      !sessionKey ||
+      !raw ||
+      raw.key !== sessionKey ||
+      !isCurrentSession(sessionKey) ||
+      raw.mobile.active_charging
+    )
+      return;
+    const {driver, vehicle, active_trip, user: owner} = raw.mobile;
+    const vehicleId = vehicle?.id ?? active_trip?.vehicle_id ?? undefined;
+    const isCurrent = () => {
+      const latest = rawChargingContext.current;
+      return (
+        isCurrentSession(sessionKey) &&
+        latest?.key === sessionKey &&
+        latest.mobile.user.id === owner.id &&
+        latest.mobile.driver.id === driver.id &&
+        (latest.mobile.vehicle?.id ??
+          latest.mobile.active_trip?.vehicle_id ??
+          undefined) === vehicleId &&
+        !latest.mobile.active_charging
+      );
+    };
+    try {
+      const result = await submitChargingStart(
+        token,
+        owner.id,
+        driver.id,
+        vehicleId,
+        () => {
+          const evidence = getChargingEvidence(vehicleId);
+          return {
+            trip_session_id: rawChargingContext.current?.mobile.active_trip?.id,
+            location: evidence.location,
+            soc_start: evidence.soc,
+          };
+        },
+        isCurrent,
+      );
+      if (result?.status === 'cancelled' && isCurrent()) {
+        DriverAlert.alert(
+          'Earlier start cancelled',
+          'An administrator cancelled the earlier start. Start again to record a new charge.',
+        );
+      } else if (result?.ended_at && isCurrent()) {
+        DriverAlert.alert(
+          'Earlier charge recovered',
+          'That charge has ended. Start again to record a new charge.',
+        );
+      }
+      return result;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && isCurrent()) {
+        await load('refresh');
+      }
+      throw error;
+    }
+  }, [token, sessionKey, getChargingEvidence, isCurrentSession, load]);
 
   const runNativeQuickAction = useCallback(
     async (action: NativeQuickAction) => {
-      if (!token || token === 'mock-session-token') {
+      if (
+        !token ||
+        token === 'mock-session-token' ||
+        !isCurrentSession(sessionKey)
+      ) {
         return;
       }
 
@@ -359,7 +570,6 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
 
       const activeTrip = current.active_trip ?? null;
       const activeCharging = current.active_charging ?? null;
-      const telemetry = current.latest_telemetry ?? current.vehicle?.latest;
       const location = currentLocationFromMe(current);
       const vehicleId =
         current.vehicle?.id ??
@@ -391,20 +601,18 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
             });
           }
         } else if (action === 'charging') {
+          if (rawChargingContext.current?.key !== sessionKey) return;
           if (activeCharging) {
             await api.endCharging(token, {
               charging_session_id: activeCharging.id,
-              soc_end: telemetry?.soc ?? undefined,
+              soc_end: getChargingEvidence(
+                activeCharging.vehicle_id,
+                activeCharging.started_at ?? null,
+              ).soc,
               idempotency_key: nativeActionKey('charge-end'),
             });
           } else {
-            await api.startCharging(token, {
-              trip_session_id: activeTrip?.id,
-              location,
-              vehicle_id: vehicleId,
-              soc_start: telemetry?.soc ?? undefined,
-              idempotency_key: nativeActionKey('charge-start'),
-            });
+            await startCharging();
           }
         } else if (vehicleId) {
           await api.assistantMessage(token, {
@@ -425,7 +633,14 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         );
       }
     },
-    [token, load],
+    [
+      token,
+      sessionKey,
+      isCurrentSession,
+      load,
+      getChargingEvidence,
+      startCharging,
+    ],
   );
 
   useEffect(() => {
@@ -470,22 +685,29 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
 
   // Initial load whenever a token becomes available.
   useEffect(() => {
+    rawChargingContext.current = null;
+    foreground.current = null;
+    meRef.current = null;
+    setMe(null);
+    setAlerts([]);
+    setError(null);
+    setLastUpdated(null);
+    setRefreshing(false);
     if (token) {
       setLoading(true);
       load('initial');
     } else {
-      setMe(null);
-      setAlerts([]);
       setLoading(false);
       stopBackgroundLocation().catch(() => undefined);
       stopLiveMapSocket();
     }
     return () => {
-      inFlight.current?.abort();
+      foreground.current = null;
+      latestRequest.current?.controller.abort();
+      latestRequest.current = null;
       stopLiveMapSocket();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [token]);
+  }, [token, sessionKey, load]);
 
   // Pause polling when the app is backgrounded to save battery/data.
   useEffect(() => {
@@ -514,7 +736,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
 
   const ackAlert = useCallback(
     async (alertId: string) => {
-      if (!token) {
+      if (!token || !isCurrentSession(sessionKey)) {
         return;
       }
       // Optimistic removal; reconcile on next poll.
@@ -526,12 +748,29 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         load('poll');
       }
     },
-    [token, load],
+    [token, sessionKey, isCurrentSession, load],
   );
 
+  const visibleMe = rawChargingContext.current?.key === sessionKey ? me : null;
   const value = useMemo<LiveDataValue>(
     () => ({
-      me,
+      me: visibleMe,
+      alerts: visibleMe ? alerts : [],
+      loading,
+      refreshing,
+      error,
+      lastUpdated,
+      refresh,
+      ackAlert,
+      startCharging,
+      getChargingEvidence,
+      telemetry:
+        visibleMe?.latest_telemetry ?? visibleMe?.vehicle?.latest ?? null,
+      vehicle: visibleMe?.vehicle ?? null,
+      driver: visibleMe?.driver ?? null,
+    }),
+    [
+      visibleMe,
       alerts,
       loading,
       refreshing,
@@ -539,11 +778,9 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
       lastUpdated,
       refresh,
       ackAlert,
-      telemetry: me?.latest_telemetry ?? me?.vehicle?.latest ?? null,
-      vehicle: me?.vehicle ?? null,
-      driver: me?.driver ?? null,
-    }),
-    [me, alerts, loading, refreshing, error, lastUpdated, refresh, ackAlert],
+      startCharging,
+      getChargingEvidence,
+    ],
   );
 
   return (

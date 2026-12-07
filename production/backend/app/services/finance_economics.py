@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
-from app.models import MobileTripSession, User
+from app.models import FinanceChargingCost, MobileTripSession, User
 from app.models.finance import (
     FinancePartner,
     FinanceAsset,
@@ -94,6 +94,17 @@ def driver_scope(db, user, asset_id, *, write=False):
         )
         .first()
     )
+    if not mapped and not historical and not write:
+        historical = (
+            db.query(FinanceChargingCost.id)
+            .filter_by(
+                partner_id=partner.id,
+                asset_id=asset.id,
+                user_id=user.id,
+                driver_id=user.driver_id,
+            )
+            .first()
+        )
     if not mapped and not historical:
         raise HTTPException(403, "This finance asset is not assigned to you")
     return FinanceScope(user.id, partner.id)
@@ -131,9 +142,15 @@ def lock_financial_asset(db, scope, asset_id, user):
     return asset
 
 
-def replay(db, model, user_id, action_id, command_hash, asset_id):
+def replay(db, model, user_id, action_id, command_hash, asset_id, *, accepts_legacy=None):
     row = db.query(model).filter_by(created_by=user_id, action_id=action_id).first()
-    if row and (row.command_hash != command_hash or row.asset_id != asset_id):
+    if row and (
+        row.asset_id != asset_id
+        or (
+            row.command_hash != command_hash
+            and (accepts_legacy is None or not accepts_legacy(row))
+        )
+    ):
         raise HTTPException(
             409, "This submission ID was already used for different values"
         )
@@ -485,13 +502,24 @@ def validate_owner(db, scope, asset, owner):
         .first()
     )
     if not found:
+        found = (
+            db.query(FinanceChargingCost.id)
+            .filter_by(partner_id=scope.partner_id, asset_id=asset.id, driver_id=owner)
+            .first()
+        )
+    if not found:
         raise HTTPException(422, "Driver is not associated with this finance asset")
 
 
-def record_expense(db, scope, command, user, owner):
+def record_expense(db, scope, command, user, owner, *, sync_receipt=True):
+    from app.services.finance_charging import expense_link, apply_linked_expense
+
     asset = lock_financial_asset(db, scope, command.asset_id, user)
     validate_owner(db, scope, asset, owner)
-    hashed = digest({"owner": owner, **command.model_dump(mode="json")})
+    payload = command.model_dump(mode="json")
+    if command.charging_session_id is None:
+        payload.pop("charging_session_id")  # Preserve pre-0018 retry hashes.
+    hashed = digest({"owner": owner, **payload})
     old = replay(db, FinanceExpense, user.id, command.action_id, hashed, asset.id)
     if old:
         return expense_dict(old)
@@ -502,7 +530,9 @@ def record_expense(db, scope, command, user, owner):
         .first()
     )
     revision = check_revision(previous, command.expected_revision)
+    receipt = expense_link(db, scope, asset, user, owner, command, previous)
     row = FinanceExpense(
+        charging_session_id=receipt.session_id if receipt else None,
         partner_id=scope.partner_id,
         asset_id=asset.id,
         owner_key=owner,
@@ -520,6 +550,8 @@ def record_expense(db, scope, command, user, owner):
     )
     db.add(row)
     db.flush()
+    if receipt and sync_receipt:
+        apply_linked_expense(db, receipt, row)
     return expense_dict(row)
 
 
@@ -529,6 +561,7 @@ def expense_dict(row):
         asset_id=row.asset_id,
         owner_key=row.owner_key,
         entry_id=row.entry_id,
+        charging_session_id=row.charging_session_id,
         revision=row.revision,
         local_date=row.local_date.isoformat(),
         currency=row.currency,

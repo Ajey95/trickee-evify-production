@@ -5,6 +5,7 @@ import {enqueueLocation} from './offlineQueue';
 import type {MobileMe, TrackingState} from './types';
 
 type LocationSnapshot = {
+  timestamp?: number;
   lat: number;
   lng: number;
   accuracy_m?: number;
@@ -62,6 +63,7 @@ export function getCurrentLocation(): Promise<LocationSnapshot> {
       position => {
         const {coords} = position;
         resolve({
+          timestamp: position.timestamp,
           lat: coords.latitude,
           lng: coords.longitude,
           accuracy_m: coords.accuracy,
@@ -89,11 +91,11 @@ export function locationPayloadFor(
   me: MobileMe,
   idPrefix = 'loc',
 ): MobileLocationPayload {
+  const {timestamp, ...coords} = location;
+  // GPS has no vehicle SOC measurement. Echoing HTTP SOC would give it this fix's timestamp.
   return {
-    ...location,
-    captured_at: new Date().toISOString(),
-    battery_pct:
-      me.latest_telemetry?.soc ?? me.vehicle?.latest?.soc ?? undefined,
+    ...coords,
+    captured_at: new Date(timestamp ?? Date.now()).toISOString(),
     tracking_state: trackingStateFor(me),
     vehicle_id: me.vehicle?.id ?? me.active_trip?.vehicle_id ?? undefined,
     idempotency_key: `${idPrefix}-${Date.now()}`,
@@ -103,21 +105,31 @@ export function locationPayloadFor(
 export async function postOrQueueLocation(
   token: string,
   payload: MobileLocationPayload,
+  isCurrent?: () => boolean,
 ) {
   try {
     return await api.postLocation(token, payload);
   } catch (err) {
-    await enqueueLocation(payload);
+    if (!isCurrent || isCurrent()) await enqueueLocation(payload);
     throw err;
   }
 }
 
-export async function postForegroundLocation(token: string, me: MobileMe) {
+export async function postForegroundLocation(
+  token: string,
+  me: MobileMe,
+  isCurrent: () => boolean,
+) {
   const allowed = await ensureForegroundLocationPermission();
-  if (!allowed) {
+  if (!allowed || !isCurrent()) {
     return null;
   }
 
   const location = await getCurrentLocation();
-  return postOrQueueLocation(token, locationPayloadFor(location, me));
+  if (!isCurrent()) return null;
+  return postOrQueueLocation(
+    token,
+    locationPayloadFor(location, me),
+    isCurrent,
+  );
 }

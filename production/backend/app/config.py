@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     llm_provider: str = "gemini"
     gemini_api_key: str | None = None
     gemini_model: str = "gemini-2.5-flash"
+    charging_google_search_enabled: bool = False
     groq_api_key: str | None = None
     groq_model: str = "llama-3.1-8b-instant"
     ai_request_timeout_seconds: float = 15.0

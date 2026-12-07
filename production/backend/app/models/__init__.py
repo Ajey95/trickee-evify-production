@@ -33,7 +33,11 @@ from app.models import finance  # register finance-only tables with SQLAlchemy/A
 
 from .finance_economics import FinanceRateCard, FinanceTripStatement, FinanceExpense, FinanceDayCoverage
 
+from .finance_charging import FinanceChargingTariff, FinanceChargingCost
+
 __all__ = [
+    "FinanceChargingTariff",
+    "FinanceChargingCost",
     "Alert",
     "AccessRequest",
     "AIInteractionLog",

@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState, useRef} from 'react';
+import React, {useCallback, useEffect, useMemo, useState, useRef} from 'react';
 import {
   View,
   Text,
@@ -14,6 +14,11 @@ import NetInfo from '@react-native-community/netinfo';
 import {useFocusEffect} from '@react-navigation/native';
 import DetailHeader from '../../components/DetailHeader';
 import TripEarningsSheet from '../../components/TripEarningsSheet';
+import {
+  ChargingReceipt,
+  chargingSessionLabel,
+  touchesChargingSession,
+} from '../../components/ChargingReceipt';
 import {
   EarningsField,
   EarningsChoice,
@@ -37,6 +42,7 @@ import {
   type QueuedEconomics,
 } from '../../services/economicsQueue';
 import type {
+  ChargingCostView,
   DriverFinanceAsset,
   EconomicsData,
   DailyEconomics,
@@ -44,7 +50,12 @@ import type {
   WorkExpense,
   EconomicsCommand,
 } from '../../services/economicsTypes';
-import {ApiError} from '../../services/api';
+import {
+  chargingExpenseAuditNote,
+  chargingExpenseOptions,
+  linkedChargingExpense,
+  scopedChargingSessions,
+} from '../../services/chargingFinance';
 
 function previousDay(day: string, count: number) {
   const d = new Date(day + 'T12:00:00Z');
@@ -52,7 +63,8 @@ function previousDay(day: string, count: number) {
   return d.toISOString().slice(0, 10);
 }
 export default function EarningsScreen() {
-  const {user, token, restore} = useAuth();
+  const {user, token, sessionKey, isCurrentSession, restore} = useAuth();
+  const userId = user?.id;
   const [assets, setAssets] = useState<DriverFinanceAsset[]>([]),
     [assetId, setAssetId] = useState(''),
     [day, setDay] = useState(''),
@@ -60,7 +72,7 @@ export default function EarningsScreen() {
     [period, setPeriod] = useState('day'),
     [currency, setCurrency] = useState('INR'),
     [data, setData] = useState<EconomicsData | null>(null),
-    [dataUser, setDataUser] = useState(''),
+    [dataScope, setDataScope] = useState<object | null>(null),
     [contextUser, setContextUser] = useState(''),
     [queue, setQueue] = useState<QueuedEconomics[]>([]),
     [error, setError] = useState(''),
@@ -69,11 +81,28 @@ export default function EarningsScreen() {
     [trip, setTrip] = useState<TripEconomics | null>(null),
     [syncing, setSyncing] = useState(false),
     [revision, setRevision] = useState(0);
-  const active = useRef('');
+  const active = useRef<object | null>(null);
   const mounted = useRef(true);
   const loadSequence = useRef(0);
-  const actorKey = `${user?.id}:${token}:${assetId}:${day}:${period}`;
-  active.current = actorKey;
+  const scope = useMemo(
+    () => ({sessionKey, assetId, day, period}),
+    [sessionKey, assetId, day, period],
+  );
+  active.current = scope;
+  const isCurrent = useCallback(
+    () =>
+      mounted.current &&
+      active.current === scope &&
+      isCurrentSession(scope.sessionKey),
+    [scope, isCurrentSession],
+  );
+  const editingScope = useMemo(() => ({scope, currency}), [scope, currency]);
+  const activeEditing = useRef(editingScope);
+  activeEditing.current = editingScope;
+  const isEditingCurrent = useCallback(
+    () => isCurrent() && activeEditing.current === editingScope,
+    [editingScope, isCurrent],
+  );
   useEffect(() => {
     mounted.current = true;
     return () => {
@@ -83,17 +112,19 @@ export default function EarningsScreen() {
   const asset = assets.find(a => a.id === assetId);
   const start = day && period === 'week' ? previousDay(day, 6) : day;
   useEffect(() => {
-    if (!user || !token) return;
+    if (!userId || !token || !isCurrentSession(sessionKey)) {
+      return;
+    }
     let live = true;
     setContextUser('');
     setData(null);
     setQueue([]);
     setError('');
-    loadEconomicsContext(user.id, token)
+    loadEconomicsContext(userId, token)
       .then(result => {
-        if (!live) return;
+        if (!live || !isCurrentSession(sessionKey)) return;
         setAssets(result.data.assets);
-        setContextUser(user.id);
+        setContextUser(userId);
         setOffline(result.cached);
         setAssetId(current =>
           result.data.assets.some(a => a.id === current)
@@ -109,21 +140,31 @@ export default function EarningsScreen() {
         setTrip(null);
       })
       .catch(e => {
-        if (live) setError(e.message);
+        if (live && isCurrentSession(sessionKey)) setError(e.message);
       });
     return () => {
       live = false;
     };
-  }, [user?.id, token]);
+  }, [userId, token, sessionKey, isCurrentSession]);
+  useEffect(() => {
+    setError('');
+    setSyncing(false);
+    setLoading(false);
+    setTrip(null);
+  }, [scope]);
   const load = useCallback(async () => {
-    if (!user || !token || !assetId || !day || contextUser !== user.id) return;
+    if (
+      !user ||
+      !token ||
+      !assetId ||
+      !day ||
+      contextUser !== user.id ||
+      !isCurrent()
+    )
+      return;
     const actor = user.id;
-    const key = actorKey;
     const sequence = ++loadSequence.current;
-    const live = () =>
-      mounted.current &&
-      active.current === key &&
-      loadSequence.current === sequence;
+    const live = () => isCurrent() && loadSequence.current === sequence;
     setLoading(true);
     try {
       const [result, waiting] = await Promise.all([
@@ -132,7 +173,7 @@ export default function EarningsScreen() {
       ]);
       if (!live()) return;
       setData(result.data);
-      setDataUser(actor);
+      setDataScope(scope);
       setQueue(waiting);
       setOffline(result.cached);
       setCurrency(current =>
@@ -147,7 +188,7 @@ export default function EarningsScreen() {
     } finally {
       if (live()) setLoading(false);
     }
-  }, [user, token, assetId, start, day, contextUser, actorKey]);
+  }, [user, token, assetId, start, day, contextUser, scope, isCurrent]);
   useEffect(() => {
     void load();
   }, [load, revision]);
@@ -158,29 +199,28 @@ export default function EarningsScreen() {
   );
   const sync = useCallback(async () => {
     if (!user || !token || contextUser !== user.id) return;
-    const key = actorKey;
-    const live = () => mounted.current && active.current === key;
+    if (!isCurrent()) return;
     setSyncing(true);
     try {
-      const result = await flushEconomics(user.id, token);
+      const result = await flushEconomics(user.id, token, isCurrent);
       const waiting = await readEconomicsQueue(user.id);
-      if (!live()) return;
+      if (!isCurrent()) return;
       setQueue(waiting);
       if (result.authRequired) {
         setError('Sign in again to sync your saved earnings.');
         await restore();
       } else await load();
     } catch (e) {
-      if (live())
+      if (isCurrent())
         setError(
           e instanceof Error
             ? e.message
             : 'Pending entries are retained on this device',
         );
     } finally {
-      if (live()) setSyncing(false);
+      if (isCurrent()) setSyncing(false);
     }
-  }, [user, token, restore, load, actorKey, contextUser]);
+  }, [user, token, restore, load, isCurrent, contextUser]);
   useEffect(() => {
     const off = NetInfo.addEventListener(network => {
       if (network.isConnected) void sync();
@@ -194,7 +234,7 @@ export default function EarningsScreen() {
     };
   }, [sync]);
   const valid =
-    dataUser === user?.id &&
+    dataScope === scope &&
     contextUser === user?.id &&
     data?.asset_id === assetId &&
     data.start_date === start &&
@@ -205,6 +245,28 @@ export default function EarningsScreen() {
   const rows = valid?.daily.filter(r => r.currency === currency) || [];
   const chart = valid?.chart_daily.filter(r => r.currency === currency) || [];
   const currentRow = rows.find(row => row.date === day);
+  const charging = scopedChargingSessions(valid, {
+    assetId,
+    owner: user?.driver_id,
+    start,
+    end: day,
+    currency,
+  });
+  const chargingLabels = new Map<string, string>();
+  const chargesByDay = new Map<string, number>();
+  for (const session of charging) {
+    const position = (chargesByDay.get(session.local_date) ?? 0) + 1;
+    chargesByDay.set(session.local_date, position);
+    chargingLabels.set(
+      session.session_id,
+      chargingSessionLabel(session, position),
+    );
+  }
+  const dayCharges = charging.filter(
+    session =>
+      session.local_date === day &&
+      (!currentRow || session.owner_key === currentRow.owner_key),
+  );
   const maxNet = Math.max(1, ...chart.map(row => Math.abs(row.net || 0)));
   function remove(item: QueuedEconomics) {
     if (!user) return;
@@ -217,9 +279,14 @@ export default function EarningsScreen() {
           text: 'Remove local copy',
           style: 'destructive',
           onPress: () => {
+            if (!isCurrent()) return;
             removeEconomicsCopy(user.id, item.id)
-              .then(() => setRevision(n => n + 1))
-              .catch(e => setError(e.message));
+              .then(() => {
+                if (isCurrent()) setRevision(n => n + 1);
+              })
+              .catch(e => {
+                if (isCurrent()) setError(e.message);
+              });
           },
         },
       ],
@@ -247,7 +314,7 @@ export default function EarningsScreen() {
             {error}
           </Text>
         ) : null}
-        {offline && (
+        {offline && contextUser === user?.id && (
           <Text style={s.accent}>
             Last saved view · pending entries are not included until synced.
           </Text>
@@ -333,6 +400,19 @@ export default function EarningsScreen() {
                   'Cash after recorded payments',
                   total?.cash_after_recorded_costs,
                 ],
+                ...(total?.charging_cost_total !== undefined
+                  ? [
+                      [
+                        'Estimated charging purchases',
+                        total.charging_estimated_cost,
+                      ],
+                      ['Total charging purchases', total.charging_cost_total],
+                      [
+                        'Estimated cash after costs',
+                        total.estimated_cash_after_costs,
+                      ],
+                    ]
+                  : []),
               ].map(([label, value]) => (
                 <View key={String(label)} style={s.row}>
                   <Text style={s.subtitle}>{label}</Text>
@@ -342,10 +422,43 @@ export default function EarningsScreen() {
                 </View>
               ))}
               <Text style={s.small}>
-                A charge paid today may supply another day. It is not deducted
-                again from the consumed-energy total.
+                The operating total uses energy consumed on work trips. Charging
+                purchases appear in the cash totals and can supply trips on
+                another day.
               </Text>
+              {!!total?.missing_charging_cost_count && (
+                <Text style={s.accent}>
+                  Charging purchase totals are incomplete. Completed charges
+                  without a cost · {total.missing_charging_cost_count}
+                </Text>
+              )}
             </View>
+            {valid.charging_sessions && (
+              <View style={s.card}>
+                <Text style={s.title}>Charging purchases</Text>
+                {charging.length === 0 && (
+                  <Text style={s.subtitle}>
+                    No completed charging sessions in this view.
+                  </Text>
+                )}
+                {user &&
+                  token &&
+                  charging.map(receipt => (
+                    <ChargingReceipt
+                      key={receipt.session_id + ':' + receipt.revision}
+                      receipt={receipt}
+                      label={chargingLabels.get(receipt.session_id)!}
+                      userId={user.id}
+                      token={token}
+                      pending={queue.some(item =>
+                        touchesChargingSession(item, receipt),
+                      )}
+                      isCurrent={isEditingCurrent}
+                      onChanged={() => setRevision(n => n + 1)}
+                    />
+                  ))}
+              </View>
+            )}
             {chart.length > 1 && (
               <View style={s.card}>
                 <Text style={s.title}>Daily take-home trend</Text>
@@ -462,6 +575,9 @@ export default function EarningsScreen() {
                 row={currentRow}
                 userId={user.id}
                 token={token}
+                charges={dayCharges}
+                chargingLabels={chargingLabels}
+                isCurrent={isEditingCurrent}
                 onSaved={() => setRevision(n => n + 1)}
               />
             )}
@@ -491,7 +607,8 @@ export default function EarningsScreen() {
             (contextUser === user?.id ? queue : []).map(item => (
               <View key={item.id} style={s.divider}>
                 <Text style={s.text}>
-                  {item.kind} · {item.status.replace('_', ' ')}
+                  {item.kind === 'charging' ? 'Charging change' : item.kind} ·{' '}
+                  {item.status.replace('_', ' ')}
                 </Text>
                 <Text style={s.subtitle}>
                   {item.lastError || 'Waiting to sync'}
@@ -499,10 +616,12 @@ export default function EarningsScreen() {
                 <View style={s.choices}>
                   <TouchableOpacity
                     onPress={() => {
-                      if (user)
+                      if (user && isCurrent())
                         retryEconomics(user.id, item.id)
                           .then(() => sync())
-                          .catch(e => setError(e.message));
+                          .catch(e => {
+                            if (isCurrent()) setError(e.message);
+                          });
                     }}>
                     <Text style={s.link}>Retry</Text>
                   </TouchableOpacity>
@@ -519,7 +638,7 @@ export default function EarningsScreen() {
           local-rate estimates work independently.
         </Text>
       </ScrollView>
-      {trip?.session_id && (
+      {valid && trip?.session_id && (
         <TripEarningsSheet
           key={user?.id + trip.session_id}
           visible
@@ -541,6 +660,9 @@ function DriverDayReview({
   row,
   userId,
   token,
+  charges,
+  chargingLabels,
+  isCurrent,
   onSaved,
 }: {
   asset: DriverFinanceAsset;
@@ -549,11 +671,15 @@ function DriverDayReview({
   row: DailyEconomics | undefined;
   userId: string;
   token: string;
+  charges: ChargingCostView[];
+  chargingLabels: Map<string, string>;
+  isCurrent: () => boolean;
   onSaved: () => void;
 }) {
   const [category, setCategory] = useState('toll'),
     [amount, setAmount] = useState(''),
     [note, setNote] = useState(''),
+    [chargingId, setChargingId] = useState(''),
     [editing, setEditing] = useState<WorkExpense | null>(null),
     [entryId, setEntryId] = useState(economicsActionId);
   const [earnings, setEarnings] = useState(!!row?.coverage.earnings_complete),
@@ -562,34 +688,76 @@ function DriverDayReview({
     [reference, setReference] = useState(row?.coverage.energy_reference || ''),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
+  const saving = useRef(false);
+  const linkedId = editing?.charging_session_id;
+  const linkedPayment = !!(linkedId || (category === 'charging' && chargingId));
+  const availableCharges = chargingExpenseOptions(charges, editing?.entry_id);
   const base = {asset_id: asset.id, local_date: day, currency};
   async function save(
-    kind: EconomicsCommand['kind'],
+    kind: Extract<EconomicsCommand['kind'], 'expense' | 'coverage'>,
     body: Record<string, unknown>,
   ) {
+    if (!isCurrent() || saving.current) return;
+    saving.current = true;
     setBusy(true);
     setError('');
     try {
+      if (kind === 'expense') {
+        if (
+          chargingId &&
+          !linkedId &&
+          category === 'charging' &&
+          !body.is_void &&
+          !availableCharges.some(item => item.session_id === chargingId)
+        ) {
+          throw new Error('Select an available completed charge for this day.');
+        }
+        const link = linkedChargingExpense(
+          String(body.category),
+          chargingId,
+          linkedId,
+          body.is_void === true,
+        );
+        body = {
+          ...body,
+          ...link,
+          note: chargingExpenseAuditNote(
+            link.charging_session_id,
+            String(body.note ?? ''),
+          ),
+        };
+      }
       const waiting = await readEconomicsQueue(userId);
+      if (!isCurrent()) return;
+      const session = charges.find(
+        item => item.session_id === body.charging_session_id,
+      );
       if (
         waiting.some(
           q =>
-            q.kind === kind &&
-            q.body.asset_id === asset.id &&
-            (kind === 'coverage'
-              ? q.body.local_date === day && q.body.currency === currency
-              : q.body.entry_id === body.entry_id),
+            (session && touchesChargingSession(q, session)) ||
+            (q.kind === kind &&
+              q.body.asset_id === asset.id &&
+              (kind === 'coverage'
+                ? q.body.local_date === day && q.body.currency === currency
+                : q.body.entry_id === body.entry_id)),
         )
       )
         throw new Error(
           'A matching entry is pending. Sync or review it first.',
         );
       const id = economicsActionId();
-      await submitEconomics(userId, token, {
-        kind,
-        body: {...base, ...body, action_id: id},
-      });
+      await submitEconomics(
+        userId,
+        token,
+        {
+          kind,
+          body: {...base, ...body, action_id: id},
+        },
+        isCurrent,
+      );
       const pending = (await readEconomicsQueue(userId)).find(q => q.id === id);
+      if (!isCurrent()) return;
       if (pending?.status === 'needs_review')
         throw new Error(pending.lastError || 'Saved locally for review');
       Alert.alert(
@@ -601,11 +769,13 @@ function DriverDayReview({
       if (kind === 'expense') {
         setAmount('');
         setNote('');
+        setChargingId('');
         setEditing(null);
         setEntryId(economicsActionId());
       }
       onSaved();
     } catch (e) {
+      if (!isCurrent()) return;
       setError(
         e instanceof Error
           ? e.message
@@ -613,7 +783,8 @@ function DriverDayReview({
       );
       onSaved();
     } finally {
-      setBusy(false);
+      saving.current = false;
+      if (isCurrent()) setBusy(false);
     }
   }
   return (
@@ -624,18 +795,58 @@ function DriverDayReview({
           {error}
         </Text>
       ) : null}
-      <EarningsChoice
-        label={editing ? 'Correct expense' : 'Add expense'}
-        value={category}
-        onChange={setCategory}
-        options={[
-          {value: 'charging', label: 'Charging payment'},
-          {value: 'toll', label: 'Toll'},
-          {value: 'parking', label: 'Parking'},
-          {value: 'maintenance', label: 'Maintenance'},
-          {value: 'other', label: 'Other work cost'},
-        ]}
-      />
+      <Text style={s.text}>Expenses</Text>
+      {linkedId ? (
+        <View style={s.field}>
+          <Text style={s.label}>Linked charging payment</Text>
+          <Text style={s.text}>
+            {chargingLabels.get(linkedId) || 'Completed charging session'}
+          </Text>
+          <Text style={s.small}>
+            Void this payment first to change its linked session.
+          </Text>
+        </View>
+      ) : (
+        <EarningsChoice
+          label={editing ? 'Correct expense' : 'Add expense'}
+          value={category}
+          onChange={next => {
+            setCategory(next);
+            if (next !== 'charging') setChargingId('');
+          }}
+          options={[
+            {value: 'charging', label: 'Charging payment'},
+            {value: 'toll', label: 'Toll'},
+            {value: 'parking', label: 'Parking'},
+            {value: 'maintenance', label: 'Maintenance'},
+            {value: 'other', label: 'Other work cost'},
+          ]}
+        />
+      )}
+      {category === 'charging' && !linkedId && (
+        <View style={s.field}>
+          {availableCharges.length > 0 && (
+            <EarningsChoice
+              label="Link to a completed charge (optional)"
+              value={chargingId}
+              onChange={setChargingId}
+              options={[
+                {value: '', label: 'Separate payment'},
+                ...availableCharges.map(item => ({
+                  value: item.session_id,
+                  label:
+                    chargingLabels.get(item.session_id) ||
+                    'Completed charging session',
+                })),
+              ]}
+            />
+          )}
+          <Text style={s.small}>
+            A linked payment replaces the estimate for that charge. A separate
+            payment is counted on its own.
+          </Text>
+        </View>
+      )}
       <EarningsField
         label="Expense amount"
         value={amount}
@@ -643,7 +854,11 @@ function DriverDayReview({
         numeric
       />
       <EarningsField
-        label="Receipt / expense note"
+        label={
+          linkedPayment
+            ? 'Linked payment correction reason'
+            : 'Receipt / expense note'
+        }
         value={note}
         onChange={setNote}
       />
@@ -663,48 +878,70 @@ function DriverDayReview({
         }}
       />
       {editing && (
-        <EarningsButton
-          label="Void expense"
-          disabled={busy}
-          onPress={() =>
-            Alert.alert(
-              'Void this expense?',
-              'The earlier value stays in the correction history.',
-              [
-                {text: 'Keep', style: 'cancel'},
-                {
-                  text: 'Void',
-                  style: 'destructive',
-                  onPress: () => {
-                    void save('expense', {
-                      entry_id: editing.entry_id,
-                      expected_revision: editing.revision,
-                      category: editing.category,
-                      amount: String(editing.amount),
-                      note: editing.note,
-                      is_void: true,
-                    });
+        <View style={s.choices}>
+          <EarningsButton
+            label="Void expense"
+            disabled={busy}
+            onPress={() =>
+              Alert.alert(
+                'Void this expense?',
+                'The earlier value stays in the correction history.',
+                [
+                  {text: 'Keep', style: 'cancel'},
+                  {
+                    text: 'Void',
+                    style: 'destructive',
+                    onPress: () => {
+                      void save('expense', {
+                        entry_id: editing.entry_id,
+                        expected_revision: editing.revision,
+                        category: editing.category,
+                        amount: String(editing.amount),
+                        note: linkedId ? note : editing.note,
+                        is_void: true,
+                      });
+                    },
                   },
-                },
-              ],
-            )
-          }
-        />
+                ],
+              )
+            }
+          />
+          <EarningsButton
+            label="Cancel expense edit"
+            disabled={busy}
+            onPress={() => {
+              setEditing(null);
+              setCategory('toll');
+              setAmount('');
+              setNote('');
+              setChargingId('');
+            }}
+          />
+        </View>
       )}
       {row?.expenses.map(expense => (
         <TouchableOpacity
           key={expense.entry_id}
           style={s.divider}
+          disabled={busy}
           onPress={() => {
             setEditing(expense);
             setAmount(String(expense.amount));
-            setNote(expense.note);
+            setNote(expense.charging_session_id ? '' : expense.note);
             setCategory(expense.category);
+            setChargingId(expense.charging_session_id || '');
           }}>
           <Text style={s.link}>
             {expense.category} · {earningMoney(expense.amount, currency)} · Edit
           </Text>
           <Text style={s.small}>{expense.note}</Text>
+          {expense.charging_session_id && (
+            <Text style={s.small}>
+              Linked to{' '}
+              {chargingLabels.get(expense.charging_session_id) ||
+                'a completed charging session'}
+            </Text>
+          )}
         </TouchableOpacity>
       ))}
       <View style={[s.divider, s.check]}>

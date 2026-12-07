@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/Button";
 import { AdminMetricCarousel } from "@/components/admin/AdminMetricCarousel";
 import { FinanceManagement } from "@/components/admin/FinanceManagement";
 import { Activity, CheckCircle2, Cpu, Database, Layers, Settings, ShieldCheck, UserPlus, Users, XCircle, Zap } from "lucide-react";
-import { api } from "@/lib/api";
+import { api, fetcher } from "@/lib/api";
+import { OpenChargingRecovery, type OpenChargingStart } from "@/components/admin/OpenChargingRecovery";
 import { AccessRequest, Driver, Fleet, ModelMetrics, User as TrickeeUser, UserRole, Vehicle } from "@/types";
 import { useAuth } from "@/components/AuthProvider";
 import { isReadOnlyAccount } from "@/lib/account-access.mjs";
@@ -71,17 +72,22 @@ export default function AdminPage() {
   const [notice, setNotice] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [busyId, setBusyId] = useState("");
+  const [openStarts, setOpenStarts] = useState<OpenChargingStart[]>([]);
+  const [chargingNotice, setChargingNotice] = useState("");
 
   async function loadAdminData() {
     setIsLoading(true);
-    const [metricsResult, usersResult, accessResult, fleetsResult, driversResult, vehiclesResult] = await Promise.all([
+    const [metricsResult, usersResult, accessResult, fleetsResult, driversResult, vehiclesResult, startsResult] = await Promise.all([
       api.admin.metrics(),
       api.admin.users(),
       api.admin.accessRequests(),
       api.admin.fleets(),
       api.admin.drivers(),
       api.vehicles.list(),
+      fetcher<OpenChargingStart[]>("/admin/charging/open", { cacheTtlMs: 0 }),
     ]);
+    setOpenStarts(startsResult.success ? startsResult.data : []);
+    setChargingNotice(startsResult.success ? "" : (startsResult.error || "Unable to load charging starts."));
     if (metricsResult.success) setModelMetrics(metricsResult.data);
     if (usersResult.success) setUsers(usersResult.data);
     if (accessResult.success) setAccessRequests(accessResult.data);
@@ -307,6 +313,24 @@ export default function AdminPage() {
           <h1 className="page-title mb-1">Admin Console</h1>
           <p className="text-text-dim">Model health, fleet data, and workspace access.</p>
         </div>
+
+        <Card>
+          <CardHeader><CardTitle>Open charging starts</CardTitle></CardHeader>
+          <CardContent className="space-y-2">
+            <Button variant="ghost" disabled={isLoading} onClick={() => void loadAdminData()}>Refresh open starts</Button>
+            {chargingNotice && <p role="status" className="text-sm">{chargingNotice}</p>}
+            {!isLoading && !chargingNotice && openStarts.length === 0 && <p className="text-sm text-text-dim">No open charging starts.</p>}
+            {openStarts.map(session => <OpenChargingRecovery key={`${currentUser?.id}-${session.id}`}
+              session={session} readOnly={readOnly}
+              owner={users.find(user => user.id === session.user_id)?.email || session.user_id}
+              driver={driversById[session.driver_id]?.full_name || session.driver_id}
+              vehicle={vehicles.find(vehicle => vehicle.id === session.vehicle_id)?.vehicle_code || session.vehicle_id || "Vehicle unavailable"}
+              onCancelled={() => {
+                setOpenStarts(rows => rows.filter(row => row.id !== session.id));
+                setChargingNotice("Charging start cancelled. The driver and vehicle are released.");
+              }} />)}
+          </CardContent>
+        </Card>
 
         {error && (
           <Card className="border-accent-red/30 bg-accent-red/5">

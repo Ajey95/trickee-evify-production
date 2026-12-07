@@ -1,4 +1,4 @@
-import type {DriverFinanceAsset,EconomicsData,TripEconomics,StatementReceipt} from './economicsTypes';
+import type {ChargingCostView,DriverFinanceAsset,EconomicsData,TripEconomics,StatementReceipt} from './economicsTypes';
 /**
  * Trickee API client.
  *
@@ -381,12 +381,24 @@ export const api = {
   saveEconomicsCoverage(token:string,body:Record<string,unknown>) {
     return request<StatementReceipt>('/mobile/finance/economics/coverage',{token,method:'POST',body});
   },
+  saveEconomicsCharging(token: string, sessionId: string, body: Record<string, unknown>) {
+    return request<ChargingCostView>(
+      `/mobile/finance/economics/charging/${encodeURIComponent(sessionId)}`,
+      {token, method: 'POST', body},
+    );
+  },
   tripEarningsCollection(token: string, sessionId: string) {
     return request<{enrolled: boolean; jobs: {id: string; asset_id: string; ride_id: string | null; status: string}[]}>(`/mobile/finance/trips/${encodeURIComponent(sessionId)}/collection`, {token});
   },
 
   submitTripEarnings(token: string, sessionId: string, body: {asset_id: string; ride_id: string; gross?: string; payout?: string; currency: string; source_reference: string}) {
     return request<{id: string; evidence_level: string}>(`/mobile/finance/trips/${encodeURIComponent(sessionId)}/earnings`, {method: 'POST', token, body});
+  },
+
+  chargingSubmission(token: string, actionId: string, vehicleId?: string) {
+    return request<MobileChargingSession | null>('/mobile/charging/submission', {
+      token, query: {action_id: actionId, vehicle_id: vehicleId},
+    });
   },
 
   startCharging(
@@ -396,6 +408,7 @@ export const api = {
       location?: {lat: number; lng: number};
       vehicle_id?: string;
       charger_name?: string;
+      started_at?: string;
       soc_start?: number;
       idempotency_key?: string;
     } = {},
@@ -412,6 +425,7 @@ export const api = {
     payload: {
       charging_session_id?: string;
       soc_end?: number;
+      charged_kwh?: number;
       idempotency_key?: string;
     } = {},
   ) {

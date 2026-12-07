@@ -16,6 +16,7 @@ from app.models import (
     Driver,
     DriverBehaviorSnapshot,
     Fleet,
+    MobileChargingSession,
     NudgeEvent,
     OrderAssignmentDecision,
     Prediction,
@@ -31,7 +32,9 @@ from app.services.ai_engine import FEATURE_COLS, SEQ_LEN, ai_engine
 from app.services.account_policy import fixed_google_policy, has_capability
 from app.services.audit import record_security_event
 from app.services.auth import require_roles
-from app.services.serializers import access_request_dict, driver_dict, user_dict
+from app.services.charging_sessions import charging_status, lock_charging_driver, open_charging
+from app.schemas.finance_charging import has_charging_reason
+from app.services.serializers import access_request_dict, driver_dict, user_dict, mobile_charging_session_dict
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -73,6 +76,90 @@ class UserMappingUpdate(BaseModel):
     requested_vehicle_id: str | None = Field(default=None, max_length=36)
     full_name: str | None = Field(default=None, max_length=255)
     is_active: bool = True
+
+
+class CancelChargingRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    action_id: str = Field(min_length=1, max_length=80)
+    reason: str = Field(min_length=3, max_length=255)
+
+
+@router.get("/charging/open")
+def open_charging_sessions(
+    db: Session = Depends(get_db),
+    _: User = Depends(require_roles("trickee_admin")),
+):
+    rows = (
+        db.query(MobileChargingSession)
+        .filter(open_charging())
+        .order_by(MobileChargingSession.started_at, MobileChargingSession.id)
+    )
+    return ok([mobile_charging_session_dict(row) for row in rows])
+
+
+@router.post("/charging/{session_id}/cancel")
+def cancel_charging_session(
+    session_id: str,
+    payload: CancelChargingRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_roles("trickee_admin")),
+):
+    reason = payload.reason.strip()
+    if not has_charging_reason(reason):
+        raise HTTPException(422, "Enter a reason for cancelling this charging start")
+    charge = db.get(MobileChargingSession, session_id)
+    if not charge:
+        raise HTTPException(404, "Charging session not found")
+    lock_charging_driver(db, charge.driver_id)
+    actor = (
+        db.query(User)
+        .filter_by(id=current_user.id)
+        .with_for_update()
+        .populate_existing()
+        .one()
+    )
+    if (
+        actor.role != "trickee_admin"
+        or actor.access_mode == "read_only"
+        or not actor.is_active
+        or actor.deleted_at
+    ):
+        raise HTTPException(403, "Administrator write access required")
+    charge = (
+        db.query(MobileChargingSession)
+        .filter_by(id=session_id)
+        .with_for_update()
+        .populate_existing()
+        .one()
+    )
+    decision = {"action_id": payload.action_id, "reason": reason, "actor_id": actor.id}
+    if charging_status(charge) != "active":
+        if (charge.context or {}).get("cancellation") == decision:
+            return ok(mobile_charging_session_dict(charge))
+        raise HTTPException(409, "That charging session is already closed")
+    # ended_at is a measured operational fact and remains unknown on cancel.
+    # The audit entry and terminal state must both commit or both roll back.
+    cancelled_at = datetime.utcnow().isoformat() + "Z"
+    charge.context = dict(
+        charge.context or {}, cancelled_at=cancelled_at, cancellation=decision
+    )
+    db.add(
+        SecurityEvent(
+            user_id=actor.id,
+            event_type="charging_session_cancelled",
+            event_metadata={
+                **decision,
+                "session_id": charge.id,
+                "original_user_id": charge.user_id,
+                "driver_id": charge.driver_id,
+                "vehicle_id": charge.vehicle_id,
+                "cancelled_at": cancelled_at,
+            },
+        )
+    )
+    db.commit()
+    return ok(mobile_charging_session_dict(charge))
 
 
 class MockSosRequest(BaseModel):
