@@ -49,6 +49,7 @@ jest.mock('../src/services/api', () => ({
     login: jest.fn(),
     mobileMe: jest.fn(),
     startCharging: jest.fn(),
+    chargingSubmission: jest.fn(),
     mobileAlerts: jest.fn(async () => []),
   },
   ApiError: class extends Error {},
@@ -145,6 +146,7 @@ describe('foreground fixes across live polls', () => {
     api.startCharging
       .mockRejectedValueOnce(new TypeError('Lost response'))
       .mockResolvedValue(completed);
+    api.chargingSubmission.mockResolvedValueOnce(completed);
     const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
     try {
       const [nativeAction] =
@@ -175,10 +177,15 @@ describe('foreground fixes across live polls', () => {
       lng: 72,
     });
     expect(await current.live.startCharging()).toEqual(completed);
-    const [first, retry] = api.startCharging.mock.calls;
+    const [first] = api.startCharging.mock.calls;
+    expect(api.startCharging).toHaveBeenCalledTimes(1);
     expect(first[1].idempotency_key).toBeTruthy();
     expect(first[1].started_at).toBe(new Date(origin).toISOString());
-    expect(retry).toEqual(first);
+    expect(api.chargingSubmission).toHaveBeenCalledWith(
+      'token-a',
+      first[1].idempotency_key,
+      'car-a',
+    );
   });
   const socketPoint = (driver, car, lat, time) => ({
     driver_id: driver,

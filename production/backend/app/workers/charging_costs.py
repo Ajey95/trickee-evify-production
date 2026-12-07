@@ -8,6 +8,7 @@ from app.config import get_settings
 from app.models import FinanceChargingCost, MobileChargingSession
 from app.models.finance import FinanceAsset, FinancePartner
 from app.services.finance_charging import resolve_pending
+from app.services.charging_sessions import not_cancelled
 
 
 def resolve_one(receipt_id):
@@ -36,6 +37,7 @@ def run_once(limit=50):
             .join(MobileChargingSession, MobileChargingSession.id == cost.session_id)
             .filter(
                 cost.status == "pending",
+                not_cancelled(),
                 FinanceAsset.enrollment_active.is_(True),
                 FinancePartner.is_active.is_(True),
                 (

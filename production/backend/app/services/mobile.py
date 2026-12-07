@@ -8,6 +8,8 @@ from fastapi import HTTPException, status
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
 
+from app.services.charging_sessions import open_charging
+
 from app.models import (
     Driver,
     MobileChargingSession,
@@ -110,7 +112,7 @@ def active_charging_for_driver(
         if not row:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Charging session not found")
         return row
-    return query.filter(MobileChargingSession.ended_at.is_(None)).order_by(desc(MobileChargingSession.started_at)).first()
+    return query.filter(open_charging()).order_by(desc(MobileChargingSession.started_at)).first()
 
 
 def close_duration_seconds(started_at: datetime, ended_at: datetime) -> int:

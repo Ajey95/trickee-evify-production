@@ -147,6 +147,8 @@ export type MobileWaitEvent = {
 };
 
 export type MobileChargingSession = {
+  status?: 'active' | 'completed' | 'cancelled';
+  cancelled_at?: string | null;
   id: string;
   trip_session_id?: string | null;
   driver_id: string;

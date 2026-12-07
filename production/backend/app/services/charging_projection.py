@@ -12,6 +12,7 @@ from app.services.finance_charging import (
 from app.models.finance import FinancePartner
 from app.models.finance_economics import FinanceExpense
 from app.services.finance_energy import dec, money
+from app.services.charging_sessions import not_cancelled
 
 
 def purchase_snapshot(db, scope, asset, driver_id, start_date, end_date):
@@ -79,6 +80,7 @@ def purchase_snapshot(db, scope, asset, driver_id, start_date, end_date):
         .outerjoin(cost, cost.id == refs.c.cost_id)
         .outerjoin(charge, charge.id == refs.c.session_id)
         .outerjoin(expense, expense.id == refs.c.expense_id)
+        .where(refs.c.expense_id.is_not(None) | not_cancelled())
     )
     partner = db.get(FinancePartner, scope.partner_id)
     receipts, payments = [], []

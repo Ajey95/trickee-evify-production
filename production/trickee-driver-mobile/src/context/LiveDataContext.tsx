@@ -504,7 +504,6 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
       return;
     const {driver, vehicle, active_trip, user: owner} = raw.mobile;
     const vehicleId = vehicle?.id ?? active_trip?.vehicle_id ?? undefined;
-    const evidence = getChargingEvidence(vehicleId);
     const isCurrent = () => {
       const latest = rawChargingContext.current;
       return (
@@ -523,15 +522,23 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         token,
         owner.id,
         driver.id,
-        {
-          trip_session_id: active_trip?.id,
-          vehicle_id: vehicleId,
-          location: evidence.location,
-          soc_start: evidence.soc,
+        vehicleId,
+        () => {
+          const evidence = getChargingEvidence(vehicleId);
+          return {
+            trip_session_id: rawChargingContext.current?.mobile.active_trip?.id,
+            location: evidence.location,
+            soc_start: evidence.soc,
+          };
         },
         isCurrent,
       );
-      if (result?.ended_at && isCurrent()) {
+      if (result?.status === 'cancelled' && isCurrent()) {
+        DriverAlert.alert(
+          'Earlier start cancelled',
+          'An administrator cancelled the earlier start. Start again to record a new charge.',
+        );
+      } else if (result?.ended_at && isCurrent()) {
         DriverAlert.alert(
           'Earlier charge recovered',
           'That charge has ended. Start again to record a new charge.',

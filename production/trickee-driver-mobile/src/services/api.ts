@@ -395,6 +395,12 @@ export const api = {
     return request<{id: string; evidence_level: string}>(`/mobile/finance/trips/${encodeURIComponent(sessionId)}/earnings`, {method: 'POST', token, body});
   },
 
+  chargingSubmission(token: string, actionId: string, vehicleId?: string) {
+    return request<MobileChargingSession | null>('/mobile/charging/submission', {
+      token, query: {action_id: actionId, vehicle_id: vehicleId},
+    });
+  },
+
   startCharging(
     token: string,
     payload: {

@@ -19,6 +19,7 @@ from app.services.finance_energy import dec, money
 from app.services.finance_economics import statement_dict, expense_dict
 
 
+from app.services.charging_sessions import open_charging
 from app.services.charging_projection import purchase_snapshot, consumption_estimate
 
 
@@ -252,7 +253,7 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
     if eligible_trips:
         for charge in (
             db.query(MobileChargingSession)
-            .filter(MobileChargingSession.trip_session_id.in_(eligible_trips))
+            .filter(MobileChargingSession.trip_session_id.in_(eligible_trips), open_charging())
             .all()
         ):
             trip, currency = eligible_trips[charge.trip_session_id]

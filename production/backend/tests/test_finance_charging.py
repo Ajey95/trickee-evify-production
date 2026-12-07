@@ -1869,3 +1869,258 @@ def test_final_historical_meter_correction_keeps_frozen_rate_even_after_retireme
         restored["estimated_amount"],
         restored["tariff_id"],
     ) == (34, 24, published["id"])
+
+
+def test_recovery_historical_location_returns_to_original_frozen_evidence(
+    e, monkeypatch
+):
+    from app.services import finance_charging as ledger
+
+    rate = data(tariff(e))
+    sid = finish(e)
+    original = receipt(e, sid)
+    e.asset.enrollment_active = False
+    e.db.commit()
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Historical edit consulted a current rate or vehicle calibration")
+
+    monkeypatch.setattr(ledger, "estimate", forbidden)
+    monkeypatch.setattr(ledger, "purchased_energy", forbidden)
+    moved = data(
+        admin_cost(
+            e,
+            sid,
+            original["revision"],
+            "manual",
+            "moved-away",
+            latitude=20,
+            longitude=71,
+            amount=26,
+            note="Investigate alternate site",
+        )
+    )
+    assert moved["tariff_id"] is None
+    restored = data(
+        admin_cost(
+            e,
+            sid,
+            moved["revision"],
+            "manual",
+            "returned",
+            latitude=21,
+            longitude=72,
+            amount=26,
+            note="Verified original site",
+        )
+    )
+    assert restored["tariff_id"] == rate["id"] and not restored["can_estimate"]
+    data(
+        e.client.post(
+            "/api/v1/admin/finance/economics/expenses",
+            json={
+                "partner_id": e.partner.id,
+                "asset_id": e.asset.id,
+                "owner_key": e.driver.id,
+                "entry_id": restored["linked_expense_id"],
+                "expected_revision": 2,
+                "action_id": "refund",
+                "category": "charging",
+                "amount": 26,
+                "local_date": restored["local_date"],
+                "is_void": True,
+                "note": "Refund verified",
+            },
+        )
+    )
+    final = receipt_after_driver(e, sid)
+    assert (
+        final["status"],
+        final["amount"],
+        final["estimated_amount"],
+        final["tariff_id"],
+    ) == ("estimated", 24, 24, rate["id"])
+
+
+def test_recovery_start_lookup_has_no_write_and_validates_owner_and_vehicle(e):
+    e.current[0] = e.user
+    path = "/api/v1/mobile/charging/submission"
+    params = {"action_id": "attempt-1", "vehicle_id": e.trip.vehicle_id}
+    assert data(e.client.get(path, params=params)) is None
+    start = {"idempotency_key": "attempt-1", "vehicle_id": e.trip.vehicle_id}
+    row = data(e.client.post("/api/v1/mobile/charging/start", json=start))
+    assert data(e.client.get(path, params=params))["status"] == "active"
+    assert data(e.client.get(path, params=params | {"vehicle_id": "other"})) is None
+    e.outsider.driver_id = e.driver.id
+    e.db.commit()
+    e.current[0] = e.outsider
+    assert data(e.client.get(path, params=params)) is None
+    e.current[0] = e.user
+    data(
+        e.client.post(
+            "/api/v1/mobile/charging/end", json={"charging_session_id": row["id"]}
+        )
+    )
+    matched = data(e.client.get(path, params=params))
+    assert matched["id"] == row["id"] and matched["status"] == "completed"
+    assert e.db.query(MobileChargingSession).count() == 1
+
+
+def test_recovery_admin_cancels_orphan_without_recording_a_purchase(e):
+    from app.models import FinanceChargingCost, SecurityEvent
+    from app.models.finance_economics import FinanceExpense
+    from app.services.finance_charging import enqueue_charging
+    from app.services.serializers import mobile_charging_session_dict
+
+    charge = MobileChargingSession(
+        user_id=e.user.id,
+        driver_id=e.driver.id,
+        vehicle_id=e.trip.vehicle_id,
+        trip_session_id=e.trip.id,
+        charger_name="Original station",
+        started_at=e.trip.started_at,
+        idempotency_key="orphan",
+        lat=21,
+        lng=72,
+    )
+    e.db.add(charge)
+    e.user.is_active = False
+    e.outsider.driver_id = e.driver.id
+    e.db.commit()
+    listing = "/api/v1/admin/charging/open"
+    endpoint = f"/api/v1/admin/charging/{charge.id}/cancel"
+    command = {
+        "action_id": "cancel-1",
+        "reason": "Original account disabled during reassignment",
+    }
+    e.current[0] = e.outsider
+    assert e.client.get(listing).status_code == 403
+    assert e.client.post(endpoint, json=command).status_code == 403
+    assert (
+        e.client.post(
+            "/api/v1/mobile/charging/start", json={"vehicle_id": e.trip.vehicle_id}
+        ).status_code
+        == 409
+    )
+    e.current[0] = e.admin
+    assert [row["id"] for row in data(e.client.get(listing))] == [charge.id]
+    e.admin.access_mode = "read_only"
+    e.db.commit()
+    assert e.client.post(endpoint, json=command).status_code == 403
+    e.admin.access_mode = "full"
+    e.db.commit()
+    assert e.client.post(endpoint, json=command | {"reason": "?"}).status_code == 422
+    cancelled = data(e.client.post(endpoint, json=command))
+    assert data(e.client.post(endpoint, json=command)) == cancelled
+    assert (
+        e.client.post(
+            endpoint, json=command | {"reason": "Changed explanation"}
+        ).status_code
+        == 409
+    )
+    assert data(e.client.get(listing)) == []
+    assert cancelled["status"] == "cancelled" and cancelled["ended_at"] is None
+    assert (
+        cancelled["charger_name"] == "Original station"
+        and cancelled["user_id"] == e.user.id
+    )
+    assert mobile_charging_session_dict(charge)["status"] == "cancelled"
+    audit = (
+        e.db.query(SecurityEvent)
+        .filter_by(event_type="charging_session_cancelled")
+        .one()
+    )
+    assert (
+        audit.user_id == e.admin.id
+        and audit.event_metadata["reason"] == command["reason"]
+    )
+    assert (
+        e.db.query(FinanceChargingCost).count()
+        == e.db.query(FinanceExpense).count()
+        == 0
+    )
+    assert enqueue_charging(e.db, charge) == []
+    e.user.is_active = True
+    e.db.commit()
+    e.current[0] = e.user
+    assert data(e.client.get("/api/v1/mobile/me"))["active_charging"] is None
+    assert (
+        e.client.post(
+            "/api/v1/mobile/charging/end", json={"charging_session_id": charge.id}
+        ).status_code
+        == 409
+    )
+    assert (
+        summary(e)["charging_sessions"] == []
+        and summary(e)["daily"][0]["charging_stop_count"] == 0
+    )
+    e.current[0] = e.outsider
+    fresh = data(
+        e.client.post(
+            "/api/v1/mobile/charging/start", json={"vehicle_id": e.trip.vehicle_id}
+        )
+    )
+    assert fresh["id"] != charge.id and fresh["status"] == "active"
+    data(
+        e.client.post(
+            "/api/v1/mobile/charging/end", json={"charging_session_id": fresh["id"]}
+        )
+    )
+    e.current[0] = e.admin
+    assert (
+        e.client.post(
+            f"/api/v1/admin/charging/{fresh['id']}/cancel", json=command
+        ).status_code
+        == 409
+    )
+
+
+def test_recovery_cancelled_legacy_trip_stop_never_enters_virtual_finance(e):
+    from app.services.finance_charging import enqueue_charging
+
+    row = MobileChargingSession(
+        trip_session_id=e.trip.id,
+        vehicle_id=e.trip.vehicle_id,
+        driver_id=e.driver.id,
+        user_id=e.user.id,
+        started_at=e.trip.started_at,
+        ended_at=e.trip.ended_at,
+        context={"cancelled_at": e.trip.ended_at.isoformat() + "Z"},
+    )
+    e.db.add(row)
+    e.db.commit()
+    e.current[0] = e.user
+    assert enqueue_charging(e.db, row) == []
+    assert (
+        e.client.get(
+            f"{MOBILE}/charging/{row.id}", params={"asset_id": e.asset.id}
+        ).status_code
+        == 404
+    )
+    assert summary(e)["charging_sessions"] == []
+    # A legacy pending row also cannot be projected, refreshed or retried.
+    from app.services.finance_charging import initial_receipt, resolve_pending
+
+    pending = initial_receipt(e.partner, e.asset.id, row, queued=True)
+    e.db.add(pending)
+    e.db.commit()
+    assert not resolve_pending(e.db, pending.id)
+    assert (
+        e.client.get(
+            f"{MOBILE}/charging/{row.id}", params={"asset_id": e.asset.id}
+        ).status_code
+        == 404
+    )
+    assert summary(e)["charging_sessions"] == []
+
+
+def test_recovery_delayed_old_start_cannot_reopen_after_new_stop_finished(e):
+    sid = finish(e)
+    late_request = {
+        "started_at": (WHEN - timedelta(minutes=5)).isoformat(),
+        "idempotency_key": "arrived-late",
+        "vehicle_id": e.trip.vehicle_id,
+    }
+    response = e.client.post("/api/v1/mobile/charging/start", json=late_request)
+    assert response.status_code == 409 and sid not in response.text
+    assert e.db.query(MobileChargingSession).count() == 1

@@ -3,9 +3,9 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import desc, update
+from sqlalchemy import desc
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -14,7 +14,6 @@ from app.database import get_db
 from app.models import (
     Alert,
     AssistantMessage,
-    Driver,
     MobileChargingSession,
     MobileIssueEvent,
     MobileLocationPoint,
@@ -28,6 +27,7 @@ from app.models import (
 from app.schemas.api import ok
 from app.services.auth import get_current_user
 from app.services.charging_evidence import own_coordinates, utc_naive
+from app.services.charging_sessions import charging_status, lock_charging_driver, not_cancelled, open_charging
 from app.services.live_state import store_live_vehicle_point
 from app.services.mobile import (
     active_charging_for_driver,
@@ -418,6 +418,29 @@ async def end_trip(
     return ok(mobile_trip_session_dict(trip), "Trip ended")
 
 
+@router.get("/charging/submission")
+def charging_submission(
+    response: Response,
+    action_id: str = Query(min_length=1, max_length=80),
+    vehicle_id: str | None = Query(default=None, max_length=36),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    driver = require_mobile_driver(db, current_user)
+    response.headers["Cache-Control"] = "private, no-store"
+    query = db.query(MobileChargingSession).filter_by(
+        idempotency_key=action_id, user_id=current_user.id, driver_id=driver.id
+    )
+    if vehicle_id is None:
+        # A no-vehicle request can resolve operational telemetry server-side.
+        query = query.filter(MobileChargingSession.vehicle_id.is_(None)
+                             | MobileChargingSession.context["start_vehicle_unspecified"].as_boolean().is_(True))
+    else:
+        query = query.filter_by(vehicle_id=vehicle_id)
+    row = query.first()
+    return ok(mobile_charging_session_dict(row) if row else None)
+
+
 @router.post("/charging/start")
 async def start_charging(
     payload: ChargingStartRequest,
@@ -427,13 +450,7 @@ async def start_charging(
 ):
     driver = require_mobile_driver(db, current_user)
     await _limit_mobile(request, current_user, "mobile-charging-start")
-    # Serialize the empty-to-open transition on a row that already exists.
-    # SQLite ignores FOR UPDATE, so take its writer lock before reading.
-    if db.get_bind().dialect.name == "sqlite":
-        db.execute(update(Driver).where(Driver.id == driver.id)
-                   .values(updated_at=Driver.updated_at))
-    else:
-        db.query(Driver.id).filter_by(id=driver.id).with_for_update().one()
+    lock_charging_driver(db, driver.id)
     existing = existing_by_idempotency(db, MobileChargingSession, payload.idempotency_key)
     if existing:
         if existing.user_id != current_user.id or existing.driver_id != driver.id:
@@ -453,10 +470,13 @@ async def start_charging(
         # Another driver can be assigned the vehicle before a charge ends.
         db.query(Vehicle.id).filter_by(id=vehicle.id).with_for_update().one()
         occupied |= MobileChargingSession.vehicle_id == vehicle.id
+    # A delayed start may arrive after the replacement has already ended.
+    # It cannot become an open physical session that spans that later charge.
     if db.query(MobileChargingSession.id).filter(
-        occupied, MobileChargingSession.ended_at.is_(None)
+        occupied, not_cancelled(),
+        MobileChargingSession.ended_at.is_(None) | (MobileChargingSession.ended_at > at),
     ).first():
-        raise HTTPException(409, "Charging is already active. Refresh the driver actions before starting again.")
+        raise HTTPException(409, "This start overlaps a charging session. Refresh driver actions and check the start time.")
     if payload.location:
         lat, lng = payload.location.lat, payload.location.lng
     else:
@@ -469,6 +489,7 @@ async def start_charging(
         started_at=at,
         lat=lat,
         lng=lng,
+        context={"start_vehicle_unspecified": True} if payload.vehicle_id is None else None,
         charger_name=payload.charger_name,
         charger_place_id=payload.charger_place_id,
         soc_start=payload.soc_start,
@@ -500,6 +521,7 @@ async def end_charging(
     from app.services.finance_charging import enqueue_charging
     from app.workers.charging_costs import resolve_one
 
+    lock_charging_driver(db, driver.id)
     query = db.query(MobileChargingSession).filter_by(driver_id=driver.id, user_id=current_user.id)
     if payload.charging_session_id:
         query = query.filter_by(id=payload.charging_session_id)
@@ -509,10 +531,12 @@ async def end_charging(
         if old:
             return ok(mobile_charging_session_dict(old), "Charging already ended")
     if not payload.charging_session_id:
-        query = query.filter(MobileChargingSession.ended_at.is_(None))
+        query = query.filter(open_charging())
     row = query.order_by(MobileChargingSession.started_at.desc()).with_for_update().populate_existing().first()
     if not row:
         raise HTTPException(status_code=404, detail="No active charging session")
+    if charging_status(row) == "cancelled":
+        raise HTTPException(409, "This charging start was cancelled")
     if row.ended_at:
         return ok(mobile_charging_session_dict(row), "Charging already ended")
     at = utc_naive(payload.ended_at)

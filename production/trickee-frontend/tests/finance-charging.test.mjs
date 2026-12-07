@@ -256,3 +256,26 @@ test("linked payment submit and void require a fresh explanation while standalon
   assert.equal(charging.expenseAuditNote("session", "  Duplicate receipt  "), "Duplicate receipt");
   assert.equal(charging.expenseAuditNote(undefined, ""), "");
 });
+
+test("abandoned charging recovery identifies the original stop and requires an admin explanation", async () => {
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { createRequire } = await import("node:module");
+  const requirePackage = createRequire(import.meta.url);
+  const source = fs.readFileSync(new URL("../components/admin/OpenChargingRecovery.tsx", import.meta.url), "utf8");
+  const js = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText;
+  const recovery = {};
+  new Function("exports", "require", js)(recovery, id => id === "@/lib/api" ? {} : requirePackage(id));
+  const props = { session: { id: "charge-a", started_at: "2026-12-01T10:00:00", charger_name: "Depot A" },
+    owner: "Original driver account", driver: "Driver name", vehicle: "Vehicle A", onCancelled() {} };
+  const render = readOnly => renderToStaticMarkup(React.createElement(recovery.OpenChargingRecovery, { ...props, readOnly }));
+  const writable = render(false);
+  for (const label of ["Original driver account", "Vehicle A", "Driver name", "Depot A", "Reason for cancellation", "Cancel abandoned start"])
+    assert.ok(writable.includes(label));
+  assert.match(writable, /<button[^>]*disabled/);
+  const viewOnly = render(true);
+  assert.match(viewOnly, /Depot A/);
+  assert.doesNotMatch(viewOnly, /<form|Cancel abandoned start/);
+});

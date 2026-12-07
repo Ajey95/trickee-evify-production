@@ -22,6 +22,7 @@ from app.services.charging_evidence import (
     purchased_energy,
 )
 from app.services.charging_tariffs import select_tariff
+from app.services.charging_sessions import charging_status, not_cancelled
 from app.services import charging_price_lookup
 from app.services.finance_access import FinanceScope
 from app.services.finance_economics import (
@@ -38,6 +39,11 @@ def latest_receipt(db, partner_id, asset_id, session_id):
     return (
         db.query(FinanceChargingCost)
         .filter_by(partner_id=partner_id, asset_id=asset_id, session_id=session_id)
+        .join(
+            MobileChargingSession,
+            MobileChargingSession.id == FinanceChargingCost.session_id,
+        )
+        .filter(not_cancelled())
         .order_by(FinanceChargingCost.revision.desc())
         .first()
     )
@@ -53,7 +59,7 @@ def enrolled(asset, charge):
 
 
 def enqueue_charging(db, charge):
-    if not charge.ended_at or not charge.vehicle_id:
+    if charging_status(charge) != "completed" or not charge.vehicle_id:
         return []
     assets = (
         db.query(FinanceAsset.partner_id, FinanceAsset.id)
@@ -133,6 +139,7 @@ def historical_charges(db, partner_id, asset_id):
             FinanceEarningsOutbox.asset_id == asset_id,
             FinanceEarningsOutbox.origin == "mobile_session",
             trip.status == "completed",
+            not_cancelled(),
             charge.driver_id == trip.driver_id,
             charge.user_id == trip.user_id,
             charge.vehicle_id == trip.vehicle_id,
@@ -222,27 +229,68 @@ def original_estimate(row):
     return amount, basis["currency"] if amount is not None else None
 
 
+def historical_pricing_basis(db, row, inputs):
+    # Compare the recorded input fields, including explicit clears, at the
+    # revision that actually froze the review. Manual/excluded revisions can
+    # carry an older automatic basis alongside a different set of inputs.
+    history = (
+        db.query(FinanceChargingCost)
+        .filter_by(
+            partner_id=row.partner_id, asset_id=row.asset_id, session_id=row.session_id
+        )
+        .filter(FinanceChargingCost.revision <= row.revision)
+        .order_by(FinanceChargingCost.revision.desc())
+    )
+    pricing_fields = CHARGING_INPUT_FIELDS - {"charged_kwh"}
+    selected = None
+    meter = inputs.get("charged_kwh")
+    for revision in history:
+        if changed_inputs(revision.inputs, inputs, pricing_fields):
+            continue
+        if revision.status == "manual":
+            basis = (revision.payment or {}).get("pricing_basis")
+        elif revision.status in {"estimated", "unavailable"}:
+            basis = revision.basis
+        else:
+            continue
+        if (
+            not basis
+            or basis["source"] != "reviewed_tariff"
+            or pricing_inputs_changed(basis, inputs)
+        ):
+            continue
+        if selected is None:
+            selected = basis
+        elif basis["tariff_id"] != selected["tariff_id"]:
+            # Don't apply an older review's calibration to the selected tariff.
+            continue
+        if meter is not None:
+            return selected | {"energy_kwh": meter, "energy_source": "driver_reported"}
+        if (
+            basis["energy_source"] in {"battery_capacity_soc", "charging_telemetry"}
+            and basis["energy_kwh"] is not None
+        ):
+            return selected | {
+                "energy_kwh": basis["energy_kwh"],
+                "energy_source": basis["energy_source"],
+            }
+    if selected is not None:
+        return selected | {"energy_kwh": None, "energy_source": None}
+    return empty_basis(
+        inputs, "No applicable frozen estimate for this historical charge."
+    )
+
+
 def manual_pricing_basis(db, partner, asset, charge, row, inputs):
+    if not enrolled(asset, charge):
+        return historical_pricing_basis(db, row, inputs)
     previous = (row.payment or {}).get("pricing_basis") or row.basis
     pricing_fields = CHARGING_INPUT_FIELDS - {"charged_kwh"}
     if changed_inputs(row.inputs, inputs, pricing_fields) or pricing_inputs_changed(
         previous, inputs
     ):
-        if not enrolled(asset, charge):
-            return empty_basis(
-                inputs,
-                "No frozen tariff applies to the corrected location or currency.",
-            )
         return estimate(db, partner, asset, charge, row.local_date, inputs)
     if not meter_matches(previous, inputs):
-        if not enrolled(asset, charge):
-            # A supplied meter value needs no calibration. A cleared meter
-            # cannot be replaced by today's capacity or telemetry polarity.
-            quantity = inputs.get("charged_kwh")
-            return previous | {
-                "energy_kwh": quantity,
-                "energy_source": "driver_reported" if quantity is not None else None,
-            }
         quantity, source = purchased_energy(
             db, asset, charge, row.local_date, inputs, previous["charging_efficiency"]
         )
@@ -742,7 +790,7 @@ def resolve_pending(db, receipt_id):
         return False
     scope = FinanceScope(initial.user_id, initial.partner_id)
     row = latest_receipt(db, initial.partner_id, initial.asset_id, initial.session_id)
-    if row.id != initial.id or row.status != "pending":
+    if not row or row.id != initial.id or row.status != "pending":
         return False
     asset = db.get(FinanceAsset, row.asset_id)
     charge = db.get(MobileChargingSession, row.session_id)
@@ -752,7 +800,12 @@ def resolve_pending(db, receipt_id):
     investigation = investigated(db, partner, row, row.inputs)
     asset = lock_asset(db, scope, initial.asset_id)
     row = latest_receipt(db, scope.partner_id, asset.id, initial.session_id)
-    if row.id != initial.id or row.status != "pending" or not enrolled(asset, charge):
+    if (
+        not row
+        or row.id != initial.id
+        or row.status != "pending"
+        or not enrolled(asset, charge)
+    ):
         return False
     basis = estimate(
         db, partner, asset, charge, row.local_date, row.inputs, investigation
