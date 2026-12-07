@@ -52,8 +52,8 @@
 
 ### Task 5: Integrate, review and demonstrate
 **Files:** Project milestone logs, release/progress context, isolated QA scripts/data outside Git where appropriate.
-- [ ] Review each task for spec compliance and code quality; fix actionable findings with regression evidence. Integrate exact contracts and run combined regression checks.
-- [ ] Fresh whole-branch review including money, security, concurrency and provider evidence. Keep all material release limitations explicit.
-- [ ] Copy the user's local demo DB before migration; exercise automatic estimate, human correction, linked expense deduplication and daily results in driver/finance/admin views. Preserve the old demo until replacement works.
-- [ ] Check actual provider credential/capability availability without displaying secrets. Test only bounded authorized lookups; no invented live tariffs.
-- [ ] Package/install the updated internal Android demo and preserve production-source configuration. Update project logs and durable handoff; commit reviewed changes. Publishing uses prior user authorization only after concrete verification; real credentials/unsupported price coverage remain explicit external gates.
+- [x] Review each task for spec compliance and code quality; fix actionable findings with regression evidence. Integrate exact contracts and run combined regression checks.
+- [x] Fresh whole-branch review including money, security, concurrency and provider evidence. Keep all material release limitations explicit.
+- [x] Copy the user's local demo DB before migration; exercise automatic estimate, human correction, linked expense deduplication and daily results in driver/finance/admin views. Preserve the old demo until replacement works.
+- [x] Check actual provider credential/capability availability without displaying secrets. Test only bounded authorized lookups; no invented live tariffs.
+- [x] Package/install the updated internal Android demo and preserve production-source configuration. Update project logs and durable handoff; commit reviewed changes. Publishing uses prior user authorization only after concrete verification; real credentials/unsupported price coverage remain explicit external gates.
