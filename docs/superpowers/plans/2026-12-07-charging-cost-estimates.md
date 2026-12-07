@@ -47,7 +47,7 @@
 **Files:** Under `production/trickee-frontend` only. Read its AGENTS.md and local Next guide before edits. Extend finance API types, shared charging display, admin tariffs/corrections and finance read-only breakdown/chart.
 **Consumes:** exact spec API/types; no backend/mobile edits.
 - [ ] Write failing behavior/contract checks for scoped read-only vs admin writes, incomplete totals, correction reasons/revisions, duplicate submission and company switches.
-- [ ] Add charging comparison analytics and source-aware detail; admin station/geofence rate publishing and audited corrections. Safe display of Google grounding suggestions if present.
+- [ ] Add charging comparison analytics and source-aware detail; admin station/geofence rate publishing and audited corrections. Provide Maps/Search investigation links; do not frame/render or persist restricted grounding HTML under standard provider terms.
 - [ ] Run relevant tests, types, lint and production build once dependencies/paths permit. No production writes or deployment.
 
 ### Task 5: Integrate, review and demonstrate
