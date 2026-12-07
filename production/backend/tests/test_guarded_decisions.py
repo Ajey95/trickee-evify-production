@@ -297,7 +297,7 @@ def test_late_fault_withdraws_all_nested_charging_guidance(db_session, monkeypat
     def recheck(db, state):
         nonlocal calls
         calls += 1
-        if calls == 2:
+        if calls == 1:
             with db.bind.begin() as connection:
                 connection.execute(text('UPDATE vehicles SET safety_hold_reason=:reason WHERE id=:id'),
                                    {'reason': 'reported_battery_fault', 'id': vehicle.id})

@@ -30,6 +30,8 @@ def upgrade():
 def downgrade():
     # Refuse to fabricate values or silently delete incomplete evidence on rollback.
     connection = op.get_bind()
+    if connection.execute(sa.text('SELECT COUNT(*) FROM vehicles WHERE safety_hold_reason IS NOT NULL')).scalar():
+        raise RuntimeError('Rollback refused: active safety holds cannot be dropped')
     condition = ' OR '.join(f'{name} IS NULL' for name in OPTIONAL)
     if connection.execute(sa.text(f'SELECT COUNT(*) FROM telemetry WHERE {condition}')).scalar():
         raise RuntimeError('Rollback requires resolving nullable telemetry explicitly; no values were invented')

@@ -23,9 +23,9 @@ def resolve_vehicle(db, user, *, vehicle_id=None, driver_id=None):
     return assert_vehicle_access(db, user, vehicle_id) if vehicle_id else None
 
 
-def evidence(db, vehicle):
+def evidence(db, vehicle, *, _defer_recheck=False):
     if vehicle:
-        return supervise_vehicle(db, vehicle)
+        return supervise_vehicle(db, vehicle, _defer_recheck=_defer_recheck)
     return {'vehicle_id': None, 'mode': 'unavailable', 'source': None, 'can_authorize': False,
             'range_lower_km': None, 'estimated_soc_pct': None, 'reason_codes': ['vehicle_context_required'],
             'expires_at': utcnow().isoformat()+'Z'}
@@ -47,9 +47,9 @@ def withdraw_route(result, state, *, status="guidance_unavailable"):
     return result
 
 
-def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervision=None):
+def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervision=None, _finalize=True):
     started = perf_counter()
-    state = supervision if supervision is not None else evidence(db, vehicle)
+    state = supervision if supervision is not None else evidence(db, vehicle, _defer_recheck=True)
     state = guard_decision(state)
     result = {'ranked_routes': [], 'recommended_route': None, 'fallback_route': None,
               'best_informational_route': None, 'all_routes_infeasible': None,
@@ -83,19 +83,25 @@ def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervis
                           decision_authorized=feasible, route_status='route_available' if feasible else 'review_required',
                           route_source=context['source'], supervision=state)
             result['nudge']['message'] = 'Route is within the current planning reserve.' if feasible else 'Review range and charging before this journey.'
+    final_state = recheck_vehicle_safety(db, result['supervision']) if _finalize else result['supervision']
     elapsed_ms = (perf_counter()-started)*1000
-    result['supervision'] = guard_decision(recheck_vehicle_safety(db, result['supervision']), elapsed_ms=elapsed_ms)
+    result['supervision'] = guard_decision(final_state, elapsed_ms=elapsed_ms)
     if not result['supervision']['can_authorize']:
         result = withdraw_route(result, result['supervision'])
     decision_latency.observe('route', elapsed_ms)
     return result
 
 
-def guarded_itinerary(db, vehicle, *, pickup, destination=None, supervision=None):
-    result = guarded_route_scores(db, vehicle, destination=pickup, supervision=supervision)
+def guarded_itinerary(db, vehicle, *, pickup, destination=None, supervision=None, _finalize=True):
+    result = guarded_route_scores(db, vehicle, destination=pickup, supervision=supervision, _finalize=False)
     if not destination:
-        return withdraw_route(result, result["supervision"], status="delivery_leg_required")
+        state = recheck_vehicle_safety(db, result["supervision"]) if _finalize else result["supervision"]
+        return withdraw_route(result, state, status="delivery_leg_required")
     if not result["decision_authorized"]:
+        if _finalize:
+            result["supervision"] = recheck_vehicle_safety(db, result["supervision"])
+            if not result["supervision"]["can_authorize"]:
+                result = withdraw_route(result, result["supervision"])
         return result
     context = external_context.cached_decision_directions(pickup, destination)
     from app.services.prediction_supervisor import finite
@@ -109,17 +115,17 @@ def guarded_itinerary(db, vehicle, *, pickup, destination=None, supervision=None
         valid = total*1.3 <= state["range_lower_km"]
         result["legs"] = [result["recommended_route"], context]
         result["total_distance_km"] = total
-    state = recheck_vehicle_safety(db, guard_decision(state))
+    state = recheck_vehicle_safety(db, guard_decision(state)) if _finalize else guard_decision(state)
     result["supervision"] = state
     if not valid or not state["can_authorize"]:
         result = withdraw_route(result, state, status="itinerary_unavailable")
     return result
 
 
-def guarded_charging_decision(db, vehicle, *, origin=None, destination=None, pickup=None, supervision=None):
+def guarded_charging_decision(db, vehicle, *, origin=None, destination=None, pickup=None, supervision=None, _finalize=True):
     started = perf_counter()
-    state = supervision if supervision is not None else evidence(db, vehicle)
-    route = guarded_itinerary(db, vehicle, pickup=pickup, destination=destination, supervision=state) if pickup else guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state)
+    state = supervision if supervision is not None else evidence(db, vehicle, _defer_recheck=True)
+    route = guarded_itinerary(db, vehicle, pickup=pickup, destination=destination, supervision=state, _finalize=False) if pickup else guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state, _finalize=False)
     state = route['supervision']
     # No charger provider currently supplies verified availability/compatibility.
     # Do not turn a nearby place into an authorized charging detour.
@@ -132,8 +138,9 @@ def guarded_charging_decision(db, vehicle, *, origin=None, destination=None, pic
               'reason': 'Availability is not confirmed.', 'availability_confirmed': False,
               'decision_authorized': direct, 'supervision': state, 'wait_window': None,
               'route_recommendation': route, 'fallback_used': state['mode'] != 'verified'}
+    final_state = recheck_vehicle_safety(db, state) if _finalize else state
     elapsed_ms = (perf_counter()-started)*1000
-    result['supervision'] = guard_decision(recheck_vehicle_safety(db, state), elapsed_ms=elapsed_ms)
+    result['supervision'] = guard_decision(final_state, elapsed_ms=elapsed_ms)
     if not result['supervision']['can_authorize']:
         result.update(chosen_option='UNAVAILABLE', action='review_required', decision_authorized=False,
                       selected_charger=None, recommended_charger=None, message='Current charging guidance is unavailable. Check the vehicle display.')

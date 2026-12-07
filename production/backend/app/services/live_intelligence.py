@@ -318,10 +318,10 @@ def live_driver_decision(
     started = perf_counter()
     latest = _latest_driver_row(db, driver)
     vehicle = db.get(Vehicle, latest.vehicle_id) if latest else None
-    state = evidence(db, vehicle)
+    state = evidence(db, vehicle, _defer_recheck=True)
     origin = {"lat": latest.lat, "lng": latest.lng} if latest and _valid_gps(latest) else None
-    route = guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state)
-    charging = guarded_charging_decision(db, vehicle, origin=origin, destination=destination, supervision=state)
+    route = guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state, _finalize=False)
+    charging = guarded_charging_decision(db, vehicle, origin=origin, destination=destination, supervision=state, _finalize=False)
     from app.services.prediction_supervisor import recheck_vehicle_safety
     state = recheck_vehicle_safety(db, charging["supervision"])
     if not state["can_authorize"]:

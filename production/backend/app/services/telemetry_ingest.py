@@ -49,6 +49,8 @@ def _get_or_create_driver(db: Session, fleet_id: str, driver_code: str | None, *
         return None
     driver = db.query(Driver).filter(Driver.driver_code == str(driver_code)).first()
     if driver:
+        if driver.fleet_id != fleet_id:
+            raise HTTPException(403, "Driver belongs to another fleet")
         return driver
     driver = Driver(
         fleet_id=fleet_id,
@@ -169,6 +171,11 @@ def ingest_evify_payloads_bulk(
         driver.driver_code: driver
         for driver in db.query(Driver).filter(Driver.driver_code.in_(driver_codes)).all()
     }
+    for normalized in normalized_rows:
+        code = str(normalized.get("driver_code") or normalized["vehicle_code"])
+        driver = drivers.get(code)
+        if driver and driver.fleet_id != vehicles[str(normalized["vehicle_code"])].fleet_id:
+            raise HTTPException(403, "Driver belongs to another fleet")
     for driver_code in sorted(driver_codes):
         if driver_code in drivers:
             continue

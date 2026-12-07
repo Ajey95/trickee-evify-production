@@ -88,7 +88,15 @@ class AiEngine:
         self.scaler = None
         self.y_scaler = None
         self.ready = False
-        self.load()
+        self.load_error: str | None = None
+        try:
+            self.load()
+        except Exception as exc:
+            # Bad model assets must not take down status/fallback endpoints.
+            self.model = self.scaler = self.y_scaler = None
+            self.ready = False
+            self.load_error = type(exc).__name__
+            logger.error("Model unavailable; supervised fallback remains active: %s", self.load_error)
 
     def load(self) -> None:
         settings = get_settings()

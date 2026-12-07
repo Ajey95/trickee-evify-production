@@ -76,3 +76,17 @@ def test_future_packet_cannot_poison_latest_vehicle_window(db_session):
     with pytest.raises(HTTPException) as exc:
         ingest_evify_payload(db_session, payload)
     assert exc.value.status_code == 422
+
+
+@pytest.mark.parametrize('bulk', [False, True])
+def test_trusted_ingest_cannot_bind_a_driver_from_another_fleet(db_session, bulk):
+    from app.models import Driver, Fleet, User
+    own, other = Fleet(name='Own', city='Fixture'), Fleet(name='Other', city='Fixture')
+    user = User(fleet=own, email='binding@example.test', full_name='Operator', role='fleet_operator')
+    foreign = Driver(fleet=other, driver_code='FOREIGN-DRIVER', full_name='Other driver')
+    db_session.add_all([user, foreign]); db_session.commit()
+    payload = {'RegNo': 'OWN-VEHICLE', 'driverID': foreign.driver_code, 'eventTime': datetime.utcnow().isoformat(),
+               'soc': 50, 'BatteryVoltage': 52, 'current': 3, 'Speed': 20, 'soH': 95, 'maxTemp': 30}
+    with pytest.raises(HTTPException) as exc:
+        (ingest_evify_payloads_bulk(db_session, [payload], user=user) if bulk else ingest_evify_payload(db_session, payload, user=user))
+    assert exc.value.status_code == 403

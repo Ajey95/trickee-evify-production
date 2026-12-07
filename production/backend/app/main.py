@@ -61,6 +61,7 @@ def health():
         "status": "ok",
         "model": "V4.1",
         "model_ready": ai_engine.ready,
+        "model_authorization_configured": settings.supervisor_model_cadence_seconds is not None,
         "seq_len": SEQ_LEN,
         "feature_count": len(FEATURE_COLS),
         "delta_soc_input": False,

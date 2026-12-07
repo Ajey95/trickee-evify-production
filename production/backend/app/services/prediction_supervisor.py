@@ -9,8 +9,8 @@ from datetime import datetime, timedelta, timezone
 import math
 from time import perf_counter
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import bindparam, select
+from sqlalchemy.orm import Session, aliased
 
 from app.config import get_settings
 from app.models import MobileLocationPoint, Prediction, Telemetry, Vehicle
@@ -23,6 +23,29 @@ MODEL_FIELDS = ('soc', 'current', 'battery_voltage', 'soh', 'power', 'speed', 'i
                 'cycle_count', 'cell_imbalance_mv', 'wh_throughput', 'r_internal_mohm',
                 'voltage_sag_v', 'power_density', 'minute_of_day', 'day_of_week')
 CORE_FIELDS = ('soc', 'current', 'battery_voltage', 'speed', 'temp_max', 'soh')
+
+
+# Reuse statement shapes, never their results. Every execution reads current DB state.
+_VEHICLE_ID = bindparam("supervised_vehicle_id")
+_CACHED = aliased(Prediction)
+_LATEST_PREDICTION_ID = (select(Prediction.id).where(Prediction.vehicle_id == _VEHICLE_ID)
+                         .order_by(Prediction.predicted_at.desc()).limit(1).correlate(None).scalar_subquery())
+_VEHICLE_SNAPSHOT = (select(Vehicle.id, Vehicle.safety_hold_reason, Vehicle.safety_hold_at,
+    Vehicle.safety_reviewed_at, Vehicle.safety_revision, Vehicle.battery_capacity_kwh, Vehicle.max_range_km,
+    Vehicle.is_active, Vehicle.deleted_at, _CACHED.id.label("cached_id"), _CACHED.predicted_at.label("cached_at"),
+    _CACHED.input_quality.label("cached_quality"), _CACHED.predicted_range_km.label("cached_range"),
+    _CACHED.predicted_next_soc.label("cached_soc"))
+    .outerjoin(_CACHED, _CACHED.id == _LATEST_PREDICTION_ID).where(Vehicle.id == _VEHICLE_ID))
+_WINDOW_SNAPSHOT = (select(*(getattr(Telemetry, field) for field in (*MODEL_FIELDS, 'id', 'recorded_at', 'input_quality', 'lat', 'lng')))
+    .where(Telemetry.vehicle_id == _VEHICLE_ID).order_by(Telemetry.recorded_at.desc()).limit(20))
+_SAFETY_SNAPSHOT = select(Vehicle.safety_hold_reason, Vehicle.safety_reviewed_at, Vehicle.safety_revision,
+    Vehicle.is_active, Vehicle.deleted_at).where(Vehicle.id == _VEHICLE_ID)
+_GPS_SNAPSHOT = (select(MobileLocationPoint.lat, MobileLocationPoint.lng, MobileLocationPoint.accuracy_m,
+    MobileLocationPoint.source, MobileLocationPoint.tracking_state, MobileLocationPoint.captured_at)
+    .where(MobileLocationPoint.vehicle_id == _VEHICLE_ID,
+           MobileLocationPoint.captured_at >= bindparam("anchor_at"),
+           MobileLocationPoint.captured_at <= bindparam("gps_cutoff"))
+    .order_by(MobileLocationPoint.captured_at).limit(257))
 
 
 def utcnow():
@@ -99,8 +122,7 @@ def guard_decision(result, *, now=None, elapsed_ms=0):
 def recheck_vehicle_safety(db, result, *, now=None):
     if result.get("mode") not in {"verified", "estimated"} or not result.get("vehicle_id"):
         return result
-    current = db.execute(select(Vehicle.safety_hold_reason, Vehicle.safety_reviewed_at, Vehicle.safety_revision, Vehicle.is_active, Vehicle.deleted_at)
-                         .where(Vehicle.id == result["vehicle_id"])).first()
+    current = db.execute(_SAFETY_SNAPSHOT, {"supervised_vehicle_id": result["vehicle_id"]}).first()
     reason = None
     if current is None or current.deleted_at is not None or not current.is_active:
         reason = "vehicle_unavailable"
@@ -144,10 +166,8 @@ def _gps_fallback(db, vehicle, rows, now, result):
             and finite(vehicle.max_range_km) and vehicle.max_range_km > 0):
         result['reason_codes'].append('invalid_vehicle_specs')
         return result
-    points = (db.query(MobileLocationPoint).filter(MobileLocationPoint.vehicle_id == vehicle.id,
-              MobileLocationPoint.captured_at >= anchor.recorded_at,
-              MobileLocationPoint.captured_at <= now+timedelta(seconds=settings.supervisor_clock_skew_seconds))
-              .order_by(MobileLocationPoint.captured_at).limit(257).all())
+    points = db.execute(_GPS_SNAPSHOT, {"supervised_vehicle_id": vehicle.id, "anchor_at": anchor.recorded_at,
+        "gps_cutoff": now+timedelta(seconds=settings.supervisor_clock_skew_seconds)}).all()
     if len(points) < 2 or len(points) > 256:
         result['reason_codes'].append('insufficient_or_excess_gps_coverage')
         return result
@@ -186,23 +206,19 @@ def _gps_fallback(db, vehicle, rows, now, result):
     return result
 
 
-def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None):
+def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None, _defer_recheck=False):
     from app.services.decision_latency import decision_latency
     started = perf_counter()
     now = timestamp(now) if now else utcnow()
     settings = get_settings()
     original_id = vehicle.id
-    vehicle = db.execute(select(Vehicle.id, Vehicle.safety_hold_reason, Vehicle.safety_hold_at,
-                                Vehicle.safety_reviewed_at, Vehicle.safety_revision, Vehicle.battery_capacity_kwh, Vehicle.max_range_km,
-                                Vehicle.is_active, Vehicle.deleted_at).where(Vehicle.id == original_id)).first()
+    vehicle = db.execute(_VEHICLE_SNAPSHOT, {"supervised_vehicle_id": original_id}).first()
     if vehicle is None or vehicle.deleted_at is not None or not vehicle.is_active:
         from types import SimpleNamespace
         return _base(SimpleNamespace(id=original_id), now, ["vehicle_unavailable"])
     # Read only the window contract, not full ORM entities/relationships. This is
     # also immune to a request Session returning an older identity-map snapshot.
-    columns = [getattr(Telemetry, field) for field in (*MODEL_FIELDS, 'id', 'recorded_at', 'input_quality', 'lat', 'lng')]
-    rows = list(reversed(db.execute(select(*columns).where(Telemetry.vehicle_id == vehicle.id)
-                         .order_by(Telemetry.recorded_at.desc()).limit(20)).all()))
+    rows = list(reversed(db.execute(_WINDOW_SNAPSHOT, {"supervised_vehicle_id": vehicle.id}).all()))
     reasons = validate_window(rows[-20:], now=now)
     result = _base(vehicle, now, reasons)
     result["safety_revision"] = vehicle.safety_revision
@@ -213,8 +229,10 @@ def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None):
     if recent_fault:
         result.update(mode='fault', reason_codes=['battery_fault_requires_review'])
     elif not reasons:
-        prediction = (db.query(Prediction).filter(Prediction.vehicle_id == vehicle.id)
-                      .order_by(Prediction.predicted_at.desc()).first())
+        from types import SimpleNamespace
+        prediction = SimpleNamespace(id=vehicle.cached_id, predicted_at=vehicle.cached_at,
+            input_quality=vehicle.cached_quality, predicted_range_km=vehicle.cached_range,
+            predicted_next_soc=vehicle.cached_soc) if vehicle.cached_id else None
         quality = prediction.input_quality if prediction else None
         if not prediction or not quality or quality.get('policy_version') != POLICY_VERSION:
             result['reason_codes'].append('no_verified_prediction')
@@ -245,7 +263,8 @@ def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None):
         unsafe = {'future_telemetry', 'implausible_soc_transition', 'implausible_model_input'}
         if not unsafe.intersection(result['reason_codes']):
             result = _gps_fallback(db, vehicle, rows, now, result)
-    result = recheck_vehicle_safety(db, result, now=now)
+    if not _defer_recheck:
+        result = recheck_vehicle_safety(db, result, now=now)
     elapsed_ms = (perf_counter()-started)*1000
     decision_latency.observe('supervisor', elapsed_ms)
     result['latency_ms'] = round(elapsed_ms, 3)

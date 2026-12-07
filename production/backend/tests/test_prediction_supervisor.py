@@ -204,3 +204,13 @@ def test_clearance_cannot_erase_new_fault_committed_during_review(db_session, mo
         predictions.clear_safety_hold(vehicle.id, payload, db_session, user)
     assert exc.value.status_code == 409
     assert db_session.execute(text('SELECT safety_hold_reason FROM vehicles WHERE id=:id'), {'id': vehicle.id}).scalar() == 'hot_battery'
+
+
+def test_broken_model_asset_does_not_prevent_fallback_service_start(monkeypatch):
+    from app.services.ai_engine import AiEngine
+    def broken_asset(self):
+        raise RuntimeError('Invalid checkpoint fixture')
+    monkeypatch.setattr(AiEngine, 'load', broken_asset)
+    engine = AiEngine()
+    assert engine.ready is False
+    assert engine.model is None
