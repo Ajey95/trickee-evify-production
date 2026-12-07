@@ -39,7 +39,7 @@ _REDIS_KEY_PREFIX = "trickee:external-context"
 logger = logging.getLogger(__name__)
 
 
-def request_google_json(
+def _request_google_json(
     url: str,
     *,
     payload: dict[str, Any],
@@ -533,7 +533,7 @@ class ExternalContextService:
         url = "https://places.googleapis.com/v1/places:searchNearby"
         if for_pricing:
             headers["X-Goog-FieldMask"] += ",places.formattedAddress,places.businessStatus"
-            data = request_google_json(
+            data = _request_google_json(
                 url,
                 payload=payload,
                 headers=headers,
@@ -559,9 +559,12 @@ class ExternalContextService:
             ):
                 continue
             display = place.get("displayName") or {}
+            name = display.get("text")
+            if not for_pricing:
+                name = name or "EV charging station"
             chargers.append(
                 {
-                    "name": display.get("text") or "EV charging station",
+                    "name": name,
                     "lat": place_lat,
                     "lng": place_lng,
                     "distance_m": int(haversine_km(lat, lng, float(place_lat), float(place_lng)) * 1000),
