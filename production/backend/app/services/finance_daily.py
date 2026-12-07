@@ -12,7 +12,6 @@ from app.models.finance import (
 )
 from app.models.finance_economics import (
     FinanceTripStatement,
-    FinanceExpense,
     FinanceDayCoverage,
 )
 from app.services.finance_access import assert_finance_asset
@@ -20,7 +19,7 @@ from app.services.finance_energy import dec, money
 from app.services.finance_economics import statement_dict, expense_dict
 
 
-from app.services.charging_projection import charging_rows, consumption_estimate
+from app.services.charging_projection import purchase_snapshot, consumption_estimate
 
 
 def latest(rows, key):
@@ -54,19 +53,13 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
         .all(),
         lambda r: (r.source, r.ride_id),
     )
-    expenses = latest(
-        db.query(FinanceExpense)
-        .filter_by(partner_id=scope.partner_id, asset_id=asset.id)
-        .all(),
-        lambda r: (r.owner_key, r.entry_id),
-    )
     coverages = latest(
         db.query(FinanceDayCoverage)
         .filter_by(partner_id=scope.partner_id, asset_id=asset.id)
         .all(),
         lambda r: (r.owner_key, r.local_date, r.currency),
     )
-    receipts = charging_rows(db, scope, asset, driver_id)
+    receipts, expenses = purchase_snapshot(db, scope, asset, driver_id, start_date, end_date)
     charging_sessions = []
     buckets = {}
     trips = []
@@ -273,7 +266,7 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
             ):
                 old_bucket = bucket(owner, day, currency)
                 old_bucket["charging_stop_count"] += 1
-    for expense in expenses.values():
+    for expense in expenses:
         if (
             expense.is_void
             or (driver_id and expense.owner_key != driver_id)

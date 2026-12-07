@@ -112,6 +112,8 @@ def select_tariff(db, partner, day, location, currency, tariff_id):
             if location["place_id"] == rate["station_place_id"]:
                 exact.append(row)
             continue
+        if location["place_id"]:
+            continue  # A geofence cannot establish the identity of a selected station.
         # A named stop supplies station evidence. Do not replace that identity
         # with an unrelated reviewed business just because their fences overlap.
         name = location.get("station_name")

@@ -1,7 +1,7 @@
 """Read immutable purchase revisions once per asset for day and trip projections."""
 
 from datetime import timedelta
-from sqlalchemy import func
+from sqlalchemy import func, null, select, union_all
 from app.models import FinanceChargingCost, MobileChargingSession
 from app.services.finance_charging import (
     receipt_view,
@@ -10,49 +10,72 @@ from app.services.finance_charging import (
     initial_receipt,
 )
 from app.models.finance import FinancePartner
+from app.models.finance_economics import FinanceExpense
 from app.services.finance_energy import dec, money
 
 
-def charging_rows(db, scope, asset, driver_id=None):
-    c = FinanceChargingCost
-    query = db.query(c.session_id, func.max(c.revision).label("revision")).filter_by(
-        partner_id=scope.partner_id, asset_id=asset.id
-    )
-    if driver_id:
-        query = query.filter_by(driver_id=driver_id, user_id=scope.user_id)
-    latest = query.group_by(c.session_id).subquery()
-    rows = (
-        db.query(c, MobileChargingSession)
-        .join(
-            latest,
-            (latest.c.session_id == c.session_id) & (latest.c.revision == c.revision),
+def purchase_snapshot(db, scope, asset, driver_id, start_date, end_date):
+    """Read effective expense and receipt revisions at the same database instant."""
+    cost, expense, charge = FinanceChargingCost, FinanceExpense, MobileChargingSession
+    cost_revisions = select(
+        cost.id,
+        cost.session_id,
+        func.row_number()
+        .over(partition_by=cost.session_id, order_by=cost.revision.desc())
+        .label("rank"),
+    ).where(cost.partner_id == scope.partner_id, cost.asset_id == asset.id)
+    expense_revisions = select(
+        expense.id,
+        expense.local_date,
+        func.row_number()
+        .over(
+            partition_by=(expense.owner_key, expense.entry_id),
+            order_by=expense.revision.desc(),
         )
-        .join(MobileChargingSession, MobileChargingSession.id == c.session_id)
-        .filter(c.partner_id == scope.partner_id, c.asset_id == asset.id)
-        .order_by(MobileChargingSession.ended_at, c.session_id)
-        .all()
-    )
+        .label("rank"),
+    ).where(expense.partner_id == scope.partner_id, expense.asset_id == asset.id)
     historical = historical_charges(db, scope.partner_id, asset.id)
     if driver_id:
+        cost_revisions = cost_revisions.where(
+            cost.driver_id == driver_id, cost.user_id == scope.user_id
+        )
+        expense_revisions = expense_revisions.where(expense.owner_key == driver_id)
         historical = historical.filter(
-            MobileChargingSession.driver_id == driver_id,
-            MobileChargingSession.user_id == scope.user_id,
+            charge.driver_id == driver_id, charge.user_id == scope.user_id
         )
-    partner = db.get(FinancePartner, scope.partner_id)
-    rows.extend(
-        (initial_receipt(partner, asset.id, charge), charge) for charge in historical
+    costs, expenses = cost_revisions.subquery(), expense_revisions.subquery()
+    # A compound SELECT takes one statement snapshot even at PostgreSQL's
+    # READ COMMITTED isolation. The virtual historical receipt is included in
+    # that same snapshot, including when its first payment is being recorded.
+    refs = union_all(
+        select(
+            costs.c.id.label("cost_id"),
+            costs.c.session_id.label("session_id"),
+            null().label("expense_id"),
+        ).where(costs.c.rank == 1),
+        select(null(), null(), expenses.c.id).where(
+            expenses.c.rank == 1, expenses.c.local_date.between(start_date, end_date)
+        ),
+        historical.with_entities(null(), charge.id, null()).statement,
+    ).subquery()
+    statement = (
+        select(cost, charge, expense)
+        .select_from(refs)
+        .outerjoin(cost, cost.id == refs.c.cost_id)
+        .outerjoin(charge, charge.id == refs.c.session_id)
+        .outerjoin(expense, expense.id == refs.c.expense_id)
     )
-    rows.sort(key=lambda pair: (pair[1].ended_at, pair[1].id))
-    return [
-        (
-            row,
-            charge,
-            receipt_view(
-                row, scope.is_admin or bool(driver_id and enrolled(asset, charge))
-            ),
-        )
-        for row, charge in rows
-    ]
+    partner = db.get(FinancePartner, scope.partner_id)
+    receipts, payments = [], []
+    for row, session, payment in db.execute(statement):
+        if payment is not None:
+            payments.append(payment)
+        else:
+            row = row or initial_receipt(partner, asset.id, session)
+            can_edit = scope.is_admin or bool(driver_id and enrolled(asset, session))
+            receipts.append((row, session, receipt_view(row, can_edit)))
+    receipts.sort(key=lambda entry: (entry[1].ended_at, entry[1].id))
+    return receipts, payments
 
 
 def consumption_estimate(receipts, trip, currency, consumed):

@@ -105,7 +105,9 @@ class ChargingCostView(Strict):
     estimated_amount: float | None
     currency: Currency
     energy_kwh: float | None
-    energy_source: str | None
+    energy_source: (
+        Literal["driver_reported", "charging_telemetry", "battery_capacity_soc"] | None
+    )
     unit_price_per_kwh: float | None
     session_fee: float | None
     charging_efficiency: float | None

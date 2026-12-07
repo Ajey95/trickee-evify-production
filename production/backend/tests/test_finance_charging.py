@@ -803,6 +803,14 @@ def test_voided_payment_entry_can_be_relinked_without_double_count(e):
 def test_openapi_publishes_charging_receipt_wire_contract(e):
     schema = e.client.app.openapi()
     path = "/api/v1/mobile/finance/economics/charging/{session_id}"
+    energy_source = schema["components"]["schemas"]["ChargingCostView"]["properties"][
+        "energy_source"
+    ]
+    assert any(
+        set(option.get("enum", []))
+        == {"driver_reported", "charging_telemetry", "battery_capacity_soc"}
+        for option in energy_source["anyOf"]
+    )
     for method in ("get", "post"):
         response = schema["paths"][path][method]["responses"]["200"]["content"][
             "application/json"
@@ -811,3 +819,246 @@ def test_openapi_publishes_charging_receipt_wire_contract(e):
         assert {"$ref": "#/components/schemas/ChargingCostView"} in model["properties"][
             "data"
         ]["anyOf"]
+
+
+@pytest.mark.parametrize("transition", ["payment", "void"])
+def test_review_daily_snapshot_is_coherent_during_payment_change(e, transition):
+    from sqlalchemy import event
+    from app.models import User
+    from app.schemas.finance_charging import ChargingCostCommand
+    from app.schemas.finance_economics import ExpenseCommand
+    from app.services.finance_charging import record_charging
+    from app.services.finance_economics import driver_scope, record_expense
+
+    data(tariff(e))
+    sid = finish(e)
+    asset_id, user_id = e.asset.id, e.user.id
+    original = receipt(e, sid)
+    if transition == "void":
+        manual = data(
+            edit(
+                e,
+                sid,
+                original["revision"],
+                "manual",
+                "paid",
+                amount=19,
+                note="Receipt",
+            )
+        )
+    committed = []
+
+    def interleave(state):
+        result = state.invoke_statement()
+        if (
+            not state.is_select
+            or committed
+            or "FROM finance_expenses" not in str(state.statement)
+        ):
+            return result
+        frozen = (
+            result.freeze()
+        )  # Materialize this read before transitioning on another Session.
+        with database.SessionLocal() as writer:
+            user = writer.get(User, user_id)
+            scope = driver_scope(writer, user, asset_id, write=True)
+            if transition == "payment":
+                record_charging(
+                    writer,
+                    scope,
+                    sid,
+                    ChargingCostCommand(
+                        asset_id=asset_id,
+                        expected_revision=original["revision"],
+                        action_id="concurrent",
+                        mode="manual",
+                        amount=19,
+                        note="Receipt",
+                    ),
+                    user,
+                )
+            else:
+                record_expense(
+                    writer,
+                    scope,
+                    ExpenseCommand(
+                        asset_id=asset_id,
+                        charging_session_id=sid,
+                        entry_id=manual["linked_expense_id"],
+                        expected_revision=1,
+                        action_id="void",
+                        is_void=True,
+                        local_date=original["local_date"],
+                        currency="INR",
+                        category="charging",
+                        amount=19,
+                        note="Duplicate",
+                    ),
+                    user,
+                    user.driver_id,
+                )
+            writer.commit()
+            committed.append(True)
+        return frozen()
+
+    event.listen(e.db, "do_orm_execute", interleave, retval=True)
+    try:
+        snapshot = summary(e)
+    finally:
+        event.remove(e.db, "do_orm_execute", interleave)
+    assert committed
+    view = snapshot["charging_sessions"][0]
+    day = snapshot["daily"][0]
+    assert (
+        view["status"],
+        view["amount"],
+        day["charging_cash_paid"],
+        day["charging_estimated_cost"],
+        day["charging_cost_total"],
+        len(day["expenses"]),
+    ) in {("manual", 19, 19, 0, 19, 1), ("estimated", 24, 0, 24, 24, 0)}
+    assert receipt(e, sid)["status"] == (
+        "manual" if transition == "payment" else "estimated"
+    )
+
+
+def test_review_unmatched_place_id_does_not_inherit_geofence(e):
+    data(tariff(e))
+    sid = finish(
+        e, start_fields=dict(lat=21, lng=72, charger_place_id="other-business")
+    )
+    view = receipt(e, sid)
+    assert view["status"] == "unavailable" and view["amount"] is None
+    assert (
+        view["location"]["place_id"] == "other-business" and view["tariff_id"] is None
+    )
+
+
+def test_review_new_manual_payment_after_relink_of_generated_entry(e):
+    data(tariff(e))
+    first, second = finish(e), finish(e)
+    manual = data(
+        edit(
+            e,
+            first,
+            receipt(e, first)["revision"],
+            "manual",
+            "first",
+            amount=19,
+            note="Receipt one",
+        )
+    )
+    entry = manual["linked_expense_id"]
+    body = dict(
+        asset_id=e.asset.id,
+        entry_id=entry,
+        charging_session_id=first,
+        local_date=manual["local_date"],
+        category="charging",
+        amount=19,
+        expected_revision=1,
+        action_id="void",
+        is_void=True,
+    )
+    data(e.client.post(MOBILE + "/expenses", json=body))
+    data(
+        e.client.post(
+            MOBILE + "/expenses",
+            json=body
+            | dict(
+                charging_session_id=second,
+                expected_revision=2,
+                action_id="relink",
+                is_void=False,
+            ),
+        )
+    )
+    revision = receipt(e, first)["revision"]
+
+    def pay_again():
+        return data(
+            edit(
+                e,
+                first,
+                revision,
+                "manual",
+                "new-payment",
+                amount=12,
+                note="Receipt two",
+            )
+        )
+
+    fresh = pay_again()
+    assert fresh["linked_expense_id"] != entry and pay_again() == fresh
+    assert receipt(e, second)["linked_expense_id"] == entry
+    assert summary(e)["daily"][0]["charging_cost_total"] == 31
+
+
+@pytest.mark.parametrize("replacement_rate", [False, True])
+def test_review_corrected_location_requires_applicable_efficiency(e, replacement_rate):
+    data(tariff(e))
+    if replacement_rate:
+        data(
+            tariff(
+                e,
+                action_id="yard",
+                name="Private yard",
+                latitude=23,
+                longitude=75,
+                charging_efficiency=0.5,
+            )
+        )
+    sid = finish(e)
+    fixed = data(
+        edit(
+            e,
+            sid,
+            receipt(e, sid)["revision"],
+            "manual",
+            "moved",
+            amount=10,
+            charged_kwh=2,
+            latitude=23,
+            longitude=75,
+            station_name="Private yard",
+            note="Actual metered yard",
+        )
+    )
+    assert fixed["amount"] == 10 and fixed["estimated_amount"] == 24
+    expected_efficiency = 0.5 if replacement_rate else None
+    assert fixed["charging_efficiency"] == expected_efficiency
+    data(
+        statement(
+            e,
+            dict(
+                asset_id=e.asset.id,
+                action_id="work",
+                expected_revision=0,
+                mode="manual",
+                amount=100,
+                energy_kwh=1,
+            ),
+        )
+    )
+    complete(e)
+    day = summary(e)["daily"][0]
+    assert day["charging_cash_paid"] == 10 and day["charging_cost_total"] == 10
+    assert day["energy_cost"] == (10 if replacement_rate else None)
+    assert day["net"] == (90 if replacement_rate else None)
+    data(
+        e.client.post(
+            MOBILE + "/expenses",
+            json=dict(
+                asset_id=e.asset.id,
+                entry_id=fixed["linked_expense_id"],
+                action_id="change",
+                expected_revision=1,
+                charging_session_id=sid,
+                local_date=fixed["local_date"],
+                category="charging",
+                amount=12,
+            ),
+        )
+    )
+    assert receipt(e, sid)["charging_efficiency"] == expected_efficiency
+    assert summary(e)["daily"][0]["energy_cost"] == (12 if replacement_rate else None)

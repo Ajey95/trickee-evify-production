@@ -1,6 +1,7 @@
 """Charging receipt lifecycle. Every writer takes partner then asset locks."""
 
 from datetime import timezone
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
 from app.models import (
@@ -137,22 +138,57 @@ def historical_charges(db, partner_id, asset_id):
     )
 
 
+def pricing_inputs_changed(basis, inputs):
+    location = basis["location"]
+    return (
+        inputs.get("currency", "INR") != basis["currency"]
+        or any(
+            inputs.get(key) != location.get(field)
+            for key, field in (
+                ("latitude", "latitude"),
+                ("longitude", "longitude"),
+                ("station_place_id", "place_id"),
+            )
+        )
+        or bool(
+            inputs.get("station_name")
+            and inputs["station_name"] != location.get("station_name")
+        )
+        or bool(
+            inputs.get("tariff_id") and inputs["tariff_id"] != basis.get("tariff_id")
+        )
+    )
+
+
+def manual_pricing_basis(db, partner, asset, charge, row, inputs):
+    previous = (row.payment or {}).get("pricing_basis") or row.basis
+    if pricing_inputs_changed(previous, inputs):
+        return estimate(db, partner, asset, charge, row.local_date, inputs)
+    return previous
+
+
 def receipt_view(row, can_edit=False):
     basis = row.basis.copy()
     amount = basis["estimated_amount"] if row.status == "estimated" else None
     payment = row.payment or {}
     if row.status == "manual":
         amount = payment["amount"]
-        basis.update(source="manual", currency=payment["currency"], reason=None)
-        amended = location_view(row.inputs)
-        if any(
-            amended[k] != basis["location"].get(k)
-            for k in ("latitude", "longitude", "place_id")
-        ) or (
-            amended["station_name"]
-            and amended["station_name"] != basis["location"].get("station_name")
-        ):
-            basis["location"] = amended
+        effective = payment.get("pricing_basis")
+        if effective is None:
+            # Earlier revisions may have changed financial location without
+            # snapshotting new evidence. Never attribute the old rate to it.
+            effective = (
+                empty_basis(row.inputs, None)
+                if pricing_inputs_changed(row.basis, row.inputs)
+                else row.basis
+            )
+        basis = {
+            **effective,
+            "estimated_amount": row.basis["estimated_amount"],
+            "currency": payment["currency"],
+            "source": "manual",
+            "reason": None,
+        }
         if payment.get("charged_kwh") is not None:
             basis.update(
                 energy_kwh=payment["charged_kwh"], energy_source="driver_reported"
@@ -265,13 +301,14 @@ def expense_link(db, scope, asset, user, owner, command, previous):
     return row
 
 
-def payment_snapshot(expense, charged_kwh=None):
+def payment_snapshot(expense, charged_kwh=None, pricing_basis=None):
     return dict(
         entry_id=expense.entry_id,
         revision=expense.revision,
         amount=float(expense.amount),
         currency=expense.currency,
         charged_kwh=charged_kwh,
+        pricing_basis=pricing_basis,
     )
 
 
@@ -281,7 +318,10 @@ def apply_linked_expense(db, row, expense):
         return append_revision(
             db, row, status=status, note=expense.note, user_id=expense.created_by
         )
-    snapshot = payment_snapshot(expense, (row.payment or {}).get("charged_kwh"))
+    previous = row.payment or {}
+    snapshot = payment_snapshot(
+        expense, previous.get("charged_kwh"), previous.get("pricing_basis")
+    )
     return append_revision(
         db,
         row,
@@ -424,21 +464,9 @@ def record_charging(db, scope, sid, command, user):
         ):
             raise HTTPException(422, "Keep the currency of the original estimate")
         payment = row.payment or {}
-        # Reusing a voided stable entry needs its latest expense revision.
-        entry_id = payment.get("entry_id", "charge-" + sid)
-        previous = (
-            db.query(FinanceExpense)
-            .filter_by(
-                partner_id=scope.partner_id,
-                asset_id=asset.id,
-                owner_key=row.driver_id,
-                entry_id=entry_id,
-            )
-            .order_by(FinanceExpense.revision.desc())
-            .first()
-        )
-        if previous and previous.charging_session_id != sid:
-            raise HTTPException(409, "This expense identifier is already in use")
+        # Active payments keep their entry. A later payment gets a new entry
+        # even if an earlier one has since been voided or moved to another charge.
+        entry_id = payment["entry_id"] if payment else "charge-" + str(uuid4())
         expense_command = ExpenseCommand(
             asset_id=asset.id,
             charging_session_id=sid,
@@ -448,7 +476,7 @@ def record_charging(db, scope, sid, command, user):
             amount=command.amount,
             note=command.note,
             entry_id=entry_id,
-            expected_revision=previous.revision if previous else 0,
+            expected_revision=payment.get("revision", 0),
             action_id="charge-" + digest([user.id, command.action_id])[:64],
         )
         expense = record_expense(
@@ -459,7 +487,16 @@ def record_charging(db, scope, sid, command, user):
             row,
             status="manual",
             payment=payment_snapshot(
-                db.get(FinanceExpense, expense["id"]), inputs.get("charged_kwh")
+                db.get(FinanceExpense, expense["id"]),
+                inputs.get("charged_kwh"),
+                manual_pricing_basis(
+                    db,
+                    db.get(FinancePartner, scope.partner_id),
+                    asset,
+                    charge,
+                    row,
+                    inputs,
+                ),
             ),
             inputs=inputs,
             **kwargs,
