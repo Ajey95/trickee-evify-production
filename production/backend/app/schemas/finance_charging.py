@@ -110,6 +110,7 @@ class ChargingCostView(Strict):
     status: Literal["pending", "unavailable", "estimated", "manual", "excluded"]
     amount: float | None
     estimated_amount: float | None
+    estimated_currency: Currency | None = None
     currency: Currency
     energy_kwh: float | None
     energy_source: (

@@ -1525,3 +1525,347 @@ def test_review_replay_distinguishes_omitted_currency_from_explicit_default(
     assert data(e.client.post(url, json=request | first_values)) == first
     assert e.client.post(url, json=request | changed_values).status_code == 409
     assert receipt(e, sid)["revision"] == first["revision"]
+
+
+def admin_cost(e, sid, revision, mode, action, **fields):
+    e.current[0] = e.admin
+    return e.client.post(
+        f"/api/v1/admin/finance/economics/charging/{sid}",
+        json=dict(
+            partner_id=e.partner.id,
+            asset_id=e.asset.id,
+            action_id=action,
+            expected_revision=revision,
+            mode=mode,
+            **fields,
+        ),
+    )
+
+
+def admin_void(e, paid):
+    e.current[0] = e.admin
+    return data(
+        e.client.post(
+            "/api/v1/admin/finance/economics/expenses",
+            json={
+                "partner_id": e.partner.id,
+                "asset_id": e.asset.id,
+                "owner_key": e.driver.id,
+                "entry_id": paid["linked_expense_id"],
+                "charging_session_id": paid["session_id"],
+                "expected_revision": 1,
+                "action_id": "void-payment",
+                "is_void": True,
+                "local_date": paid["local_date"],
+                "currency": paid["currency"],
+                "category": "charging",
+                "amount": paid["amount"],
+                "note": "Payment refunded",
+            },
+        )
+    )
+
+
+def test_final_original_amount_currency_and_note_survive_all_decisions(e):
+    data(tariff(e))
+    data(
+        tariff(e, action_id="usd", currency="USD", unit_price_per_kwh=2, session_fee=1)
+    )
+    sid = finish(e)
+    first = receipt(e, sid)
+    corrected = data(
+        edit(
+            e,
+            sid,
+            first["revision"],
+            "estimate",
+            "meter",
+            charged_kwh=3,
+            currency="USD",
+            note="USD meter invoice",
+        )
+    )
+    refreshed = data(edit(e, sid, corrected["revision"], "estimate", "refresh"))
+    unavailable = data(
+        edit(
+            e,
+            sid,
+            refreshed["revision"],
+            "estimate",
+            "clear-position",
+            latitude=None,
+            longitude=None,
+            note="Incorrect GPS",
+        )
+    )
+    excluded = data(
+        edit(e, sid, unavailable["revision"], "exclude", "exclude", note="Personal use")
+    )
+    paid = data(
+        edit(
+            e,
+            sid,
+            excluded["revision"],
+            "manual",
+            "payment",
+            amount=9,
+            currency="USD",
+            note="Verified payment",
+        )
+    )
+    admin_void(e, paid)
+    voided = receipt_after_driver(e, sid)
+    assert corrected["amount"] == refreshed["amount"] == 7
+    assert refreshed["correction_note"] == "USD meter invoice"
+    assert unavailable["status"] == "unavailable"
+    assert voided["status"] == excluded["status"] == "excluded"
+    assert paid["amount"] == 9
+    for view in (first, corrected, refreshed, unavailable, excluded, paid, voided):
+        assert (view["estimated_amount"], view["estimated_currency"]) == (24, "INR")
+
+
+@pytest.mark.parametrize("with_frozen_rate", [True, False])
+def test_final_historical_manual_void_uses_only_applicable_frozen_evidence(
+    e, with_frozen_rate
+):
+    data(tariff(e))
+    sid = finish(
+        e,
+        start_fields={
+            "lat": 21 if with_frozen_rate else 20,
+            "lng": 72,
+            "soc_start": 10,
+        },
+        end_fields={"soc_end": 30},
+    )
+    first = receipt(e, sid)
+    e.asset.enrollment_active = False
+    e.db.get(Vehicle, e.trip.vehicle_id).battery_capacity_kwh = 50
+    e.db.commit()
+    correction = (
+        {"charged_kwh": None} if with_frozen_rate else {"latitude": 21, "longitude": 72}
+    )
+    paid = data(
+        admin_cost(
+            e,
+            sid,
+            first["revision"],
+            "manual",
+            "historical-payment",
+            amount=10,
+            note="Historical correction",
+            **correction,
+        )
+    )
+    admin_void(e, paid)
+    restored = receipt_after_driver(e, sid)
+    assert not restored["can_estimate"] and restored["amount"] is None
+    assert restored["status"] == "unavailable"
+    assert restored["estimated_amount"] == first["amount"]
+
+
+def test_final_replacement_account_cannot_read_original_linked_purchase_or_activity(e):
+    sid = finish(e)
+    paid = data(
+        admin_cost(
+            e,
+            sid,
+            receipt(e, sid)["revision"],
+            "manual",
+            "admin-payment",
+            amount=37,
+            note="Original account invoice",
+        )
+    )
+    e.current[0] = e.user
+    trip = data(
+        e.client.post(
+            "/api/v1/mobile/trips/start", json={"vehicle_id": e.trip.vehicle_id}
+        )
+    )
+    charge = data(
+        e.client.post(
+            "/api/v1/mobile/charging/start",
+            json={
+                "vehicle_id": e.trip.vehicle_id,
+                "location": {"lat": 21, "lng": 72},
+                "charger_name": "Original station",
+            },
+        )
+    )
+    e.outsider.driver_id = e.driver.id
+    e.db.commit()
+    e.current[0] = e.outsider
+    other = summary(e)
+    assert other["charging_sessions"] == [] and other["trips"] == []
+    assert not any(day["expenses"] for day in other["daily"])
+    me = data(e.client.get("/api/v1/mobile/me"))
+    assert me["active_trip"] is None and me["active_charging"] is None
+    assert (
+        e.client.get(
+            f"{MOBILE}/charging/{sid}", params={"asset_id": e.asset.id}
+        ).status_code
+        == 404
+    )
+    e.current[0] = e.user
+    own = summary(e)
+    assert own["daily"][0]["expenses"][0]["entry_id"] == paid["linked_expense_id"]
+    assert own["daily"][0]["charging_cash_paid"] == 37 and len(own["trips"]) == 1
+    me = data(e.client.get("/api/v1/mobile/me"))
+    assert (
+        me["active_trip"]["id"] == trip["id"]
+        and me["active_charging"]["id"] == charge["id"]
+    )
+
+
+def test_final_recording_rejects_inactive_trip_and_projection_ignores_stale_link(e):
+    data(tariff(e))
+    e.current[0] = e.user
+    late = e.trip.ended_at + timedelta(days=1)
+    response = e.client.post(
+        "/api/v1/mobile/charging/start",
+        json={
+            "started_at": late.isoformat(),
+            "trip_session_id": e.trip.id,
+            "vehicle_id": e.trip.vehicle_id,
+        },
+    )
+    assert response.status_code in {404, 409, 422}
+    finish(
+        e,
+        started=late,
+        start_fields={"lat": 21, "lng": 72, "trip_session_id": e.trip.id},
+    )
+    data(
+        statement(
+            e,
+            {
+                "asset_id": e.asset.id,
+                "action_id": "work",
+                "expected_revision": 0,
+                "mode": "manual",
+                "amount": 100,
+                "energy_kwh": 1,
+            },
+        )
+    )
+    assert summary(e)["daily"][0]["energy_cost"] is None
+    finish(
+        e,
+        started=e.trip.started_at + timedelta(minutes=3),
+        start_fields={"lat": 21, "lng": 72, "trip_session_id": e.trip.id},
+    )
+    assert summary(e)["daily"][0]["energy_cost"] == 15
+
+
+def test_final_downgrade_to_read_only_during_lookup_preserves_receipt(e, monkeypatch):
+    from app.models import User
+    from app.services import charging_price_lookup
+
+    sid = finish(e)
+    before = receipt(e, sid)
+
+    def downgrade(**kwargs):
+        with database.SessionLocal() as second:
+            second.get(User, e.admin.id).access_mode = "read_only"
+            second.commit()
+        return {"status": "unavailable", "reason": "No reviewed price"}
+
+    monkeypatch.setattr(charging_price_lookup, "lookup_charging_price", downgrade)
+    result = admin_cost(e, sid, before["revision"], "estimate", "downgraded")
+    assert result.status_code == 403
+    assert receipt_after_driver(e, sid)["revision"] == before["revision"]
+
+
+def test_final_legacy_cleared_receipt_recovers_first_amount_on_read_and_first_write(e):
+    from app.models import FinanceChargingCost
+
+    data(tariff(e))
+    data(tariff(e, action_id="usd", currency="USD", unit_price_per_kwh=2))
+    sid = finish(e)
+    corrected = data(
+        edit(
+            e,
+            sid,
+            receipt(e, sid)["revision"],
+            "estimate",
+            "usd-change",
+            currency="USD",
+            note="Paid in USD",
+        )
+    )
+    cleared = data(
+        edit(
+            e,
+            sid,
+            corrected["revision"],
+            "estimate",
+            "loc-clear",
+            latitude=None,
+            longitude=None,
+            note="Wrong location",
+        )
+    )
+    # Model the pre-lineage JSON shape, which only stored the latest estimate.
+    for row in e.db.query(FinanceChargingCost).filter_by(session_id=sid):
+        row.basis = {
+            key: value
+            for key, value in row.basis.items()
+            if not key.startswith("original_estimated_")
+        }
+    e.db.commit()
+    original_read = receipt(e, sid)
+    assert original_read["amount"] is None and original_read["currency"] == "USD"
+    paid = data(
+        edit(
+            e,
+            sid,
+            cleared["revision"],
+            "manual",
+            "legacy-payment",
+            currency="USD",
+            amount=6,
+            note="Original payment slip",
+        )
+    )
+    for view in (original_read, paid):
+        assert (view["estimated_amount"], view["estimated_currency"]) == (24, "INR")
+
+
+def test_final_historical_meter_correction_keeps_frozen_rate_even_after_retirement(e):
+    published = data(tariff(e))
+    sid = finish(e)
+    initial = receipt(e, sid)
+    e.asset.enrollment_active = False
+    e.db.commit()
+    e.current[0] = e.admin
+    data(
+        e.client.post(
+            TARIFFS + "/" + published["id"] + "/retire",
+            json={
+                "partner_id": e.partner.id,
+                "action_id": "retire-rate",
+                "note": "Rate retired",
+            },
+        )
+    )
+    paid = data(
+        admin_cost(
+            e,
+            sid,
+            initial["revision"],
+            "manual",
+            "meter-revision",
+            amount=28,
+            charged_kwh=3,
+            note="Verified historical meter",
+        )
+    )
+    admin_void(e, paid)
+    restored = receipt_after_driver(e, sid)
+    assert restored["status"] == "estimated" and not restored["can_estimate"]
+    assert (
+        restored["amount"],
+        restored["estimated_amount"],
+        restored["tariff_id"],
+    ) == (34, 24, published["id"])

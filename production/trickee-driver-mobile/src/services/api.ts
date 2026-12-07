@@ -402,6 +402,7 @@ export const api = {
       location?: {lat: number; lng: number};
       vehicle_id?: string;
       charger_name?: string;
+      started_at?: string;
       soc_start?: number;
       idempotency_key?: string;
     } = {},

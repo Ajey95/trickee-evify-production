@@ -27,6 +27,7 @@ def purchase_snapshot(db, scope, asset, driver_id, start_date, end_date):
     expense_revisions = select(
         expense.id,
         expense.local_date,
+        expense.charging_session_id,
         func.row_number()
         .over(
             partition_by=(expense.owner_key, expense.entry_id),
@@ -44,6 +45,22 @@ def purchase_snapshot(db, scope, asset, driver_id, start_date, end_date):
             charge.driver_id == driver_id, charge.user_id == scope.user_id
         )
     costs, expenses = cost_revisions.subquery(), expense_revisions.subquery()
+    visible_expenses = select(null(), null(), expenses.c.id).where(
+        expenses.c.rank == 1, expenses.c.local_date.between(start_date, end_date)
+    )
+    if driver_id:
+        # Apply ownership to the latest revision, including admin-authored
+        # payments. An entry can be voided and relinked to another session.
+        visible_expenses = visible_expenses.where(
+            expenses.c.charging_session_id.is_(None)
+            | select(charge.id)
+            .where(
+                charge.id == expenses.c.charging_session_id,
+                charge.user_id == scope.user_id,
+                charge.driver_id == driver_id,
+            )
+            .exists()
+        )
     # A compound SELECT takes one statement snapshot even at PostgreSQL's
     # READ COMMITTED isolation. The virtual historical receipt is included in
     # that same snapshot, including when its first payment is being recorded.
@@ -53,9 +70,7 @@ def purchase_snapshot(db, scope, asset, driver_id, start_date, end_date):
             costs.c.session_id.label("session_id"),
             null().label("expense_id"),
         ).where(costs.c.rank == 1),
-        select(null(), null(), expenses.c.id).where(
-            expenses.c.rank == 1, expenses.c.local_date.between(start_date, end_date)
-        ),
+        visible_expenses,
         historical.with_entities(null(), charge.id, null()).statement,
     ).subquery()
     statement = (
@@ -97,7 +112,11 @@ def consumption_estimate(receipts, trip, currency, consumed):
             or not view["charging_efficiency"]
         ):
             continue
-        if charge.trip_session_id == trip.id:
+        if (
+            charge.trip_session_id == trip.id
+            and trip.ended_at is not None
+            and trip.started_at <= charge.started_at <= trip.ended_at
+        ):
             linked = view
         elif trip.started_at - timedelta(days=7) <= charge.ended_at <= trip.started_at:
             prior = view

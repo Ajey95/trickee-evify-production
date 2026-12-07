@@ -28,6 +28,7 @@ export type ChargingCostView = {
   status: 'pending' | 'unavailable' | 'estimated' | 'manual' | 'excluded';
   amount: number | null;
   estimated_amount: number | null;
+  estimated_currency?: string | null;
   currency: string;
   energy_kwh: number | null;
   energy_source:

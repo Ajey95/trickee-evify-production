@@ -29,7 +29,7 @@ function ChargingReceipt({ receipt, driver }: { receipt: ChargingCost; driver?: 
     ["Fixed session fee", moneyText(receipt.session_fee, receipt.currency)],
     ["Charging efficiency", receipt.charging_efficiency == null ? "Unavailable" : `${Number((receipt.charging_efficiency * 100).toFixed(4))}%`],
     ["Amount source", sourceLabel],
-    ["Original automatic estimate", moneyText(receipt.estimated_amount, receipt.currency)],
+    ["Original automatic estimate", moneyText(receipt.estimated_amount, receipt.estimated_currency ?? receipt.currency)],
   ];
   return (
     <>

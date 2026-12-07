@@ -18,6 +18,7 @@ export type ChargingCost = {
   status: ChargingStatus;
   amount: number | null;
   estimated_amount: number | null;
+  estimated_currency?: string | null;
   currency: string;
   energy_kwh: number | null;
   energy_source: "driver_reported" | "battery_capacity_soc" | "charging_telemetry" | null;

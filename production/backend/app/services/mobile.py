@@ -78,8 +78,8 @@ def existing_by_idempotency(db: Session, model: type[T], idempotency_key: str | 
     return db.query(model).filter(model.idempotency_key == idempotency_key).first()
 
 
-def active_trip_for_driver(db: Session, driver_id: str, trip_session_id: str | None = None) -> MobileTripSession | None:
-    query = db.query(MobileTripSession).filter(MobileTripSession.driver_id == driver_id)
+def active_trip_for_driver(db: Session, driver_id: str, user_id: str, trip_session_id: str | None = None) -> MobileTripSession | None:
+    query = db.query(MobileTripSession).filter_by(driver_id=driver_id, user_id=user_id)
     if trip_session_id:
         trip = query.filter(MobileTripSession.id == trip_session_id).first()
         if not trip:
@@ -88,8 +88,8 @@ def active_trip_for_driver(db: Session, driver_id: str, trip_session_id: str | N
     return query.filter(MobileTripSession.status == "active").order_by(desc(MobileTripSession.started_at)).first()
 
 
-def active_wait_for_driver(db: Session, driver_id: str, wait_event_id: str | None = None) -> MobileWaitEvent | None:
-    query = db.query(MobileWaitEvent).filter(MobileWaitEvent.driver_id == driver_id)
+def active_wait_for_driver(db: Session, driver_id: str, user_id: str, wait_event_id: str | None = None) -> MobileWaitEvent | None:
+    query = db.query(MobileWaitEvent).filter_by(driver_id=driver_id, user_id=user_id)
     if wait_event_id:
         row = query.filter(MobileWaitEvent.id == wait_event_id).first()
         if not row:
@@ -101,9 +101,10 @@ def active_wait_for_driver(db: Session, driver_id: str, wait_event_id: str | Non
 def active_charging_for_driver(
     db: Session,
     driver_id: str,
+    user_id: str,
     charging_session_id: str | None = None,
 ) -> MobileChargingSession | None:
-    query = db.query(MobileChargingSession).filter(MobileChargingSession.driver_id == driver_id)
+    query = db.query(MobileChargingSession).filter_by(driver_id=driver_id, user_id=user_id)
     if charging_session_id:
         row = query.filter(MobileChargingSession.id == charging_session_id).first()
         if not row:

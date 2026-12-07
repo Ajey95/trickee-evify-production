@@ -4,10 +4,15 @@ import {AuthProvider, useAuth} from '../src/context/AuthContext';
 import {LiveDataProvider, useLiveData} from '../src/context/LiveDataContext';
 import {api} from '../src/services/api';
 import {Features} from '../src/config';
+import {subscribeNativeQuickActions} from '../src/services/nativeQuickActions';
 import {startLiveMapSocket} from '../src/services/liveMapSocket';
 import {postForegroundLocation} from '../src/services/mobileLocation';
 
+const mockStartStorage = new Map();
 jest.mock('@react-native-async-storage/async-storage', () => ({
+  getItem: jest.fn(async key => mockStartStorage.get(key) ?? null),
+  setItem: jest.fn(async (key, value) => mockStartStorage.set(key, value)),
+  removeItem: jest.fn(async key => mockStartStorage.delete(key)),
   multiGet: jest.fn(async keys => keys.map(key => [key, null])),
   multiRemove: jest.fn(async () => {}),
 }));
@@ -37,12 +42,13 @@ jest.mock('../src/services/nativeQuickActions', () => ({
   consumePendingNativeQuickAction: jest.fn(async () => null),
   startNativeQuickAccessNotification: jest.fn(async () => {}),
   stopNativeQuickAccessNotification: jest.fn(),
-  subscribeNativeQuickActions: () => ({remove: jest.fn()}),
+  subscribeNativeQuickActions: jest.fn(() => ({remove: jest.fn()})),
 }));
 jest.mock('../src/services/api', () => ({
   api: {
     login: jest.fn(),
     mobileMe: jest.fn(),
+    startCharging: jest.fn(),
     mobileAlerts: jest.fn(async () => []),
   },
   ApiError: class extends Error {},
@@ -80,7 +86,10 @@ const fix = (lat, captured, driver = 'driver-1', vehicle = 'car-a') => ({
   captured_at: new Date(captured).toISOString(),
 });
 let current;
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockStartStorage.clear();
+});
 function Capture() {
   const auth = useAuth();
   const live = useLiveData();
@@ -127,6 +136,50 @@ describe('foreground fixes across live polls', () => {
     act(async () => {
       await current.auth.login('driver-a', 'test-password');
     });
+  test('a lost charging start response retries the same scoped action and captured evidence', async () => {
+    await signIn();
+    const completed = {
+      id: 'charge-a',
+      ended_at: new Date(origin + 1_000).toISOString(),
+    };
+    api.startCharging
+      .mockRejectedValueOnce(new TypeError('Lost response'))
+      .mockResolvedValue(completed);
+    const warning = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const [nativeAction] =
+        subscribeNativeQuickActions.mock.calls.slice(-1)[0];
+      await act(async () => nativeAction('charging'));
+      expect(warning).toHaveBeenCalledWith(
+        'Native quick action failed',
+        'Lost response',
+      );
+    } finally {
+      warning.mockRestore();
+    }
+    api.mobileMe.mockResolvedValue({
+      ...assigned('driver-1', 'car-a'),
+      active_trip: {id: 'another-trip', vehicle_id: 'car-a'},
+      latest_telemetry: {
+        driver_id: 'driver-1',
+        vehicle_id: 'car-a',
+        lat: 12,
+        lng: 72,
+        soc: 50,
+        recorded_at: new Date(origin + 14_000).toISOString(),
+      },
+    });
+    await poll(15_000);
+    expect(current.live.getChargingEvidence('car-a').location).toEqual({
+      lat: 12,
+      lng: 72,
+    });
+    expect(await current.live.startCharging()).toEqual(completed);
+    const [first, retry] = api.startCharging.mock.calls;
+    expect(first[1].idempotency_key).toBeTruthy();
+    expect(first[1].started_at).toBe(new Date(origin).toISOString());
+    expect(retry).toEqual(first);
+  });
   const socketPoint = (driver, car, lat, time) => ({
     driver_id: driver,
     vehicle_id: car,

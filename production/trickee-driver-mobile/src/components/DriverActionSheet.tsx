@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {Colors} from '../constants/Colors';
-import {api, ApiError} from '../services/api';
+import {api} from '../services/api';
 import {useAuth} from '../context/AuthContext';
 import {useLiveData} from '../context/LiveDataContext';
 import type {IssueType,MobileTripSession} from '../services/types';
@@ -35,7 +35,8 @@ const key = (action: string) => `${action}-${Date.now()}`;
 
 const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
   const {token, user, sessionKey, isCurrentSession} = useAuth();
-  const {me, telemetry, refresh, getChargingEvidence} = useLiveData();
+  const {me, telemetry, refresh, getChargingEvidence, startCharging} =
+    useLiveData();
   const [busy, setBusy] = useState<string | null>(null);
   const [showIssues, setShowIssues] = useState(false);
   const [completedTrip,setCompletedTrip] = useState<MobileTripSession|null>(null);
@@ -62,7 +63,7 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
     } catch (err) {
       Alert.alert(
         'Action failed',
-        err instanceof ApiError ? err.message : 'Please try again.',
+        err instanceof Error ? err.message : 'Please try again.',
       );
     } finally {
       setBusy(null);
@@ -101,14 +102,7 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
         });
         setMeter(null);
       } else {
-        const evidence = getChargingEvidence(vehicleId);
-        await api.startCharging(token, {
-          trip_session_id: activeTrip?.id,
-          location: evidence.location,
-          vehicle_id: vehicleId,
-          soc_start: evidence.soc,
-          idempotency_key: key('charge-start'),
-        });
+        await startCharging();
       }
     });
   }

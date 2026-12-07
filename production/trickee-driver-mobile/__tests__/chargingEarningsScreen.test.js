@@ -297,3 +297,40 @@ test.each([
     }
   },
 );
+
+test.each(['estimated', 'unavailable'])(
+  'corrected %s receipts still show the original currency and amount',
+  async status => {
+    const {ChargingReceipt} = require('../src/components/ChargingReceipt');
+    const {Text} = require('react-native');
+    const {earningMoney} = require('../src/components/EarningsControls');
+    const [receipt] = result('car-a', 'alice', day, day, 'Depot').data
+      .charging_sessions;
+    let view;
+    await act(async () => {
+      view = create(
+        <ChargingReceipt
+          receipt={{
+            ...receipt,
+            currency: 'USD',
+            estimated_currency: 'INR',
+            status,
+            estimated_amount: 24,
+            amount: status === 'estimated' ? 3 : null,
+          }}
+          label="Depot"
+          userId="alice"
+          token="test"
+          pending={false}
+          isCurrent={() => true}
+          onChanged={() => {}}
+        />,
+      );
+    });
+    const lines = view.root
+      .findAllByType(Text)
+      .map(node => [].concat(node.props.children).join(''));
+    expect(lines).toContain('Original estimate ' + earningMoney(24, 'INR'));
+    await act(async () => view.unmount());
+  },
+);

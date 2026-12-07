@@ -186,7 +186,7 @@ test("finance rendering exposes receipt evidence and actual zero without admin c
   new Function("exports", "require", viewOutput)(view, (id) => modules[id] ?? requirePackage(id));
   const props = {
     sessions: [{
-      ...receipt, status: "manual", source: "manual", amount: 0, estimated_amount: 44,
+      ...receipt, status: "manual", source: "manual", amount: 0, estimated_amount: 44, estimated_currency: "USD",
       source_url: "https://operator.example/rates", source_checked_on: "2026-12-06",
       google_search_html: "<iframe src='https://provider.example/private'></iframe>",
       location: { station_name: "Reviewed station", latitude: 9.94, longitude: 76.26 },
@@ -197,7 +197,7 @@ test("finance rendering exposes receipt evidence and actual zero without admin c
   };
   const financeView = renderToStaticMarkup(React.createElement(view.ChargingReceiptList, { ...props, role: "finance_partner" }));
   assert.match(financeView, /Historical driver/);
-  assert.match(financeView, /Original automatic estimate<\/dt>[^<]*<dd[^>]*>INR 44/);
+  assert.match(financeView, /Original automatic estimate<\/dt>[^<]*<dd[^>]*>USD 44/);
   assert.match(financeView, /INR 0/);
   assert.match(financeView, /Current pricing evidence/);
   assert.match(financeView, /Receipt checked/);

@@ -7,7 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import {AppState} from 'react-native';
+import {Alert as DriverAlert, AppState} from 'react-native';
 import {
   Features,
   LIVE_POLL_INTERVAL_MS,
@@ -20,6 +20,7 @@ import {
 } from '../services/backgroundLocation';
 import {startLiveMapSocket, stopLiveMapSocket} from '../services/liveMapSocket';
 import {postForegroundLocation} from '../services/mobileLocation';
+import {submitChargingStart} from '../services/chargingStart';
 import {chargingEvidence, utcTime} from '../services/chargingEvidence';
 import {
   consumePendingNativeQuickAction,
@@ -32,6 +33,7 @@ import type {
   Alert,
   Driver,
   LiveMapVehiclePoint,
+  MobileChargingSession,
   MobileLocationPoint,
   MobileMe,
   Telemetry,
@@ -51,6 +53,7 @@ type LiveDataValue = {
   lastUpdated: number | null;
   refresh: () => Promise<void>;
   ackAlert: (alertId: string) => Promise<void>;
+  startCharging: () => Promise<MobileChargingSession | undefined>;
   getChargingEvidence: (
     vehicleId?: string | null,
     chargingStartedAt?: string | null,
@@ -488,6 +491,61 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
     [token, userId, sessionKey, isCurrentSession, logout, setUser],
   );
 
+  const startCharging = useCallback(async () => {
+    const raw = rawChargingContext.current;
+    if (
+      !token ||
+      !sessionKey ||
+      !raw ||
+      raw.key !== sessionKey ||
+      !isCurrentSession(sessionKey) ||
+      raw.mobile.active_charging
+    )
+      return;
+    const {driver, vehicle, active_trip, user: owner} = raw.mobile;
+    const vehicleId = vehicle?.id ?? active_trip?.vehicle_id ?? undefined;
+    const evidence = getChargingEvidence(vehicleId);
+    const isCurrent = () => {
+      const latest = rawChargingContext.current;
+      return (
+        isCurrentSession(sessionKey) &&
+        latest?.key === sessionKey &&
+        latest.mobile.user.id === owner.id &&
+        latest.mobile.driver.id === driver.id &&
+        (latest.mobile.vehicle?.id ??
+          latest.mobile.active_trip?.vehicle_id ??
+          undefined) === vehicleId &&
+        !latest.mobile.active_charging
+      );
+    };
+    try {
+      const result = await submitChargingStart(
+        token,
+        owner.id,
+        driver.id,
+        {
+          trip_session_id: active_trip?.id,
+          vehicle_id: vehicleId,
+          location: evidence.location,
+          soc_start: evidence.soc,
+        },
+        isCurrent,
+      );
+      if (result?.ended_at && isCurrent()) {
+        DriverAlert.alert(
+          'Earlier charge recovered',
+          'That charge has ended. Start again to record a new charge.',
+        );
+      }
+      return result;
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 409 && isCurrent()) {
+        await load('refresh');
+      }
+      throw error;
+    }
+  }, [token, sessionKey, getChargingEvidence, isCurrentSession, load]);
+
   const runNativeQuickAction = useCallback(
     async (action: NativeQuickAction) => {
       if (
@@ -547,14 +605,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
               idempotency_key: nativeActionKey('charge-end'),
             });
           } else {
-            const evidence = getChargingEvidence(vehicleId);
-            await api.startCharging(token, {
-              trip_session_id: activeTrip?.id,
-              location: evidence.location,
-              vehicle_id: vehicleId,
-              soc_start: evidence.soc,
-              idempotency_key: nativeActionKey('charge-start'),
-            });
+            await startCharging();
           }
         } else if (vehicleId) {
           await api.assistantMessage(token, {
@@ -575,7 +626,14 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         );
       }
     },
-    [token, sessionKey, isCurrentSession, load, getChargingEvidence],
+    [
+      token,
+      sessionKey,
+      isCurrentSession,
+      load,
+      getChargingEvidence,
+      startCharging,
+    ],
   );
 
   useEffect(() => {
@@ -697,6 +755,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
       lastUpdated,
       refresh,
       ackAlert,
+      startCharging,
       getChargingEvidence,
       telemetry:
         visibleMe?.latest_telemetry ?? visibleMe?.vehicle?.latest ?? null,
@@ -712,6 +771,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
       lastUpdated,
       refresh,
       ackAlert,
+      startCharging,
       getChargingEvidence,
     ],
   );

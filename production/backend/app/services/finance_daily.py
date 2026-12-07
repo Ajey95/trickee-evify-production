@@ -112,14 +112,14 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
             else None
         )
         owner = trip.driver_id if trip else "asset"
-        if driver_id and owner != driver_id:
+        if driver_id and (owner != driver_id or trip is None or trip.user_id != scope.user_id):
             continue
         statement = statements.get(job.id)
         calculation = statement.result if statement else {}
         bill = bills.get((job.source, job.ride_id)) if job.ride_id else None
         currency = bill.currency if bill else calculation.get("currency", "INR")
         if trip:
-            eligible_trips[trip.id] = (owner, currency, trip.user_id)
+            eligible_trips[trip.id] = (trip, currency)
         if bill:
             linked_bills.add((bill.source, bill.ride_id))
         day = local_day(job.completed_at)
@@ -255,16 +255,19 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
             .filter(MobileChargingSession.trip_session_id.in_(eligible_trips))
             .all()
         ):
-            owner, currency, trip_user = eligible_trips[charge.trip_session_id]
+            trip, currency = eligible_trips[charge.trip_session_id]
             day = local_day(charge.started_at)
             if (
                 charge.ended_at is None
                 and charge.id not in receipt_ids
-                and charge.driver_id == owner
-                and charge.user_id == trip_user
+                and charge.driver_id == trip.driver_id
+                and charge.user_id == trip.user_id
+                and charge.vehicle_id == trip.vehicle_id
+                and trip.ended_at is not None
+                and trip.started_at <= charge.started_at <= trip.ended_at
                 and start_date <= day <= end_date
             ):
-                old_bucket = bucket(owner, day, currency)
+                old_bucket = bucket(trip.driver_id, day, currency)
                 old_bucket["charging_stop_count"] += 1
     for expense in expenses:
         if (

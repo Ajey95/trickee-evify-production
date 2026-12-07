@@ -237,11 +237,19 @@ export function ChargingReceipt({
           ? ` · Checked ${receipt.source_checked_on}`
           : ''}
       </Text>
-      {receipt.estimated_amount != null && receipt.status !== 'estimated' && (
-        <Text style={s.subtitle}>
-          Original estimate {earningMoney(receipt.estimated_amount, currency)}
-        </Text>
-      )}
+      {receipt.estimated_amount != null &&
+        (receipt.status !== 'estimated' ||
+          receipt.estimated_amount !== receipt.amount ||
+          (receipt.estimated_currency ?? currency) !== currency ||
+          !!receipt.correction_note) && (
+          <Text style={s.subtitle}>
+            Original estimate{' '}
+            {earningMoney(
+              receipt.estimated_amount,
+              receipt.estimated_currency ?? currency,
+            )}
+          </Text>
+        )}
       {receipt.correction_note && (
         <Text style={s.small}>
           Correction reason · {receipt.correction_note}

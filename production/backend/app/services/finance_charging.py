@@ -4,6 +4,7 @@ from datetime import timezone
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
+from sqlalchemy.orm import object_session
 from app.models import (
     FinanceChargingCost,
     MobileChargingSession,
@@ -195,8 +196,30 @@ def checked_basis(basis, inputs):
     return basis
 
 
-def original_estimate_amount(basis):
-    return basis.get("original_estimated_amount", basis["estimated_amount"])
+def original_estimate(row):
+    basis = row.basis
+    if "original_estimated_currency" in basis:
+        return basis["original_estimated_amount"], basis["original_estimated_currency"]
+    # Reconstruct pre-lineage receipts from their immutable history, including
+    # receipts whose latest legacy correction erased or changed the estimate.
+    db = object_session(row)
+    if db is not None and row.revision > 1:
+        first = (
+            db.query(FinanceChargingCost)
+            .filter_by(
+                session_id=row.session_id,
+                partner_id=row.partner_id,
+                asset_id=row.asset_id,
+                status="estimated",
+            )
+            .filter(FinanceChargingCost.revision <= row.revision)
+            .order_by(FinanceChargingCost.revision)
+            .first()
+        )
+        if first is not None:
+            return first.basis["estimated_amount"], first.basis["currency"]
+    amount = basis.get("original_estimated_amount", basis["estimated_amount"])
+    return amount, basis["currency"] if amount is not None else None
 
 
 def manual_pricing_basis(db, partner, asset, charge, row, inputs):
@@ -205,8 +228,21 @@ def manual_pricing_basis(db, partner, asset, charge, row, inputs):
     if changed_inputs(row.inputs, inputs, pricing_fields) or pricing_inputs_changed(
         previous, inputs
     ):
+        if not enrolled(asset, charge):
+            return empty_basis(
+                inputs,
+                "No frozen tariff applies to the corrected location or currency.",
+            )
         return estimate(db, partner, asset, charge, row.local_date, inputs)
     if not meter_matches(previous, inputs):
+        if not enrolled(asset, charge):
+            # A supplied meter value needs no calibration. A cleared meter
+            # cannot be replaced by today's capacity or telemetry polarity.
+            quantity = inputs.get("charged_kwh")
+            return previous | {
+                "energy_kwh": quantity,
+                "energy_source": "driver_reported" if quantity is not None else None,
+            }
         quantity, source = purchased_energy(
             db, asset, charge, row.local_date, inputs, previous["charging_efficiency"]
         )
@@ -233,8 +269,11 @@ def receipt_view(row, can_edit=False, can_estimate=False):
         }
     elif status == "excluded":
         basis = checked_basis(basis, row.inputs) | {"reason": row.correction_note}
+    original_amount, original_currency = original_estimate(row)
     public_basis = {
-        key: value for key, value in basis.items() if key != "original_estimated_amount"
+        key: value
+        for key, value in basis.items()
+        if key not in {"original_estimated_amount", "original_estimated_currency"}
     }
     return public_basis | dict(
         session_id=row.session_id,
@@ -244,7 +283,8 @@ def receipt_view(row, can_edit=False, can_estimate=False):
         local_date=row.local_date.isoformat(),
         status=status,
         amount=amount,
-        estimated_amount=original_estimate_amount(row.basis),
+        estimated_amount=original_amount,
+        estimated_currency=original_currency,
         can_edit=can_edit,
         can_estimate=can_estimate,
         linked_expense_id=payment.get("entry_id"),
@@ -285,6 +325,17 @@ def append_revision(
     action_id=None,
     hashed=None,
 ):
+    basis = previous.basis if basis is None else basis
+    original_amount, original_currency = original_estimate(previous)
+    if original_amount is None and status == "estimated":
+        original_amount, original_currency = (
+            basis["estimated_amount"],
+            basis["currency"],
+        )
+    basis = basis | {
+        "original_estimated_amount": original_amount,
+        "original_estimated_currency": original_currency,
+    }
     row = FinanceChargingCost(
         partner_id=previous.partner_id,
         asset_id=previous.asset_id,
@@ -294,7 +345,7 @@ def append_revision(
         local_date=previous.local_date,
         revision=previous.revision + 1,
         status=status,
-        basis=previous.basis if basis is None else basis,
+        basis=basis,
         inputs=previous.inputs if inputs is None else inputs,
         payment=payment,
         correction_note=note,
@@ -320,6 +371,13 @@ def expense_link(db, scope, asset, user, owner, command, previous):
         session_id = session_id or previous.charging_session_id
     if not session_id:
         return None
+    if (
+        user.role == "driver"
+        and previous
+        and previous.charging_session_id
+        and previous.charging_session_id != session_id
+    ):
+        require_receipt(db, scope, asset.id, previous.charging_session_id, user)
     row = require_receipt(db, scope, asset.id, session_id, user)
     if user.role == "driver" and not enrolled(
         asset, db.get(MobileChargingSession, session_id)
@@ -338,7 +396,7 @@ def expense_link(db, scope, asset, user, owner, command, previous):
     if (
         row.payment
         or row.basis.get("tariff_id")
-        or original_estimate_amount(row.basis) is not None
+        or original_estimate(row)[0] is not None
     ) and command.currency != receipt_view(row)["currency"]:
         raise HTTPException(422, "Keep the currency of the charging receipt")
     if row.payment and row.payment["entry_id"] != command.entry_id:
@@ -390,16 +448,20 @@ def basis_after_void(row):
             estimated_amount=None,
             reason=pricing["reason"] or "Corrected charging cost needs review.",
         )
-    return (
-        pricing
-        | active
-        | {"original_estimated_amount": original_estimate_amount(row.basis)}
-    )
+    return pricing | active
 
 
 def apply_linked_expense(db, row, expense):
     if expense.is_void:
         basis = basis_after_void(row)
+        if basis["status"] == "pending" and not enrolled(
+            db.get(FinanceAsset, row.asset_id),
+            db.get(MobileChargingSession, row.session_id),
+        ):
+            basis = empty_basis(
+                row.inputs,
+                "No frozen estimate is available for this historical charge.",
+            )
         status = "excluded" if row.inputs.get("excluded") else basis["status"]
         return append_revision(
             db,
@@ -565,11 +627,18 @@ def record_charging(db, scope, sid, command, user):
             db, db.get(FinancePartner, scope.partner_id), row, inputs
         )
     asset = lock_financial_asset(db, scope, command.asset_id, user)
-    actor = db.query(User).filter_by(id=scope.user_id).populate_existing().first()
+    actor = (
+        db.query(User)
+        .filter_by(id=scope.user_id)
+        .with_for_update()
+        .populate_existing()
+        .first()
+    )
     expected_role = "trickee_admin" if scope.is_admin else "driver"
     if (
         not actor
         or actor.role != expected_role
+        or actor.access_mode == "read_only"
         or not actor.is_active
         or actor.deleted_at
     ):
@@ -586,14 +655,12 @@ def record_charging(db, scope, sid, command, user):
     check_revision(row, command.expected_revision)
     inputs = merged_inputs(row, command) if command.mode != "exclude" else row.inputs
     kwargs = dict(
-        note=command.note, user_id=user.id, action_id=command.action_id, hashed=hashed
+        note=command.note if has_charging_reason(command.note) else row.correction_note,
+        user_id=user.id,
+        action_id=command.action_id,
+        hashed=hashed,
     )
     if command.mode == "manual":
-        if (
-            original_estimate_amount(row.basis) is not None
-            and command.currency != row.basis["currency"]
-        ):
-            raise HTTPException(422, "Keep the currency of the original estimate")
         payment = row.payment or {}
         # Active payments keep their entry. A later payment gets a new entry
         # even if an earlier one has since been voided or moved to another charge.
