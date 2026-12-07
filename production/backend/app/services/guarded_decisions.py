@@ -31,6 +31,22 @@ def evidence(db, vehicle):
             'expires_at': utcnow().isoformat()+'Z'}
 
 
+def withdraw_route(result, state, *, status="guidance_unavailable"):
+    """Withdraw every consumer-visible approval, including nested display hints."""
+    result = {**result, "supervision": state, "decision_authorized": False,
+              "recommended_route": None, "fallback_route": None, "all_routes_infeasible": None,
+              "route_status": status, "nudge": {"message": "Current journey guidance is unavailable. Check the vehicle display."}}
+    def informational(route):
+        return {**route, "is_feasible": False, "decision_authorized": False,
+                "feasibility_reason": "Current journey guidance is unavailable."}
+    result["ranked_routes"] = [informational(route) for route in result.get("ranked_routes", [])]
+    if result.get("best_informational_route"):
+        result["best_informational_route"] = informational(result["best_informational_route"])
+    if result.get("legs"):
+        result["legs"] = [informational(route) for route in result["legs"]]
+    return result
+
+
 def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervision=None):
     started = perf_counter()
     state = supervision if supervision is not None else evidence(db, vehicle)
@@ -70,17 +86,16 @@ def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervis
     elapsed_ms = (perf_counter()-started)*1000
     result['supervision'] = guard_decision(recheck_vehicle_safety(db, result['supervision']), elapsed_ms=elapsed_ms)
     if not result['supervision']['can_authorize']:
-        result.update(recommended_route=None, fallback_route=None, decision_authorized=False)
-        result['nudge']['message'] = 'Current route guidance is unavailable. Check the vehicle display.'
-        for route in result['ranked_routes']:
-            route['is_feasible'] = False
+        result = withdraw_route(result, result['supervision'])
     decision_latency.observe('route', elapsed_ms)
     return result
 
 
 def guarded_itinerary(db, vehicle, *, pickup, destination=None, supervision=None):
     result = guarded_route_scores(db, vehicle, destination=pickup, supervision=supervision)
-    if not destination or not result["decision_authorized"]:
+    if not destination:
+        return withdraw_route(result, result["supervision"], status="delivery_leg_required")
+    if not result["decision_authorized"]:
         return result
     context = external_context.cached_decision_directions(pickup, destination)
     from app.services.prediction_supervisor import finite
@@ -97,8 +112,7 @@ def guarded_itinerary(db, vehicle, *, pickup, destination=None, supervision=None
     state = recheck_vehicle_safety(db, guard_decision(state))
     result["supervision"] = state
     if not valid or not state["can_authorize"]:
-        result.update(decision_authorized=False, recommended_route=None, route_status="itinerary_unavailable")
-        result["nudge"]["message"] = "The complete journey needs verification before continuing."
+        result = withdraw_route(result, state, status="itinerary_unavailable")
     return result
 
 
@@ -123,6 +137,6 @@ def guarded_charging_decision(db, vehicle, *, origin=None, destination=None, pic
     if not result['supervision']['can_authorize']:
         result.update(chosen_option='UNAVAILABLE', action='review_required', decision_authorized=False,
                       selected_charger=None, recommended_charger=None, message='Current charging guidance is unavailable. Check the vehicle display.')
-        result['route_recommendation'].update(decision_authorized=False, recommended_route=None)
+        result['route_recommendation'] = withdraw_route(result['route_recommendation'], result['supervision'])
     decision_latency.observe('charging', elapsed_ms)
     return result

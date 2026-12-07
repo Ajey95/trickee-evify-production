@@ -67,3 +67,12 @@ def test_first_hot_packet_latches_newly_created_vehicle(db_session):
     row, _ = ingest_evify_payload(db_session, {'RegNo': 'NEW-HOT', 'eventTime': datetime.utcnow().isoformat(),
         'soc': 50, 'BatteryVoltage': 52, 'current': 3, 'Speed': 0, 'soH': 95, 'maxTemp': 80})
     assert db_session.get(Vehicle, row.vehicle_id).safety_hold_reason == 'hot_battery'
+
+
+def test_future_packet_cannot_poison_latest_vehicle_window(db_session):
+    from datetime import timedelta
+    payload = {'RegNo': 'V1', 'eventTime': (datetime.utcnow()+timedelta(days=1)).isoformat(),
+               'soc': 50, 'BatteryVoltage': 52, 'current': 3, 'Speed': 20, 'soH': 95, 'maxTemp': 30}
+    with pytest.raises(HTTPException) as exc:
+        ingest_evify_payload(db_session, payload)
+    assert exc.value.status_code == 422

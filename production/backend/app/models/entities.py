@@ -223,6 +223,7 @@ class Vehicle(Base):
     max_range_km: Mapped[float] = mapped_column(Float, nullable=False, default=85.0)
     battery_chemistry: Mapped[str] = mapped_column(String(20), nullable=False, default="LFP")
     manufacture_year: Mapped[int] = mapped_column(Integer, nullable=False, default=2024)
+    safety_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
     safety_hold_reason: Mapped[str | None] = mapped_column(String(80), nullable=True)
     safety_hold_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     safety_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

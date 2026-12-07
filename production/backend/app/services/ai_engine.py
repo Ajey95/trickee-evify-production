@@ -7,7 +7,7 @@ import joblib
 import numpy as np
 import torch
 import torch.nn as nn
-from sqlalchemy import desc
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -166,6 +166,9 @@ class AiEngine:
                 f"found {len(clean_segment)}"
             )
 
+        safety = db.execute(select(Vehicle.safety_hold_reason, Vehicle.safety_revision).where(Vehicle.id == vehicle.id)).one()
+        if safety.safety_hold_reason:
+            raise ValueError("V4.1 input ineligible: active safety hold")
         window = clean_segment[-SEQ_LEN:]
         reasons = validate_window(window)
         if reasons:
@@ -210,7 +213,7 @@ class AiEngine:
             thermal_factor=range_now["thermal_factor"],
             aggression_factor=range_now["aggression_factor"],
             window_size=SEQ_LEN,
-            input_quality={"version": 1, "policy_version": POLICY_VERSION,
+            input_quality={"version": 1, "policy_version": POLICY_VERSION, "safety_revision": safety.safety_revision,
                            "sample_ids": [row.id for row in window],
                            "input_end_at": current.recorded_at.isoformat()},
         )

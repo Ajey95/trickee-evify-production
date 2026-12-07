@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import and_, desc, func
 from sqlalchemy.orm import Session
 
-from app.services.guarded_decisions import guarded_route_scores, guarded_charging_decision, evidence
+from app.services.guarded_decisions import guarded_route_scores, guarded_charging_decision, evidence, withdraw_route
 from app.services.decision_latency import decision_latency
 
 from app.models import Driver, NudgeEvent, Telemetry, User, Vehicle, WaitEvent
@@ -325,10 +325,10 @@ def live_driver_decision(
     from app.services.prediction_supervisor import recheck_vehicle_safety
     state = recheck_vehicle_safety(db, charging["supervision"])
     if not state["can_authorize"]:
-        route.update(decision_authorized=False, recommended_route=None, supervision=state)
-        route["nudge"]["message"] = "Current driving guidance is unavailable. Check the vehicle display."
+        route = withdraw_route(route, state)
         charging.update(decision_authorized=False, chosen_option="UNAVAILABLE", action="review_required", supervision=state,
                         message="Current driving guidance is unavailable. Check the vehicle display.")
+        charging["route_recommendation"] = withdraw_route(charging["route_recommendation"], state)
     message = route["nudge"]["message"] if route["decision_authorized"] else charging["message"]
     if persist_nudge:
         db.add(NudgeEvent(driver_id=driver.id, vehicle_id=vehicle.id if vehicle else None,

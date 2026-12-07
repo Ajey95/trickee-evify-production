@@ -182,3 +182,25 @@ def test_committed_fault_is_not_hidden_by_vehicle_identity_cache(db_session):
     result = supervisor.supervise_vehicle(db_session, vehicle, now=now)
     assert result['mode'] == 'fault'
     assert not result['can_authorize']
+
+
+def test_clearance_cannot_erase_new_fault_committed_during_review(db_session, monkeypatch):
+    from sqlalchemy import text
+    from fastapi import HTTPException
+    from app.routers import predictions
+    now, vehicle, _, _, _, user = seed_window(db_session)
+    vehicle.safety_hold_reason = 'reported_battery_fault'; vehicle.safety_hold_at = now-timedelta(seconds=5)
+    db_session.commit()
+    actual = predictions.validate_window
+    def validate(rows):
+        result = actual(rows)
+        with db_session.bind.begin() as connection:
+            connection.execute(text('UPDATE vehicles SET safety_hold_reason=:reason,safety_hold_at=:at WHERE id=:id'),
+                               {'reason': 'hot_battery', 'at': datetime.utcnow(), 'id': vehicle.id})
+        return result
+    monkeypatch.setattr(predictions, 'validate_window', validate)
+    payload = predictions.SafetyHoldReviewRequest(inspection_confirmed=True, review_note='Previously observed physical inspection evidence.')
+    with pytest.raises(HTTPException) as exc:
+        predictions.clear_safety_hold(vehicle.id, payload, db_session, user)
+    assert exc.value.status_code == 409
+    assert db_session.execute(text('SELECT safety_hold_reason FROM vehicles WHERE id=:id'), {'id': vehicle.id}).scalar() == 'hot_battery'

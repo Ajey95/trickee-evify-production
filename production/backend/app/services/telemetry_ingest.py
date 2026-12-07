@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, desc, func, tuple_
+from sqlalchemy import and_, desc, func, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -82,7 +82,7 @@ def ingest_evify_payload(
     if user and user.role == "fleet_operator" and vehicle.fleet_id != user.fleet_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Vehicle belongs to another fleet")
 
-    apply_validated_fault(vehicle, normalized)
+    apply_validated_fault(db, vehicle, normalized)
     driver_code = normalized.get("driver_code") or normalized["vehicle_code"]
     driver = _get_or_create_driver(db, vehicle.fleet_id, driver_code, vehicle_proxy=not bool(normalized.get("driver_code")))
     existing = (
@@ -221,7 +221,7 @@ def ingest_evify_payloads_bulk(
     created_by_key: dict[tuple[str, Any], Telemetry] = {}
     for normalized in sorted(normalized_rows, key=lambda row: (str(row["vehicle_code"]), row["recorded_at"])):
         vehicle = vehicles[str(normalized["vehicle_code"])]
-        apply_validated_fault(vehicle, normalized)
+        apply_validated_fault(db, vehicle, normalized)
         key = (vehicle.id, normalized["recorded_at"])
         existing = existing_by_key.get(key) or created_by_key.get(key)
         if existing:
@@ -280,14 +280,16 @@ def latch_reported_fault(db, payload, *, user=None):
         return
     if user and user.role != "trickee_admin" and vehicle.fleet_id != user.fleet_id:
         raise HTTPException(403, "Vehicle belongs to another fleet")
-    vehicle.safety_hold_reason = "reported_battery_fault" if fault else "hot_battery"
-    vehicle.safety_hold_at = utcnow()
+    db.execute(update(Vehicle).where(Vehicle.id == vehicle.id).values(
+        safety_hold_reason="reported_battery_fault" if fault else "hot_battery",
+        safety_hold_at=utcnow(), safety_revision=Vehicle.safety_revision+1), execution_options={"synchronize_session": False})
     db.commit()
 
 
-def apply_validated_fault(vehicle, normalized):
+def apply_validated_fault(db, vehicle, normalized):
     from app.services.prediction_supervisor import utcnow
     fault = normalized["input_quality"].get("bms_fault_active") is True
     if fault or normalized["temp_max"] >= get_settings().supervisor_hot_battery_c:
-        vehicle.safety_hold_reason = "reported_battery_fault" if fault else "hot_battery"
-        vehicle.safety_hold_at = utcnow()
+        db.execute(update(Vehicle).where(Vehicle.id == vehicle.id).values(
+            safety_hold_reason="reported_battery_fault" if fault else "hot_battery",
+            safety_hold_at=utcnow(), safety_revision=Vehicle.safety_revision+1), execution_options={"synchronize_session": False})

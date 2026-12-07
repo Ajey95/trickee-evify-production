@@ -37,7 +37,7 @@ def test_cold_context_returns_without_provider_or_fake_route(db_session, monkeyp
     result = decisions.guarded_route_scores(db_session, vehicle, origin={'lat': 21.17, 'lng': 72.83},
                                            destination={'lat': 21.19, 'lng': 72.85})
     assert result['recommended_route'] is None
-    assert result['route_status'] == 'context_unavailable'
+    assert result['route_status'] == 'context_unavailable', result
 
 
 def test_verified_route_uses_server_range_and_conservative_limit(db_session, monkeypatch):
@@ -275,3 +275,46 @@ def test_live_reply_withdraws_earlier_route_when_fault_arrives(db_session, monke
     assert not result['route_recommendation']['decision_authorized']
     assert result['supervision']['mode'] == 'fault'
     assert 'within the current' not in result['driver_nudge']['message']
+
+
+def test_pickup_without_delivery_leg_cannot_authorize_order(db_session, monkeypatch):
+    _, vehicle, *_ = seed_window(db_session)
+    monkeypatch.setattr(external_context, 'cached_decision_directions', lambda *a: {
+        'source': 'google_directions', 'distance_km': 1,
+        'expires_at': (datetime.utcnow()+timedelta(seconds=20)).isoformat()})
+    result = decisions.guarded_charging_decision(db_session, vehicle, pickup={'lat': 21.18, 'lng': 72.84})
+    assert not result['decision_authorized']
+    assert result['chosen_option'] == 'UNAVAILABLE'
+
+
+def test_late_fault_withdraws_all_nested_charging_guidance(db_session, monkeypatch):
+    from sqlalchemy import text
+    _, vehicle, *_ = seed_window(db_session)
+    monkeypatch.setattr(external_context, 'cached_decision_directions', lambda *a: {
+        'source': 'google_directions', 'distance_km': 1,
+        'expires_at': (datetime.utcnow()+timedelta(seconds=20)).isoformat()})
+    actual, calls = decisions.recheck_vehicle_safety, 0
+    def recheck(db, state):
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            with db.bind.begin() as connection:
+                connection.execute(text('UPDATE vehicles SET safety_hold_reason=:reason WHERE id=:id'),
+                                   {'reason': 'reported_battery_fault', 'id': vehicle.id})
+        return actual(db, state)
+    monkeypatch.setattr(decisions, 'recheck_vehicle_safety', recheck)
+    result = decisions.guarded_charging_decision(db_session, vehicle, destination={'lat': 21.19, 'lng': 72.85})
+    nested = result['route_recommendation']
+    assert nested['supervision']['mode'] == 'fault'
+    assert all(not route['is_feasible'] for route in nested['ranked_routes'])
+    assert 'within the current' not in nested['nudge']['message']
+
+
+def test_unknown_assistant_intent_cannot_invoke_llm_during_fault(db_session, monkeypatch):
+    from app.services.ai_features import assistant_answer
+    from app.services.ai import llm_client
+    _, vehicle, _, _, driver, user = seed_window(db_session)
+    vehicle.safety_hold_reason = 'reported_battery_fault'; db_session.commit()
+    monkeypatch.setattr(llm_client, 'compose', no_external)
+    result = assistant_answer(db_session, user, driver, vehicle, 'app', 'Should I accept another courier job?', None)
+    assert result['supervision']['mode'] == 'fault'

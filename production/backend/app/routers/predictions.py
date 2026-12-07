@@ -5,11 +5,11 @@ from app.services.decision_worker import run_decision
 
 from typing import Literal
 from pydantic import BaseModel, Field
-from app.models import SecurityEvent, Telemetry
+from app.models import SecurityEvent, Telemetry, Vehicle
 from app.services.prediction_supervisor import utcnow, validate_window
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import desc
+from sqlalchemy import desc, select, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -96,6 +96,10 @@ def clear_safety_hold(vehicle_id: str, payload: SafetyHoldReviewRequest,
     if current_user.role != "trickee_admin":
         raise HTTPException(403, "Safety review requires an administrator")
     vehicle = assert_vehicle_access(db, current_user, vehicle_id)
+    observed = db.execute(select(Vehicle.safety_hold_reason, Vehicle.safety_hold_at, Vehicle.safety_reviewed_at, Vehicle.safety_revision)
+                          .where(Vehicle.id == vehicle.id)).one()
+    if not observed.safety_hold_reason:
+        raise HTTPException(409, "No active safety hold")
     rows = list(reversed(db.query(Telemetry).filter(Telemetry.vehicle_id == vehicle.id)
                          .order_by(Telemetry.recorded_at.desc()).limit(20).all()))
     reasons = validate_window(rows)
@@ -103,9 +107,17 @@ def clear_safety_hold(vehicle_id: str, payload: SafetyHoldReviewRequest,
         raise HTTPException(409, "A complete fresh healthy window is required before clearance")
     if len(payload.review_note.strip()) < 15:
         raise HTTPException(422, "A meaningful review note is required")
-    previous = vehicle.safety_hold_reason
-    vehicle.safety_hold_reason = None
-    vehicle.safety_reviewed_at = utcnow()
+    previous = observed.safety_hold_reason
+    changed = db.execute(update(Vehicle).where(
+        Vehicle.id == vehicle.id, Vehicle.safety_revision == observed.safety_revision,
+        Vehicle.safety_hold_reason == observed.safety_hold_reason,
+        Vehicle.safety_hold_at == observed.safety_hold_at,
+        Vehicle.safety_reviewed_at == observed.safety_reviewed_at).values(
+            safety_hold_reason=None, safety_reviewed_at=utcnow(), safety_revision=Vehicle.safety_revision+1),
+            execution_options={"synchronize_session": False})
+    if changed.rowcount != 1:
+        db.rollback()
+        raise HTTPException(409, "Safety state changed during review; new inspection required")
     db.add(SecurityEvent(user_id=current_user.id, event_type="vehicle_safety_hold_cleared",
                          event_metadata={"vehicle_id": vehicle.id, "previous_reason": previous,
                                          "inspection_confirmed": True, "review_note": payload.review_note}))

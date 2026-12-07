@@ -360,6 +360,10 @@ def validate_core_inputs(payload: dict[str, Any]) -> dict[str, Any]:
 
         raise HTTPException(422, detail=str(exc)) from exc
 
+    from app.config import get_settings
+    from datetime import timedelta
+    if row["recorded_at"] > datetime.now(timezone.utc).replace(tzinfo=None)+timedelta(seconds=get_settings().supervisor_clock_skew_seconds):
+        raise HTTPException(422, detail={"reason": "future_source_timestamp"})
     limits = {"soc": (0, 100), "soh": (0, 100), "battery_voltage": (0.001, 2000),
 
               "current": (-150, 150), "speed": (0, 180), "temp_max": (-60, 150)}

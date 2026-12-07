@@ -99,13 +99,15 @@ def guard_decision(result, *, now=None, elapsed_ms=0):
 def recheck_vehicle_safety(db, result, *, now=None):
     if result.get("mode") not in {"verified", "estimated"} or not result.get("vehicle_id"):
         return result
-    current = db.execute(select(Vehicle.safety_hold_reason, Vehicle.safety_reviewed_at, Vehicle.is_active, Vehicle.deleted_at)
+    current = db.execute(select(Vehicle.safety_hold_reason, Vehicle.safety_reviewed_at, Vehicle.safety_revision, Vehicle.is_active, Vehicle.deleted_at)
                          .where(Vehicle.id == result["vehicle_id"])).first()
     reason = None
     if current is None or current.deleted_at is not None or not current.is_active:
         reason = "vehicle_unavailable"
     elif current.safety_hold_reason:
         reason = "battery_fault_requires_review"
+    elif current.safety_revision != result.get("safety_revision"):
+        reason = "safety_state_changed"
     elif (current.safety_reviewed_at.isoformat() if current.safety_reviewed_at else None) != result.get("safety_reviewed_at"):
         reason = "safety_review_changed"
     if reason:
@@ -191,7 +193,7 @@ def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None):
     settings = get_settings()
     original_id = vehicle.id
     vehicle = db.execute(select(Vehicle.id, Vehicle.safety_hold_reason, Vehicle.safety_hold_at,
-                                Vehicle.safety_reviewed_at, Vehicle.battery_capacity_kwh, Vehicle.max_range_km,
+                                Vehicle.safety_reviewed_at, Vehicle.safety_revision, Vehicle.battery_capacity_kwh, Vehicle.max_range_km,
                                 Vehicle.is_active, Vehicle.deleted_at).where(Vehicle.id == original_id)).first()
     if vehicle is None or vehicle.deleted_at is not None or not vehicle.is_active:
         from types import SimpleNamespace
@@ -203,6 +205,7 @@ def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None):
                          .order_by(Telemetry.recorded_at.desc()).limit(20)).all()))
     reasons = validate_window(rows[-20:], now=now)
     result = _base(vehicle, now, reasons)
+    result["safety_revision"] = vehicle.safety_revision
     result["safety_reviewed_at"] = vehicle.safety_reviewed_at.isoformat() if vehicle.safety_reviewed_at else None
     result["location"] = {"lat": rows[-1].lat, "lng": rows[-1].lng} if rows and finite(rows[-1].lat) and finite(rows[-1].lng) and -90 <= rows[-1].lat <= 90 and -180 <= rows[-1].lng <= 180 else None
     recent_fault = bool(vehicle.safety_hold_reason) or any((finite(row.temp_max) and row.temp_max >= settings.supervisor_hot_battery_c)
@@ -217,6 +220,8 @@ def supervise_vehicle(db: Session, vehicle: Vehicle, *, now=None):
             result['reason_codes'].append('no_verified_prediction')
         elif not -settings.supervisor_clock_skew_seconds <= (now-prediction.predicted_at).total_seconds() <= settings.supervisor_prediction_max_age_seconds:
             result['reason_codes'].append('stale_prediction')
+        elif quality.get('safety_revision', 0) != vehicle.safety_revision:
+            result['reason_codes'].append('prediction_safety_revision_mismatch')
         elif vehicle.safety_reviewed_at and prediction.predicted_at < vehicle.safety_reviewed_at:
             result['reason_codes'].append('prediction_predates_safety_review')
         elif quality.get('sample_ids') != [row.id for row in rows[-20:]]:

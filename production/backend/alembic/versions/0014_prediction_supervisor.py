@@ -14,6 +14,7 @@ OPTIONAL = {'charge_plug': sa.Boolean(), 'ignition_on': sa.Boolean(),
 
 
 def upgrade():
+    op.add_column("vehicles", sa.Column("safety_revision", sa.Integer(), nullable=False, server_default="0"))
     op.add_column("vehicles", sa.Column("safety_reviewed_at", sa.DateTime(), nullable=True))
     op.add_column("vehicles", sa.Column("safety_hold_reason", sa.String(80), nullable=True))
     op.add_column("vehicles", sa.Column("safety_hold_at", sa.DateTime(), nullable=True))
@@ -32,6 +33,7 @@ def downgrade():
     condition = ' OR '.join(f'{name} IS NULL' for name in OPTIONAL)
     if connection.execute(sa.text(f'SELECT COUNT(*) FROM telemetry WHERE {condition}')).scalar():
         raise RuntimeError('Rollback requires resolving nullable telemetry explicitly; no values were invented')
+    op.drop_column("vehicles", "safety_revision")
     op.drop_column("vehicles", "safety_reviewed_at")
     op.drop_column("vehicles", "safety_hold_at")
     op.drop_column("vehicles", "safety_hold_reason")
