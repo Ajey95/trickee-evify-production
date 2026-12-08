@@ -25,9 +25,12 @@ def _grant_options(c, login, schema):
     # Effective checks include PUBLIC, implicit ownership and column ACLs;
     # relacl alone misses SELECT(column) WITH GRANT OPTION.
     relations = c.scalar(text("""SELECT EXISTS(SELECT FROM pg_class x WHERE x.relnamespace=to_regnamespace(:s)
-      AND x.relkind IN ('r','p','v','m','f') AND (has_table_privilege(:r,x.oid,
+      AND CASE WHEN x.relkind='S' THEN has_sequence_privilege(:r,x.oid,
+      'USAGE WITH GRANT OPTION,SELECT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')
+      WHEN x.relkind IN ('r','p','v','m','f') THEN (has_table_privilege(:r,x.oid,
       'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,DELETE WITH GRANT OPTION,TRUNCATE WITH GRANT OPTION,REFERENCES WITH GRANT OPTION,TRIGGER WITH GRANT OPTION')
-      OR has_any_column_privilege(:r,x.oid,'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,REFERENCES WITH GRANT OPTION')))"""), {"s": schema, "r": login})
+      OR has_any_column_privilege(:r,x.oid,'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,REFERENCES WITH GRANT OPTION'))
+      ELSE false END)"""), {"s": schema, "r": login})
     routines = c.execute(text("""SELECT p.proname,oidvectortypes(p.proargtypes) args,p.proowner=current_user::regrole owned
       FROM pg_proc p WHERE p.pronamespace=to_regnamespace(:s) AND has_function_privilege(:r,p.oid,'EXECUTE WITH GRANT OPTION')"""), {"s": schema, "r": login}).all()
     return relations, routines

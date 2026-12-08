@@ -359,3 +359,41 @@ def test_legacy_reconcile_does_not_strip_unrelated_routine_grant_options(serving
         with pytest.raises(ValueError,match='grant|propagat|supported'):
             provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0018_finance_charging_costs',apply=True,reconcile_legacy=True)
         assert _acl_snapshot(c)==before
+
+
+@pytest.mark.parametrize('privilege',['USAGE','SELECT','UPDATE'])
+def test_sequence_grant_options_reject_atomically_then_cannot_propagate(serving,privilege):
+    from scripts.provision_serving import provision
+    owner,runtime,login=serving
+    schema=owner.url.query['options'].split('=',1)[1]
+    recipient,unrelated='delegate_'+uuid4().hex,'untouched_'+uuid4().hex
+    try:
+        with owner.begin() as c:
+            c.exec_driver_sql(f'CREATE ROLE {recipient} NOLOGIN')
+            c.exec_driver_sql(f'CREATE ROLE {unrelated} NOLOGIN')
+            # An allowed table's dependent sequence receives ordinary USAGE
+            # again on installation; that plain grant cannot remove old WGO.
+            c.exec_driver_sql('CREATE SEQUENCE serving_sequence_probe OWNED BY users.id')
+            c.exec_driver_sql(f'GRANT {privilege} ON SEQUENCE serving_sequence_probe TO {login} WITH GRANT OPTION')
+            c.exec_driver_sql(f'GRANT SELECT ON SEQUENCE serving_sequence_probe TO {unrelated}')
+            before=_acl_snapshot(c)
+            with pytest.raises(ValueError,match='grant|propagat'):
+                provision(c,login,expected_database=owner.url.database,expected_schema=schema,expected_head='0018_finance_charging_costs',apply=True)
+            assert _acl_snapshot(c)==before
+            provision(c,login,expected_database=owner.url.database,expected_schema=schema,expected_head='0018_finance_charging_costs',apply=True,reconcile_legacy=True)
+            assert not c.scalar(text("SELECT has_sequence_privilege(:r,'serving_sequence_probe','USAGE WITH GRANT OPTION,SELECT WITH GRANT OPTION,UPDATE WITH GRANT OPTION')"),{'r':login})
+            assert c.scalar(text("SELECT has_sequence_privilege(:r,'serving_sequence_probe','SELECT')"),{'r':unrelated})
+        with Session(runtime) as db:
+            assert db.scalar(text('SELECT current_user'))==login
+            assert db.scalar(text("SELECT nextval('serving_sequence_probe')"))==1
+            # PostgreSQL can warn instead of raising for an onward GRANT.
+            db.execute(text(f'GRANT ALL ON SEQUENCE serving_sequence_probe TO {recipient}'))
+            db.commit()
+        with owner.connect() as c:
+            assert not c.scalar(text("SELECT has_sequence_privilege(:r,'serving_sequence_probe','USAGE,SELECT,UPDATE')"),{'r':recipient})
+    finally:
+        with owner.begin() as c:
+            for name in (recipient,unrelated):
+                if c.scalar(text('SELECT EXISTS(SELECT FROM pg_roles WHERE rolname=:r)'),{'r':name}):
+                    c.exec_driver_sql(f'DROP OWNED BY {name}')
+                    c.exec_driver_sql(f'DROP ROLE {name}')
