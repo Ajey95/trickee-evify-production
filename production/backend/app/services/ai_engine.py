@@ -104,13 +104,7 @@ class AiEngine:
             self.ready = False
             return
 
-        try:
-            checkpoint = torch.load(settings.model_path, map_location="cpu", weights_only=True)
-        except Exception:
-            if settings.environment.lower() in {"production", "prod"}:
-                raise
-            logger.warning("Falling back to unsafe model artifact load for local development only")
-            checkpoint = torch.load(settings.model_path, map_location="cpu", weights_only=False)
+        checkpoint = torch.load(settings.model_path, map_location="cpu", weights_only=True)
         checkpoint_features = checkpoint.get("feature_columns")
         if checkpoint_features and list(checkpoint_features) != FEATURE_COLS:
             raise RuntimeError("V4.1 checkpoint feature order does not match backend FEATURE_COLS")

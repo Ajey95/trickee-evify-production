@@ -6,10 +6,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
-
+import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
@@ -55,12 +54,20 @@ def _workspace_access_error() -> HTTPException:
     )
 
 
-def _decode_trickee_token(token: str, settings) -> dict[str, Any] | None:
+def decode_local_token(token: str, settings, *, purpose: str | None) -> dict[str, Any] | None:
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        return payload if payload.get("sub") else None
-    except JWTError:
+        payload = jwt.decode(
+            token, settings.secret_key, algorithms=[settings.algorithm],
+            options={"require": ["exp", "sub"]},
+        )
+        return payload if payload["sub"] and payload.get("purpose") == purpose else None
+    except (jwt.PyJWTError, TypeError, ValueError, OverflowError):
+        # NumericDate claims with invalid JSON types must also fail closed.
         return None
+
+
+def _decode_trickee_token(token: str, settings) -> dict[str, Any] | None:
+    return decode_local_token(token, settings, purpose=None)
 
 
 def _provider_allowed(payload: dict[str, Any], settings) -> bool:
@@ -214,7 +221,7 @@ def _select_jwks_key(jwks: dict[str, Any], kid: str | None) -> dict[str, Any] | 
 def _decode_supabase_token(token: str, settings) -> dict[str, Any] | None:
     try:
         header = jwt.get_unverified_header(token)
-        alg = header.get("alg", "HS256")
+        alg = header.get("alg")
 
         if alg == "HS256" and settings.supabase_jwt_secret:
             issuer = _supabase_issuer(settings)
@@ -224,6 +231,7 @@ def _decode_supabase_token(token: str, settings) -> dict[str, Any] | None:
                 algorithms=["HS256"],
                 audience=settings.supabase_jwt_audience,
                 issuer=issuer,
+                options={"require": ["exp", "sub", "aud"]},
             )
 
         if alg not in _SUPABASE_ASYMMETRIC_ALGORITHMS:
@@ -243,22 +251,29 @@ def _decode_supabase_token(token: str, settings) -> dict[str, Any] | None:
             key = _select_jwks_key(jwks, kid)
 
         if key is None:
-            logger.warning("Supabase JWT key not found kid=%s", kid)
+            logger.warning("Supabase JWT key not found")
+            return None
+
+        verification_key = jwt.PyJWK.from_dict(key)
+        key_ops = key.get("key_ops", ["verify"])
+        if (
+            verification_key.algorithm_name != alg
+            or key.get("use", "sig") != "sig"
+            or not isinstance(key_ops, list)
+            or "verify" not in key_ops
+        ):
             return None
 
         return jwt.decode(
             token,
-            key,
+            verification_key,
             algorithms=[alg],
             audience=settings.supabase_jwt_audience,
             issuer=issuer,
+            options={"require": ["exp", "sub", "aud", "iss"]},
         )
     except Exception as exc:
-        logger.warning(
-            "Supabase JWT validation failed alg=%s error=%s",
-            locals().get("alg", "unknown"),
-            exc.__class__.__name__,
-        )
+        logger.warning("Supabase JWT validation failed: %s", exc.__class__.__name__)
         return None
 
 

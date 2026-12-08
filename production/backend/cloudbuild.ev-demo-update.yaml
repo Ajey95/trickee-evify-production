@@ -1,6 +1,6 @@
 steps:
   - name: gcr.io/cloud-builders/docker
-    args: [build, -f, Dockerfile.ev-demo-update, -t, 'asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/ev-supervisor-demo:cloud-load-v3', .]
+    args: [build, -t, 'asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/ev-supervisor-demo:cloud-load-v3', .]
 images:
   - 'asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/ev-supervisor-demo:cloud-load-v3'
 timeout: 1200s

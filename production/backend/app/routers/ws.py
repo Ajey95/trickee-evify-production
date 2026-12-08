@@ -5,12 +5,11 @@ import logging
 
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
-from jose import JWTError, jwt
-from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import SessionLocal
 from app.models import User
+from app.services.auth import decode_local_token
 from app.services.live_intelligence import live_map_context
 from app.services.ws_manager import LIVE_MAP_ROLES, ConnectionScope, manager
 
@@ -28,21 +27,12 @@ def _get_user_from_ticket(ticket: str) -> User | None:
     This is the WS-safe equivalent of ``get_current_user`` (which uses the
     Authorization header and cannot be used during a WebSocket handshake).
     """
-    settings = get_settings()
-    db: Session = SessionLocal()
-    try:
-        payload = jwt.decode(ticket, settings.secret_key, algorithms=[settings.algorithm])
-        user_id = payload.get("sub")
-        if not user_id or payload.get("purpose") != "ws_live_map":
-            return None
-        user = db.get(User, user_id)
-        if not _active_live_user(user):
-            return None
-        return user
-    except JWTError:
+    payload = decode_local_token(ticket, get_settings(), purpose="ws_live_map")
+    if payload is None:
         return None
-    finally:
-        db.close()
+    with SessionLocal() as db:
+        user = db.get(User, payload["sub"])
+        return user if _active_live_user(user) else None
 
 
 def _active_live_user(user: User | None) -> bool:
@@ -86,7 +76,15 @@ async def ws_live_map(ws: WebSocket, ticket: str = Query(...), driver_id: str | 
                 await ws.close(code=4001)
                 return
             await asyncio.wait_for(ws.send_json({"type": "live_map", "data": data}), timeout=1.0)
-            await asyncio.sleep(_PUSH_INTERVAL_SECONDS)
+            # Drain client heartbeats so transport backpressure cannot hide a close frame.
+            # The fixed deadline also keeps chatty clients from postponing the next snapshot.
+            try:
+                async with asyncio.timeout(_PUSH_INTERVAL_SECONDS):
+                    while True:
+                        if (await ws.receive())["type"] == "websocket.disconnect":
+                            return
+            except TimeoutError:
+                continue
     except HTTPException as exc:
         if exc.status_code in (403, 404):
             await ws.close(code=4003)

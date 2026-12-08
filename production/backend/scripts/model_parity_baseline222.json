@@ -1,0 +1,59 @@
+{
+  "purpose": "synthetic numeric runtime compatibility, not accuracy or load qualification",
+  "runtime": {
+    "python": "3.12.1",
+    "torch": "2.2.2+cpu",
+    "numpy": "1.26.4",
+    "sklearn": "1.6.1"
+  },
+  "feature_order": [
+    "soc",
+    "current",
+    "battery_voltage",
+    "soh",
+    "power",
+    "speed",
+    "ignstatus",
+    "allow_charging",
+    "regen_status",
+    "throttle_status",
+    "cell_temperature_01",
+    "temp_rise_rate",
+    "cycle_count",
+    "cell_imbalance_mv",
+    "wh_throughput",
+    "r_internal_mohm",
+    "voltage_sag_v",
+    "power_density",
+    "minute_of_day",
+    "day_of_week"
+  ],
+  "asset_sha256": {
+    "model": "019514c3ca688ff21b4410323e0a7d052b165fb7d3d008fec6240c2e2ac7b72b",
+    "scaler": "2881a055898dabd437daa7f573d5710665ca29cef26525e8dc8e5aab4810ed1f",
+    "y_scaler": "9b11dc54c6d1c168cb36d8a3434515dda931278bae904b3f3a78864ffa82c587"
+  },
+  "results": [
+    {
+      "center": 0.2,
+      "matrix_sha256": "5e05401caf1991a79e4d4abf05479ce8d0677681d5c562f8dd7b15e2287048be",
+      "scaled_output": 0.038622524589300156,
+      "soc_delta": 0.014718417078256607,
+      "single_run_ms_not_benchmark": 72.8495999937877
+    },
+    {
+      "center": 0.5,
+      "matrix_sha256": "db082d62bdb8f0dae5d76350a03f68163cfb2a2f0e1e162595bcd1a8639f87df",
+      "scaled_output": 0.06981503963470459,
+      "soc_delta": 0.03468162566423416,
+      "single_run_ms_not_benchmark": 2.623500069603324
+    },
+    {
+      "center": 0.8,
+      "matrix_sha256": "38141737ac955417fe028dce19a3964606804340ef1ba62df6008a3640fa2b43",
+      "scaled_output": 0.10573294758796692,
+      "soc_delta": 0.05766908824443817,
+      "single_run_ms_not_benchmark": 2.101499936543405
+    }
+  ]
+}
