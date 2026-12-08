@@ -59,7 +59,11 @@ def test_energy_priced_from_scoped_receipt_is_not_a_cash_payment(env, monkeypatc
     # leave an apparently complete day. The foreign amount must not be returned.
     from app.models import FinanceChargingCost
 
-    first = e.db.query(FinanceChargingCost).one()
+    first = (
+        e.db.query(FinanceChargingCost)
+        .order_by(FinanceChargingCost.revision.desc())
+        .first()
+    )
     e.db.add(
         FinanceChargingCost(
             partner_id=first.partner_id,
@@ -69,7 +73,7 @@ def test_energy_priced_from_scoped_receipt_is_not_a_cash_payment(env, monkeypatc
             user_id=e.outsider.id,
             local_date=day,
             status="manual",
-            revision=2,
+            revision=first.revision + 1,
             basis=first.basis,
             inputs=first.inputs,
             payment={"amount": "999", "currency": "INR"},
