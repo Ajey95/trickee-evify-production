@@ -10,12 +10,12 @@ The implementation branch is `codex/voice-pilot-integration` in the existing `.w
 
 ## Current evidence
 
-- Real merge `05a5275` preserved both histories. Follow-up safety fixes extend through `c062bfb`; independent scoped review is pending.
+- Real merge `05a5275` preserved both histories. Follow-up safety fixes extend through `c062bfb`; the integration cleared independent scoped review.
 - The full backend at `b4a6d24` passed 356 tests in the direct-pinned Python environment, including PostgreSQL upgrade paths, races, delayed commits and interrupted sends (6,880 warnings). Subsequent fixes passed covering suites of 160, 126 and 75 tests; these overlap and are not additive. Final full-runtime qualification, dependency remediation and warning triage remain open.
 - Earlier integration web and mobile runs passed 61 and 68 tests respectively, with mobile TypeScript passing. These do not qualify the future feature UI.
 - V4.1 model/scaler artifacts loaded with `weights_only=True`, Torch 2.2.2 CPU, scikit-learn 1.6.1 and NumPy 1.26.4. Synthetic numeric canaries establish runtime compatibility only.
 - The new forward-only migration head is `0020_supervisor_safety_hardening`. Rehearsals preserved populated finance corrections and supervisor fault state, and verified a fresh installation.
-- Dependency scans found vulnerable backend, web and mobile packages. Remediation is required before release. New planning/programme features, feature UI, realistic mixed load and production deployment remain pending.
+- Runtime hardening through `7a37507` passed 409 tests with eight native PostgreSQL cases and zero skips. Model/scaler/matrix hashes match; numeric drift is below the 1e-6 gate. Installed/upstream-mapped and Linux dependency audits found no advisories; image/OS scanning and deployed Linux execution remain pending. The runtime is under independent review. Web/mobile dependency remediation, new planning/programme features, feature UI, moving-route preparation, realistic mixed load and production deployment remain pending.
 
 Detailed transient reports and review state are in `.superpowers/sdd/2026-12-08-voice-pilot-integration/progress.md`. Durable qualification artifacts are being collected under `D:/codex-build/voice-pilot-qualification-20261208`. Public fixture provenance is in `docs/pilot-public-sources.json`.
 
@@ -26,4 +26,5 @@ Decision client latency targets are p90 at most 100 ms and p95 at most 200 ms un
 Preserve financial history and use forward repairs. Old finance vectorizers cannot consume new nullable telemetry: use the compatibility bridge, one migration job, uvicorn-only serving startup and drain incompatible instances before nullable admission. Qualify the isolated staging service's explicit server-role finance access without public or owner escalation. Deploy compatible backend APIs before the main push triggers the updated web UI.
 
 Real insurer underwriting, commercial reward fulfilment, carbon registry issuance/sales and physical BMS accuracy remain external activation gates. Demo workflows must remain labelled and cannot perform those real transactions.
+
 
