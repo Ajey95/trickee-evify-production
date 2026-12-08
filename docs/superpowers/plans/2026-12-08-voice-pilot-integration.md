@@ -40,6 +40,21 @@
 - [ ] Run full backend suite and migration graph checks; investigate failures without weakening safety or finance tests.
 - [ ] Commit merged source and focused fixes; report commits, exact contracts, commands/results and remaining concerns.
 
+### Task 6: Harden the backend release runtime before new domain features
+
+**Execution order:** after Task 1 review is clean, before Task 2. Added because the actual release dependency audit found vulnerable request parsing, JWT and model-runtime packages.
+
+**Files:** requirements/constraints or lock artifacts, production/backend/Dockerfile and directly affected build/runtime scripts, app/services/auth.py and app/routers/ws.py if JWT library changes, focused authentication/model/runtime tests. Preserve all existing endpoint and token contracts.
+
+**Interfaces:** Keep driver/admin/partner auth, issuer/audience/expiry/JWK validation, supervisor semantics, V4.1 feature order and model/scaler artifacts unchanged. Use a separate clean D:\codex-build release venv; retain baseline venv for comparison. No external deploy or main push during this task.
+
+- [ ] Read actual full baseline audit D:\codex-build\voice-pilot-qualification-20261208\backend-full-audit-before.json and exact runtime freeze; use official current package metadata to choose compatible patched pins. No blanket ignores, unsafe audit-force upgrade or unsupported transitive overrides.
+- [ ] Preserve/add meaningful auth regressions before changes: expired/malformed/wrong algorithm/issuer/audience, valid local tokens and WebSocket purpose, supported asymmetric JWK and missing/rotated keys. If replacing jose with the existing PyJWT dependency removes unused vulnerable native ECDSA, verify equivalent protections and update all direct consumers/tests.
+- [ ] Update runtime and CPU Torch Docker installation compatibly; pin release-critical transitive packages or produce a reproducible platform-aware lock/constraints artifact. Keep scikit-learn compatible with committed scalers. Upgrade vulnerable build installer separately from serving dependencies.
+- [ ] Compare deterministic V4.1 model/scaler artifact hashes and synthetic numeric outputs against D:\codex-build\voice-pilot-qualification-20261208\model-parity-baseline222.json using D:\codex-build\voice-pilot-model-parity.py. Require absolute delta tolerance <=0.000001 for the same matrices and record results; this is runtime compatibility, not physical accuracy.
+- [ ] Run full backend suite including isolated PostgreSQL migration/concurrency tests under the chosen clean release runtime; exercise actual uvicorn startup, authenticated HTTP and a real WebSocket exchange/reconnect to catch protocol incompatibility. Keep temporary servers bound to loopback.
+- [ ] Re-run full installed dependency audit and record resolved findings and any concrete unsupported/unreachable residual, never fabricate a clean scan. Commit source/pins and append exact commands, outcomes, release Python path, artifact parity and warnings to task-6-report.md; no secrets.
+
 ### Task 2: Financial goals, target kilometres and repayment forecast
 
 **Files:** New models/planning.py, schemas/planning.py, services/financial_planner.py, routers/planning.py, appended Alembic migration, models/__init__.py and main.py registrations; tests/test_financial_planning.py and API/concurrency cases.
@@ -89,3 +104,4 @@
 - [ ] Update PILOT_CONTEXT.md, built_implementation_and_remaining_work.md and daily_logger.md with implementation/provenance/test/cloud evidence and external gates.
 - [ ] Fetch remote, resolve drift, push/merge integrated changes to main without force or losing concurrent changes. Deploy compatible backend/migration/web and verify live revision, health, protected routes and isolated demo flows.
 - [ ] Deliver pilot entry points/accounts through existing secure mechanism, test matrix, deployed revision/digest, supported scope and exact remaining external activation steps.
+
