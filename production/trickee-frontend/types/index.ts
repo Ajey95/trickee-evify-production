@@ -108,15 +108,15 @@ export interface Route {
   route_id: string;
   route_name: string;
   distance_km: number;
-  avg_speed_kmh: number;
-  google_eta_min: number;
-  personalized_eta_min: number;
-  ev_kwh_used: number;
-  soc_end_pct: number;
-  range_remaining_km: number;
-  composite_score: number;
+  avg_speed_kmh?: number | null;
+  google_eta_min?: number | null;
+  personalized_eta_min?: number | null;
+  ev_kwh_used?: number | null;
+  soc_end_pct?: number | null;
+  range_remaining_km?: number | null;
+  composite_score?: number | null;
   is_ev_optimal: boolean;
-  is_feasible?: boolean;
+  is_feasible?: boolean | null;
   feasibility_reason?: string;
   soc_required_pct?: number;
   destination_charge_plan?: {
@@ -132,7 +132,7 @@ export interface Route {
   };
   charge_minutes_required?: number;
   top_up_soc_required_pct?: number;
-  stop_and_go_index: number;
+  stop_and_go_index?: number | null;
 }
 
 export interface Nudge {

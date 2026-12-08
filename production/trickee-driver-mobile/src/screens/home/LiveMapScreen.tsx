@@ -18,7 +18,10 @@ import {useLiveData} from '../../context/LiveDataContext';
 import {useAuth} from '../../context/AuthContext';
 import {api} from '../../services/api';
 import {DEFAULT_MAP_CENTER} from '../../config';
-import type {ChargerOption} from '../../services/types';
+import type {ChargerOption, ChargerRecommendation} from '../../services/types';
+import {useOperationalResponse} from '../../hooks/useOperationalResponse';
+import SupervisorNotice from '../../components/SupervisorNotice';
+import {observedSoc} from '../../services/observedTelemetry';
 
 const FilterPill: React.FC<{
   title: string;
@@ -84,24 +87,30 @@ const isFast = (c: ChargerOption) =>
 
 const LiveMapScreen: React.FC = () => {
   const {token} = useAuth();
-  const {me, telemetry, vehicle, driver, refreshing, refresh} = useLiveData();
+  const {me, telemetry, vehicle, driver, refreshing, refresh, supervision} =
+    useLiveData();
+  const driverId = driver?.id,
+    vehicleId = vehicle?.id;
+  const reportedLat = telemetry?.lat,
+    reportedLng = telemetry?.lng;
 
   const [filterFast, setFilterFast] = useState(false);
   const [filterNormal, setFilterNormal] = useState(false);
   const [filterAvailable, setFilterAvailable] = useState(false);
-  const [filterSafeRoute, setFilterSafeRoute] = useState(false);
-
-  const [chargers, setChargers] = useState<ChargerOption[]>([]);
-  const [chargerReason, setChargerReason] = useState<string | null>(null);
   const [chargersLoading, setChargersLoading] = useState(false);
   const [chargersError, setChargersError] = useState<string | null>(null);
 
   const vehicleLat = telemetry?.lat ?? DEFAULT_MAP_CENTER.latitude;
   const vehicleLng = telemetry?.lng ?? DEFAULT_MAP_CENTER.longitude;
   const vehicleCode = vehicle?.vehicle_code || 'No vehicle';
-  const soc = telemetry?.soc ?? 0;
-  const range = vehicle?.latest_dynamic_range_km ?? 0;
-  const speed = telemetry?.speed ?? 0;
+  const observation = observedSoc(telemetry);
+  const soc = observation?.value;
+  const requestSoc = telemetry?.soc ?? 0;
+  const range =
+    supervision?.mode === 'verified' || supervision?.mode === 'estimated'
+      ? supervision.range_lower_km
+      : null;
+  const speed = telemetry?.speed;
   const activeTrip = me?.active_trip ?? null;
 
   const dest = useMemo(
@@ -119,49 +128,77 @@ const LiveMapScreen: React.FC = () => {
       activeTrip?.destination_text,
     ],
   );
+  const publication = useOperationalResponse<ChargerRecommendation>(
+    JSON.stringify([
+      driver?.id,
+      vehicle?.id,
+      telemetry?.lat,
+      telemetry?.lng,
+      requestSoc,
+      dest?.lat,
+      dest?.lng,
+    ]),
+    vehicle?.id,
+  );
+  const result = publication.data;
+  const {
+    begin: beginResponse,
+    receive: receiveResponse,
+    fail: failResponse,
+  } = publication;
+  const destinationLat = dest?.lat,
+    destinationLng = dest?.lng;
+  const chargers = useMemo(
+    () =>
+      result
+        ? [
+            ...(result.recommended_charger ? [result.recommended_charger] : []),
+            ...result.alternatives,
+          ]
+        : [],
+    [result],
+  );
+  const chargerReason = result?.reason;
 
   const loadChargers = useCallback(
     async (signal?: AbortSignal) => {
       if (
         !token ||
-        !driver ||
-        !vehicle ||
-        telemetry?.lat == null ||
-        telemetry?.lng == null
+        !driverId ||
+        !vehicleId ||
+        reportedLat == null ||
+        reportedLng == null
       ) {
-        setChargers([]);
         return;
       }
       setChargersLoading(true);
       setChargersError(null);
+      const request = beginResponse();
       try {
-        const destinationKm = dest
-          ? haversineKm(
-              {lat: vehicleLat, lng: vehicleLng},
-              {lat: dest.lat, lng: dest.lng},
-            )
-          : 10;
-        const result = await api.recommendChargers(
+        const destinationKm =
+          destinationLat != null && destinationLng != null
+            ? haversineKm(
+                {lat: vehicleLat, lng: vehicleLng},
+                {lat: destinationLat, lng: destinationLng},
+              )
+            : 10;
+        const response = await api.recommendChargers(
           token,
           {
-            driver_id: driver.id,
-            vehicle_id: vehicle.id,
+            driver_id: driverId,
+            vehicle_id: vehicleId,
             lat: vehicleLat,
             lng: vehicleLng,
-            soc,
+            soc: requestSoc,
             destination_km: Math.min(destinationKm, 500),
             available_time_min: 30,
           },
           signal,
         );
-        const list = [
-          ...(result.recommended_charger ? [result.recommended_charger] : []),
-          ...result.alternatives,
-        ];
-        setChargers(list);
-        setChargerReason(result.reason);
+        receiveResponse(request, response, signal);
       } catch (err) {
         if (!signal?.aborted) {
+          failResponse(request, err, signal);
           setChargersError('Could not load charger recommendations.');
         }
       } finally {
@@ -170,16 +207,20 @@ const LiveMapScreen: React.FC = () => {
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       token,
-      driver?.id,
-      vehicle?.id,
-      telemetry?.lat,
-      telemetry?.lng,
-      soc,
-      dest?.lat,
-      dest?.lng,
+      driverId,
+      vehicleId,
+      reportedLat,
+      reportedLng,
+      requestSoc,
+      destinationLat,
+      destinationLng,
+      vehicleLat,
+      vehicleLng,
+      beginResponse,
+      receiveResponse,
+      failResponse,
     ],
   );
 
@@ -211,16 +252,23 @@ const LiveMapScreen: React.FC = () => {
       title: string;
       color: string;
       icon: 'car' | 'charger' | 'user' | 'destination';
-    }> = [
-      {
+    }> = [];
+    if (
+      vehicle?.id &&
+      typeof telemetry?.lat === 'number' &&
+      Number.isFinite(telemetry.lat) &&
+      typeof telemetry?.lng === 'number' &&
+      Number.isFinite(telemetry.lng)
+    ) {
+      list.push({
         id: 'vehicle-1',
         latitude: vehicleLat,
         longitude: vehicleLng,
         title: vehicleCode,
         color: Colors.trickeeYellow,
         icon: 'car',
-      },
-    ];
+      });
+    }
     if (dest) {
       list.push({
         id: 'destination',
@@ -244,7 +292,16 @@ const LiveMapScreen: React.FC = () => {
       }
     });
     return list;
-  }, [vehicleLat, vehicleLng, vehicleCode, dest, visibleChargers]);
+  }, [
+    vehicleLat,
+    vehicleLng,
+    vehicleCode,
+    vehicle?.id,
+    telemetry?.lat,
+    telemetry?.lng,
+    dest,
+    visibleChargers,
+  ]);
 
   return (
     <View style={styles.container}>
@@ -284,13 +341,6 @@ const LiveMapScreen: React.FC = () => {
             activeColor={Colors.neonGreen}
             onToggle={() => setFilterAvailable(v => !v)}
           />
-          <FilterPill
-            title="Safe Route"
-            icon="shield"
-            isOn={filterSafeRoute}
-            activeColor={Colors.trickeeYellow}
-            onToggle={() => setFilterSafeRoute(v => !v)}
-          />
         </ScrollView>
 
         <OpenStreetMap
@@ -301,6 +351,13 @@ const LiveMapScreen: React.FC = () => {
           showUserLocation={false}
           height={300}
           borderRadius={20}
+        />
+        <SupervisorNotice
+          status={
+            publication.supervision?.mode === 'fault'
+              ? publication.supervision
+              : supervision
+          }
         />
 
         {/* HUD */}
@@ -316,7 +373,11 @@ const LiveMapScreen: React.FC = () => {
                   <Text style={styles.hudPlateText}>{vehicleCode}</Text>
                   <View style={styles.hudMovingBadge}>
                     <Text style={styles.hudMovingText}>
-                      {telemetry?.ignition_on ? 'MOVING' : 'IDLE'}
+                      {typeof telemetry?.ignition_on === 'boolean'
+                        ? telemetry.ignition_on
+                          ? 'IGNITION ON'
+                          : 'IGNITION OFF'
+                        : 'UNKNOWN'}
                     </Text>
                   </View>
                 </View>
@@ -328,19 +389,35 @@ const LiveMapScreen: React.FC = () => {
 
             <View style={styles.hudStatsRow}>
               <View style={styles.hudStat}>
-                <Text style={styles.hudStatLabel}>STATE OF CHARGE</Text>
+                <Text style={styles.hudStatLabel}>REPORTED SOC</Text>
                 <View style={styles.hudSocRow}>
-                  <Text style={styles.hudSocValue}>{soc.toFixed(1)}%</Text>
-                  <BatteryVisualizer soc={soc} />
+                  <Text style={styles.hudSocValue}>
+                    {soc?.toFixed(1) ?? '--'}%
+                  </Text>
+                  {soc != null && <BatteryVisualizer soc={soc} />}
                 </View>
+                <Text style={styles.hudSubText}>
+                  {observation
+                    ? `Recorded ${new Date(
+                        observation.recordedAt,
+                      ).toLocaleString()}`
+                    : 'Observation unavailable'}
+                </Text>
               </View>
               <View style={styles.hudStat}>
-                <Text style={styles.hudStatLabel}>EST. RANGE</Text>
-                <Text style={styles.hudStatValue}>{range.toFixed(1)} km</Text>
+                <Text style={styles.hudStatLabel}>PLANNING RESERVE</Text>
+                <Text style={styles.hudStatValue}>
+                  {range?.toFixed(1) ?? '--'} km
+                </Text>
               </View>
               <View style={styles.hudStat}>
                 <Text style={styles.hudStatLabel}>SPEED</Text>
-                <Text style={styles.hudStatValue}>{speed.toFixed(1)} km/h</Text>
+                <Text style={styles.hudStatValue}>
+                  {typeof speed === 'number' && Number.isFinite(speed)
+                    ? speed.toFixed(1)
+                    : '--'}{' '}
+                  km/h
+                </Text>
               </View>
             </View>
 
@@ -348,18 +425,12 @@ const LiveMapScreen: React.FC = () => {
 
             <View style={styles.hudDestRow}>
               <Icon
-                name={filterSafeRoute ? 'shield' : 'map-marker-circle'}
+                name="map-marker-circle"
                 size={16}
-                color={
-                  filterSafeRoute ? Colors.neonGreen : Colors.trickeeYellow
-                }
+                color={Colors.trickeeYellow}
               />
               <Text style={styles.hudDestText}>
-                {dest
-                  ? filterSafeRoute
-                    ? `Safe route to ${dest.label}`
-                    : `Heading to ${dest.label}`
-                  : 'No active destination'}
+                {dest ? `Destination: ${dest.label}` : 'No active destination'}
               </Text>
             </View>
           </View>

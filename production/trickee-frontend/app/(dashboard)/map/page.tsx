@@ -10,6 +10,8 @@ import { api } from "@/lib/api";
 import { useDriverLocationWS } from "@/hooks/useDriverLocationWS";
 import { useVisibilityPolling } from "@/hooks/useVisibilityPolling";
 import { useAuth } from "@/components/AuthProvider";
+import { readAuthSessionVersion } from '@/lib/auth-storage';
+import { observedSoc } from '@/lib/observed-telemetry';
 
 const MAP_POLL_MS = 30_000;
 const MAP_REQUEST_TIMEOUT_MS = 20_000;
@@ -21,22 +23,34 @@ function isTransientMapError(message?: string) {
 }
 
 export default function LiveMapPage() {
-  const { user } = useAuth();
-  const [mapData, setMapData] = useState<any | null>(null);
-  const [fleetLive, setFleetLive] = useState<any | null>(null);
-  const [selectedDriverId, setSelectedDriverId] = useState("");
-  const [error, setError] = useState("");
+  const { user, status, reauthorizing } = useAuth();
+  const enabled = status === 'authenticated' && !reauthorizing;
+  const accountScope = JSON.stringify([status, reauthorizing, user?.id, user?.role, user?.fleet_id, user?.driver_id, readAuthSessionVersion()]);
+  const currentAccount = React.useRef(accountScope); currentAccount.current = accountScope;
+  const [selection, setSelection] = useState({ scope: accountScope, id: '' });
+  const selectedDriverId = selection.scope === accountScope ? selection.id : '';
+  const setSelectedDriverId = (id: string) => setSelection({ scope: accountScope, id });
   const [isLoading, setIsLoading] = useState(true);
-  const [lastSync, setLastSync] = useState<Date | null>(null);
   const [browserLocation, setBrowserLocation] = useState<BrowserLocation | null>(null);
   const [locationStatus, setLocationStatus] = useState<"idle" | "requesting" | "enabled" | "blocked">("idle");
-  const mapDataRef = React.useRef<any | null>(null);
-  const pollingRef = React.useRef(false);
   const locationWatchIdRef = React.useRef<number | null>(null);
-
-  useEffect(() => {
-    mapDataRef.current = mapData;
-  }, [mapData]);
+  const alive = React.useRef(false);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const { data: wsMapData, connected: wsConnected } = useDriverLocationWS(selectedDriverId || undefined);
+  const marker = useMemo(() => ({ accountScope, selectedDriverId, wsConnected }), [accountScope, selectedDriverId, wsConnected]);
+  const currentMarker = React.useRef(marker); currentMarker.current = marker;
+  const [failure, setFailure] = useState<{ marker: object; message: string } | null>(null);
+  const error = failure?.marker === marker ? failure.message : '';
+  const setError = useCallback((message: string) => setFailure({ marker: currentMarker.current, message }), []);
+  type Snapshot = { marker: object; data: any; receivedAt: Date };
+  const [stream, setStream] = useState<Snapshot | null>(null);
+  const [rest, setRest] = useState<Snapshot | null>(null);
+  const [fleet, setFleet] = useState<{ scope: string; data: any } | null>(null);
+  const mapFlight = React.useRef<{ marker: object; controller: AbortController; promise: ReturnType<typeof api.intelligence.liveMap> } | null>(null);
+  const snapshot = enabled ? stream?.marker === marker && wsConnected ? stream : rest?.marker === marker ? rest : null : null;
+  const mapData = snapshot?.data || null;
+  const lastSync = snapshot?.receivedAt || null;
+  const fleetLive = enabled && fleet?.scope === accountScope ? fleet.data : null;
 
   const drivers = useMemo(() => fleetLive?.drivers || [], [fleetLive]);
   const visibleVehicles = useMemo(() => {
@@ -44,72 +58,77 @@ export default function LiveMapPage() {
     return selectedDriverId ? rows.filter((row: any) => row.driver_id === selectedDriverId) : rows;
   }, [mapData, selectedDriverId]);
 
-  // ── WebSocket live updates ────────────────────────────────────────────────
-  const { data: wsMapData, connected: wsConnected } = useDriverLocationWS(selectedDriverId || undefined);
-
-  // Propagate incoming WS snapshots to local state.
   useEffect(() => {
-    if (!wsMapData) return;
-    setMapData(wsMapData);
-    setLastSync(new Date());
+    if (!wsMapData || !enabled) { setStream(null); return; }
+    setStream({ marker, data: wsMapData, receivedAt: new Date() });
     setError("");
     setIsLoading(false);
-  }, [wsMapData]);
+  }, [wsMapData, marker, enabled, setError]);
+  useEffect(() => () => {
+    if (mapFlight.current?.marker === marker) {
+      mapFlight.current.controller.abort(); mapFlight.current = null;
+    }
+  }, [marker]);
+
+  const readMap = useCallback(async () => {
+    if (!enabled) return null;
+    const requested = currentMarker.current;
+    const previous = mapFlight.current;
+    if (previous?.marker === requested) return { marker: requested, result: await previous.promise };
+    const controller = new AbortController();
+    const pending = { marker: requested, controller, promise: api.intelligence.liveMap(selectedDriverId || undefined, {
+      timeoutMs: MAP_REQUEST_TIMEOUT_MS, cacheTtlMs: 0, signal: controller.signal, cache: 'no-store',
+    }) };
+    mapFlight.current = pending;
+    try { return { marker: requested, result: await pending.promise }; }
+    finally { if (mapFlight.current === pending) mapFlight.current = null; }
+  }, [enabled, selectedDriverId]);
 
   const pollLiveMap = useCallback(async () => {
-    if (pollingRef.current) return;
-    pollingRef.current = true;
-    const result = await api.intelligence.liveMap(selectedDriverId || undefined, {
-      timeoutMs: MAP_REQUEST_TIMEOUT_MS,
-      cacheTtlMs: 8_000,
-    });
-    pollingRef.current = false;
+    const request = await readMap();
+    if (!request || !alive.current || request.marker !== currentMarker.current) return;
+    const result = request.result;
     if (result.success) {
-      setMapData(result.data);
-      setLastSync(new Date());
+      setRest({ marker: request.marker, data: result.data, receivedAt: new Date() });
       setError("");
-    } else if (!isTransientMapError(result.error)) {
-      setError(result.error || "Unable to refresh live map data");
+    } else {
+      setRest(null);
+      if (!isTransientMapError(result.error)) setError(result.error || "Unable to refresh map observations");
     }
-  }, [selectedDriverId]);
+  }, [readMap, setError]);
 
   // Fallback only: when WebSocket is unavailable, refresh through REST with
   // visibility/idle awareness, backoff in the hook, and no overlapping calls.
   useVisibilityPolling(pollLiveMap, {
-    enabled: !wsConnected,
+    enabled: enabled && !wsConnected,
     intervalMs: MAP_POLL_MS,
     immediate: true,
   });
 
   // ── Manual / initial load (also refreshes fleet summary) ─────────────────
   const loadMap = useCallback(async () => {
+    if (!enabled) return;
+    const requestedAccount = accountScope;
     setIsLoading(true);
-    const [mapResult, fleetResult] = await Promise.all([
-      api.intelligence.liveMap(selectedDriverId || undefined, {
-        timeoutMs: MAP_REQUEST_TIMEOUT_MS,
-        cacheTtlMs: 8_000,
-      }),
+    const [request, fleetResult] = await Promise.all([
+      readMap(),
       user?.role === "driver"
         ? Promise.resolve({ success: false, data: null })
         : api.intelligence.fleetLive(),
     ]);
-
-    if (mapResult.success) {
-      setMapData(mapResult.data);
-      setError("");
-      setLastSync(new Date());
-    } else {
-      const message = mapResult.error || "Unable to load live map data";
-      if (!isTransientMapError(message)) {
-        setError(message);
+    if (!alive.current || requestedAccount !== currentAccount.current) return;
+    if (request?.marker === currentMarker.current) {
+      if (request.result.success) {
+        setRest({ marker: request.marker, data: request.result.data, receivedAt: new Date() }); setError('');
+      } else {
+        setRest(null);
+        const message = request.result.error || 'Map observations are unavailable.';
+        if (!isTransientMapError(message)) setError(message);
       }
     }
-
-    if (fleetResult.success) {
-      setFleetLive(fleetResult.data);
-    }
+    setFleet({ scope: requestedAccount, data: fleetResult.success ? fleetResult.data : null });
     setIsLoading(false);
-  }, [selectedDriverId, user?.role]);
+  }, [accountScope, enabled, readMap, user?.role, setError]);
 
   // Run once on mount (and when selectedDriverId changes) to populate the page
   // immediately, before the WebSocket delivers its first push.
@@ -126,7 +145,7 @@ export default function LiveMapPage() {
     });
     setLocationStatus("enabled");
     setError("");
-  }, []);
+  }, [setError]);
 
   const clearBrowserLocationWatch = useCallback(() => {
     if (locationWatchIdRef.current !== null && "geolocation" in navigator) {
@@ -177,7 +196,7 @@ export default function LiveMapPage() {
       },
       options
     );
-  }, [applyBrowserPosition, clearBrowserLocationWatch, locationStatus, stopBrowserLocation]);
+  }, [applyBrowserPosition, clearBrowserLocationWatch, locationStatus, stopBrowserLocation, setError]);
 
   useEffect(() => clearBrowserLocationWatch, [clearBrowserLocationWatch]);
 
@@ -193,7 +212,7 @@ export default function LiveMapPage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="page-title mb-1">Live Fleet Map</h1>
-            <p className="text-text-dim">Real-time vehicle locations, charging context, and operating risk zones.</p>
+            <p className="text-text-dim">Reported positions and dated observations. Map heuristics do not establish current battery safety or driving permission.</p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <select
@@ -229,8 +248,8 @@ export default function LiveMapPage() {
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           {[
             ["Vehicles", visibleVehicles.length, Activity],
-            ["Battery Risk", fleetLive?.summary?.battery_risk_drivers || 0, TriangleAlert],
-            ["Waiting", fleetLive?.summary?.stuck_or_waiting_drivers || 0, Clock],
+            ["Recorded risk flags", fleetLive?.summary?.battery_risk_drivers ?? 'Unavailable', TriangleAlert],
+            ["Waiting", fleetLive?.summary?.stuck_or_waiting_drivers ?? 'Unavailable', Clock],
             ["Chargers", mapData?.charger_points?.length || 0, BatteryCharging],
             ["Low SOC Zones", mapData?.low_soc_zones?.length || 0, MapPin],
           ].map(([label, value, Icon]) => (
@@ -276,10 +295,12 @@ export default function LiveMapPage() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Live Vehicles</CardTitle>
+              <CardTitle className="text-base">Reported vehicle positions</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {visibleVehicles.slice(0, 8).map((point: any) => (
+              {visibleVehicles.slice(0, 8).map((point: any) => {
+                const soc = observedSoc(point);
+                return (
                 <div key={`${point.driver_id}-${point.vehicle_id}`} className="flex items-center justify-between gap-4 rounded-lg border border-bg-border bg-bg-primary/40 p-3">
                   <div>
                     <p className="text-sm font-semibold text-text-primary">{point.driver_code}</p>
@@ -288,11 +309,12 @@ export default function LiveMapPage() {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="text-sm font-mono text-accent-teal">{Number(point.soc || 0).toFixed(1)}%</p>
-                    <p className="text-[10px] uppercase tracking-wider text-text-dim">{point.risk_level || "low"}</p>
+                    <p className="text-sm font-mono text-text-primary">{soc ? `${soc.value.toFixed(1)}% reported SOC` : 'SOC unavailable'}</p>
+                    <p className="text-[10px] text-text-dim">{soc ? `Point recorded ${new Date(soc.recordedAt).toLocaleString()}` : 'SOC timestamp unavailable'}</p>
+                    <p className="text-[10px] uppercase tracking-wider text-text-dim">Recorded heuristic: {point.risk_level || "unknown"}</p>
                   </div>
                 </div>
-              ))}
+              ); })}
               {!visibleVehicles.length && <p className="text-sm text-text-dim">No live vehicle GPS points available.</p>}
             </CardContent>
           </Card>

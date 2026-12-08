@@ -10,6 +10,9 @@ import { api } from "@/lib/api";
 import { Driver, Vehicle } from "@/types";
 import { useAuth } from "@/components/AuthProvider";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
+import { useOperationalResult } from '@/hooks/useOperationalResult';
+import { useSupervisorStatus } from '@/hooks/useSupervisorStatus';
+import { SupervisorPanel } from '@/components/vehicle/SupervisorPanel';
 
 type PanelKey = "assistant" | "notification" | "route" | "battery" | "charger" | "profile" | "fleet" | "coaching";
 type ContextItem = { label: string; value: string; hint?: string };
@@ -78,7 +81,7 @@ function ResultView({ result }: { result: any }) {
     result.range_translation ||
     result.risk_flag;
   const secondary = { ...result };
-  ["answer", "message", "explanation", "reason", "summary", "range_translation", "risk_flag"].forEach((key) => delete secondary[key]);
+  ["answer", "message", "explanation", "reason", "summary", "range_translation", "risk_flag", "supervision", "confidence"].forEach((key) => delete secondary[key]);
   return (
     <div className="space-y-4">
       {primary && (
@@ -94,14 +97,17 @@ function ResultView({ result }: { result: any }) {
 }
 
 export default function AiFeaturesPage() {
-  const { user } = useAuth();
-  const [drivers, setDrivers] = useState<Driver[]>([]);
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const { user, status, reauthorizing } = useAuth();
+  const contextScope = JSON.stringify([status, reauthorizing, user?.id, user?.role, user?.fleet_id]);
+  const [loadedScope, setLoadedScope] = useState('');
+  const [loadedDrivers, setDrivers] = useState<Driver[]>([]);
+  const [loadedVehicles, setVehicles] = useState<Vehicle[]>([]);
+  const drivers = useMemo(() => loadedScope === contextScope ? loadedDrivers : [], [loadedScope, contextScope, loadedDrivers]);
+  const vehicles = useMemo(() => loadedScope === contextScope ? loadedVehicles : [], [loadedScope, contextScope, loadedVehicles]);
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
   const [active, setActive] = useState<PanelKey>("assistant");
   const [message, setMessage] = useState("Can I reach my next stop with current battery?");
-  const [result, setResult] = useState<any>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("Loading fleet context...");
   const [isLoading, setIsLoading] = useState(false);
@@ -114,6 +120,7 @@ export default function AiFeaturesPage() {
   });
 
   useEffect(() => {
+    let retired = false;
     async function load() {
       let driverList: { success: boolean; data: Driver[]; error?: string };
       let vehicleList: { success: boolean; data: Vehicle[]; error?: string };
@@ -136,6 +143,8 @@ export default function AiFeaturesPage() {
         vehicleList = { success: false, data: [], error: "Unable to reach backend." };
       }
 
+      if (retired) return;
+      setLoadedScope(contextScope);
       if (driverList.success) {
         const nextDrivers = driverList.data;
         setDrivers(nextDrivers);
@@ -153,8 +162,9 @@ export default function AiFeaturesPage() {
         setNotice(driverList.data.length && vehicleList.data.length ? "Fleet context loaded from the backend." : "No assigned drivers or vehicles. Ask your fleet administrator to complete your mapping.");
       }
     }
-    if (user) load();
-  }, [user]);
+    if (user && status === 'authenticated' && !reauthorizing) load();
+    return () => { retired = true; };
+  }, [user, status, reauthorizing, contextScope]);
 
   const visiblePanels = useMemo(
     () => panels.filter((panel) => user?.role !== "driver" || panel.key !== "fleet"),
@@ -177,6 +187,13 @@ export default function AiFeaturesPage() {
   const [destinationLng, setDestinationLng] = useState("");
   const [destinationKm, setDestinationKm] = useState("18");
   const [availableMinutes, setAvailableMinutes] = useState("15");
+  const responseScope = JSON.stringify([contextScope, active, selectedDriverId, selectedVehicleId, message, destinationLat, destinationLng, destinationKm, availableMinutes]);
+  const latestScope = React.useRef(responseScope); latestScope.current = responseScope;
+  const publication = useOperationalResult<any>(responseScope, active === 'fleet' ? null : selectedVehicle?.id, false,
+    !['profile', 'fleet', 'coaching'].includes(active));
+  const result = publication.data;
+  const { supervision } = useSupervisorStatus(selectedVehicle?.id);
+  useEffect(() => { setIsLoading(false); setError(''); }, [responseScope]);
   const routeDestination = { lat: destinationLat.trim() ? Number(destinationLat) : Number.NaN, lng: destinationLng.trim() ? Number(destinationLng) : Number.NaN };
   const socLabel = Number.isFinite(soc) ? `${soc.toFixed(1)}%` : "Not available";
   const activePanel = visiblePanels.find((panel) => panel.key === active) || visiblePanels[0] || panels[0];
@@ -211,7 +228,7 @@ export default function AiFeaturesPage() {
     if (active === "route") {
       return [
         ...base,
-        { label: "Origin", value: formatPoint(point), hint: "Latest GPS point" },
+        { label: "Origin", value: formatPoint(point), hint: "Reported coordinates; fresh road authority is separate" },
         { label: "Destination", value: formatPoint(routeDestination), hint: "Entered route destination" },
         { label: "SOC", value: socLabel, hint: "Battery margin input" },
         { label: "Tools", value: "Route score, traffic/weather, battery, chargers", hint: "Explanation cannot change route rank" },
@@ -260,7 +277,7 @@ export default function AiFeaturesPage() {
 
   async function runPanel() {
     setNotice("");
-    setResult(null);
+    publication.clear('');
     if (active !== "fleet" && (!selectedDriverId || !selectedVehicle?.id)) {
       setError("Select an assigned driver and vehicle before requesting intelligence.");
       return;
@@ -287,7 +304,8 @@ export default function AiFeaturesPage() {
     }
     setIsLoading(true);
     setError("");
-    setResult(null);
+    const requestedScope = responseScope;
+    const ticket = publication.begin();
     const common = { driver_id: selectedDriverId, vehicle_id: selectedVehicle?.id };
     let response;
     if (active === "assistant") {
@@ -319,9 +337,10 @@ export default function AiFeaturesPage() {
     } else {
       response = await api.drivers.coaching(selectedDriverId, { ...common, mode: "shift" });
     }
+    if (requestedScope !== latestScope.current) return;
+    publication.receive(ticket, response);
     if (response.success) {
-      setResult(response.data);
-      setNotice("Live backend response received.");
+      setNotice("Response received; current guidance expires with its supporting evidence.");
     } else {
       setError(response.error || "The request failed. Please try again.");
       setNotice("");
@@ -414,6 +433,8 @@ export default function AiFeaturesPage() {
         </div>
 
         {notice && <Card className="border-accent-teal/20 bg-accent-teal/5"><p className="text-sm text-accent-teal">{notice}</p></Card>}
+        <SupervisorPanel status={publication.supervision?.mode === 'fault' ? publication.supervision : supervision} />
+        {publication.error && <p role="status">{publication.error}</p>}
 
         <div className="grid grid-cols-2 gap-2 sm:gap-3 md:grid-cols-4 xl:grid-cols-8">
           {visiblePanels.map(({ key, label, icon: Icon }) => (

@@ -12,18 +12,37 @@ import { api } from "@/lib/api";
 import { useVisibilityPolling } from "@/hooks/useVisibilityPolling";
 import { BatteryWarning, MapPin, Sparkles, UsersRound } from "lucide-react";
 import ReactMarkdown from "react-markdown";
+import { useAuth } from '@/components/AuthProvider';
+import { readAuthSessionVersion } from '@/lib/auth-storage';
+import { observedSoc } from '@/lib/observed-telemetry';
 
 export default function FleetPage() {
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const { user, status, reauthorizing } = useAuth();
+  const enabled = status === 'authenticated' && !reauthorizing && ['fleet_operator', 'trickee_admin'].includes(user?.role || '');
+  const scope = JSON.stringify([status, reauthorizing, user?.id, user?.role, user?.fleet_id, readAuthSessionVersion()]);
+  const current = React.useRef(scope); current.current = scope;
+  const alive = React.useRef(false), sequence = React.useRef(0);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const [loadedScope, setLoadedScope] = useState('');
+  const visible = enabled && loadedScope === scope;
+  const [vehicleRows, setVehicles] = useState<Vehicle[]>([]);
+  const vehicles = visible ? vehicleRows : [];
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
-  const [lastSync, setLastSync] = useState<Date | null>(null);
-  const [fleetLive, setFleetLive] = useState<any | null>(null);
-  const [liveMap, setLiveMap] = useState<any | null>(null);
-  const [weeklyReport, setWeeklyReport] = useState<any | null>(null);
-  const [behaviorHistory, setBehaviorHistory] = useState<any[]>([]);
+  const [receivedAt, setLastSync] = useState<Date | null>(null);
+  const lastSync = visible ? receivedAt : null;
+  const [fleetRows, setFleetLive] = useState<any | null>(null);
+  const fleetLive = visible ? fleetRows : null;
+  const [mapRows, setLiveMap] = useState<any | null>(null);
+  const liveMap = visible ? mapRows : null;
+  const [weekly, setWeeklyReport] = useState<{ scope: string; data: any } | null>(null);
+  const weeklyReport = enabled && weekly?.scope === scope ? weekly.data : null;
+  const [behaviorRows, setBehaviorHistory] = useState<any[]>([]);
+  const behaviorHistory = visible ? behaviorRows : [];
 
   const loadFleetState = useCallback(async (showLoading = false) => {
+    if (!enabled) return;
+    const requested = scope, request = ++sequence.current;
     if (showLoading) setIsLoading(true);
     const [result, fleetLiveResult, liveMapResult, behaviorHistoryResult] = await Promise.all([
       api.vehicles.list(),
@@ -31,33 +50,38 @@ export default function FleetPage() {
       api.intelligence.liveMap(),
       api.intelligence.driverBehaviorHistory(100),
     ]);
+    if (!alive.current || requested !== current.current || request !== sequence.current) return;
     if (result.success) {
       setVehicles(result.data.map((vehicle) => ({ ...vehicle, latest_telemetry: vehicle.latest_telemetry || vehicle.latest })));
       setLastSync(new Date());
       setError("");
     } else {
+      setVehicles([]); setLastSync(null);
       setError(result.error || "Unable to load vehicles");
     }
-    if (fleetLiveResult.success) setFleetLive(fleetLiveResult.data);
-    if (liveMapResult.success) setLiveMap(liveMapResult.data);
-    if (behaviorHistoryResult.success) setBehaviorHistory(behaviorHistoryResult.data);
+    setFleetLive(fleetLiveResult.success ? fleetLiveResult.data : null);
+    setLiveMap(liveMapResult.success ? liveMapResult.data : null);
+    setBehaviorHistory(behaviorHistoryResult.success ? behaviorHistoryResult.data : []);
+    setLoadedScope(requested);
     setIsLoading(false);
-  }, []);
+  }, [scope, enabled]);
 
   useEffect(() => {
+    if (!enabled) return;
     let active = true;
     async function loadInitial() {
       await loadFleetState(true);
+      if (!active || scope !== current.current) return;
       const reportResult = await api.intelligence.weeklyReport();
-      if (active && reportResult.success) setWeeklyReport(reportResult.data);
+      if (active && scope === current.current) setWeeklyReport({ scope, data: reportResult.success ? reportResult.data : null });
     }
     loadInitial();
     return () => {
       active = false;
     };
-  }, [loadFleetState]);
+  }, [loadFleetState, scope, enabled]);
 
-  useVisibilityPolling(() => loadFleetState(false), { intervalMs: 30_000 });
+  useVisibilityPolling(() => loadFleetState(false), { intervalMs: 30_000, enabled });
 
   return (
     <RoleGuard allowedRoles={["trickee_admin", "fleet_operator"]}>
@@ -65,7 +89,7 @@ export default function FleetPage() {
         <div className="flex justify-between items-end">
           <div>
             <h1 className="page-title mb-1">Fleet Overview</h1>
-            <p className="text-text-dim">Real-time status of all vehicles in xyz Surat Fleet.</p>
+            <p className="text-text-dim">Dated fleet snapshots and reported observations. Open a vehicle for current supervision; these records do not grant driving permission.</p>
           </div>
           <div className="text-right">
             <p className="text-[10px] text-text-dim uppercase tracking-widest mb-1">Last Sync</p>
@@ -73,7 +97,7 @@ export default function FleetPage() {
           </div>
         </div>
 
-        <FleetKpiBar vehicles={vehicles} />
+        {visible && !error && <FleetKpiBar vehicles={vehicles} />}
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <Card className="xl:col-span-2">
@@ -127,17 +151,17 @@ export default function FleetPage() {
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <BatteryWarning className="w-4 h-4 text-accent-teal" />
-                Live Fleet Risk
+                Recorded fleet risk flags
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
                 {[
-                  ["Active", fleetLive?.summary?.active_drivers || 0],
-                  ["Battery Risk", fleetLive?.summary?.battery_risk_drivers || 0],
-                  ["Inefficient", fleetLive?.summary?.inefficient_drivers || 0],
-                  ["Waiting", fleetLive?.summary?.stuck_or_waiting_drivers || 0],
-                  ["Charge Opps", fleetLive?.summary?.charging_opportunities || 0],
+                  ["Active", fleetLive?.summary?.active_drivers ?? 'Unavailable'],
+                  ["Recorded risk flags", fleetLive?.summary?.battery_risk_drivers ?? 'Unavailable'],
+                  ["Inefficient", fleetLive?.summary?.inefficient_drivers ?? 'Unavailable'],
+                  ["Waiting", fleetLive?.summary?.stuck_or_waiting_drivers ?? 'Unavailable'],
+                  ["Charge context", fleetLive?.summary?.charging_opportunities ?? 'Unavailable'],
                 ].map(([label, value]) => (
                   <div key={label} className="p-3 rounded-lg border border-bg-border bg-bg-primary/40">
                     <p className="text-lg font-bold text-text-primary">{value}</p>
@@ -146,23 +170,26 @@ export default function FleetPage() {
                 ))}
               </div>
               <div className="space-y-3">
-                {(fleetLive?.risk_lists?.battery_risk || []).slice(0, 4).map((row: any) => (
+                {(fleetLive?.risk_lists?.battery_risk || []).slice(0, 4).map((row: any) => {
+                  const soc = observedSoc({ soc: row.latest_soc, recorded_at: row.latest_seen_at });
+                  return (
                   <div key={row.driver_id} className="flex items-center justify-between gap-4 p-3 rounded-lg border border-bg-border bg-bg-primary/30">
                     <div>
                       <p className="text-sm font-semibold text-text-primary">{row.driver_code} - {row.driver_name}</p>
                       <div className="flex flex-wrap items-center gap-2 mt-1">
                         <Badge variant="info">{row.archetype?.display_name || "Unknown"}</Badge>
-                        <p className="text-xs text-text-dim">{row.next_best_action}</p>
+                        <p className="text-xs text-text-dim">Open the vehicle for current supervised guidance.</p>
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-mono text-accent-teal">{Number(row.latest_soc || 0).toFixed(1)}%</p>
-                      <p className="text-[10px] uppercase tracking-wider text-text-dim">{row.risk_level || "low"}</p>
+                      <p className="text-sm font-mono text-text-primary">{soc ? `${soc.value.toFixed(1)}% reported SOC` : 'SOC unavailable'}</p>
+                      {soc && <p className="text-[10px] text-text-dim">Recorded {new Date(soc.recordedAt).toLocaleString()}</p>}
+                      <p className="text-[10px] uppercase tracking-wider text-text-dim">Recorded heuristic: {row.risk_level || "unknown"}</p>
                     </div>
                   </div>
-                ))}
+                ); })}
                 {!fleetLive?.risk_lists?.battery_risk?.length && (
-                  <p className="text-sm text-text-dim">No high-risk drivers in the current live window.</p>
+                  <p className="text-sm text-text-dim">No risk records available in this snapshot. Check current vehicle guidance individually.</p>
                 )}
               </div>
             </CardContent>
@@ -172,7 +199,7 @@ export default function FleetPage() {
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-accent-teal" />
-                Live Map Signals
+                Recorded map signals
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -190,11 +217,13 @@ export default function FleetPage() {
                   <p className="text-[10px] uppercase tracking-wider text-text-dim">Chargers</p>
                 </div>
               </div>
-              {(liveMap?.vehicle_points || []).slice(0, 3).map((point: any) => (
+              {(liveMap?.vehicle_points || []).slice(0, 3).map((point: any) => {
+                const soc = observedSoc(point);
+                return (
                 <div key={`${point.driver_id}-${point.vehicle_id}`} className="text-xs text-text-dim font-mono">
-                  {point.driver_code}: {Number(point.lat).toFixed(4)}, {Number(point.lng).toFixed(4)} - {Number(point.soc).toFixed(1)}% SOC
+                  {point.driver_code}: {Number(point.lat).toFixed(4)}, {Number(point.lng).toFixed(4)} - {soc ? `${soc.value.toFixed(1)}% reported SOC` : 'SOC unavailable'}
                 </div>
-              ))}
+              ); })}
             </CardContent>
           </Card>
         </div>
@@ -227,13 +256,13 @@ export default function FleetPage() {
           </div>
         )}
 
-        {!isLoading && error && (
+        {visible && !isLoading && error && (
           <Card className="border-accent-red/30 bg-accent-red/5">
             <p className="text-sm text-accent-red">{error}</p>
           </Card>
         )}
 
-        {!isLoading && !error && (
+        {visible && !isLoading && !error && (
           <VehicleCarousel vehicles={vehicles} />
         )}
       </div>

@@ -7,12 +7,19 @@ import { resolveBrowserBackendUrl } from '../lib/backend-url.mjs';
 
 function client(handler, initial = { refresh_token: 'refresh-old' }) {
   let session = initial;
+  let authVersion = 0;
   const storage = {
     readAccessToken: () => session?.access_token,
     readRefreshToken: () => session?.refresh_token,
-    writeAuthSession: (value) => { session = value; },
+    readAuthSessionVersion: () => authVersion,
+    writeAuthSession: (value) => { session = value; authVersion++; },
   };
   const exports = {};
+  const supervisor = {};
+  const supervisorSource = ts.transpileModule(readFileSync(new URL('../lib/supervisor-state.ts', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  vm.runInNewContext(supervisorSource, { exports: supervisor, setTimeout, clearTimeout, performance });
   const source = ts.transpileModule(readFileSync(new URL('../lib/api.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -20,12 +27,12 @@ function client(handler, initial = { refresh_token: 'refresh-old' }) {
     exports,
     require: (specifier) => specifier.includes('backend-url')
       ? { resolveBrowserBackendUrl }
-      : storage,
+      : specifier.includes('supervisor-state') ? supervisor : storage,
     process: { env: {} },
     window: { setTimeout, clearTimeout }, AbortController, Headers,
     fetch: handler, console,
   });
-  return { ...exports, session: () => session };
+  return { ...exports, session: () => session, replaceSession: value => { session = value; authVersion++; } };
 }
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status });
 
@@ -84,4 +91,75 @@ test('logout reset prevents a pending refresh from restoring a session', async (
   finish(response({ success: true, data: { access_token: 'new', refresh_token: 'rotated' } }));
   await pending;
   assert.equal(c.session()?.access_token, undefined);
+});
+
+const faultInstruction = 'Stop in a safe place and arrange a battery inspection before returning to service.';
+const knownFault = {
+  mode: 'fault', vehicle_id: 'vehicle-a', can_authorize: false,
+  decision_authorized: false, reason_codes: ['battery_fault_requires_review'],
+  instruction: faultInstruction,
+};
+
+test('a known supervisor 503 retains only bounded fault data and remains a failed request', async () => {
+  const c = client(async () => response({
+    success: false, data: { ...knownFault, raw_debug: 'private-credential' },
+    message: faultInstruction, error: 'decision_deadline_exceeded',
+  }, 503), { access_token: 'ordinary-bearer' });
+  const result = await c.api.vehicles.get('vehicle-a');
+  assert.equal(result.success, false);
+  assert.equal(result.status, 503);
+  assert.deepEqual(JSON.parse(JSON.stringify(result.data)), knownFault);
+  assert.equal(result.error, faultInstruction);
+  assert.doesNotMatch(JSON.stringify(result), /private-credential/);
+});
+
+test('arbitrary or authorizing 503 data cannot be retained as supervisor guidance', async () => {
+  for (const data of [{ mode: 'verified', can_authorize: true }, { ...knownFault, can_authorize: true }]) {
+    const c = client(async () => response({ success: false, data }, 503), { access_token: 'ordinary-bearer' });
+    const result = await c.api.vehicles.get('vehicle-a');
+    assert.equal(result.success, false);
+    assert.equal(result.data, null);
+  }
+});
+
+test('an old refresh cannot overwrite a newly signed-in account credential generation', async () => {
+  let finish;
+  const c = client(async url => url.endsWith('/auth/refresh')
+    ? new Promise(resolve => { finish = resolve; })
+    : response({ success: true, data: [] }));
+  const pending = c.api.vehicles.list();
+  await Promise.resolve();
+  c.replaceSession({ access_token: 'account-b-access', refresh_token: 'account-b-refresh' });
+  finish(response({ success: true, data: { access_token: 'retired-account-a-access', refresh_token: 'retired-account-a-refresh' } }));
+  await pending;
+  assert.equal(c.session().access_token, 'account-b-access');
+  assert.equal(c.session().refresh_token, 'account-b-refresh');
+});
+
+test('an old operational read cannot publish success after the credential generation changes', async () => {
+  let finish;
+  const c = client(async () => new Promise(resolve => { finish = resolve; }), { access_token: 'account-a-access' });
+  const pending = c.api.vehicles.list();
+  await Promise.resolve();
+  c.replaceSession({ access_token: 'account-b-access' });
+  finish(response({ success: true, data: [{ id: 'account-a-private-vehicle' }] }));
+  const result = await pending;
+  assert.equal(result.success, false);
+  assert.equal(result.data, null);
+});
+
+test('selected vehicle supervision uses the published uncached provider-free status endpoint', async () => {
+  let request;
+  const c = client(async (url, options) => { request = { url, options }; return response({ success: true, data: {
+    mode: 'unavailable', vehicle_id: 'vehicle-a', policy_version: 'ev-supervisor-v1', source: null, can_authorize: false,
+    evaluated_at: '2026-12-09T09:00:00Z', expires_at: '2026-12-09T09:00:00Z', input_end_at: null,
+    estimated_soc_pct: null, range_lower_km: null, prediction_id: null, confidence: 'unavailable', reason_codes: ['no_verified_prediction'],
+  } }); }, { access_token: 'ordinary-bearer' });
+  assert.equal(typeof c.api.predictions.status, 'function');
+  const controller = new AbortController();
+  await c.api.predictions.status('vehicle-a', controller.signal);
+  assert.equal(request.url, '/api/backend/predictions/vehicle-a/status');
+  assert.equal(new Request(new URL(request.url, 'https://dashboard.example.test'), request.options).method, 'GET');
+  assert.equal(request.options.cache, 'no-store');
+  assert.equal(new Headers(request.options.headers).get('Authorization'), 'Bearer ordinary-bearer');
 });

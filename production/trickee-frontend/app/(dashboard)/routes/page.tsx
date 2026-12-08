@@ -13,33 +13,48 @@ import { Route as RouteIcon, Search, Clock, BarChart2, AlertTriangle, RefreshCw,
 import { Driver, Route, Vehicle } from "@/types";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
+import { useOperationalResult } from '@/hooks/useOperationalResult';
+import { useSupervisorStatus } from '@/hooks/useSupervisorStatus';
+import { SupervisorPanel } from '@/components/vehicle/SupervisorPanel';
 
 const defaultOrigin: PickedPoint = { label: "Ring Road Depot", lat: 21.1702, lng: 72.8311 };
 const defaultDestination: PickedPoint = { label: "Varachha Pickup", lat: 21.2131, lng: 72.8708 };
 
 export default function RouteIntelligencePage() {
-  const { user } = useAuth();
-  const [drivers, setDrivers] = useState<Driver[]>([]);
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const { user, status, reauthorizing } = useAuth();
+  const operational = status === 'authenticated' && !reauthorizing;
+  const accountScope = JSON.stringify([status, reauthorizing, user?.id, user?.role, user?.fleet_id, user?.driver_id]);
+  const [contextScope, setContextScope] = useState('');
+  const [driverRows, setDrivers] = useState<Driver[]>([]);
+  const [vehicleRows, setVehicles] = useState<Vehicle[]>([]);
+  const drivers = useMemo(() => contextScope === accountScope ? driverRows : [], [contextScope, accountScope, driverRows]);
+  const vehicles = useMemo(() => contextScope === accountScope ? vehicleRows : [], [contextScope, accountScope, vehicleRows]);
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
   const [dayType, setDayType] = useState("weekday");
   const [slot, setSlot] = useState("morning");
   const [socStart, setSocStart] = useState(0);
-  const [routes, setRoutes] = useState<Route[]>([]);
-  const [nudge, setNudge] = useState<any | null>(null);
   const [origin, setOrigin] = useState<PickedPoint>(defaultOrigin);
   const [originAuto, setOriginAuto] = useState(true);
   const [destination, setDestination] = useState<PickedPoint>(defaultDestination);
   const [isLoading, setIsLoading] = useState(false);
   const [isCalculating, setIsCalculating] = useState(false);
   const [error, setError] = useState("");
-  const [rerouteAlert, setRerouteAlert] = useState<{ active: boolean; message: string } | null>(null);
-  const [routeStatus, setRouteStatus] = useState<"idle" | "route_available" | "charge_required">("idle");
+  const decisionScope = JSON.stringify([accountScope, selectedDriverId, selectedVehicleId, dayType, slot, socStart, origin, destination]);
+  const publication = useOperationalResult<any>(decisionScope, selectedVehicleId, true);
+  const reroute = useOperationalResult<any>(decisionScope + '/reroute', selectedVehicleId, true);
+  const {supervision} = useSupervisorStatus(contextScope === accountScope ? selectedVehicleId : null);
+  const pendingScore = React.useRef<AbortController | null>(null);
+  useEffect(() => {
+    setIsCalculating(false);
+    return () => { pendingScore.current?.abort(); };
+  }, [decisionScope]);
 
   useEffect(() => {
+    let active = true;
     async function loadContext() {
       setIsLoading(true);
+      setDrivers([]); setVehicles([]); setSelectedDriverId(''); setSelectedVehicleId('');
       const [driversResult, vehiclesResult] =
         user?.role === "driver"
           ? await Promise.all([
@@ -47,6 +62,8 @@ export default function RouteIntelligencePage() {
               api.vehicles.mine(),
             ])
           : await Promise.all([api.drivers.list(), api.vehicles.list()]);
+      if (!active) return;
+      setContextScope(accountScope);
       if (driversResult.success) {
         setDrivers(driversResult.data);
         setSelectedDriverId(driversResult.data[0]?.id || "");
@@ -62,8 +79,9 @@ export default function RouteIntelligencePage() {
       }
       setIsLoading(false);
     }
-    if (user) loadContext();
-  }, [user]);
+    if (user && operational) loadContext();
+    return () => { active = false; };
+  }, [user, accountScope, operational]);
 
   const selectedDriver = useMemo(() => drivers.find((driver) => driver.id === selectedDriverId), [drivers, selectedDriverId]);
   const selectedVehicle = useMemo(() => vehicles.find((vehicle) => vehicle.id === selectedVehicleId), [vehicles, selectedVehicleId]);
@@ -73,7 +91,7 @@ export default function RouteIntelligencePage() {
     const lng = Number(latest?.lng);
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) return null;
     return {
-      label: `${selectedVehicle?.vehicle_code || "Vehicle"} live GPS`,
+      label: `${selectedVehicle?.vehicle_code || "Vehicle"} reported position`,
       lat,
       lng,
     };
@@ -91,10 +109,9 @@ export default function RouteIntelligencePage() {
   };
 
   const normalizeRoutes = (rows: any[]): Route[] => rows.map((route, index) => {
-    const socEnd = route.soc_end_pct ?? route.soc_end ?? 0;
+    const socEnd = route.soc_end_pct ?? route.soc_end ?? null;
     const explicitFeasible = route.is_feasible;
-    const inferredFeasible = socStart > 0 && socEnd >= 10;
-    const isFeasible = explicitFeasible === undefined ? inferredFeasible : explicitFeasible !== false;
+    const isFeasible = explicitFeasible === true && publication.data?.decision_authorized === true;
     return {
       rank: index + 1,
       route_id: route.route ?? route.route_id,
@@ -105,11 +122,11 @@ export default function RouteIntelligencePage() {
       personalized_eta_min: route.personalized_eta_min,
       ev_kwh_used: route.ev_kwh_used ?? route.energy_kwh,
       soc_end_pct: socEnd,
-      range_remaining_km: route.range_remaining_km ?? Math.max(0, socEnd * 0.85),
+      range_remaining_km: route.range_remaining_km ?? null,
       composite_score: route.composite_score,
-      is_ev_optimal: index === 0 && isFeasible,
-      is_feasible: isFeasible,
-      feasibility_reason: route.feasibility_reason ?? (!isFeasible ? "Charge before dispatch." : undefined),
+      is_ev_optimal: route.is_ev_optimal === true && isFeasible,
+      is_feasible: isFeasible ? true : explicitFeasible === false ? false : null,
+      feasibility_reason: route.feasibility_reason ?? (!isFeasible ? "Current route eligibility is unavailable." : undefined),
       soc_required_pct: route.soc_required_pct,
       destination_charge_plan: route.destination_charge_plan,
       charge_minutes_required: route.charge_minutes_required,
@@ -117,13 +134,32 @@ export default function RouteIntelligencePage() {
       stop_and_go_index: route.stop_and_go_index,
     };
   });
+  const routes = normalizeRoutes(publication.data?.ranked_routes || []);
+  const best = routes.find(route => route.is_feasible === true);
+  const nudge = publication.data ? {
+    ...(publication.data.nudge || publication.data.departure_nudge || {}),
+    route_name: best?.route_name, soc_start: socStart,
+    soc_end: typeof best?.soc_end_pct === 'number' ? best.soc_end_pct : undefined,
+    range_remaining_km: typeof best?.range_remaining_km === 'number' ? best.range_remaining_km : undefined,
+    destination_charge_plan: best?.destination_charge_plan || publication.data.nudge?.destination_charge_plan,
+  } : null;
+  const routeStatus = publication.data?.route_status || 'idle';
+  const rerouteAlert = publication.data && reroute.data?.recommended_reroute?.name
+    ? {message: `Switch to ${reroute.data.recommended_reroute.name}.`} : null;
+  const shownError = publication.error || reroute.error || error;
 
   const handleCalculate = async () => {
+    if (!operational) return;
     if (!selectedDriver) {
       setError("Select a driver before scoring routes.");
       return;
     }
     setIsCalculating(true);
+    setError('');
+    pendingScore.current?.abort();
+    const controller = new AbortController();
+    pendingScore.current = controller;
+    const request = publication.begin();
     const result = await api.routes.score({
       driver_id: selectedDriver.id,
       soc_start: socStart,
@@ -133,35 +169,15 @@ export default function RouteIntelligencePage() {
       destination: { lat: destination.lat, lng: destination.lng },
       origin_label: origin.label,
       dest_label: destination.label,
-    });
-    if (result.success) {
-      const rankedRoutes = normalizeRoutes(result.data.ranked_routes || []);
-      setRoutes(rankedRoutes);
-      const best = rankedRoutes.find((route) => route.is_feasible !== false) || rankedRoutes[0];
-      setRouteStatus(result.data.all_routes_infeasible ? "charge_required" : "route_available");
-      setNudge({
-        ...(result.data.nudge || result.data.departure_nudge || {}),
-        route_name: best?.route_name,
-        soc_start: socStart,
-        soc_end: best?.soc_end_pct,
-        range_remaining_km: best?.range_remaining_km,
-        destination_charge_plan: best?.destination_charge_plan || result.data.nudge?.destination_charge_plan,
-      });
-      if (result.data.all_routes_infeasible) {
-        setError("Start SOC is too low for dispatch. Charge first; ETAs are informational only.");
-      } else {
-        setError("");
-      }
-    } else {
-      setError(result.error || "Route scoring failed.");
-      setRouteStatus("idle");
-    }
-    setIsCalculating(false);
+    }, controller.signal);
+    if (!controller.signal.aborted) publication.receive(request, result);
+    if (pendingScore.current === controller) setIsCalculating(false);
   };
 
   const handleSimulateJam = async () => {
-    if (!selectedVehicle || !selectedDriver || !routes.length) return;
+    if (!operational || !selectedVehicle || !selectedDriver || !routes.length) return;
     setIsLoading(true);
+    const request = reroute.begin();
     const result = await api.routes.reroute({
       vehicle_id: selectedVehicle.id,
       driver_id: selectedDriver.id,
@@ -171,15 +187,7 @@ export default function RouteIntelligencePage() {
       day_type: dayType,
       slot,
     });
-    if (result.success) {
-      const recommended = result.data.recommended_reroute;
-      setRerouteAlert({
-        active: true,
-        message: recommended?.name ? `Switch to ${recommended.name}.` : "A better route is available.",
-      });
-    } else {
-      setError(result.error || "Reroute check failed.");
-    }
+    reroute.receive(request, result);
     setIsLoading(false);
   };
 
@@ -193,7 +201,8 @@ export default function RouteIntelligencePage() {
         </div>
       </div>
 
-      {error && <Card className="border-accent-red/30 bg-accent-red/5"><p className="text-sm text-accent-red">{error}</p></Card>}
+      {shownError && <Card className="border-accent-red/30 bg-accent-red/5"><p className="text-sm text-accent-red">{shownError}</p></Card>}
+      <SupervisorPanel status={publication.supervision?.mode === 'fault' ? publication.supervision : supervision} />
 
       {routeStatus === "charge_required" && nudge?.destination_charge_plan && (
         <Card className="border-accent-amber/40 bg-accent-amber/[0.04]">
@@ -208,7 +217,7 @@ export default function RouteIntelligencePage() {
               </div>
             </div>
             <Badge variant="warning">
-              {nudge.destination_charge_plan.charge_minutes || 0} min top-up
+              {nudge.destination_charge_plan.charge_minutes ?? 'Unavailable'} min top-up
             </Badge>
           </CardContent>
         </Card>
@@ -253,7 +262,7 @@ export default function RouteIntelligencePage() {
             <input type="number" min="0" max="100" value={socStart} onChange={(e) => setSocStart(Number(e.target.value))} className="w-full bg-bg-primary border border-bg-border rounded-lg p-2.5 text-sm focus:border-accent-teal outline-none" />
           </div>
           <div className="flex items-end">
-            <Button className="w-full h-[42px] gap-2" onClick={handleCalculate} isLoading={isCalculating || isLoading}>
+            <Button className="w-full h-[42px] gap-2" onClick={handleCalculate} isLoading={isCalculating || isLoading} disabled={!operational}>
               <Search className="w-4 h-4" />
               Score
             </Button>
@@ -330,7 +339,7 @@ export default function RouteIntelligencePage() {
                 Re-score the current ranked route against a simulated traffic slowdown and current SOC. This is a decision check, not free-text AI advice.
               </p>
             </div>
-            <Button variant="outline" className="w-full gap-2 whitespace-nowrap border-accent-amber/50 text-accent-amber hover:bg-accent-amber/10 md:w-auto" onClick={handleSimulateJam} isLoading={isLoading} disabled={!routes.length}>
+            <Button variant="outline" className="w-full gap-2 whitespace-nowrap border-accent-amber/50 text-accent-amber hover:bg-accent-amber/10 md:w-auto" onClick={handleSimulateJam} isLoading={isLoading} disabled={!operational || !routes.length}>
               <RefreshCw className="w-4 h-4" />
               Check Reroute
             </Button>

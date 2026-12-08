@@ -79,3 +79,36 @@ test("cache identity uses the exact request content independent of object insert
   assert.equal(changed.wait.cached, false);
   assert.equal(changed.wait.result.data.attempt, 2);
 });
+
+const supervision = {
+  vehicle_id: 'vehicle-a', policy_version: 'ev-supervisor-v1', mode: 'verified', source: 'v4.1', can_authorize: true,
+  evaluated_at: '2026-12-09T09:00:00Z', expires_at: '2026-12-09T09:00:15Z', input_end_at: '2026-12-09T09:00:00Z',
+  bms_observed_at: '2026-12-09T09:00:00Z', estimated_soc_pct: 40, range_lower_km: 22, prediction_id: 'prediction-a',
+  confidence: 'engineering_reserve', reason_codes: [], safety_revision: 4, safety_reviewed_at: null,
+};
+
+test('successful guarded decisions are not reused after their actual supervisor expiry', async context => {
+  context.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-09T09:00:00Z') });
+  const cache = decisions.createDecisionRunCache();
+  let calls = 0;
+  const steps = [{ id: 'charging', payload: { driver: { driver_id: 'driver-a' } }, run: async () => {
+    calls++;
+    return { success: true, data: { decision_authorized: true, action: 'continue_delivery', supervision: calls === 1 ? supervision : { ...supervision, evaluated_at: '2026-12-09T09:00:16Z', expires_at: '2026-12-09T09:00:31Z' } } };
+  } }];
+  await decisions.runCachedDecisionSteps(cache, steps);
+  context.mock.timers.setTime(Date.parse('2026-12-09T09:00:16Z'));
+  const next = await decisions.runCachedDecisionSteps(cache, steps);
+  assert.equal(calls, 2);
+  assert.equal(next.charging.cached, false);
+});
+
+test('clearing a decision generation rejects a late old result instead of restoring its cache', async () => {
+  const cache = decisions.createDecisionRunCache();
+  let finish;
+  const pending = decisions.runCachedDecisionSteps(cache, [{ id: 'charging', payload: { driver: { driver_id: 'driver-a' } }, run: () => new Promise(resolve => { finish = resolve; }) }]);
+  cache.clear();
+  finish({ success: true, data: { decision_authorized: true, supervision } });
+  const result = await pending;
+  assert.equal(result.charging.result.success, false);
+  assert.equal(cache.size, 0);
+});

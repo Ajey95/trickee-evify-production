@@ -11,6 +11,11 @@ import { api } from "@/lib/api";
 import { Driver, Vehicle } from "@/types";
 import { buildDriverContext, parseOrderInput } from "@/lib/operational-inputs.mjs";
 import { createDecisionRunCache, runCachedDecisionSteps } from "@/lib/decision-run-cache.mjs";
+import { useAuth } from '@/components/AuthProvider';
+import { useOperationalResult } from '@/hooks/useOperationalResult';
+import { useSupervisorStatus } from '@/hooks/useSupervisorStatus';
+import { SupervisorPanel } from '@/components/vehicle/SupervisorPanel';
+import { subscribeOperationalWithdrawals } from '@/lib/supervisor-state';
 
 const orderFields = [
   ["orderId", "Order ID", "text", undefined, undefined],
@@ -24,6 +29,7 @@ const orderFields = [
 ] as const;
 
 function fmt(value: any, digits = 1) {
+  if (value == null) return 'Unavailable';
   const num = Number(value);
   return Number.isFinite(num) ? num.toFixed(digits) : "-";
 }
@@ -33,14 +39,15 @@ function shortDate(value?: string) {
 }
 
 export default function DecisionsPage() {
+  const auth = useAuth();
+  const accountScope = JSON.stringify([auth.status, auth.reauthorizing, auth.user?.id, auth.user?.role, auth.user?.fleet_id]);
+  const accountRef = React.useRef(accountScope); accountRef.current = accountScope;
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [liveMap, setLiveMap] = useState<any | null>(null);
   const [fleetLive, setFleetLive] = useState<any | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState("");
-  const [waitResult, setWaitResult] = useState<any | null>(null);
-  const [orderResult, setOrderResult] = useState<any | null>(null);
-  const [chargingResult, setChargingResult] = useState<any | null>(null);
+  const [loadedScope, setLoadedScope] = useState('');
   const [history, setHistory] = useState<{ waits: any[]; orders: any[]; charging: any[]; nudges: any[] }>({
     waits: [],
     orders: [],
@@ -53,21 +60,27 @@ export default function DecisionsPage() {
   const [failedStepIds, setFailedStepIds] = useState<string[]>([]);
   const runningRef = React.useRef(false);
   const decisionCacheRef = React.useRef(createDecisionRunCache());
+  useEffect(() => subscribeOperationalWithdrawals(reason => {
+    if (reason !== 'current_snapshot') decisionCacheRef.current.clear();
+  }), []);
   const [orderInput, setOrderInput] = useState({ orderId: "", waitMinutes: "", distanceKm: "", requiredRangeKm: "", pickupLat: "", pickupLng: "", dropLat: "", dropLng: "" });
 
   useEffect(() => {
-    setWaitResult(null); setOrderResult(null); setChargingResult(null);
     setRunSummary("");
     setFailedStepIds([]);
-  }, [selectedDriverId, orderInput]);
+    decisionCacheRef.current.clear();
+    runningRef.current = false; setIsRunning(false);
+  }, [selectedDriverId, orderInput, accountScope]);
 
   const loadHistory = React.useCallback(async () => {
+    const requestedScope = accountScope;
     const [waits, orders, charging, nudges] = await Promise.all([
       api.intelligence.waits(20),
       api.intelligence.orderAssignments(20),
       api.intelligence.chargingDecisions(20),
       api.intelligence.nudges(20),
     ]);
+    if (requestedScope !== accountRef.current) return false;
     setHistory({
       waits: waits.success ? waits.data : [],
       orders: orders.success ? orders.data : [],
@@ -75,10 +88,12 @@ export default function DecisionsPage() {
       nudges: nudges.success ? nudges.data : [],
     });
     return waits.success && orders.success && charging.success && nudges.success;
-  }, []);
+  }, [accountScope]);
 
   useEffect(() => {
+    let retired = false;
     async function load() {
+      if (auth.status !== 'authenticated' || auth.reauthorizing) return;
       const [driversResult, vehiclesResult, mapResult, fleetResult] = await Promise.all([
         api.drivers.list(),
         api.vehicles.list(),
@@ -86,6 +101,7 @@ export default function DecisionsPage() {
         api.intelligence.fleetLive(),
         loadHistory(),
       ]);
+      if (retired) return;
       if (driversResult.success) {
         setDrivers(driversResult.data);
         setSelectedDriverId(driversResult.data[0]?.id || "");
@@ -93,24 +109,33 @@ export default function DecisionsPage() {
       if (vehiclesResult.success) setVehicles(vehiclesResult.data);
       if (mapResult.success) setLiveMap(mapResult.data);
       if (fleetResult.success) setFleetLive(fleetResult.data);
+      setLoadedScope(accountScope);
       if (!driversResult.success || !vehiclesResult.success) {
         setError(driversResult.error || vehiclesResult.error || "Unable to load decision context.");
       }
     }
     load();
-  }, [loadHistory]);
+    return () => { retired = true; };
+  }, [loadHistory, accountScope, auth.status, auth.reauthorizing]);
 
-  const selectedDriver = useMemo(() => drivers.find((driver) => driver.id === selectedDriverId), [drivers, selectedDriverId]);
+  const selectedDriver = useMemo(() => loadedScope === accountScope ? drivers.find((driver) => driver.id === selectedDriverId) : undefined, [drivers, selectedDriverId, loadedScope, accountScope]);
   const selectedLiveDriver = useMemo(
     () => (fleetLive?.drivers || []).find((row: any) => row.driver_id === selectedDriverId),
     [fleetLive, selectedDriverId]
   );
   const selectedVehicle = useMemo(() => {
-    return vehicles.find((vehicle) => ((vehicle.latest_telemetry || vehicle.latest)?.driver_id ?? vehicle.latest_driver?.id) === selectedDriverId);
-  }, [selectedDriverId, vehicles]);
+    return loadedScope === accountScope ? vehicles.find((vehicle) => ((vehicle.latest_telemetry || vehicle.latest)?.driver_id ?? vehicle.latest_driver?.id) === selectedDriverId) : undefined;
+  }, [selectedDriverId, vehicles, loadedScope, accountScope]);
   const selectedPoint = useMemo(() => {
     return (liveMap?.vehicle_points || []).find((point: any) => point.driver_id === selectedDriverId);
   }, [liveMap, selectedDriverId]);
+  const decisionScope = JSON.stringify([accountScope, selectedDriverId, selectedVehicle?.id, orderInput]);
+  const currentDecision = React.useRef(decisionScope); currentDecision.current = decisionScope;
+  const wait = useOperationalResult<any>(decisionScope + '/wait', selectedVehicle?.id);
+  const order = useOperationalResult<any>(decisionScope + '/order', null, true);
+  const charging = useOperationalResult<any>(decisionScope + '/charging', selectedVehicle?.id, true);
+  const waitResult = wait.data, orderResult = order.data, chargingResult = charging.data;
+  const { supervision } = useSupervisorStatus(selectedVehicle?.id);
 
   const runDecisionStack = async () => {
     if (runningRef.current) return;
@@ -137,6 +162,8 @@ export default function DecisionsPage() {
     }).filter(Boolean);
     runningRef.current = true;
     setIsRunning(true);
+    const requestedScope = decisionScope;
+    const requests = { wait: wait.begin(), order: order.begin(), charging: charging.begin() };
 
     try {
     const waitPayload = {
@@ -159,13 +186,15 @@ export default function DecisionsPage() {
       { id: "charging", label: "Charging Decision", payload: chargingPayload, run: () => api.intelligence.chargingDecision(chargingPayload) },
     ];
     const outcomes = await runCachedDecisionSteps(decisionCacheRef.current, steps);
-    if (outcomes.wait.result?.success) setWaitResult(outcomes.wait.result.data);
-    if (outcomes.order.result?.success) setOrderResult(outcomes.order.result.data);
-    if (outcomes.charging.result?.success) setChargingResult(outcomes.charging.result.data);
+    if (requestedScope !== currentDecision.current) return;
+    wait.receive(requests.wait, outcomes.wait.result);
+    order.receive(requests.order, outcomes.order.result);
+    charging.receive(requests.charging, outcomes.charging.result);
 
     const failedSteps = steps.filter((step) => !outcomes[step.id].result?.success);
     const newSuccesses = steps.filter((step) => outcomes[step.id].result?.success && !outcomes[step.id].cached);
     const historyRefreshed = newSuccesses.length ? await loadHistory() : true;
+    if (requestedScope !== currentDecision.current) return;
     const successfulCount = steps.length - failedSteps.length;
     setFailedStepIds(failedSteps.map((step) => step.id));
 
@@ -176,18 +205,18 @@ export default function DecisionsPage() {
     } else {
       const cachedCount = steps.filter((step) => outcomes[step.id].cached).length;
       setRunSummary(cachedCount
-        ? `All ${steps.length} decisions are available. ${cachedCount} previously successful ${cachedCount === 1 ? "result was" : "results were"} reused.`
-        : `All ${steps.length} decisions completed successfully.`);
+        ? `Request receipt: ${cachedCount} previous response${cachedCount === 1 ? '' : 's'} reused within their evidence lifetime. Current guidance is shown separately below.`
+        : `Request receipt: ${steps.length} requests completed. Current guidance is shown separately below.`);
     }
     if (!historyRefreshed) {
       setError((current) => `${current ? `${current} ` : ""}Decision history could not be refreshed.`);
     }
     } catch {
+      if (requestedScope !== currentDecision.current) return;
       setError("Unable to complete the decision requests. Please try again.");
       setRunSummary("No new decisions completed. Retry the decision requests.");
     } finally {
-      runningRef.current = false;
-      setIsRunning(false);
+      if (requestedScope === currentDecision.current) { runningRef.current = false; setIsRunning(false); }
     }
   };
 
@@ -219,6 +248,8 @@ export default function DecisionsPage() {
         </div>
 
         {error && <Card className="border-accent-red/30 bg-accent-red/5"><p className="text-sm text-accent-red">{error}</p></Card>}
+        <SupervisorPanel status={supervision} />
+        {(order.error || charging.error) && <p role="status">{order.error || charging.error}</p>}
         {runSummary && <Card className="border-accent-teal/30 bg-accent-teal/5"><p className="text-sm text-text-primary">{runSummary}</p></Card>}
 
         <Card>
@@ -243,8 +274,8 @@ export default function DecisionsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Badge variant="info">{waitResult?.wait_type || "ready"}</Badge>
-              <p className="text-3xl font-bold text-text-primary">{fmt(waitResult?.estimated_wait_min || waitResult?.wait_min || 0)} min</p>
+              <Badge variant="outline">{waitResult?.wait_type || "unavailable"}</Badge>
+              <p className="text-3xl font-bold text-text-primary">{fmt(waitResult?.estimated_wait_min ?? waitResult?.wait_min)} min</p>
               <p className="text-sm text-text-dim">{waitResult?.message || "Run decisions to review pickup wait and charging opportunity."}</p>
             </CardContent>
           </Card>
@@ -257,9 +288,9 @@ export default function DecisionsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Badge variant="success">{orderResult?.strategy || "assignment"}</Badge>
-              <p className="text-3xl font-bold text-text-primary">{orderResult?.assigned_driver_id || selectedDriver?.driver_code || "-"}</p>
-              <p className="text-sm text-text-dim">Score {fmt(orderResult?.assignment_score || orderResult?.score || 0, 2)}</p>
+              <Badge variant={orderResult ? 'success' : 'outline'}>{orderResult?.strategy || "unavailable"}</Badge>
+              <p className="text-3xl font-bold text-text-primary">{orderResult?.assigned_driver_id || "Unavailable"}</p>
+              <p className="text-sm text-text-dim">Score {fmt(orderResult?.assignment_score ?? orderResult?.score, 2)}</p>
             </CardContent>
           </Card>
 

@@ -123,7 +123,7 @@ export function Export({ path }: { path: string }) {
         undefined,
         true
       );
-      if (live.current && client.current()) client.exportCsv(csv);
+      if (live.current && client.current()) await client.exportCsv(csv);
     } catch (e) {
       if (live.current && client.current()) set((e as Error).message);
     } finally {

@@ -9,51 +9,84 @@ import {useAuth} from '../../context/AuthContext';
 import {useLiveData} from '../../context/LiveDataContext';
 import {api} from '../../services/api';
 import type {ChargerRecommendation} from '../../services/types';
+import {useOperationalResponse} from '../../hooks/useOperationalResponse';
+import SupervisorNotice from '../../components/SupervisorNotice';
+import {observedSoc} from '../../services/observedTelemetry';
 
 const fmt = (v: number | null | undefined, d = 1) =>
   typeof v === 'number' && Number.isFinite(v) ? v.toFixed(d) : '--';
 
 const RouteIntelScreen: React.FC = () => {
   const {token} = useAuth();
-  const {driver, vehicle, telemetry} = useLiveData();
-  const [rec, setRec] = useState<ChargerRecommendation | null>(null);
+  const {driver, vehicle, telemetry, supervision} = useLiveData();
+  const driverId = driver?.id,
+    vehicleId = vehicle?.id;
+  const latitude = telemetry?.lat,
+    longitude = telemetry?.lng;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const soc = telemetry?.soc ?? 0;
-  const range = vehicle?.latest_dynamic_range_km ?? 0;
+  const observation = observedSoc(telemetry);
+  const soc = observation?.value;
+  const requestSoc = telemetry?.soc ?? 0;
+  const publication = useOperationalResponse<ChargerRecommendation>(
+    JSON.stringify([
+      driver?.id,
+      vehicle?.id,
+      telemetry?.lat,
+      telemetry?.lng,
+      requestSoc,
+    ]),
+    vehicle?.id,
+  );
+  const rec = publication.data;
+  const {
+    begin: beginResponse,
+    receive: receiveResponse,
+    fail: failResponse,
+  } = publication;
+  const status =
+    publication.supervision?.mode === 'fault'
+      ? publication.supervision
+      : supervision;
+  const range =
+    status?.mode === 'verified' || status?.mode === 'estimated'
+      ? status.range_lower_km
+      : null;
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
       if (
         !token ||
-        !driver ||
-        !vehicle ||
-        telemetry?.lat == null ||
-        telemetry?.lng == null
+        !driverId ||
+        !vehicleId ||
+        latitude == null ||
+        longitude == null
       ) {
         setLoading(false);
         return;
       }
       setLoading(true);
       setError(null);
+      const request = beginResponse();
       try {
         const result = await api.recommendChargers(
           token,
           {
-            driver_id: driver.id,
-            vehicle_id: vehicle.id,
-            lat: telemetry.lat,
-            lng: telemetry.lng,
-            soc,
+            driver_id: driverId,
+            vehicle_id: vehicleId,
+            lat: latitude,
+            lng: longitude,
+            soc: requestSoc,
             destination_km: 10,
             available_time_min: 30,
           },
           signal,
         );
-        setRec(result);
-      } catch {
+        receiveResponse(request, result, signal);
+      } catch (failure) {
         if (!signal?.aborted) {
+          failResponse(request, failure, signal);
           setError('Could not load route intelligence.');
         }
       } finally {
@@ -62,8 +95,17 @@ const RouteIntelScreen: React.FC = () => {
         }
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [token, driver?.id, vehicle?.id, telemetry?.lat, telemetry?.lng, soc],
+    [
+      token,
+      driverId,
+      vehicleId,
+      latitude,
+      longitude,
+      requestSoc,
+      beginResponse,
+      receiveResponse,
+      failResponse,
+    ],
   );
 
   useEffect(() => {
@@ -72,8 +114,12 @@ const RouteIntelScreen: React.FC = () => {
     return () => c.abort();
   }, [load]);
 
-  const best = rec?.recommended_charger ?? null;
-  const lowBattery = soc > 0 && soc < 25;
+  const best =
+    status?.can_authorize &&
+    rec?.decision_authorized === true &&
+    rec.availability_confirmed === true
+      ? rec.recommended_charger
+      : null;
 
   return (
     <View style={styles.container}>
@@ -90,39 +136,44 @@ const RouteIntelScreen: React.FC = () => {
         <ScrollView
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}>
+          <SupervisorNotice status={status} />
           {/* Range summary */}
           <GlassCard cornerRadius={18}>
             <View style={styles.rangeRow}>
               <View style={styles.rangeStat}>
                 <Text style={styles.rangeValue}>{fmt(soc)}%</Text>
-                <Text style={styles.rangeLabel}>STATE OF CHARGE</Text>
+                <Text style={styles.rangeLabel}>REPORTED SOC</Text>
+                <Text style={styles.rangeLabel}>
+                  {observation
+                    ? `Recorded ${new Date(
+                        observation.recordedAt,
+                      ).toLocaleString()}`
+                    : 'Observation unavailable'}
+                </Text>
               </View>
               <View style={styles.rangeDivider} />
               <View style={styles.rangeStat}>
-                <Text style={[styles.rangeValue, {color: Colors.neonGreen}]}>
+                <Text style={[styles.rangeValue, {color: Colors.white}]}>
                   {fmt(range)} km
                 </Text>
-                <Text style={styles.rangeLabel}>ESTIMATED RANGE</Text>
+                <Text style={styles.rangeLabel}>PLANNING RESERVE ESTIMATE</Text>
               </View>
             </View>
             <View
               style={[
                 styles.banner,
                 {
-                  backgroundColor: lowBattery
-                    ? 'rgba(255,68,68,0.1)'
-                    : 'rgba(57,255,20,0.08)',
+                  backgroundColor: 'rgba(255,255,255,0.04)',
                 },
               ]}>
               <Icon
-                name={lowBattery ? 'battery-alert' : 'check-circle'}
+                name="information-outline"
                 size={16}
-                color={lowBattery ? Colors.redSoft : Colors.neonGreen}
+                color={Colors.trickeeYellow}
               />
               <Text style={styles.bannerText}>
-                {lowBattery
-                  ? 'Battery is low — plan a charging stop soon.'
-                  : 'Range is healthy for typical delivery distances.'}
+                Range estimates do not approve this journey. Charger
+                availability is unconfirmed.
               </Text>
             </View>
           </GlassCard>
@@ -133,12 +184,16 @@ const RouteIntelScreen: React.FC = () => {
             <Text style={styles.sectionLabel}>RECOMMENDED CHARGER</Text>
           </View>
 
-          {error ? (
+          {error || publication.error ? (
             <GlassCard cornerRadius={16}>
               <EmptyState
                 icon="cloud-alert"
                 title="Unavailable"
-                subtitle={error}
+                subtitle={
+                  publication.error ||
+                  error ||
+                  'Current guidance is unavailable.'
+                }
               />
             </GlassCard>
           ) : best ? (
@@ -185,34 +240,41 @@ const RouteIntelScreen: React.FC = () => {
           )}
 
           {/* Alternatives */}
-          {rec && rec.alternatives.length > 0 && (
-            <>
-              <View style={styles.sectionHeader}>
-                <Icon
-                  name="format-list-bulleted"
-                  size={14}
-                  color={Colors.trickeeYellow}
-                />
-                <Text style={styles.sectionLabel}>ALTERNATIVES</Text>
-              </View>
-              {rec.alternatives.map((c, i) => (
-                <GlassCard
-                  key={`${c.name}-${i}`}
-                  cornerRadius={14}
-                  style={styles.altCard}>
-                  <View style={styles.altRow}>
-                    <Icon name="ev-station" size={18} color={Colors.neonBlue} />
-                    <Text style={styles.altName}>{c.name || 'Charger'}</Text>
-                    <Text style={styles.altDist}>
-                      {c.distance_km != null
-                        ? `${c.distance_km.toFixed(1)} km`
-                        : '--'}
-                    </Text>
-                  </View>
-                </GlassCard>
-              ))}
-            </>
-          )}
+          {rec &&
+            status?.mode !== 'fault' &&
+            status?.mode !== 'unavailable' &&
+            rec.alternatives.length > 0 && (
+              <>
+                <View style={styles.sectionHeader}>
+                  <Icon
+                    name="format-list-bulleted"
+                    size={14}
+                    color={Colors.trickeeYellow}
+                  />
+                  <Text style={styles.sectionLabel}>ALTERNATIVES</Text>
+                </View>
+                {rec.alternatives.map((c, i) => (
+                  <GlassCard
+                    key={`${c.name}-${i}`}
+                    cornerRadius={14}
+                    style={styles.altCard}>
+                    <View style={styles.altRow}>
+                      <Icon
+                        name="ev-station"
+                        size={18}
+                        color={Colors.neonBlue}
+                      />
+                      <Text style={styles.altName}>{c.name || 'Charger'}</Text>
+                      <Text style={styles.altDist}>
+                        {c.distance_km != null
+                          ? `${c.distance_km.toFixed(1)} km`
+                          : '--'}
+                      </Text>
+                    </View>
+                  </GlassCard>
+                ))}
+              </>
+            )}
         </ScrollView>
       )}
     </View>

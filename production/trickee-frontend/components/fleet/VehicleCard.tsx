@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Battery, MapPin, User, ArrowRight } from "lucide-react";
 import { Vehicle } from "@/types";
+import { observedSoc } from '@/lib/observed-telemetry';
 
 interface VehicleCardProps {
   vehicle: Vehicle;
@@ -11,13 +12,18 @@ interface VehicleCardProps {
 
 export const VehicleCard = ({ vehicle }: VehicleCardProps) => {
   const latest = vehicle.latest_telemetry || vehicle.latest;
-  const soc = latest?.soc || 0;
-  const status = latest?.charge_plug ? "Charging" : latest?.ignition_on && latest?.speed && latest.speed > 3 ? "Driving" : latest?.regen_status ? "Regen" : "Idle";
-  const dynamicRange = vehicle.latest_prediction?.dynamic_range_km ?? vehicle.latest_dynamic_range_km ?? 0;
+  const observation = observedSoc(latest);
+  const soc = observation?.value ?? null;
+  const status = !observation ? 'Unknown' : latest?.charge_plug === true ? 'Recorded charging'
+    : latest?.ignition_on === true && typeof latest.speed === 'number' && latest.speed > 3 ? 'Recorded driving'
+    : 'Recorded observation';
   const driverName = vehicle.latest_driver?.full_name || "Unassigned";
-  const location = latest?.lat && latest?.lng ? `${latest.lat.toFixed(4)}, ${latest.lng.toFixed(4)}` : "GPS unavailable";
+  const location = typeof latest?.lat === 'number' && Number.isFinite(latest.lat) &&
+    typeof latest?.lng === 'number' && Number.isFinite(latest.lng)
+    ? `${latest.lat.toFixed(4)}, ${latest.lng.toFixed(4)} (recorded)` : 'GPS unavailable';
   
-  const getSocColor = (val: number) => {
+  const getSocColor = (val: number | null) => {
+    if (val === null) return 'text-text-dim';
     if (val > 50) return "text-accent-green";
     if (val > 20) return "text-accent-amber";
     return "text-accent-red";
@@ -34,31 +40,29 @@ export const VehicleCard = ({ vehicle }: VehicleCardProps) => {
             <p className="text-xs text-text-dim uppercase tracking-wider mt-1">{vehicle.make} {vehicle.model}</p>
           </div>
           <Badge 
-            variant={status === "Driving" ? "info" : status === "Charging" ? "success" : "default"}
+            variant="default"
             className="capitalize"
           >
-            {status === "Charging" && "🔌 "}
             {status}
           </Badge>
         </div>
 
         <div className="flex items-end justify-between mb-6">
           <div className="space-y-1">
-            <p className="kpi-label">Current SOC</p>
+            <p className="kpi-label">Recorded SOC</p>
             <div className="flex items-baseline gap-1">
-              <span className={`text-3xl font-bold font-mono ${getSocColor(soc)}`}>{Number(soc).toFixed(1).replace(/\.0$/, "")}%</span>
+              <span className={`text-3xl font-bold font-mono ${getSocColor(soc)}`}>{soc === null ? 'Unavailable' : `${soc.toFixed(1).replace(/\.0$/, '')}%`}</span>
               <Battery className={`w-4 h-4 ${getSocColor(soc)} opacity-70`} />
             </div>
           </div>
           <div className="text-right">
-            <p className="kpi-label">Dynamic Range</p>
-            <p className="text-xl font-bold font-mono text-accent-teal">
-              {dynamicRange.toFixed(1)} km
-            </p>
+            <p className="kpi-label">Current reserve</p>
+            <p className="text-sm font-bold text-text-dim">Open vehicle to check</p>
           </div>
         </div>
 
         <div className="mt-auto space-y-3 pt-4 border-t border-bg-border/50">
+          {observation && <p className="text-[10px] text-text-dim">Recorded {new Date(observation.recordedAt).toLocaleString()}. No driving permission.</p>}
           <div className="flex items-center gap-2 text-xs text-text-dim">
             <User className="w-3.5 h-3.5" />
             <span>Driver: <span className="text-text-primary">{driverName}</span></span>

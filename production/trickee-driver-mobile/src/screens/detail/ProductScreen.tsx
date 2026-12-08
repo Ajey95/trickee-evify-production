@@ -135,9 +135,10 @@ function OwnerScreen({destination}: {destination: Destination}) {
         token: token ?? '',
         active,
         commands,
-        exportCsv: text => {
-          if (active())
-            void Share.share({title: 'Monthly carbon CSV', message: text});
+        exportCsv: async text => {
+          if (active()) {
+            await Share.share({title: 'Monthly carbon CSV', message: text});
+          }
         },
       }),
     [active, token, user?.id, commands],
