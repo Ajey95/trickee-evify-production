@@ -6,7 +6,7 @@ Updated 8 December 2026. Implementation continues; this is not a deployment cert
 
 Only trickee-evify-production is in scope. The user authorized supervisor and finance integration, missing voice features, comprehensive realtime tests, and release to main, GitHub and cloud. Public factual references and explicitly synthetic demo data are authorized. Physical feeds and insurer or registry arrangements are absent. Preserve the unrelated dirty original checkout.
 
-Work branch: codex/voice-pilot-integration in .worktrees/finance-partner. Remote main was reverified at cbc60e8; supervisor source is 623bbca. The design and plan are under docs/superpowers. Execution order is 1, 6, 2, 3, 7, 4, 5. No serving deployment or main push has occurred in this phase.
+Work branch: codex/voice-pilot-integration in .worktrees/finance-partner. Remote main was reverified at cbc60e8; supervisor source is 623bbca. The design and plan are under docs/superpowers. Execution order is 1, 6, 2, 3, 8, 7, 4, 5. No serving deployment or main push has occurred in this phase.
 
 ## Accepted implementation
 
@@ -24,7 +24,7 @@ Trial digest: sha256:0fed23a00c246475cae813364d1845f4dcd37b525592ba8b81245a5bc35
 
 ## Remaining work and release gates
 
-Tasks 3 (programmes), 7 (moving road evidence), 4 (UI, dependencies and device flows), and 5 (integrated qualification and release) remain. Earlier web 61/mobile 68/typecheck results predate these features. Framework and clock deprecation warnings remain visible.
+Task 3 is in scoped review remediation: its first fixes passed 467 tests, but six reassignment, maintenance and credit regressions remain open. Tasks 8 (restricted serving identities and a tested migration bridge), 7 (moving road evidence), 4 (UI, dependencies and device flows), and 5 (integrated qualification and release) follow. Task 3 is not accepted yet. Earlier web 61/mobile 68/typecheck results predate these features. Framework and clock deprecation warnings remain visible.
 
 Nominal workload: 100 vehicles at five-second cadence, 100 driver WebSockets and a small fleet cohort. Decision client p90 must be at most 100 ms and p95 at most 200 ms; issuance expires at 200 ms. Telemetry ingest p95 must be at most 200 ms; source-to-client push p95 at most one second. Push is an engineering pilot target, not physical cadence qualification. Report p99/max, errors, rejections, deadlines, missed arrivals, queue time, coverage, clock uncertainty and missing deliveries. Separate startup, surge and reconnect. Fast unavailable-only runs cannot qualify; historical 50-vehicle tests are not acceptance.
 
@@ -35,3 +35,12 @@ Physical BMS cadence/accuracy, insurer underwriting, commercial reward fulfilmen
 ## Evidence map
 
 Recovery ledger, briefs, reports and reviews: .superpowers/sdd/2026-12-08-voice-pilot-integration. Public facts: docs/pilot-public-sources.json. Source-backed preflights: docs/superpowers/specs. Qualification artifacts: D:/codex-build/voice-pilot-qualification-20261208. No secrets belong in these documents.
+
+
+## New deployment evidence and routing preparation
+
+Read-only catalogue probes identified production head0018_finance_charging_costs: its configured trickee1 login owns all47 tables and all41 RLS tables have no policies. Stage is a separate India instance, trickee-pilot-postgres, at0014_prediction_supervisor with29 tables/no RLS; its ordinary login owns none and has no elevated rights. Both schemas belong to pg_database_owner, the actual database owner is cloudsqlsuperuser, and the observed extra CREATE grant introduces no non-owner writers. Task8 will test scoped non-owner contexts and guarded redundant-grant normalization, preserving the strict private validator. No grants, migrations or serving credentials were changed by these probes; temporary inspection jobs were deleted.
+
+Selected deployed production application/model files match CBC60e8 after text newline normalization and strict binary comparison, with OCI whiteouts handled and every compared file from layers after the large dependency layer. This proves the selected source basis, not dependency parity or a full unknown-file inventory. Both region configurations still need rollout verification.
+
+Routing will use an explicitly bounded, licensed OSM Surat network prepared off path. A public-data Valhalla3.9.3 experiment built a5.32MB graph and solved six routes. It is explicitly unqualified for decisions until Indian admin/timezone, class/access/conditional, side, competing-road/GPS and current-journey checks pass. It supplies no live traffic/closures or physical range accuracy. Actual100-vehicle mixed-load qualification is still pending.

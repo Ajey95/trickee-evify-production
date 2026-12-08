@@ -566,3 +566,11 @@ Internal1.0.11/code12 APK and isolated native demo verified. Demo correction25 r
 - Task2 independently approved througha1115a5 after two scopedfixrounds. ActualPG/nonowner signedHTTP/RLS/poolreset/races and SQLiteWAL covered. Fullpre-review424passes; finalfocused138passes(0fail/0skip),2872warnings,128.17s. Counts overlap; final integrated suite later.
 - Task1supervisor and Task6runtime alreadyreviewclean; newplannerhead0021 is forward-only. NativeLinuxexperiment proved patchedsystemlibpq17.12/OpenSSL3.5.10/TLS againstisolateddemoDB; no customerrowsread/written. NativeHIGHscanfindings remain qualified/visible, finaladoption later. TemporaryQAjobsonlydeletedafterproof.
 - Continuingprogrammebackend, movingroad lifecycle, completeUI/dependency/build/deviceflows,100vehicle/100WSload, finalreview and remote/cloudrelease. No serving/mainpush in this phase. ExpandedupfrontSLOs: decisions100msp90/200msp95,ingest200msp95,push1sp95 at5scadence; allfailure/coverage/freshnessdenominatorsrequired. Externalphysical/provideractivation gates unchanged.
+
+### 2026-12-08: Release foundation and source-data preparation
+
+- Verified actual production/stage migration heads, schema ownership, login capabilities and RLS catalogue using read-only metadata transactions; no customer rows queried or permissions changed. Cleaned up only the temporary inspection jobs after retaining allowlisted proofs.
+- Added Task 8 for non-owner HTTP/WS/worker contexts, guarded managed-schema normalization and an old-schema two-region bridge. Canonical order: 1,6,2,3,8,7,4,5. Private-image and load gates remain.
+- Verified selected production image application/model files against CBC60e8, handling OCI whiteouts and newline differences. This is source evidence, not dependency parity or complete image inventory.
+- Bounded real OSM graph experiment succeeded; six solves are not performance or physical qualification. Task 7 will build the actual scoped moving-route lifecycle. No live traffic/closure claims.
+- Programme first remediation: 467 passed, zero failures/skips, 8,119 warnings. All eleven original findings addressed; six new Important regressions remain in fix round 2. No release-readiness claim or main push.
