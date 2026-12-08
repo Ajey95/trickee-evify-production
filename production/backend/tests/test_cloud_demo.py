@@ -74,6 +74,11 @@ def test_auxiliary_failure_cannot_pass_mixed_workload_but_intended_rejection_can
     assert not demo.workload_integrity([{'operation': 'inference', 'status': 0}])['passed']
 
 
+def test_vehicle_and_operation_selection_cover_every_pair():
+    pairs = {demo.decision_selection(index, 50) for index in range(200)}
+    assert pairs == {(vehicle, op) for vehicle in range(50) for op in ('status','route','charging','live')}
+
+
 def test_terminal_workload_failure_still_uploads_partial_report(monkeypatch):
     import asyncio
     import json

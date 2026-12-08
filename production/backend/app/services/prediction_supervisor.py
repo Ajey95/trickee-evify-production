@@ -129,6 +129,10 @@ def validate_window(rows, *, now=None):
 
 def guard_decision(result, *, now=None, elapsed_ms=0):
     result = {**result, 'reason_codes': list(result.get('reason_codes', []))}
+    if result.get('mode') == 'fault':
+        # A fault has no positive permit to expire. Preserve the inspection
+        # requirement instead of obscuring it as a generic expired estimate.
+        return {**result, 'can_authorize': False, 'range_lower_km': None}
     try:
         expired = timestamp(result['expires_at']) <= (now or utcnow())
     except (ValueError, TypeError, KeyError, AttributeError):

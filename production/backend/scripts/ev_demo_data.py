@@ -8,6 +8,10 @@ SCENARIOS = ('healthy', 'healthy', 'healthy', 'healthy', 'low_soc', 'charging',
 DEMO_EMAIL = 'loadtest@demo.trickee.co.in'
 
 
+def decision_selection(count, vehicles):
+    return count % vehicles, ('status', 'route', 'charging', 'live')[(count+count//vehicles) % 4]
+
+
 def assert_demo_target(environment, database):
     if environment != 'staging' or database != 'ev_supervisor_demo':
         raise ValueError('Demo workload requires staging and the isolated ev_supervisor_demo database')

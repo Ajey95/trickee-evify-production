@@ -27,7 +27,7 @@ from app.database import SessionLocal, engine
 from app.models import User, Vehicle, Driver
 from app.services.auth import create_access_token
 from scripts.ev_demo_data import (SCENARIOS, DEMO_EMAIL, assert_demo_target, assert_demo_records,
-                                  frame, iso, summarize_samples, workload_integrity, unsafe_approvals)
+                                  frame, iso, summarize_samples, workload_integrity, unsafe_approvals, decision_selection)
 
 
 class Workload:
@@ -159,8 +159,8 @@ class Workload:
         async def worker(number):
             count = number
             while perf_counter() < until:
-                car = self.cars[count % len(self.cars)]
-                operation = ('status', 'route', 'charging', 'live')[count % 4]
+                vehicle_index, operation = decision_selection(count, len(self.cars))
+                car = self.cars[vehicle_index]
                 if operation == 'status':
                     path, body, method = '/api/v1/predictions/'+car['vehicle_id']+'/status', None, 'GET'
                 elif operation == 'route':

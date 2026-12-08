@@ -8,6 +8,34 @@ from app.services.evify_adapter import normalize_evify_payload
 from app.services.telemetry_ingest import ingest_evify_payload, ingest_evify_payloads_bulk
 
 
+@pytest.mark.parametrize('bulk', [True, False])
+def test_ingest_database_work_does_not_block_the_event_loop(monkeypatch, bulk):
+    import asyncio
+    import threading
+    from types import SimpleNamespace
+    from starlette.requests import Request
+    from app.routers import telemetry
+    main_thread = threading.get_ident()
+    def worker_only(*args, **kwargs):
+        assert threading.get_ident() != main_thread, 'Database work blocked the event loop'
+    async def no_rate_limit(**kwargs): pass
+    monkeypatch.setattr(telemetry, 'check_rate_limit', no_rate_limit)
+    db = SimpleNamespace(commit=worker_only)
+    request = Request({'type': 'http', 'headers': []})
+    user = SimpleNamespace(id='test')
+    if bulk:
+        def store(*args, **kwargs): worker_only(); return []
+        monkeypatch.setattr(telemetry, 'ingest_evify_payloads_bulk', store)
+        monkeypatch.setattr(telemetry, '_publish_bulk_live_points', worker_only)
+        asyncio.run(telemetry.ingest_evify_bulk([{}], request, db, user))
+    else:
+        def store(*args, **kwargs): worker_only(); return SimpleNamespace(vehicle_id='v', driver_id='d'), None
+        def serialize(row): worker_only(); return {}
+        monkeypatch.setattr(telemetry, 'ingest_evify_payload', store)
+        monkeypatch.setattr(telemetry, 'telemetry_dict', serialize)
+        asyncio.run(telemetry.ingest_evify(telemetry.EvifyIngestRequest(payload={}), request, db, user))
+
+
 @pytest.mark.parametrize('field', ['soc', 'current', 'battery_voltage', 'soh', 'temp_max', 'speed', 'cycle_count', 'charge_plug', 'regen_status'])
 def test_missing_signal_stays_unknown(field):
     row = normalize_evify_payload({'RegNo': 'V1', 'eventTime': '2026-12-07T00:00:00Z'})

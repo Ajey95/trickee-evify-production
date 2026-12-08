@@ -21,6 +21,15 @@ def no_external(*args, **kwargs):
     raise AssertionError('realtime path attempted external I/O')
 
 
+def test_route_fault_reason_survives_non_authorizing_expiry(db_session):
+    _, vehicle, *_ = seed_window(db_session)
+    vehicle.safety_hold_reason = 'reported_battery_fault'; db_session.commit()
+    result = decisions.guarded_route_scores(db_session, vehicle)
+    assert result['supervision']['mode'] == 'fault'
+    assert result['decision_authorized'] is False
+    assert result['supervision']['can_authorize'] is False
+
+
 def test_caller_soc_cannot_approve_stale_route(db_session, monkeypatch):
     now, vehicle, rows, _, driver, user = seed_window(db_session, now=datetime.utcnow()-timedelta(minutes=5))
     monkeypatch.setattr(external_context, 'directions', no_external)
