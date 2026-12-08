@@ -27,7 +27,7 @@ def seed_window(db, *, now=None):
                         cycle_count=12, cell_imbalance_mv=5, wh_throughput=20,
                         power=156, power_density=.08, temp_rise_rate=0, voltage_sag_v=1, r_internal_mohm=55,
                         minute_of_day=500, day_of_week=1,
-                        input_quality={'version': 1, 'source': 'evify', 'missing_fields': [], 'current_source': 'pack'})
+                        input_quality={'version': 1, 'source': 'evify', 'missing_fields': [], 'current_source': 'pack', 'bms_fault_active': False})
         row.input_quality = {**row.input_quality, "bms_observed_at": row.recorded_at.isoformat()+"Z"}
         db.add(row); rows.append(row)
     db.flush()
@@ -167,6 +167,7 @@ def test_safety_hold_clear_requires_review_and_invalidates_old_prediction(db_ses
     from app.models import SecurityEvent
     now, vehicle, rows, prediction, driver, user = seed_window(db_session)
     vehicle.safety_hold_reason = 'reported_battery_fault'
+    vehicle.safety_hold_at = rows[0].recorded_at-timedelta(seconds=1)
     db_session.commit()
     request = SafetyHoldReviewRequest(inspection_confirmed=True, review_note='Bench inspection and fault clearance verified.')
     result = clear_safety_hold(vehicle.id, request, db_session, user)
@@ -191,8 +192,8 @@ def test_clearance_cannot_erase_new_fault_committed_during_review(db_session, mo
     from sqlalchemy import text
     from fastapi import HTTPException
     from app.routers import predictions
-    now, vehicle, _, _, _, user = seed_window(db_session)
-    vehicle.safety_hold_reason = 'reported_battery_fault'; vehicle.safety_hold_at = now-timedelta(seconds=5)
+    now, vehicle, rows, _, _, user = seed_window(db_session)
+    vehicle.safety_hold_reason = 'reported_battery_fault'; vehicle.safety_hold_at = rows[0].recorded_at-timedelta(seconds=1)
     db_session.commit()
     actual = predictions.validate_window
     def validate(rows):

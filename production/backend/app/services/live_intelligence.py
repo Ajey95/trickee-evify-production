@@ -6,7 +6,7 @@ from typing import Any
 from sqlalchemy import and_, desc, func
 from sqlalchemy.orm import Session
 
-from app.services.guarded_decisions import guarded_route_scores, guarded_charging_decision, evidence, withdraw_route
+from app.services.guarded_decisions import recheck_decision_subject, current_vehicle_for_driver, guarded_route_scores, guarded_charging_decision, evidence, withdraw_route
 from app.services.decision_latency import decision_latency
 
 from app.models import Driver, NudgeEvent, Telemetry, User, Vehicle, WaitEvent
@@ -315,17 +315,20 @@ def live_driver_decision(
     destination: dict[str, float] | None = None,
     order_context: dict[str, Any] | None = None,
     persist_nudge: bool = False,
+    request=None,
 ) -> dict[str, Any]:
     from time import perf_counter
     started = perf_counter()
     latest = _latest_driver_row(db, driver)
-    vehicle = db.get(Vehicle, latest.vehicle_id) if latest else None
+    current_vehicle_id = current_vehicle_for_driver(db, driver.id, vehicle_id=latest.vehicle_id) if latest else None
+    vehicle = db.get(Vehicle, current_vehicle_id) if current_vehicle_id else None
+    if vehicle and vehicle.fleet_id != driver.fleet_id:
+        vehicle = None
     state = evidence(db, vehicle, _defer_recheck=True)
     origin = {"lat": latest.lat, "lng": latest.lng} if latest and _valid_gps(latest) else None
     route = guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state, _finalize=False)
     charging = guarded_charging_decision(db, vehicle, origin=origin, destination=destination, supervision=state, _finalize=False)
-    from app.services.prediction_supervisor import recheck_vehicle_safety
-    state = recheck_vehicle_safety(db, charging["supervision"])
+    state = recheck_decision_subject(db, charging["supervision"], driver.id)
     if not state["can_authorize"]:
         route = withdraw_route(route, state)
         charging.update(decision_authorized=False, chosen_option="UNAVAILABLE", action="review_required", supervision=state,
@@ -333,10 +336,33 @@ def live_driver_decision(
         charging["route_recommendation"] = withdraw_route(charging["route_recommendation"], state)
     message = route["nudge"]["message"] if route["decision_authorized"] else charging["message"]
     if persist_nudge:
-        db.add(NudgeEvent(driver_id=driver.id, vehicle_id=vehicle.id if vehicle else None,
-                         nudge_type="live_personalization", channel="dashboard", message=message,
-                         payload={"supervision": state, "route": route, "charging": charging}, status="created"))
-        db.commit()
+        from app.services.decision_latency import register_decision_delivery
+
+        driver_id = driver.id
+        vehicle_id = vehicle.id if vehicle else None
+        nudge_payload = {"supervision": state, "route": route, "charging": charging}
+
+        def record_nudge(session, payload):
+            session.add(NudgeEvent(
+                driver_id=driver_id, vehicle_id=vehicle_id, nudge_type="live_personalization",
+                channel="dashboard", message=message, payload=payload, status="created",
+            ))
+
+        if route["decision_authorized"] or charging["decision_authorized"]:
+            if request is not None:
+                def finalize(audit, issued_at, expires_at):
+                    record_nudge(audit, {
+                        **nudge_payload, "issued_at": issued_at.isoformat() + "Z",
+                        "approval_expires_at": expires_at.isoformat() + "Z",
+                    })
+
+                register_decision_delivery(
+                    request, db, finalize,
+                    verify=lambda audit: recheck_decision_subject(audit, state, driver_id),
+                )
+        else:
+            record_nudge(db, nudge_payload)
+            db.commit()
     result = {"driver_id": driver.id, "driver_code": driver.driver_code, "generated_at": datetime.utcnow().isoformat(),
               "profile": {"profile_status": "supervised", "supervision": state},
               "personalized_range": {"estimated_range_km": state["range_lower_km"], "source": state["source"]},

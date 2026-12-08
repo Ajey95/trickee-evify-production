@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+from datetime import datetime
+from hashlib import sha256
+import json
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, desc, func, tuple_, update
+from sqlalchemy import and_, case, desc, func, tuple_, update
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import Driver, Fleet, Telemetry, User, Vehicle
+from app.models import Driver, Fleet, Telemetry, User, Vehicle, VehicleSafetyFaultEvent
 from app.services.alert_service import maybe_create_charging_alert, maybe_create_driver_risk_alert
-from app.services.evify_adapter import normalize_evify_payload, validate_core_inputs
+from app.services.evify_adapter import parse_time, validate_core_inputs
 from app.services.live_driver_profile import record_soc_rise_charging_event
 from app.services.physics import compute_derived_fields
 from app.services.trip_inference import update_inferred_trip, update_inferred_trips_for_rows
@@ -70,7 +75,7 @@ def ingest_evify_payload(
     user: User | None = None,
     commit: bool = True,
 ) -> tuple[Telemetry, Any | None]:
-    latch_reported_fault(db, payload, user=user)
+    latched_known_vehicle = latch_reported_fault(db, payload, user=user)
     normalized = validate_core_inputs(payload)
     if not normalized["vehicle_code"]:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing Evify vehicle registration")
@@ -84,7 +89,8 @@ def ingest_evify_payload(
     if user and user.role == "fleet_operator" and vehicle.fleet_id != user.fleet_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Vehicle belongs to another fleet")
 
-    apply_validated_fault(db, vehicle, normalized)
+    if not latched_known_vehicle:
+        latch_reported_fault(db, payload, user=user, vehicle=vehicle, commit=False)
     driver_code = normalized.get("driver_code") or normalized["vehicle_code"]
     driver = _get_or_create_driver(db, vehicle.fleet_id, driver_code, vehicle_proxy=not bool(normalized.get("driver_code")))
     existing = (
@@ -142,8 +148,7 @@ def ingest_evify_payloads_bulk(
     *,
     user: User | None = None,
 ) -> list[Telemetry]:
-    for payload in payloads:
-        latch_reported_fault(db, payload, user=user)
+    latched_known_vehicles = [latch_reported_fault(db, payload, user=user) for payload in payloads]
     normalized_rows = [validate_core_inputs(payload) for payload in payloads]
     missing_vehicle = next((row for row in normalized_rows if not row["vehicle_code"]), None)
     if missing_vehicle is not None:
@@ -226,9 +231,13 @@ def ingest_evify_payloads_bulk(
     result_rows: list[Telemetry] = []
     new_rows: list[Telemetry] = []
     created_by_key: dict[tuple[str, Any], Telemetry] = {}
-    for normalized in sorted(normalized_rows, key=lambda row: (str(row["vehicle_code"]), row["recorded_at"])):
+    entries = zip(normalized_rows, payloads, latched_known_vehicles)
+    for normalized, payload, latched_known_vehicle in sorted(
+        entries, key=lambda entry: (str(entry[0]["vehicle_code"]), entry[0]["recorded_at"])
+    ):
         vehicle = vehicles[str(normalized["vehicle_code"])]
-        apply_validated_fault(db, vehicle, normalized)
+        if not latched_known_vehicle:
+            latch_reported_fault(db, payload, user=user, vehicle=vehicle, commit=False)
         key = (vehicle.id, normalized["recorded_at"])
         existing = existing_by_key.get(key) or created_by_key.get(key)
         if existing:
@@ -273,30 +282,88 @@ def ingest_evify_payloads_bulk(
     return result_rows
 
 
-def latch_reported_fault(db, payload, *, user=None):
-    """Retain safety evidence even when the rest of a packet cannot be ingested."""
+def _frame_timestamp(payload: dict[str, Any]):
+    return payload.get("eventTime") or payload.get("event_time") or payload.get("DateTimeOfLog") or payload.get("time")
+
+
+def _fault_observation(payload: dict[str, Any]) -> tuple[str, datetime | None]:
+    for source_time in (payload.get("bms_observed_at"), _frame_timestamp(payload)):
+        try:
+            observed_at = parse_time(source_time)
+        except (TypeError, ValueError):
+            continue
+        return "timestamp:" + observed_at.isoformat(timespec="microseconds"), observed_at
+    # A malformed frame can still report a fault. Its canonical bytes provide a
+    # replay identity when no independently timestamped observation is available.
+    fingerprint = sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+    return fingerprint, None
+
+
+def _matches_previously_reviewed_frame(db, vehicle, payload, key):
+    if vehicle.safety_reviewed_at is None:
+        return False
+    try:
+        recorded_at = parse_time(_frame_timestamp(payload))
+    except (TypeError, ValueError):
+        return False
+    if recorded_at >= vehicle.safety_reviewed_at:
+        return False
+    recorded = (
+        db.query(Telemetry).filter(Telemetry.vehicle_id == vehicle.id, Telemetry.recorded_at == recorded_at).first()
+    )
+    if recorded is None:
+        return False
+    quality = recorded.input_quality or {}
+    if quality.get("bms_fault_active") is not True and recorded.temp_max < get_settings().supervisor_hot_battery_c:
+        return False
+    observed = {"eventTime": recorded.recorded_at, "bms_observed_at": quality.get("bms_observed_at")}
+    return _fault_observation(observed)[0] == key
+
+
+def latch_reported_fault(db, payload, *, user=None, vehicle=None, commit=True):
+    """Latch a known fault once, even if the rest of its frame cannot be ingested."""
     from app.services.evify_adapter import _can_dict, _selected_temp_max, observed_bool
     from app.services.prediction_supervisor import utcnow
+
     temperature = _selected_temp_max(payload, _can_dict(payload))
     fault = observed_bool(payload.get("bms_fault_active")) is True
     if not fault and (temperature is None or temperature < get_settings().supervisor_hot_battery_c):
-        return
-    code = payload.get("RegNo") or payload.get("VehicleId") or payload.get("vehicle_id") or payload.get("vehicleCode")
-    vehicle = db.query(Vehicle).filter(Vehicle.vehicle_code == code).first()
+        return False
     if vehicle is None:
-        return
+        code = payload.get("RegNo") or payload.get("VehicleId") or payload.get("vehicle_id") or payload.get("vehicleCode")
+        vehicle = db.query(Vehicle).filter(Vehicle.vehicle_code == code).first()
+        if vehicle is None:
+            return False
     if user and user.role != "trickee_admin" and vehicle.fleet_id != user.fleet_id:
         raise HTTPException(403, "Vehicle belongs to another fleet")
-    db.execute(update(Vehicle).where(Vehicle.id == vehicle.id).values(
-        safety_hold_reason="reported_battery_fault" if fault else "hot_battery",
-        safety_hold_at=utcnow(), safety_revision=Vehicle.safety_revision+1), execution_options={"synchronize_session": False})
-    db.commit()
 
-
-def apply_validated_fault(db, vehicle, normalized):
-    from app.services.prediction_supervisor import utcnow
-    fault = normalized["input_quality"].get("bms_fault_active") is True
-    if fault or normalized["temp_max"] >= get_settings().supervisor_hot_battery_c:
-        db.execute(update(Vehicle).where(Vehicle.id == vehicle.id).values(
-            safety_hold_reason="reported_battery_fault" if fault else "hot_battery",
-            safety_hold_at=utcnow(), safety_revision=Vehicle.safety_revision+1), execution_options={"synchronize_session": False})
+    key, observed_at = _fault_observation(payload)
+    latched_at = utcnow()
+    reason = "reported_battery_fault" if fault else "hot_battery"
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else postgres_insert
+    claimed = db.execute(
+        insert(VehicleSafetyFaultEvent).values(
+            vehicle_id=vehicle.id, observation_key=key, observed_at=observed_at,
+            latched_at=latched_at, reason=reason,
+        ).on_conflict_do_nothing(index_elements=["vehicle_id", "observation_key"])
+        .returning(VehicleSafetyFaultEvent.observation_key)
+    ).scalar()
+    if claimed is not None and not _matches_previously_reviewed_frame(db, vehicle, payload, key):
+        # A delayed concurrent transaction must not move the last latch backward.
+        db.execute(
+            update(Vehicle).where(Vehicle.id == vehicle.id).values(
+                safety_hold_reason=reason,
+                safety_hold_at=case(
+                    (
+                        Vehicle.safety_hold_at.is_(None) | (Vehicle.safety_hold_at < latched_at),
+                        latched_at,
+                    ),
+                    else_=Vehicle.safety_hold_at,
+                ),
+                safety_revision=Vehicle.safety_revision + 1,
+            ),
+            execution_options={"synchronize_session": False},
+        )
+    if commit and claimed is not None:
+        db.commit()
+    return True

@@ -230,6 +230,7 @@ async def driver_live_decision_post(
                 destination=payload.destination.model_dump() if payload.destination else None,
                 order_context=payload.order_context,
                 persist_nudge=payload.persist_nudge,
+                request=request,
             )
         )
 
@@ -450,7 +451,7 @@ async def assign_delivery_order(
             route = guarded_itinerary(db, vehicle, pickup=pickup, destination=dropoff, supervision=state)
             if not route["decision_authorized"]:
                 continue
-            candidate.update(soc=state["estimated_soc_pct"], current_range_km=state["range_lower_km"],
+            candidate.update(vehicle_id=vehicle.id, soc=state["estimated_soc_pct"], current_range_km=state["range_lower_km"],
                              supervision=route["supervision"], distance_to_restaurant_km=route["legs"][0]["distance_km"])
             order_payload["delivery_distance_km"] = route["legs"][1]["distance_km"]
             verified_drivers.append(candidate)
@@ -458,7 +459,9 @@ async def assign_delivery_order(
         available_drivers = []
         for candidate in verified_drivers:
             candidate["supervision"] = recheck_vehicle_safety(db, candidate["supervision"])
-            if candidate["supervision"]["can_authorize"]:
+            if candidate["supervision"]["can_authorize"] and resolve_vehicle(
+                db, current_user, vehicle_id=candidate["vehicle_id"], driver_id=candidate["driver_id"]
+            ):
                 available_drivers.append(candidate)
         result = assign_order(available_drivers, order_payload)
         result["decision_authorized"] = result.get("assigned_driver") is not None
@@ -468,7 +471,9 @@ async def assign_delivery_order(
             available_drivers=available_drivers,
             order=order_payload,
             result=result,
+            request=request,
         )
+        record_id = record.id
         db.commit()
         assigned = result.get("assigned_driver") or {}
         return ok(
@@ -477,7 +482,7 @@ async def assign_delivery_order(
                 "assigned_driver_id": assigned.get("driver_id"),
                 "assignment_score": assigned.get("assignment_score"),
                 "strategy": assigned.get("strategy") or result.get("reason"),
-                "decision_record_id": record.id,
+                "decision_record_id": record_id,
             }
         )
 
@@ -508,9 +513,10 @@ async def charging_decision(
             driver_payload["vehicle_id"] = vehicle.id
         result = guarded_charging_decision(db, vehicle, origin=driver_payload.get("location"),
                                            pickup=order_payload.get("restaurant_location"), destination=order_payload.get("customer_location"))
-        record = persist_charging_decision(db, driver=driver_payload, order=order_payload, result=result)
+        record = persist_charging_decision(db, driver=driver_payload, order=order_payload, result=result, request=request)
+        record_id = record.id
         db.commit()
-        return ok({**result, "decision_record_id": record.id})
+        return ok({**result, "decision_record_id": record_id})
 
     return await run_decision(compute)
 

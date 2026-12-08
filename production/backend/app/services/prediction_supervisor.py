@@ -104,8 +104,11 @@ def validate_window(rows, *, now=None):
         if not (0 <= row.soc <= 100 and 0 < row.soh <= 100 and 0 < row.battery_voltage <= 2000
                 and abs(row.current) <= 150 and 0 <= row.speed <= 180 and -60 <= row.temp_max <= 150):
             reasons.append('implausible_model_input')
-        if row.temp_max >= settings.supervisor_hot_battery_c or (row.input_quality or {}).get("bms_fault_active") is True:
+        fault_active = (row.input_quality or {}).get("bms_fault_active")
+        if row.temp_max >= settings.supervisor_hot_battery_c or fault_active is True:
             reasons.append("battery_fault")
+        elif fault_active is not False:
+            reasons.append("fault_status_unknown")
         if row.charge_plug is not False:
             reasons.append('charging_or_unknown_charge_state')
         if index:

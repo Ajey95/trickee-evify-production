@@ -1,0 +1,194 @@
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+import json
+from threading import Barrier
+
+import pytest
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.database import get_db
+from app.main import app
+from app.models import NotificationPersonalizationLog, OrderAssignmentDecision, User, Vehicle, VehicleSafetyFaultEvent
+from app.services.auth import get_current_user
+from app.services.prediction_supervisor import timestamp, utcnow
+from test_prediction_supervisor import seed_window
+from test_supervisor_review_regressions import _order, decision_client, verified_window
+from test_voice_pilot_postgres_migration import migration_db
+
+
+def test_successful_http_delivery_finalizes_assignment_audit(db_session, decision_client):
+    client, vehicle, driver = decision_client
+    response = client.post("/api/v1/intelligence/orders/assign", json={
+        "available_drivers": [{"driver_id": driver.id, "vehicle_id": vehicle.id}],
+        "order": _order("delivered-assignment"),
+    })
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["decision_authorized"] is True
+    record = db_session.get(OrderAssignmentDecision, response.json()["data"]["decision_record_id"])
+    assert record.assigned_driver_id == driver.id
+    assert record.outcome == "issued"
+    assert record.result_payload["decision_authorized"] is True
+    assert timestamp(record.result_payload["issued_at"]) < timestamp(record.result_payload["approval_expires_at"])
+
+
+def test_send_disconnect_leaves_assignment_history_non_authorizing(db_session, decision_client):
+    _, vehicle, driver = decision_client
+    path = "/api/v1/intelligence/orders/assign"
+    body = json.dumps({
+        "available_drivers": [{"driver_id": driver.id, "vehicle_id": vehicle.id}],
+        "order": _order("transport-failed"),
+    }).encode()
+    scope = {
+        "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "method": "POST", "path": path, "raw_path": path.encode(), "query_string": b"",
+        "headers": [(b"content-type", b"application/json")], "scheme": "http",
+        "server": ("testserver", 80), "client": ("disconnected", 5010),
+        "root_path": "", "http_version": "1.1",
+    }
+
+    async def execute():
+        received = False
+        statuses = []
+
+        async def receive():
+            nonlocal received
+            if received:
+                await asyncio.Event().wait()
+            received = True
+            return {"type": "http.request", "body": body}
+
+        async def send(message):
+            if message["type"] == "http.response.start":
+                statuses.append(message["status"])
+            else:
+                raise OSError("Fixture transport closed during response body")
+
+        with pytest.raises(OSError, match="Fixture transport closed"):
+            await app(scope, receive, send)
+        assert statuses == [200]
+
+    asyncio.run(execute())
+    record = db_session.scalars(select(OrderAssignmentDecision).where(
+        OrderAssignmentDecision.order_id == "transport-failed",
+    )).one()
+    assert record.outcome == "pending_delivery"
+    assert not record.result_payload["decision_authorized"]
+    assert record.assigned_driver_id is None
+
+
+@pytest.fixture
+def postgres_safety_db(migration_db, monkeypatch):
+    command.upgrade(Config("alembic.ini"), "0020_supervisor_safety_hardening")
+    monkeypatch.setattr(get_settings(), "supervisor_model_cadence_seconds", 5)
+    with Session(migration_db) as db:
+        _, vehicle, _, _, driver, user = seed_window(db)
+        yield migration_db, vehicle.id, driver.id, user.id
+
+
+def test_concurrent_pg_fault_replay_increments_once(postgres_safety_db):
+    from fastapi import HTTPException
+    from app.services.telemetry_ingest import ingest_evify_payload
+
+    engine, vehicle_id, _, user_id = postgres_safety_db
+    with Session(engine) as db:
+        code = db.get(Vehicle, vehicle_id).vehicle_code
+    payload = {
+        "RegNo": code, "bms_fault_active": True,
+        "eventTime": "malformed source time", "bms_observed_at": utcnow().isoformat(),
+    }
+    start = Barrier(2)
+
+    def submit():
+        with Session(engine) as db:
+            user = db.get(User, user_id)
+            start.wait(timeout=5)
+            with pytest.raises(HTTPException) as exc:
+                ingest_evify_payload(db, payload, user=user)
+            return exc.value.status_code
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        assert list(pool.map(lambda _: submit(), range(2))) == [422, 422]
+    with Session(engine) as db:
+        assert db.get(Vehicle, vehicle_id).safety_revision == 1
+        assert db.query(VehicleSafetyFaultEvent).filter_by(vehicle_id=vehicle_id).count() == 1
+
+
+def test_concurrent_pg_notification_retries_issue_once(postgres_safety_db):
+    from fastapi.testclient import TestClient
+
+    engine, vehicle_id, driver_id, user_id = postgres_safety_db
+    gate = Barrier(2)
+
+    def get_user():
+        with Session(engine) as db:
+            return db.get(User, user_id)
+
+    def get_session():
+        with Session(engine) as db:
+            gate.wait(timeout=5)
+            yield db
+
+    app.dependency_overrides[get_current_user] = get_user
+    app.dependency_overrides[get_db] = get_session
+    body = {"driver_id": driver_id, "vehicle_id": vehicle_id, "alert_type": "driving_coaching",
+            "severity": "low", "action": "Concurrent synthetic coaching"}
+
+    def submit():
+        response = TestClient(app).post("/api/v1/notifications/personalize", json=body)
+        assert response.status_code == 200, response.text
+        return response.json()["data"]["send"]
+
+    try:
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            assert sorted(pool.map(lambda _: submit(), range(2))) == [False, True]
+    finally:
+        app.dependency_overrides.clear()
+    with Session(engine) as db:
+        assert db.query(NotificationPersonalizationLog).filter_by(send=True).count() == 1
+
+
+def test_fault_persisted_after_staging_is_announced_instead_of_issued(db_session, decision_client, monkeypatch):
+    from sqlalchemy import event, update
+
+    # Test the pre-delivery safety branch separately from the forced late-commit cases.
+    monkeypatch.setattr("app.services.decision_latency.perf_counter", lambda: 100.0)
+
+    client, vehicle, driver = decision_client
+    vehicle_id = vehicle.id
+    driver_id = driver.id
+
+    def new_fault(_session):
+        with db_session.get_bind().begin() as conn:
+            conn.execute(update(Vehicle).where(Vehicle.id == vehicle_id).values(
+                safety_hold_reason="reported_battery_fault", safety_revision=Vehicle.safety_revision + 1,
+            ))
+
+    event.listen(db_session, "after_commit", new_fault, once=True)
+    response = client.post("/api/v1/intelligence/orders/assign", json={
+        "available_drivers": [{"driver_id": driver_id, "vehicle_id": vehicle_id}],
+        "order": _order("post-stage-fault"),
+    })
+    assert response.status_code == 503, response.text
+    data = response.json()["data"]
+    assert data is not None, (response.text, response.headers.get("server-timing"))
+    assert data["mode"] == "fault"
+    assert response.json()["data"]["decision_authorized"] is False
+    record = db_session.scalars(select(OrderAssignmentDecision).where(OrderAssignmentDecision.order_id == "post-stage-fault")).one()
+    assert record.assigned_driver_id is None and record.outcome == "pending_delivery"
+
+
+def test_safety_ledger_refuses_downgrade_and_keeps_fault_key(postgres_safety_db):
+    engine, vehicle_id, _, _ = postgres_safety_db
+    now = utcnow()
+    with Session(engine) as db:
+        db.add(VehicleSafetyFaultEvent(vehicle_id=vehicle_id, observation_key="prior-fault",
+                                     observed_at=now, latched_at=now, reason="reported_battery_fault"))
+        db.commit()
+    with pytest.raises(RuntimeError, match="removing fault identities"):
+        command.downgrade(Config("alembic.ini"), "0019_voice_pilot_merge")
+    with Session(engine) as db:
+        assert db.get(VehicleSafetyFaultEvent, (vehicle_id, "prior-fault")) is not None

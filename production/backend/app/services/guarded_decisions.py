@@ -1,26 +1,62 @@
 """Realtime decisions: server evidence only, no network or generative calls."""
 from time import perf_counter
 
-from fastapi import HTTPException
+from sqlalchemy import select
 
-from app.models import Telemetry
+from app.models import Driver, Telemetry, Vehicle
 from app.services.access import assert_driver_access, assert_vehicle_access
 from app.services.decision_latency import decision_latency
 from app.services.external_context import external_context
 from app.services.prediction_supervisor import guard_decision, supervise_vehicle, timestamp, utcnow, recheck_vehicle_safety
 
 
+def current_vehicle_for_driver(db, driver_id, *, vehicle_id=None):
+    """Require the latest observations on both sides of a driver assignment."""
+    recent = db.execute(
+        select(Telemetry.vehicle_id, Telemetry.recorded_at).where(Telemetry.driver_id == driver_id)
+        .order_by(Telemetry.recorded_at.desc(), Telemetry.id.desc()).limit(2)
+    ).all()
+    if not recent:
+        return None
+    latest = recent[0]
+    if len(recent) == 2 and recent[1].recorded_at == latest.recorded_at and recent[1].vehicle_id != latest.vehicle_id:
+        return None
+    if vehicle_id is not None and vehicle_id != latest.vehicle_id:
+        return None
+    current_driver = (
+        select(Telemetry.driver_id).where(Telemetry.vehicle_id == latest.vehicle_id)
+        .order_by(Telemetry.recorded_at.desc(), Telemetry.id.desc()).limit(1).scalar_subquery()
+    )
+    return db.scalar(
+        select(Vehicle.id).join(Driver, Driver.fleet_id == Vehicle.fleet_id)
+        .where(Vehicle.id == latest.vehicle_id, Vehicle.is_active.is_(True), Vehicle.deleted_at.is_(None),
+               Driver.id == driver_id, Driver.deleted_at.is_(None), current_driver == driver_id)
+    )
+
+
 def resolve_vehicle(db, user, *, vehicle_id=None, driver_id=None):
-    driver_id = driver_id or (user.driver_id if user.role == 'driver' else None)
-    latest = None
-    if driver_id:
-        assert_driver_access(db, user, driver_id)
-        latest = (db.query(Telemetry).filter(Telemetry.driver_id == driver_id)
-                  .order_by(Telemetry.recorded_at.desc()).first())
-        if vehicle_id and latest and latest.vehicle_id != vehicle_id:
-            raise HTTPException(422, 'Driver and vehicle do not match current server records')
-    vehicle_id = vehicle_id or (latest.vehicle_id if latest else None)
-    return assert_vehicle_access(db, user, vehicle_id) if vehicle_id else None
+    driver_id = driver_id or (user.driver_id if user.role == "driver" else None)
+    vehicle = assert_vehicle_access(db, user, vehicle_id) if vehicle_id else None
+    if driver_id is None:
+        return vehicle
+    driver = assert_driver_access(db, user, driver_id)
+    current_id = current_vehicle_for_driver(db, driver_id, vehicle_id=vehicle_id)
+    if current_id is None:
+        return None
+    vehicle = vehicle or assert_vehicle_access(db, user, current_id)
+    return vehicle if vehicle.fleet_id == driver.fleet_id else None
+
+
+def recheck_decision_subject(db, state, driver_id=None):
+    current = recheck_vehicle_safety(db, state)
+    if current.get("can_authorize") and driver_id and not current_vehicle_for_driver(
+        db, driver_id, vehicle_id=current["vehicle_id"]
+    ):
+        return {
+            **current, "mode": "unavailable", "can_authorize": False, "range_lower_km": None,
+            "reason_codes": [*current["reason_codes"], "driver_vehicle_assignment_changed"],
+        }
+    return current
 
 
 def evidence(db, vehicle, *, _defer_recheck=False):

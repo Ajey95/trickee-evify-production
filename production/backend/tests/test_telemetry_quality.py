@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 from fastapi import HTTPException
@@ -124,3 +124,71 @@ def test_zero_health_is_not_replaced_with_healthy_derived_values():
     from app.services.physics import compute_r_internal_mohm, compute_range_factors
     assert compute_r_internal_mohm(0, 0) == 82.5
     assert compute_range_factors(soc=50, soh=0, temp_max=30, power_density=0, max_range_km=85)['dynamic_range_km'] == 0
+
+@pytest.mark.parametrize("bulk", [False, True])
+@pytest.mark.parametrize("invalid", [False, True])
+def test_fault_observation_is_latched_once_even_after_review(db_session, bulk, invalid):
+    from app.models import Fleet, Vehicle
+
+    db_session.add(Vehicle(fleet=Fleet(name="Fault replay fleet", city="Fixture"), vehicle_code="FAULT-RETRY"))
+    db_session.commit()
+    vehicle = db_session.query(Vehicle).filter_by(vehicle_code="FAULT-RETRY").one()
+    observed = datetime.utcnow()
+    packet = {"RegNo": vehicle.vehicle_code, "eventTime": observed.isoformat(),
+              "soc": 50, "BatteryVoltage": 52, "current": 3, "Speed": 0, "soh": 95,
+              "maxTemp": 30, "bms_fault_active": True}
+    if invalid:
+        del packet["BatteryVoltage"]
+
+    def ingest(payload):
+        if bulk:
+            ingest_evify_payloads_bulk(db_session, [payload])
+        else:
+            ingest_evify_payload(db_session, payload)
+
+    def submit(payload):
+        if invalid:
+            with pytest.raises(HTTPException) as error:
+                ingest(payload)
+            assert error.value.status_code == 422
+        else:
+            ingest(payload)
+            db_session.commit()
+        db_session.refresh(vehicle)
+
+    submit(packet)
+    assert vehicle.safety_revision == 1
+    hold_at = vehicle.safety_hold_at
+    submit(packet)
+    assert vehicle.safety_revision == 1 and vehicle.safety_hold_at == hold_at
+    vehicle.safety_hold_reason = None
+    vehicle.safety_reviewed_at = datetime.utcnow()
+    vehicle.safety_revision = 2
+    db_session.commit()
+    submit(packet)
+    assert vehicle.safety_hold_reason is None and vehicle.safety_revision == 2
+    submit({**packet, "eventTime": (observed + timedelta(milliseconds=100)).isoformat()})
+    assert vehicle.safety_hold_reason == "reported_battery_fault" and vehicle.safety_revision == 3
+
+
+def test_old_reviewed_fault_sample_is_not_reapplied_after_ledger_migration(db_session):
+    from app.models import Fleet, Vehicle
+
+    vehicle = Vehicle(fleet=Fleet(name="Historical fault fixture", city="Fixture"), vehicle_code="LEGACY-RETRY")
+    db_session.add(vehicle)
+    db_session.commit()
+    observed = datetime.utcnow() - timedelta(seconds=2)
+    packet = {"RegNo": vehicle.vehicle_code, "eventTime": observed.isoformat(),
+              "bms_observed_at": observed.isoformat(), "soc": 50, "BatteryVoltage": 52,
+              "current": 3, "Speed": 20, "soh": 95, "maxTemp": 30, "bms_fault_active": True}
+    db_session.add(Telemetry(vehicle_id=vehicle.id, recorded_at=observed, soc=50, battery_voltage=52,
+                             current=3, speed=20, soh=95, temp_max=30, input_quality={
+                                 "bms_fault_active": True, "bms_observed_at": observed.isoformat() + "Z",
+                             }))
+    vehicle.safety_reviewed_at = datetime.utcnow()
+    vehicle.safety_revision = 4
+    db_session.commit()
+
+    ingest_evify_payload(db_session, packet)
+    db_session.refresh(vehicle)
+    assert vehicle.safety_hold_reason is None and vehicle.safety_revision == 4

@@ -1,9 +1,45 @@
 """Bounded per-process diagnostic histograms; no vehicle/user metric labels."""
 from collections import deque
+import logging
 from math import ceil
 from threading import Lock
+from time import perf_counter
+
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
+
+
+logger = logging.getLogger(__name__)
+
+
+def register_decision_delivery(request, db, finalize, *, verify):
+    # Use a fresh Session after ASGI delivery. Dependency teardown and the
+    # decision worker's Session lifetime must not extend into delivery audit.
+    bind = db.get_bind()
+
+    def after_delivery(issued_at, expires_at):
+        with Session(bind) as audit:
+            finalize(audit, issued_at, expires_at)
+            audit.commit()
+
+    def before_delivery():
+        with Session(bind) as audit:
+            return verify(audit)
+
+    request.state.decision_verify = before_delivery
+    request.state.decision_delivered = after_delivery
+
+
+def _decision_objects(value):
+    if isinstance(value, dict):
+        yield value
+        for item in value.values():
+            yield from _decision_objects(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _decision_objects(item)
 
 
 class DecisionLatency:
@@ -83,7 +119,6 @@ class DecisionLatencyMiddleware:
 
     async def _handle(self, scope, receive, send):
         import json
-        from time import perf_counter
         from app.services.prediction_supervisor import timestamp, utcnow
         path = scope.get('path', '')
         guarded = self._guarded(path)
@@ -99,39 +134,74 @@ class DecisionLatencyMiddleware:
                 messages.append(message)
 
         await self.app(scope, receive, capture)
-        elapsed_ms = (perf_counter()-started)*1000
-        decision_latency.observe('decision_http', elapsed_ms)
-        late = elapsed_ms > get_settings().decision_deadline_ms
-        expired = False
-
-        def has_expired_approval(value):
-            if isinstance(value, dict):
-                if value.get('can_authorize') is True:
-                    try:
-                        if timestamp(value['expires_at']) <= utcnow(): return True
-                    except (KeyError, TypeError, ValueError, AttributeError):
-                        return True
-                return any(has_expired_approval(item) for item in value.values())
-            return isinstance(value, list) and any(has_expired_approval(item) for item in value)
-
         start_message = next((item for item in messages if item['type'] == 'http.response.start'), None)
         if start_message is None:
             return
-        if start_message['status'] < 400:
+
+        expired = body_size > 2_000_000
+        expires_at = None
+        fault = None
+        if start_message['status'] < 400 and not expired:
             try:
                 payload = json.loads(b''.join(item.get('body', b'') for item in messages if item['type'] == 'http.response.body'))
-                expired = has_expired_approval(payload)
-            except (ValueError, UnicodeDecodeError):
+                for item in _decision_objects(payload):
+                    if item.get("mode") == "fault" and fault is None:
+                        fault = item
+                    if item.get("can_authorize") is True:
+                        limit = timestamp(item["expires_at"])
+                        expires_at = min(expires_at, limit) if expires_at else limit
+            except (KeyError, ValueError, TypeError, AttributeError, UnicodeDecodeError):
                 expired = True
-        headers = [(key, value) for key, value in start_message.get('headers', []) if key.lower() not in {b'content-length', b'server-timing', b'x-decision-deadline-missed'}]
+
+        request_state = scope.get("state", {})
+        verify = request_state.pop("decision_verify", None)
+        verification_failed = False
+        if (verify and not expired and expires_at and expires_at > utcnow() and start_message["status"] < 400
+                and (perf_counter() - started) * 1000 <= get_settings().decision_deadline_ms):
+            try:
+                state = await run_in_threadpool(verify)
+            except Exception:
+                logger.exception("Decision delivery safety check failed")
+                state = {}
+            verification_failed = state.get("can_authorize") is not True
+            if state.get("mode") == "fault":
+                fault = state
+
+        issued_at = utcnow()
+        expired = expired or (expires_at is not None and expires_at <= issued_at)
+        elapsed_ms = (perf_counter() - started) * 1000
+        decision_latency.observe('decision_http', elapsed_ms)
+        late = elapsed_ms > get_settings().decision_deadline_ms
+        headers = [(key, value) for key, value in start_message.get('headers', []) if key.lower() not in {b'server-timing', b'x-decision-deadline-missed'}]
         headers += [(b'server-timing', f'decision;dur={elapsed_ms:.3f}'.encode()),
                     (b'x-decision-deadline-missed', b'true' if late else b'false')]
-        if (late or expired or body_size > 2_000_000) and start_message['status'] < 400:
-            body = json.dumps({'success': False, 'data': None, 'message': 'Decision unavailable',
+        if (late or expired or verification_failed) and start_message['status'] < 400:
+            data = None
+            if fault is not None:
+                vehicle_id = fault.get("vehicle_id")
+                data = {
+                    "mode": "fault",
+                    "vehicle_id": vehicle_id[:64] if isinstance(vehicle_id, str) else None,
+                    "can_authorize": False,
+                    "decision_authorized": False,
+                    "reason_codes": ["battery_fault_requires_review"],
+                    "instruction": "Stop in a safe place and arrange a battery inspection before returning to service.",
+                }
+            body = json.dumps({'success': False, 'data': data,
+                               'message': data["instruction"] if data else 'Decision unavailable',
                                'error': 'decision_deadline_exceeded' if late else 'decision_expired_or_invalid'}).encode()
-            headers += [(b'content-length', str(len(body)).encode())]
+            headers = [(key, value) for key, value in headers if key.lower() != b'content-length']
+            headers.append((b'content-length', str(len(body)).encode()))
             await send({'type': 'http.response.start', 'status': 503, 'headers': headers})
             return await send({'type': 'http.response.body', 'body': body})
+
         start_message['headers'] = headers
         for message in messages:
             await send(message)
+
+        finalize = request_state.pop("decision_delivered", None)
+        if finalize and start_message["status"] < 400 and expires_at:
+            try:
+                await run_in_threadpool(finalize, issued_at, expires_at)
+            except Exception:
+                logger.exception("Decision delivered but its audit record could not be finalized")

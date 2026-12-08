@@ -6,7 +6,7 @@ from app.services.decision_worker import run_decision
 from typing import Literal
 from pydantic import BaseModel, Field
 from app.models import SecurityEvent, Telemetry, Vehicle
-from app.services.prediction_supervisor import utcnow, validate_window
+from app.services.prediction_supervisor import bms_observation_time, utcnow, validate_window
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import desc, select, update
@@ -103,8 +103,10 @@ def clear_safety_hold(vehicle_id: str, payload: SafetyHoldReviewRequest,
     rows = list(reversed(db.query(Telemetry).filter(Telemetry.vehicle_id == vehicle.id)
                          .order_by(Telemetry.recorded_at.desc()).limit(20).all()))
     reasons = validate_window(rows)
-    if reasons or any((row.input_quality or {}).get("bms_fault_active") is True for row in rows):
+    if reasons:
         raise HTTPException(409, "A complete fresh healthy window is required before clearance")
+    if observed.safety_hold_at is None or bms_observation_time(rows[0]) <= observed.safety_hold_at:
+        raise HTTPException(409, "All healthy BMS observations must postdate the latest safety hold")
     if len(payload.review_note.strip()) < 15:
         raise HTTPException(422, "A meaningful review note is required")
     previous = observed.safety_hold_reason
