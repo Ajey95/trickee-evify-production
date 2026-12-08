@@ -5,7 +5,11 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.models import ChargingDecisionRecord, NudgeEvent, OrderAssignmentDecision, User
-from app.services.decision_latency import register_decision_delivery
+from app.services.decision_latency import (
+    decision_payload_authorizes,
+    register_decision_delivery,
+    withhold_evidence_authorization,
+)
 from app.services.guarded_decisions import recheck_decision_subject
 
 
@@ -37,7 +41,10 @@ def persist_order_assignment(
         required_range_km=assigned.get("required_range_km"),
         assignment_score=assigned.get("assignment_score"),
         request_payload={"available_drivers": request_drivers, "order": order},
-        result_payload={"decision_authorized": False, "assigned_driver": None} if authorizing else result,
+        result_payload=(
+            {"decision_authorized": False, "assigned_driver": None}
+            if authorizing else withhold_evidence_authorization(result)
+        ),
         outcome="pending_delivery" if authorizing else "withheld",
     )
     db.add(record)
@@ -87,7 +94,8 @@ def persist_charging_decision(
     result: dict[str, Any],
     request=None,
 ) -> ChargingDecisionRecord:
-    authorizing = result.get("decision_authorized") is True
+    # A withheld charging recommendation can still carry a permitted road route.
+    authorizing = decision_payload_authorizes(result)
     record = ChargingDecisionRecord(
         driver_id=_driver_identifier(driver),
         vehicle_id=driver.get("vehicle_id"),
@@ -97,7 +105,10 @@ def persist_charging_decision(
         selected_charger=None if authorizing else result.get("selected_charger"),
         wait_window=None if authorizing else result.get("wait_window"),
         request_payload={"driver": driver, "order": order},
-        result_payload={"decision_authorized": False, "chosen_option": "UNAVAILABLE"} if authorizing else result,
+        result_payload=(
+            {"decision_authorized": False, "chosen_option": "UNAVAILABLE"}
+            if authorizing else withhold_evidence_authorization(result)
+        ),
         outcome="pending_delivery" if authorizing else "withheld",
     )
     db.add(record)
@@ -122,5 +133,5 @@ def persist_charging_decision(
             verify=lambda audit: recheck_decision_subject(audit, result["supervision"], driver.get("driver_id")),
         )
     elif not authorizing:
-        _add_charging_nudge(db, driver, result)
+        _add_charging_nudge(db, driver, record.result_payload)
     return record

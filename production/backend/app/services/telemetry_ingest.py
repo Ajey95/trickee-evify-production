@@ -286,17 +286,30 @@ def _frame_timestamp(payload: dict[str, Any]):
     return payload.get("eventTime") or payload.get("event_time") or payload.get("DateTimeOfLog") or payload.get("time")
 
 
-def _fault_observation(payload: dict[str, Any]) -> tuple[str, datetime | None]:
+def _fault_signals(fault_active: bool, temperature: float | None) -> tuple[bool, float | None]:
+    hot_temperature = (
+        float(temperature) if temperature is not None and temperature >= get_settings().supervisor_hot_battery_c
+        else None
+    )
+    return fault_active, hot_temperature
+
+
+def _fault_observation(payload: dict[str, Any], signals: tuple[bool, float | None]) -> tuple[str, datetime | None]:
+    fault_active, hot_temperature = signals
+    identity: dict[str, Any] = {"version": 2, "fault_active": fault_active, "hot_temperature_c": hot_temperature}
+    observed_at = None
     for source_time in (payload.get("bms_observed_at"), _frame_timestamp(payload)):
         try:
             observed_at = parse_time(source_time)
         except (TypeError, ValueError):
             continue
-        return "timestamp:" + observed_at.isoformat(timespec="microseconds"), observed_at
-    # A malformed frame can still report a fault. Its canonical bytes provide a
-    # replay identity when no independently timestamped observation is available.
-    fingerprint = sha256(json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
-    return fingerprint, None
+        identity["observed_at"] = observed_at.isoformat(timespec="microseconds")
+        break
+    if observed_at is None:
+        # Untimed malformed packets have no normalized source observation to bind.
+        identity["untimed_frame"] = payload
+    serialized = json.dumps(identity, sort_keys=True, separators=(",", ":"), default=str)
+    return sha256(serialized.encode()).hexdigest(), observed_at
 
 
 def _matches_previously_reviewed_frame(db, vehicle, payload, key):
@@ -314,10 +327,11 @@ def _matches_previously_reviewed_frame(db, vehicle, payload, key):
     if recorded is None:
         return False
     quality = recorded.input_quality or {}
-    if quality.get("bms_fault_active") is not True and recorded.temp_max < get_settings().supervisor_hot_battery_c:
+    signals = _fault_signals(quality.get("bms_fault_active") is True, recorded.temp_max)
+    if signals == (False, None):
         return False
     observed = {"eventTime": recorded.recorded_at, "bms_observed_at": quality.get("bms_observed_at")}
-    return _fault_observation(observed)[0] == key
+    return _fault_observation(observed, signals)[0] == key
 
 
 def latch_reported_fault(db, payload, *, user=None, vehicle=None, commit=True):
@@ -327,7 +341,8 @@ def latch_reported_fault(db, payload, *, user=None, vehicle=None, commit=True):
 
     temperature = _selected_temp_max(payload, _can_dict(payload))
     fault = observed_bool(payload.get("bms_fault_active")) is True
-    if not fault and (temperature is None or temperature < get_settings().supervisor_hot_battery_c):
+    signals = _fault_signals(fault, temperature)
+    if signals == (False, None):
         return False
     if vehicle is None:
         code = payload.get("RegNo") or payload.get("VehicleId") or payload.get("vehicle_id") or payload.get("vehicleCode")
@@ -337,7 +352,7 @@ def latch_reported_fault(db, payload, *, user=None, vehicle=None, commit=True):
     if user and user.role != "trickee_admin" and vehicle.fleet_id != user.fleet_id:
         raise HTTPException(403, "Vehicle belongs to another fleet")
 
-    key, observed_at = _fault_observation(payload)
+    key, observed_at = _fault_observation(payload, signals)
     latched_at = utcnow()
     reason = "reported_battery_fault" if fault else "hot_battery"
     insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else postgres_insert

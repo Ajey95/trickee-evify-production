@@ -12,11 +12,11 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.main import app
-from app.models import NotificationPersonalizationLog, OrderAssignmentDecision, User, Vehicle, VehicleSafetyFaultEvent
+from app.models import ChargingDecisionRecord, NotificationPersonalizationLog, NudgeEvent, OrderAssignmentDecision, User, Vehicle, VehicleSafetyFaultEvent
 from app.services.auth import get_current_user
 from app.services.prediction_supervisor import timestamp, utcnow
 from test_prediction_supervisor import seed_window
-from test_supervisor_review_regressions import _order, decision_client, verified_window
+from test_supervisor_review_regressions import _order, decision_client, set_verified_soc, verified_window
 from test_voice_pilot_postgres_migration import migration_db
 
 
@@ -35,13 +35,8 @@ def test_successful_http_delivery_finalizes_assignment_audit(db_session, decisio
     assert timestamp(record.result_payload["issued_at"]) < timestamp(record.result_payload["approval_expires_at"])
 
 
-def test_send_disconnect_leaves_assignment_history_non_authorizing(db_session, decision_client):
-    _, vehicle, driver = decision_client
-    path = "/api/v1/intelligence/orders/assign"
-    body = json.dumps({
-        "available_drivers": [{"driver_id": driver.id, "vehicle_id": vehicle.id}],
-        "order": _order("transport-failed"),
-    }).encode()
+def abandon_response_body(path, payload):
+    body = json.dumps(payload).encode()
     scope = {
         "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
         "method": "POST", "path": path, "raw_path": path.encode(), "query_string": b"",
@@ -53,6 +48,7 @@ def test_send_disconnect_leaves_assignment_history_non_authorizing(db_session, d
     async def execute():
         received = False
         statuses = []
+        response_body = []
 
         async def receive():
             nonlocal received
@@ -65,19 +61,61 @@ def test_send_disconnect_leaves_assignment_history_non_authorizing(db_session, d
             if message["type"] == "http.response.start":
                 statuses.append(message["status"])
             else:
+                response_body.append(message["body"])
                 raise OSError("Fixture transport closed during response body")
 
         with pytest.raises(OSError, match="Fixture transport closed"):
             await app(scope, receive, send)
         assert statuses == [200]
+        return json.loads(b"".join(response_body))["data"]
 
-    asyncio.run(execute())
+    return asyncio.run(execute())
+
+
+def test_send_disconnect_leaves_assignment_history_non_authorizing(db_session, decision_client):
+    _, vehicle, driver = decision_client
+    abandon_response_body("/api/v1/intelligence/orders/assign", {
+        "available_drivers": [{"driver_id": driver.id, "vehicle_id": vehicle.id}],
+        "order": _order("transport-failed"),
+    })
     record = db_session.scalars(select(OrderAssignmentDecision).where(
         OrderAssignmentDecision.order_id == "transport-failed",
     )).one()
     assert record.outcome == "pending_delivery"
     assert not record.result_payload["decision_authorized"]
     assert record.assigned_driver_id is None
+
+
+@pytest.mark.parametrize("disconnect", [False, True])
+def test_low_soc_charging_stages_nested_route_until_delivered(
+    db_session, decision_client, verified_window, monkeypatch, disconnect,
+):
+    client, vehicle, driver = decision_client
+    set_verified_soc(db_session, verified_window, 24)
+    monkeypatch.setattr("app.services.decision_latency.perf_counter", lambda: 100.0)
+    path = "/api/v1/intelligence/charging/decision"
+    request = {"driver": {"driver_id": driver.id, "vehicle_id": vehicle.id},
+               "order": _order("mixed-delivery")}
+    if disconnect:
+        result = abandon_response_body(path, request)
+    else:
+        response = client.post(path, json=request)
+        assert response.status_code == 200, response.text
+        result = response.json()["data"]
+    assert result["decision_authorized"] is False
+    assert result["route_recommendation"]["decision_authorized"] is True
+
+    record = db_session.get(ChargingDecisionRecord, result["decision_record_id"])
+    assert record.result_payload["decision_authorized"] is False
+    if disconnect:
+        assert record.outcome == "pending_delivery"
+        assert not record.result_payload.get("route_recommendation", {}).get("decision_authorized")
+        assert db_session.query(NudgeEvent).filter_by(nudge_type="charging_decision").count() == 0
+    else:
+        assert record.outcome == "issued"
+        assert record.result_payload["route_recommendation"]["decision_authorized"] is True
+        assert timestamp(record.result_payload["issued_at"]) < timestamp(record.result_payload["approval_expires_at"])
+        assert db_session.query(NudgeEvent).filter_by(nudge_type="charging_decision").count() == 1
 
 
 @pytest.fixture

@@ -336,7 +336,11 @@ def live_driver_decision(
         charging["route_recommendation"] = withdraw_route(charging["route_recommendation"], state)
     message = route["nudge"]["message"] if route["decision_authorized"] else charging["message"]
     if persist_nudge:
-        from app.services.decision_latency import register_decision_delivery
+        from app.services.decision_latency import (
+            decision_payload_authorizes,
+            register_decision_delivery,
+            withhold_evidence_authorization,
+        )
 
         driver_id = driver.id
         vehicle_id = vehicle.id if vehicle else None
@@ -348,7 +352,7 @@ def live_driver_decision(
                 channel="dashboard", message=message, payload=payload, status="created",
             ))
 
-        if route["decision_authorized"] or charging["decision_authorized"]:
+        if decision_payload_authorizes(nudge_payload):
             if request is not None:
                 def finalize(audit, issued_at, expires_at):
                     record_nudge(audit, {
@@ -361,7 +365,7 @@ def live_driver_decision(
                     verify=lambda audit: recheck_decision_subject(audit, state, driver_id),
                 )
         else:
-            record_nudge(db, nudge_payload)
+            record_nudge(db, withhold_evidence_authorization(nudge_payload))
             db.commit()
     result = {"driver_id": driver.id, "driver_code": driver.driver_code, "generated_at": datetime.utcnow().isoformat(),
               "profile": {"profile_status": "supervised", "supervision": state},

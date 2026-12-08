@@ -42,6 +42,25 @@ def _decision_objects(value):
             yield from _decision_objects(item)
 
 
+def decision_payload_authorizes(value):
+    return any(
+        item.get("decision_authorized") is True or item.get("is_feasible") is True
+        for item in _decision_objects(value)
+    )
+
+
+def withhold_evidence_authorization(value):
+    """Keep informational audit evidence with no current permission to act."""
+    if isinstance(value, dict):
+        return {
+            key: False if key == "can_authorize" else withhold_evidence_authorization(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [withhold_evidence_authorization(item) for item in value]
+    return value
+
+
 class DecisionLatency:
     def __init__(self):
         self._samples = {}

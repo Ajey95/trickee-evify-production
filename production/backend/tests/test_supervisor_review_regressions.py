@@ -133,9 +133,22 @@ def test_decision_settings_refuse_more_than_200_ms():
     assert Settings(decision_deadline_ms=180, decision_target_p95_ms=180).decision_deadline_ms == 180
 
 
-@pytest.mark.parametrize("operation", ["assignment", "charging"])
-def test_delayed_commit_does_not_store_undelivered_approval(db_session, decision_client, operation):
+def set_verified_soc(db, window, soc):
+    _, vehicle, rows, _, _ = window
+    for row in rows:
+        row.soc = soc
+    prediction = db.query(Prediction).filter_by(vehicle_id=vehicle.id).one()
+    prediction.actual_soc = soc
+    prediction.predicted_next_soc = soc
+    prediction.predicted_range_km = 18
+    db.commit()
+
+
+@pytest.mark.parametrize("operation", ["assignment", "charging", "charging_mixed"])
+def test_delayed_commit_does_not_store_undelivered_approval(db_session, decision_client, verified_window, operation):
     client, vehicle, driver = decision_client
+    if operation == "charging_mixed":
+        set_verified_soc(db_session, verified_window, 24)
     pair = {"vehicle_id": vehicle.id, "driver_id": driver.id}
     if operation == "assignment":
         endpoint = "/api/v1/intelligence/orders/assign"
@@ -158,6 +171,8 @@ def test_delayed_commit_does_not_store_undelivered_approval(db_session, decision
     assert response.headers["x-decision-deadline-missed"] == "true"
     record = db_session.scalars(select(model).where(model.order_id == "slow-approval")).one()
     assert record.result_payload["decision_authorized"] is False
+    assert not record.result_payload.get("route_recommendation", {}).get("decision_authorized")
+    assert record.outcome == "pending_delivery"
     if operation == "assignment":
         assert record.assigned_driver_id is None
     else:
@@ -192,3 +207,67 @@ def test_notification_retry_suppresses_same_driver_vehicle_and_alert(db_session,
     assert [response.status_code for response in responses] == [200, 200]
     assert [response.json()["data"]["send"] for response in responses] == [True, False]
     assert db_session.query(NotificationPersonalizationLog).filter_by(send=True).count() == 1
+
+
+@pytest.mark.parametrize("historical_packet", [False, True])
+@pytest.mark.parametrize("fault_active,temperature,reason", [
+    (True, 30, "reported_battery_fault"),
+    (False, 82, "hot_battery"),
+    (True, 75, "reported_battery_fault"),
+])
+def test_distinct_fault_signal_at_same_bms_time_relatches(
+    db_session, historical_packet, fault_active, temperature, reason,
+):
+    from app.models import Fleet, Telemetry, Vehicle
+    from app.services.telemetry_ingest import ingest_evify_payload
+
+    vehicle = Vehicle(fleet=Fleet(name="Shared BMS timestamp", city="Fixture"), vehicle_code="COMMON-TIME")
+    db_session.add(vehicle)
+    db_session.commit()
+    observed_at = utcnow() - timedelta(seconds=10)
+    frame = {
+        "RegNo": vehicle.vehicle_code, "eventTime": observed_at.isoformat(), "bms_observed_at": observed_at.isoformat(),
+        "soc": 50, "current": 3, "BatteryVoltage": 52, "Speed": 20, "maxTemp": 75, "soh": 95,
+        "bms_fault_active": False,
+    }
+
+    if historical_packet:
+        db_session.add(Telemetry(
+            vehicle_id=vehicle.id, recorded_at=observed_at, soc=50, current=3,
+            battery_voltage=52, speed=20, temp_max=75, soh=95, input_quality={
+                "bms_fault_active": False, "bms_observed_at": observed_at.isoformat() + "Z",
+            },
+        ))
+    else:
+        ingest_evify_payload(db_session, frame)
+        db_session.refresh(vehicle)
+        assert vehicle.safety_hold_reason == "hot_battery"
+
+    vehicle.safety_hold_reason = None
+    vehicle.safety_reviewed_at = utcnow()
+    vehicle.safety_revision = 2
+    db_session.commit()
+
+    # The exact reviewed report still deduplicates.
+    ingest_evify_payload(db_session, frame)
+    db_session.refresh(vehicle)
+    assert vehicle.safety_hold_reason is None and vehicle.safety_revision == 2
+
+    evolved = {
+        **frame, "bms_fault_active": fault_active, "maxTemp": temperature,
+        "eventTime": frame["eventTime"] if historical_packet else (observed_at + timedelta(seconds=1)).isoformat(),
+    }
+    ingest_evify_payload(db_session, evolved)
+    db_session.refresh(vehicle)
+    assert vehicle.safety_hold_reason == reason and vehicle.safety_revision == 3
+    hold_at = vehicle.safety_hold_at
+
+    # Wall/frame timestamps may be restamped by the gateway while the BMS signal is replayed.
+    replay = {
+        **evolved, "eventTime": (observed_at + timedelta(seconds=2)).isoformat(),
+        "bms_fault_active": "true" if fault_active else "false", "maxTemp": f"{temperature} C",
+    }
+    ingest_evify_payload(db_session, replay)
+    db_session.refresh(vehicle)
+    assert vehicle.safety_hold_reason == reason and vehicle.safety_revision == 3
+    assert vehicle.safety_hold_at == hold_at

@@ -43,6 +43,14 @@ from app.services.external_context import external_context
 from app.services.prediction_supervisor import POLICY_VERSION, supervise_vehicle
 
 
+EXPECTED_COHORT_MODES = {
+    "verified": "verified",
+    "estimated": "estimated",
+    "unknown_fault": "unavailable",
+    "unavailable": "unavailable",
+}
+
+
 def distribution(values):
     values = sorted(values)
     return {'samples': len(values), 'p50_ms': round(values[ceil(len(values)*.5)-1], 3),
@@ -161,7 +169,8 @@ def main():
         with fixture_http_client('sqlite:///'+str(Path(directory)/'bench.db'), user.id, args.workers) as (client, nonce):
             def refresh(mode):
                 now = datetime.utcnow()
-                anchor = now if mode == 'verified' else now-timedelta(seconds=40 if mode == 'estimated' else 600)
+                age_seconds = {"verified": 0, "estimated": 40, "unknown_fault": 0, "unavailable": 600}[mode]
+                anchor = now - timedelta(seconds=age_seconds)
                 with Session() as db:
                     db.query(MobileLocationPoint).delete(); db.query(Prediction).delete(); db.query(Telemetry).delete()
                     for vehicle_id, driver_id in ids:
@@ -174,6 +183,7 @@ def main():
                                 cycle_count=12, cell_imbalance_mv=5, wh_throughput=20, power=156, power_density=.08,
                                 temp_rise_rate=0, voltage_sag_v=1, r_internal_mohm=55, minute_of_day=500, day_of_week=1,
                                 input_quality={'version': 1, 'source': 'evify', 'missing_fields': [], 'current_source': 'pack',
+                                'bms_fault_active': None if mode == 'unknown_fault' else False,
                                 'bms_observed_at': (anchor-timedelta(seconds=(19-index)*5)).isoformat()+'Z'})
                             db.add(row); rows.append(row)
                         db.flush()
@@ -191,15 +201,19 @@ def main():
                 response = client.post('/__benchmark/'+nonce, json={"origin": origin, "destination": destination})
                 response.raise_for_status()
 
-            for mode in ('verified', 'estimated', 'unavailable'):
+            for mode in EXPECTED_COHORT_MODES:
                 refresh(mode)
-                values, modes = [], Counter()
+                values, modes, reasons = [], Counter(), Counter()
                 with Session() as db:
                     for index in range(args.samples):
                         vehicle = db.get(Vehicle, ids[index % len(ids)][0])
                         started = perf_counter(); result = supervise_vehicle(db, vehicle)
-                        values.append((perf_counter()-started)*1000); modes[result['mode']] += 1
-                results[f'{mode}/supervisor'] = {**distribution(values), 'observed_modes': dict(modes)}
+                        values.append((perf_counter()-started)*1000)
+                        modes[result['mode']] += 1
+                        reasons.update(result['reason_codes'])
+                results[f'{mode}/supervisor'] = {
+                    **distribution(values), 'observed_modes': dict(modes), 'reason_codes': dict(reasons),
+                }
 
                 for operation in ('route', 'charging', 'live'):
                     refresh(mode)
@@ -238,8 +252,10 @@ def main():
     for name, result in results.items():
         timings = result.get('server_observed', result)
         if any(timings[key] > value for key, value in targets.items()): failures.append(name+'/latency')
-        expected = name.split('/')[0]
+        expected = EXPECTED_COHORT_MODES[name.split('/')[0]]
         if result.get('observed_modes') != {expected: args.samples}: failures.append(name+'/mode')
+        if name == 'unknown_fault/supervisor' and result['reason_codes'].get('fault_status_unknown') != args.samples:
+            failures.append(name+'/fault_evidence')
         if 'status_counts' in result and result['status_counts'] != {200: args.samples}: failures.append(name+'/status')
     from app.services.decision_latency import decision_latency
     revision = subprocess.check_output(['git', 'rev-parse', 'HEAD']).decode().strip()
@@ -250,7 +266,7 @@ def main():
         'workload': vars(args), 'database': 'temporary SQLite WAL; 20 telemetry rows and one prediction per vehicle', 'fixture_refresh': 'between batches of 100 HTTP requests; not concurrent with measured reads',
         'exclusions': ['concurrent ingestion/inference workload', 'real model execution/accuracy', 'JWT/JWKS verification', 'device/mobile/WAN', 'production Postgres',
                        'real route provider; fixture prewarms exact-coordinate context'],
-        'percentile_method': 'nearest_rank', 'targets': targets, 'results': results,
+        'percentile_method': 'nearest_rank', 'targets': targets, 'expected_cohort_modes': EXPECTED_COHORT_MODES, 'results': results,
         'failures': failures, 'passed': not failures}
     output = Path(args.output); output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2), encoding='utf-8')
