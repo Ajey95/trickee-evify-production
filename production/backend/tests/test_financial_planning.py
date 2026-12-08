@@ -183,6 +183,38 @@ def test_snapshot_absorbs_cumulative_payment_correction_only_when_refreshed(env)
     )
 
 
+def test_scheduled_plan_must_cover_the_installment_date_and_cannot_prove_payment(env):
+    from datetime import datetime
+    from app.models.finance import FinanceInsurancePlan
+
+    e = env
+    e.current[0] = e.user
+    plan = FinanceInsurancePlan(
+        asset_id=e.asset.id,
+        partner_id=e.partner.id,
+        loan_monthly=1000,
+        currency="INR",
+        policy_reference="pilot-policy-june",
+        insurer="Driver supplied schedule",
+        effective_at=datetime(2026, 6, 5),
+        source_reference="Pilot plan fixture",
+    )
+    e.db.add(plan)
+    e.db.commit()
+    data = goal(e.asset.id)
+    data["obligations"][0].update(
+        scheduled_plan_id=plan.id, paid=None, observed_on=None
+    )
+    data["snapshot"]["paid_at_close"]["loan"] = None
+    assert e.client.put(PREFIX + "/goal", json=data).status_code == 422
+    # June 4 in Kolkata ends on June 4 at 18:30 UTC.
+    plan.effective_at = datetime(2026, 6, 4, 18, 29)
+    e.db.commit()
+    saved = e.client.put(PREFIX + "/goal", json=data)
+    assert saved.status_code == 200, saved.text
+    assert saved.json()["data"]["goal"]["obligations"][0]["paid"] is None
+
+
 def test_owner_write_replay_conflict_and_consent_remap(env):
     e = env
     e.current[0] = e.user

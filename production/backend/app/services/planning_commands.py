@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from secrets import token_urlsafe
 from zoneinfo import ZoneInfo
 
@@ -144,7 +144,12 @@ def save(db, scope, command, kind):
                         else old_item.observed_on,
                     )
         for item in command.obligations:
-            if item.scheduled_plan_id and not db.scalar(
+            if not item.scheduled_plan_id:
+                continue
+            due_end = datetime.combine(
+                item.due + timedelta(days=1), time.min, ZoneInfo(scope.timezone)
+            )
+            if not db.scalar(
                 select(FinanceInsurancePlan.id).where(
                     FinanceInsurancePlan.id == item.scheduled_plan_id,
                     FinanceInsurancePlan.partner_id == scope.partner_id,
@@ -152,7 +157,7 @@ def save(db, scope, command, kind):
                     FinanceInsurancePlan.currency == command.currency,
                     FinanceInsurancePlan.loan_monthly == item.amount,
                     FinanceInsurancePlan.effective_at
-                    <= datetime.now(timezone.utc).replace(tzinfo=None),
+                    < due_end.astimezone(timezone.utc).replace(tzinfo=None),
                 )
             ):
                 raise HTTPException(
