@@ -27,6 +27,22 @@ def complete_bridge_frame(payload):
     return {k: v for k, v in normalized.items() if k != "input_quality"}
 
 
+from app.services.bridge_faults import record_bridge_faults
+_single_ingest=telemetry_ingest.ingest_evify_payload
+_bulk_ingest=telemetry_ingest.ingest_evify_payloads_bulk
+
+def bridge_single_ingest(db,payload,**kwargs):
+    record_bridge_faults(db,[payload])
+    return _single_ingest(db,payload,**kwargs)
+
+
+def bridge_bulk_ingest(db,payloads,**kwargs):
+    record_bridge_faults(db,payloads)
+    return _bulk_ingest(db,payloads,**kwargs)
+
+
+telemetry_ingest.ingest_evify_payload=bridge_single_ingest
+telemetry_ingest.ingest_evify_payloads_bulk=bridge_bulk_ingest
 telemetry_ingest.normalize_evify_payload = complete_bridge_frame
 for _name in ("update_inferred_trip", "update_inferred_trips_for_rows", "update_wait_event", "record_soc_rise_charging_event", "maybe_create_charging_alert", "maybe_create_driver_risk_alert"):
     setattr(telemetry_ingest, _name, lambda *args, **kwargs: None)
@@ -69,7 +85,16 @@ intelligence.live_map_context = safe_live_map
 @app.on_event("startup")
 async def verify_bridge():
     from app.services.serving_access import verify_runtime
-    verify_runtime({"0018_finance_charging_costs", "0026_programme_statement_clock"})
+    verify_runtime({"0018_finance_charging_costs", "0026_programme_statement_clock"},require_fault_ready=False)
+    from app.config import get_settings
+    from app.services.auth import start_identity_refresh
+    start_identity_refresh(app, get_settings())
+
+
+@app.on_event("shutdown")
+async def stop_bridge_keys():
+    from app.services.auth import stop_identity_refresh
+    await stop_identity_refresh(app)
 
 
 _MOBILE = re.compile(r"^/api/v1/mobile/(me|location|trips/(start|end)|charging/(submission|start|end)|waiting/(start|end)|issues)$")

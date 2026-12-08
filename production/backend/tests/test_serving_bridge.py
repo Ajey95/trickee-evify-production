@@ -42,8 +42,24 @@ from app.database import SessionLocal
 from app.services.serving_access import bind_actor
 from app.models import FinanceChargingCost
 from app.services.finance_charging import receipt_view
+from app.services import auth as auth_service
+from cryptography.hazmat.primitives.asymmetric import ec
+import jwt,threading,time
+key=ec.generate_private_key(ec.SECP256R1())
+jwk=json.loads(jwt.algorithms.get_default_algorithms()['ES256'].to_jwk(key.public_key()))
+jwk.update(kid='bridge-prepared',alg='ES256',use='sig')
+prepared=threading.Event()
+def prepare_keys(url):
+    assert url=='https://prepared.invalid/auth/v1/.well-known/jwks.json'
+    auth_service._JWKS_CACHE[url]=(time.time()+300,{'keys':[jwk]})
+    prepared.set()
+auth_service.refresh_supabase_jwks=prepare_keys
 with TestClient(app) as client:
     print('bridge_started',flush=True)
+    assert prepared.wait(2),'Bridge did not prepare remote verification keys outside requests'
+    remote=jwt.encode({'sub':'bridge-prepared-u','email':'migration@example.test','exp':int(time.time())+300,'aud':'authenticated','iss':'https://prepared.invalid/auth/v1'},key,algorithm='ES256',headers={'kid':'bridge-prepared'})
+    verified=client.get('/api/v1/auth/me',headers={'Authorization':'Bearer '+remote})
+    assert verified.status_code==200 and verified.json()['data']['id']=='u',verified.text
     token=create_access_token({'sub':'u','auth_provider':'google'})
     headers={'Authorization':'Bearer '+token}
     me=client.get('/api/v1/auth/me',headers=headers)
@@ -67,6 +83,19 @@ with TestClient(app) as client:
     complete=client.post('/api/v1/telemetry/evify',headers=admin,json={'payload':frame})
     assert complete.status_code==200,complete.text
     assert client.post('/api/v1/telemetry/evify',headers=admin,json={'payload':dict(frame,bms_fault_active=True,eventTime='2026-12-01T02:00:01Z')}).status_code==422
+    assert client.post('/api/v1/telemetry/evify',headers=admin,json={'payload':dict(frame,bms_fault_active=True,eventTime='2026-12-01T02:00:01Z')}).status_code==422
+    assert client.post('/api/v1/telemetry/evify',headers=admin,json={'payload':{'RegNo':'EV','eventTime':'2026-12-01T02:00:02Z','Max Temperature':65}}).status_code==422
+    with SessionLocal() as safety:
+        bind_actor(safety,'admin','POST:/api/v1/telemetry/evify')
+        from sqlalchemy import text
+        state=safety.scalar(text('SELECT serving_runtime_state()'))
+        assert safety.scalar(text("SELECT count(*) FROM security_events WHERE event_type='bridge_vehicle_fault_v1'"))==2
+        if state['head']=='0026_programme_statement_clock':
+            before=safety.scalar(text("SELECT safety_revision FROM vehicles WHERE id='v'"))
+            safety.commit()
+            assert client.post('/api/v1/telemetry/evify',headers=admin,json={'payload':{'RegNo':'EV','eventTime':'2026-12-01T02:00:03Z','bms_fault_active':True}}).status_code==422
+            assert safety.scalar(text("SELECT safety_hold_reason FROM vehicles WHERE id='v'"))=='reported_battery_fault'
+            assert safety.scalar(text("SELECT safety_revision FROM vehicles WHERE id='v'"))>before
     bulk=client.post('/api/v1/telemetry/evify/bulk',headers=admin,json=[dict(frame,eventTime='2026-12-01T03:00:00Z'),{'RegNo':'EV'}])
     assert bulk.status_code==422,bulk.text
     with client.websocket_connect('/ws/live-map',subprotocols=['trickee.live.v1','trickee.ticket.'+create_access_token({'sub':'u','purpose':'ws_live_map'})]) as ws:
@@ -92,10 +121,16 @@ with TestClient(app) as client:
         assert db.scalar(text("SELECT count(*) FROM telemetry WHERE recorded_at='2026-12-01 03:00:00'"))==0
 print('bridge_positive_and_withdrawn')
 '''
-    env = dict(os.environ, DATABASE_URL=runtime.url.render_as_string(hide_password=False), SERVING_EXPECTED_LOGIN=login, SERVING_EXPECTED_DATABASE=owner.url.database, SERVING_EXPECTED_SCHEMA=owner.url.query["options"].split("=", 1)[1], SECRET_KEY="synthetic-bridge-test-signing-material-keep-private", AUTH_REQUIRED_PROVIDER="any", LEGACY_AUTH_ENABLED="true", FINANCE_ENABLED="true", CHARGING_GOOGLE_SEARCH_ENABLED='false', PYTHONDONTWRITEBYTECODE="1")
+    env = dict(os.environ, DATABASE_URL=runtime.url.render_as_string(hide_password=False), SERVING_EXPECTED_LOGIN=login, SERVING_EXPECTED_DATABASE=owner.url.database, SERVING_EXPECTED_SCHEMA=owner.url.query["options"].split("=", 1)[1], SECRET_KEY="synthetic-bridge-test-signing-material-keep-private", AUTH_REQUIRED_PROVIDER="any", LEGACY_AUTH_ENABLED="true", FINANCE_ENABLED="true", CHARGING_GOOGLE_SEARCH_ENABLED='false', SUPABASE_URL='https://prepared.invalid', PYTHONDONTWRITEBYTECODE="1")
     for upgraded in (False, True):
         if upgraded:
             command.upgrade(Config("alembic.ini"), "head")
+            from scripts.provision_serving import provision as provision_api
+            from scripts.reconcile_bridge_faults import reconcile
+            with owner.begin() as c:
+                provision_api(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0026_programme_statement_clock',apply=True)
+                assert reconcile(c,database=owner.url.database,schema=owner.url.query['options'].split('=',1)[1],batch=100)=={'processed':2,'remaining':0}
+                assert c.scalar(text("SELECT safety_hold_reason FROM vehicles WHERE id='v'")) is not None
             with owner.begin() as c:
                 # Simulate a new nullable observation after integrated writes.
                 row = dict(c.execute(text("SELECT * FROM telemetry WHERE id='t'")).mappings().one())

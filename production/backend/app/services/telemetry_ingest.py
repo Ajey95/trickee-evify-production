@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from hashlib import sha256
-import json
+from datetime import timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -15,6 +13,7 @@ from app.config import get_settings
 from app.models import Driver, Fleet, Telemetry, User, Vehicle, VehicleSafetyFaultEvent
 from app.services.alert_service import maybe_create_charging_alert, maybe_create_driver_risk_alert
 from app.services.evify_adapter import parse_time, validate_core_inputs
+from app.services.fault_observation import fault_observation as _fault_observation
 from app.services.live_driver_profile import record_soc_rise_charging_event
 from app.services.physics import compute_derived_fields
 from app.services.trip_inference import update_inferred_trip, update_inferred_trips_for_rows
@@ -293,23 +292,6 @@ def _fault_signals(fault_active: bool, temperature: float | None) -> tuple[bool,
     )
     return fault_active, hot_temperature
 
-
-def _fault_observation(payload: dict[str, Any], signals: tuple[bool, float | None]) -> tuple[str, datetime | None]:
-    fault_active, hot_temperature = signals
-    identity: dict[str, Any] = {"version": 2, "fault_active": fault_active, "hot_temperature_c": hot_temperature}
-    observed_at = None
-    for source_time in (payload.get("bms_observed_at"), _frame_timestamp(payload)):
-        try:
-            observed_at = parse_time(source_time)
-        except (TypeError, ValueError):
-            continue
-        identity["observed_at"] = observed_at.isoformat(timespec="microseconds")
-        break
-    if observed_at is None:
-        # Untimed malformed packets have no normalized source observation to bind.
-        identity["untimed_frame"] = payload
-    serialized = json.dumps(identity, sort_keys=True, separators=(",", ":"), default=str)
-    return sha256(serialized.encode()).hexdigest(), observed_at
 
 
 def _sample_predates_clearance():

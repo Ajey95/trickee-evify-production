@@ -75,20 +75,41 @@ if ($Phase -eq 'job') {
   $job = @($release.jobs | Where-Object name -eq $Name)
   if ($job.Count -ne 1) { throw 'Exactly one reviewed job required' }; $job=$job[0]
   if ($job.image -notmatch '@sha256:[a-f0-9]{64}$' -or $job.region -notin @('asia-south1','asia-southeast1')) { throw 'Pinned job image/region required' }
+  if ($job.service_account -notmatch '^[a-z0-9-]+@[a-z0-9-]+\.iam\.gserviceaccount\.com$') { throw 'Dedicated named job service account required' }
+  if ($job.secrets.DATABASE_URL) { throw 'DATABASE_URL is generated only from the exact reviewed job credential' }
+  if (!$job.secrets.SECRET_KEY) { throw 'Independent job settings key reference required' }
+  $signerNames=@($release.services | ForEach-Object { if ($_.secrets.SECRET_KEY) { $_.secrets.SECRET_KEY.Split(':')[0] } })
+  $databaseNames=@($release.owner_secret.Split(':')[0]) + @($release.services | ForEach-Object { $_.secrets.PSObject.Properties | Where-Object Name -match 'DATABASE_URL$' | ForEach-Object { $_.Value.Split(':')[0] } }) + @($release.jobs | ForEach-Object { $_.secrets.PSObject.Properties | Where-Object Name -match 'DATABASE_URL$' | ForEach-Object { $_.Value.Split(':')[0] } })
+  if ($job.secrets.SECRET_KEY.Split(':')[0] -in ($signerNames+$databaseNames)) { throw 'Job settings key cannot reuse any API signer or database credential, including older versions' }
+  $jobDatabaseReference=$null
   if ($job.kind -eq 'ddl') {
     Proof 'restore'; Proof 'drained_consumers'
     if ($job.service_account -ne $release.ddl_service_account) { throw 'Private DDL identity required' }
+    $ddlCredentials=@($job.secrets.PSObject.Properties | Where-Object Name -match '^(SERVING|PLANNER|PROGRAMME)_DDL_DATABASE_URL$')
+    if ($ddlCredentials.Count -ne 1 -or $ddlCredentials[0].Value -ne $release.owner_secret) { throw 'One exact reviewed private DDL secret/version required' }
+    if (@($job.secrets.PSObject.Properties | Where-Object { $_.Name -ne 'SECRET_KEY' -and $_.Name -ne $ddlCredentials[0].Name }).Count) { throw 'Unexpected private job credential binding' }
+    $jobDatabaseReference=$ddlCredentials[0].Value
   } elseif ($job.kind -eq 'worker') {
     if ($job.service_account -eq $release.ddl_service_account -or $job.service_account -in @($release.services.service_account)) { throw 'Separate worker workload identity required' }
-    if ($job.secrets.SECRET_KEY -in @($release.services.secrets.SECRET_KEY)) { throw 'Worker settings key must be distinct from the API signing key' }
     if (@($job.secrets.PSObject.Properties | Where-Object Name -match '_WORKER_DATABASE_URL$').Count -ne 1) { throw 'Exactly one dedicated worker credential required' }
+    $workerCredential=@($job.secrets.PSObject.Properties | Where-Object Name -match '_WORKER_DATABASE_URL$')[0]
+    $requiredKey=switch($job.args.Split(',')[1]) { 'app.workers.charging_costs' {'CHARGING_WORKER_DATABASE_URL'} 'app.workers.finance_earnings' {'EARNINGS_WORKER_DATABASE_URL'} 'scripts.reconcile_programmes' {'PROGRAMME_WORKER_DATABASE_URL'} default { throw 'Finite matching worker entrypoint required' } }
+    if ($workerCredential.Name -ne $requiredKey) { throw 'Worker entrypoint and role credential differ' }
+    $apiDatabaseNames=@($release.services | ForEach-Object { $_.secrets.PSObject.Properties | Where-Object Name -match 'DATABASE_URL$' | ForEach-Object { $_.Value.Split(':')[0] } })
+    if ($workerCredential.Value.Split(':')[0] -in $apiDatabaseNames) { throw 'Worker cannot reuse an API/private-request database credential' }
+    foreach($otherJob in @($release.jobs | Where-Object name -ne $Name)) {
+      foreach($otherCredential in @($otherJob.secrets.PSObject.Properties | Where-Object Name -match '_WORKER_DATABASE_URL$')) {
+        if ($otherCredential.Value.Split(':')[0] -eq $workerCredential.Value.Split(':')[0] -and ($otherCredential.Name -ne $workerCredential.Name -or $otherJob.login -ne $job.login)) { throw 'Worker credential is bound to a different reviewed role' }
+      }
+    }
+    $jobDatabaseReference=$workerCredential.Value
     foreach($secret in $job.secrets.PSObject.Properties) {
       if ($secret.Name -notin @('CHARGING_WORKER_DATABASE_URL','EARNINGS_WORKER_DATABASE_URL','PROGRAMME_WORKER_DATABASE_URL','SECRET_KEY') -or $secret.Value.Split(':')[0] -eq $release.owner_secret.Split(':')[0]) { throw 'Worker must receive only its bounded credential/settings references' }
     }
   } else { throw 'Named DDL/worker job kind required' }
   foreach ($secret in $job.secrets.PSObject.Properties) { if ($secret.Value -notmatch '^[A-Za-z0-9_-]+:[0-9]+$') { throw 'Versioned secret references required' } }
-  $pairs=@($job.secrets.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ','
-  if ($job.args -notmatch '^-m,(scripts\.(release_migrate|prepare_serving_credentials|provision_serving|provision_serving_worker|provision_planner|provision_programmes|reconcile_programmes)|app\.workers\.(charging_costs|finance_earnings))(,|$)') { throw 'Only reviewed finite release/worker entrypoints allowed' }
+  $pairs=(@($job.secrets.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) + @("DATABASE_URL=$jobDatabaseReference")) -join ','
+  if ($job.args -notmatch '^-m,(scripts\.(release_migrate|reconcile_bridge_faults|prepare_serving_credentials|provision_serving|provision_serving_worker|provision_planner|provision_programmes|reconcile_programmes)|app\.workers\.(charging_costs|finance_earnings))(,|$)') { throw 'Only reviewed finite release/worker entrypoints allowed' }
   $jobEnvironment='ENVIRONMENT=production,FINANCE_ENABLED=true,OMP_NUM_THREADS=1,MKL_NUM_THREADS=1'
   if ($job.kind -eq 'worker') {
     if (!$job.database -or !$job.schema -or !$job.login) { throw 'Pinned worker database/schema/login required' }

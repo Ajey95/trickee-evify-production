@@ -178,3 +178,50 @@ def test_real_tls_websocket_relay_preserves_protocol_and_withholds_expired_frame
         server.should_exit=True
         thread.join(timeout=5)
         assert not thread.is_alive()
+
+
+def test_relay_preserves_real_cors_preflight_on_guarded_decision_path():
+    from starlette.middleware.cors import CORSMiddleware
+    from app.regional_relay import RegionalRelay
+    async def run():
+        authority=Starlette(routes=[Route('/api/v1/routes/score',lambda request:JSONResponse({}),methods=['POST'])])
+        authority.add_middleware(CORSMiddleware,allow_origins=['https://client.invalid'],allow_methods=['POST'],allow_headers=['Authorization','Content-Type'])
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=authority)) as target:
+            relay=RegionalRelay('https://authority.invalid',client=target)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=relay),base_url='https://india.invalid') as client:
+                response=await client.options('/api/v1/routes/score',headers={'Origin':'https://client.invalid','Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'authorization,content-type'})
+        assert response.status_code==200 and response.text=='OK'
+        assert response.headers['access-control-allow-origin']=='https://client.invalid'
+        assert 'POST' in response.headers['access-control-allow-methods']
+    asyncio.run(run())
+
+
+def test_relay_rejects_duplicate_authorization_and_ambiguous_path_without_upstream_send():
+    from app.regional_relay import RegionalRelay
+    async def run():
+        calls=[]
+        async def upstream(request):
+            calls.append(request.url.path)
+            return httpx.Response(200,json={})
+        async with httpx.AsyncClient(transport=httpx.MockTransport(upstream)) as target:
+            relay=RegionalRelay('https://authority.invalid',client=target)
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=relay),base_url='https://india.invalid') as client:
+                assert (await client.get('/api/v1/auth/me',headers=[('Authorization','Bearer one'),('Authorization','Bearer two')])).status_code==400
+                assert (await client.get('/api/v1/finance/programmes/opaque%3Fquery/summary')).status_code==404
+        assert calls==[]
+    asyncio.run(run())
+
+
+def test_relay_rejects_nonascii_ws_query_with_bounded_close():
+    from app.regional_relay import RegionalRelay
+    async def run():
+        relay=RegionalRelay('https://authority.invalid')
+        sent=[]
+        async def receive():return {'type':'websocket.connect'}
+        async def send(message):sent.append(message)
+        try:
+            await relay({'type':'websocket','path':'/ws/live-map','query_string':bytes([255]),'headers':[],'subprotocols':[]},receive,send)
+            assert sent==[{'type':'websocket.close','code':4001}]
+        finally:
+            await relay.client.aclose()
+    asyncio.run(run())

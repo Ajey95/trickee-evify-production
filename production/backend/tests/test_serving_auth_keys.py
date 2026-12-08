@@ -52,3 +52,27 @@ def test_identity_preparation_stops_reading_oversize_stream(monkeypatch):
     with pytest.raises(ValueError,match='too large'):
         auth.refresh_supabase_jwks('https://prepared.invalid/keys')
     assert len(consumed)==3
+
+
+def test_shared_serving_key_lifecycle_prepares_outside_request_and_stops(monkeypatch):
+    import asyncio
+    import threading
+    ready=threading.Event()
+    calls=[]
+    def prepare(url):
+        calls.append((url,threading.get_ident()))
+        ready.set()
+    monkeypatch.setattr(auth,'refresh_supabase_jwks',prepare)
+    async def run():
+        app=SimpleNamespace(state=SimpleNamespace())
+        settings=SimpleNamespace(supabase_url='https://prepared.invalid',supabase_jwks_url=None)
+        loop_thread=threading.get_ident()
+        auth.start_identity_refresh(app,settings)
+        for _ in range(100):
+            if ready.is_set():break
+            await asyncio.sleep(.01)
+        assert ready.is_set() and calls[0][0]=='https://prepared.invalid/auth/v1/.well-known/jwks.json'
+        assert calls[0][1]!=loop_thread
+        await auth.stop_identity_refresh(app)
+        assert app.state.identity_refresh.cancelled()
+    asyncio.run(run())

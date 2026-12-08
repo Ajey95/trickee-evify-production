@@ -84,6 +84,9 @@ def test_main_ws_prefers_protocol_and_header_rejects_normal_bearer_and_controls_
         monkeypatch.setenv('WS_QUERY_LOG_EXCLUSION_VERIFIED','true')
         with client.websocket_connect('/ws/live-map?ticket='+ticket) as ws:
             assert ws.receive_json()['data']['user_id']=='u'
+        with pytest.raises(WebSocketDisconnect):
+            with client.websocket_connect('/ws/live-map?ticket='+ticket+'&ticket='+ticket):
+                pytest.fail('Duplicate query credential accepted')
 
 
 def test_verified_fixed_google_policy_and_existing_reviewer_remain_narrow(serving,monkeypatch):
@@ -127,3 +130,17 @@ def test_verified_fixed_google_policy_and_existing_reviewer_remain_narrow(servin
             assert c.scalar(text("SELECT count(*) FROM users WHERE email='unknown-reviewer@example.com'"))==0
     finally:
         app.dependency_overrides.clear();get_settings.cache_clear()
+
+
+@pytest.mark.parametrize('case',['duplicate_header','duplicate_query','split_protocol'])
+def test_ws_transport_handles_header_multiplicity_without_credential_ambiguity(case,monkeypatch):
+    from starlette.websockets import WebSocket
+    from app.routers.ws import _transport_ticket
+    monkeypatch.setenv('WS_QUERY_TICKET_COMPAT_ENABLED','true')
+    monkeypatch.setenv('WS_QUERY_LOG_EXCLUSION_VERIFIED','true')
+    headers=[(b'authorization',b'Bearer one'),(b'authorization',b'Bearer two')] if case=='duplicate_header' else [(b'sec-websocket-protocol',b'trickee.live.v1'),(b'sec-websocket-protocol',b'trickee.ticket.one')] if case=='split_protocol' else []
+    query=b'ticket=one&ticket=two' if case=='duplicate_query' else b''
+    async def receive(): raise AssertionError('Parser read a frame')
+    async def send(message): raise AssertionError('Parser sent a frame')
+    socket=WebSocket({'type':'websocket','path':'/ws/live-map','headers':headers,'query_string':query},receive,send)
+    assert _transport_ticket(socket,'two' if query else None)==(('one','trickee.live.v1') if case=='split_protocol' else (None,None))

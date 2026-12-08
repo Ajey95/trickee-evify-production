@@ -8,6 +8,8 @@ MUTABLE = {"users", "access_requests", "refresh_sessions", "device_push_tokens",
 
 def install(c, login, schema_name, tables, allowed):
     s, role = identifier(schema_name), identifier(login)
+    head=c.scalar(text(f"SELECT version_num FROM {s}.alembic_version"))
+    ready = f"NOT EXISTS(SELECT FROM {s}.security_events e JOIN {s}.vehicles v ON v.id=e.metadata->>'vehicle_id' WHERE e.event_type='bridge_vehicle_fault_v1' AND NOT EXISTS(SELECT FROM {s}.vehicle_safety_fault_events f WHERE f.vehicle_id=v.id AND f.observation_key=e.metadata->>'observation_key'))" if "vehicle_safety_fault_events" in tables else "true"
     run = lambda sql: c.execute(text(sql))
     def function(name, args, signature, returns, body, *, language="sql", volatile=False):
         full = f"{s}.{name}"
@@ -19,7 +21,7 @@ def install(c, login, schema_name, tables, allowed):
         run(f"GRANT EXECUTE ON FUNCTION {full}({signature}) TO {role}")
     function("serving_actor", "", "", "jsonb", f"SELECT to_jsonb(u) FROM {s}.users u WHERE u.id=nullif(current_setting('serving.actor',true),'') AND u.is_active AND u.deleted_at IS NULL AND coalesce(current_setting('serving.intent',true),'')<>''")
     function("serving_runtime_state", "", "", "jsonb", f"""SELECT jsonb_build_object('database',current_database(),'schema','{schema_name}','login',session_user,
-      'head',(SELECT version_num FROM {s}.alembic_version),'restricted',EXISTS(SELECT FROM pg_roles r WHERE r.rolname=session_user
+      'head',(SELECT version_num FROM {s}.alembic_version),'acl_head','{head}','bridge_faults_ready',({ready}),'restricted',EXISTS(SELECT FROM pg_roles r WHERE r.rolname=session_user
        AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication)
        AND NOT EXISTS(SELECT FROM pg_auth_members WHERE member=r.oid)
        AND NOT has_schema_privilege(r.oid,'{schema_name}','CREATE') AND NOT has_database_privilege(r.oid,current_database(),'CREATE')
@@ -189,3 +191,6 @@ def install(c, login, schema_name, tables, allowed):
       JOIN pg_depend d ON d.objid=s.oid JOIN pg_class t ON t.oid=d.refobjid
       WHERE s.relkind='S' AND ns.nspname='{schema_name}' AND t.relname IN ({','.join(repr(t) for t in sorted(allowed))})"""):
         run(f"GRANT USAGE ON SEQUENCE {identifier(seq[0])}.{identifier(seq[1])} TO {role}")
+
+    from scripts.serving_bridge_fault_acl import install as install_faults
+    install_faults(c,login,schema_name)

@@ -14,7 +14,7 @@ import httpx
 from app.services.private_logging import install_private_record_factory
 install_private_record_factory()
 
-FORWARD = {"authorization", "content-type", "accept", "origin", "user-agent", "cookie"}
+FORWARD = {"authorization", "content-type", "accept", "origin", "user-agent", "cookie", "access-control-request-method", "access-control-request-headers"}
 RESPONSE_DROP = {b"connection", b"transfer-encoding", b"content-length", b"content-encoding", b"keep-alive", b"proxy-authenticate", b"proxy-authorization", b"te", b"trailer", b"upgrade"}
 logger = logging.getLogger(__name__)
 
@@ -58,10 +58,14 @@ class RegionalRelay:
                     return
         path, protocol = scope.get("path", ""), scope["type"]
         route = next((item for item, pattern in self.manifest if item["type"] == protocol and pattern.fullmatch(path) and (protocol == "websocket" or scope["method"] in item["methods"])), None)
-        if not route or len(path) > 2048 or "//" in path or "\\" in path or any(p in {".", ".."} for p in path.split("/")) or len(scope.get("query_string", b"")) > 8192:
+        if not route or len(path) > 2048 or "//" in path or "\\" in path or any(x in path for x in ("?", "#", "%")) or any(ord(x)<32 or ord(x)==127 for x in path) or any(p in {".", ".."} for p in path.split("/")) or len(scope.get("query_string", b"")) > 8192:
             if protocol == "websocket":
                 return await send({"type": "websocket.close", "code": 4003})
             return await self.error(send, 404, "unsupported_path_or_method")
+        if sum(key.lower()==b"authorization" for key, _ in scope.get("headers", [])) > 1:
+            if protocol == "websocket":
+                return await send({"type": "websocket.close", "code": 4001})
+            return await self.error(send, 400, "ambiguous_credentials")
         if self.active >= self.max_active:
             if protocol == "websocket":
                 return await send({"type": "websocket.close", "code": 1013})
@@ -78,7 +82,7 @@ class RegionalRelay:
         try:
             if protocol == "websocket":
                 return await self.websocket(scope, receive, observe)
-            return await self.http(scope, receive, observe, route.get("decision", False))
+            return await self.http(scope, receive, observe, route.get("decision", False) and scope["method"] != "OPTIONS")
         finally:
             self.active -= 1
             logger.info('relay operation=%s transport=%s status=%s elapsed_ms=%.3f',route['path'].replace('/',':'),protocol,status,(monotonic()-started)*1000)
@@ -179,8 +183,11 @@ class RegionalRelay:
 
     async def websocket(self, scope, receive, send):
         import websockets
-        query = parse_qs(scope.get("query_string", b"").decode("ascii"), keep_blank_values=True)
-        if set(query)-{"ticket", "driver_id"} or ("ticket" in query and not (os.getenv("WS_QUERY_TICKET_COMPAT_ENABLED", "false").lower() == "true" and os.getenv("WS_QUERY_LOG_EXCLUSION_VERIFIED", "false").lower() == "true")):
+        try:
+            query = parse_qs(scope.get("query_string", b"").decode("ascii"), keep_blank_values=True, max_num_fields=2)
+        except (UnicodeError, ValueError):
+            return await send({"type": "websocket.close", "code": 4001})
+        if any(len(values)!=1 for values in query.values()) or set(query)-{"ticket", "driver_id"} or ("ticket" in query and not (os.getenv("WS_QUERY_TICKET_COMPAT_ENABLED", "false").lower() == "true" and os.getenv("WS_QUERY_LOG_EXCLUSION_VERIFIED", "false").lower() == "true")):
             return await send({"type": "websocket.close", "code": 4001})
         if (await receive())["type"] != "websocket.connect":
             return

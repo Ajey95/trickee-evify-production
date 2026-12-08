@@ -33,6 +33,7 @@
 - [x] Add fresh-session and worker regressions; bind WS, push and both decision-delivery sessions. Give charging immediate resolver exact actor/receipt context; workers use separate finite capability-bound sessions.
 - [x] Add populated old/current/fresh-supervisor bridge regressions. Implement deterministic CBC export/patch recipe, safe route/nullable ingestion/consumer restrictions and uvicorn-only startup; record attribution.
 - [x] Add relay transport/deadline/header/WS tests. Implement a fixed-origin, actual method/path manifest relay without DB/signing credentials; no nonidempotent replay.
+- [x] Add durable BMS/thermal bridge fault capture, head-aware atomic current holds, replay/clearance chronology and private reconciliation/readiness gates. Cover rejected single/bulk frames, reassignment and fresh delivery after a fallback fault.
 - [ ] Produce guarded executable release commands and durable role/bridge/identity contracts. Run focused verification, commit frozen product, run one canonical full backend suite, and write exact results/remaining hosted gates in Task 8 report.
 
 Each step follows red → intended failing assertion → minimal implementation → focused green. Record commands/results in the Task 8 report. Controller performs independent review after implementation; no new user approval gate.

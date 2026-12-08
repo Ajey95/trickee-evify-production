@@ -39,3 +39,38 @@ def test_dry_run_preserves_configuration_and_refuses_owner_or_bridge_private_sec
     result=run();assert result.returncode==0,result.stderr
     command=json.loads(result.stdout)
     assert '--clear-secrets' in command['arguments'] and '--clear-cloudsql-instances' in command['arguments']
+
+
+@pytest.mark.parametrize('kind',['worker','ddl'])
+def test_job_render_uses_exact_role_database_alias_and_independent_settings_key(tmp_path,kind):
+    shell=shutil.which('pwsh')
+    if not shell:pytest.skip('PowerShell 7 required')
+    evidence=tmp_path/'proof';evidence.write_text('{}')
+    proof={'path':str(evidence),'sha256':hashlib.sha256(evidence.read_bytes()).hexdigest()}
+    secrets={'CHARGING_WORKER_DATABASE_URL':'charge-db:4','SECRET_KEY':'job-settings:2'} if kind=='worker' else {'SERVING_DDL_DATABASE_URL':'owner-db:2','SECRET_KEY':'job-settings:2'}
+    job=dict(name='fault-job',kind=kind,region='asia-southeast1',image='image@sha256:'+'a'*64,service_account=('worker' if kind=='worker' else 'ddl')+'@synthetic.iam.gserviceaccount.com',args='-m,app.workers.charging_costs' if kind=='worker' else '-m,scripts.reconcile_bridge_faults,--database,synthetic,--schema,public',secrets=secrets,database='synthetic',schema='public',login='charge_login',cloudsql_instance='synthetic:asia-southeast1:db')
+    manifest=dict(project='synthetic-project',ddl_service_account='ddl@synthetic.iam.gserviceaccount.com',owner_secret='owner-db:2',proofs={k:proof for k in ['inventory','effective_iam','restore','drained_consumers']},services=[{'name':'api','secrets':{'DATABASE_URL':'api-db:1','SECRET_KEY':'api-signer:1','PLANNING_DATABASE_URL':'viewer-db:1'}}],jobs=[job])
+    target=tmp_path/'manifest.json'
+    def run():
+        target.write_text(json.dumps(manifest))
+        return subprocess.run([shell,'-NoProfile','-File',str(Path('scripts/release_serving.ps1').resolve()),'-Manifest',str(target),'-Phase','job','-Name','fault-job'],capture_output=True,text=True,check=False)
+    result=run();assert result.returncode==0,result.stderr
+    commands=[json.loads(line) for line in result.stdout.splitlines()]
+    assert len(commands)==2
+    rendered=next(a for a in commands[0]['arguments'] if a.startswith('--set-secrets='))
+    assert 'DATABASE_URL='+('charge-db:4' if kind=='worker' else 'owner-db:2') in rendered.removeprefix('--set-secrets=').split(',')
+    secrets['SECRET_KEY']='api-signer:99'
+    assert run().returncode!=0
+    secrets['SECRET_KEY']='job-settings:2'
+    if kind=='worker':
+        secrets['CHARGING_WORKER_DATABASE_URL']='api-db:99'
+        assert run().returncode!=0
+        secrets['CHARGING_WORKER_DATABASE_URL']='charge-db:4'
+        secrets['EARNINGS_WORKER_DATABASE_URL']=secrets.pop('CHARGING_WORKER_DATABASE_URL')
+        assert run().returncode!=0
+        secrets['CHARGING_WORKER_DATABASE_URL']=secrets.pop('EARNINGS_WORKER_DATABASE_URL')
+        manifest['jobs'].append(dict(job,name='other-job',login='different_login',args='-m,app.workers.finance_earnings',secrets={'EARNINGS_WORKER_DATABASE_URL':'charge-db:99','SECRET_KEY':'other-settings:1'}))
+        assert run().returncode!=0
+    else:
+        secrets['SERVING_DDL_DATABASE_URL']='charge-db:4'
+        assert run().returncode!=0

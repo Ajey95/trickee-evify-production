@@ -97,3 +97,31 @@ def test_earnings_worker_is_distinct_and_commits_only_exact_due_job(serving, mon
             if c.scalar(text('SELECT EXISTS(SELECT FROM pg_roles WHERE rolname=:r)'),{'r':name}):
                 c.exec_driver_sql(f'DROP OWNED BY {name}')
                 c.exec_driver_sql(f'DROP ROLE {name}')
+
+
+def test_immediate_api_resolver_keeps_actual_actor_in_fresh_nonowner_session(serving,monkeypatch):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy.orm import sessionmaker
+    from scripts.provision_serving import provision
+    from app.workers.charging_costs import resolve_one
+    from app.config import get_settings
+    owner,runtime,login=serving
+    command.upgrade(Config('alembic.ini'),'head')
+    with owner.begin() as c:
+        c.exec_driver_sql("UPDATE finance_charging_costs SET inputs=inputs::jsonb || '{\"currency\":\"INR\",\"latitude\":null,\"longitude\":null,\"station_place_id\":null,\"station_name\":null}'::jsonb,basis=basis::jsonb || '{\"currency\":\"INR\"}'::jsonb")
+        c.exec_driver_sql("UPDATE finance_charging_costs SET status='pending' WHERE id='m'")
+        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0026_programme_statement_clock',apply=True)
+    monkeypatch.setenv('FINANCE_ENABLED','true')
+    monkeypatch.setenv('CHARGING_GOOGLE_SEARCH_ENABLED','false')
+    monkeypatch.setattr('app.database.SessionLocal',sessionmaker(bind=runtime))
+    get_settings.cache_clear()
+    try:
+        assert resolve_one('m','other') is False
+        with owner.connect() as c:
+            assert c.scalar(text('SELECT count(*) FROM finance_charging_costs'))==2
+        assert resolve_one('m','u') is True
+        with owner.connect() as c:
+            assert c.execute(text('SELECT status,user_id,revision FROM finance_charging_costs ORDER BY revision DESC LIMIT 1')).one()==('unavailable','u',3)
+    finally:
+        get_settings.cache_clear()

@@ -25,10 +25,18 @@ WS_TICKET_PREFIX = "trickee.ticket."
 
 
 def _transport_ticket(ws, query):
-    protocols = [p.strip() for p in ws.headers.get("sec-websocket-protocol", "").split(",") if p.strip()]
+    protocols = [p.strip() for value in ws.headers.getlist("sec-websocket-protocol") for p in value.split(",") if p.strip()]
+    authorizations = ws.headers.getlist("authorization")
+    query_values = ws.query_params.getlist("ticket")
+    if len(authorizations)>1 or len(query_values)>1 or len(protocols)!=len(set(protocols)) or len(protocols)>2:
+        return None, None
+    if any(p!=WS_PROTOCOL and not p.startswith(WS_TICKET_PREFIX) for p in protocols):
+        return None, None
     offered = [p[len(WS_TICKET_PREFIX):] for p in protocols if p.startswith(WS_TICKET_PREFIX)]
-    authorization = ws.headers.get("authorization", "")
+    authorization = authorizations[0] if authorizations else ""
     header = authorization[7:] if authorization.startswith("Bearer ") else None
+    if (authorization and not header) or (query_values and not query):
+        return None, None
     if query and not (os.getenv("WS_QUERY_TICKET_COMPAT_ENABLED", "false").lower() == "true" and os.getenv("WS_QUERY_LOG_EXCLUSION_VERIFIED", "false").lower() == "true"):
         return None, None
     choices = offered + ([header] if header else []) + ([query] if query else [])

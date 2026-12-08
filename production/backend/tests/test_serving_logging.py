@@ -16,6 +16,9 @@ async def probe(scope, receive, send):
                 return
     elif scope["type"] == "websocket":
         await receive()
+        if b"reject=1" in scope.get("query_string",b""):
+            await send({"type":"websocket.close","code":4001})
+            return
         await send({"type": "websocket.accept"})
         await send({"type": "websocket.close", "code": 1000})
     else:
@@ -48,10 +51,17 @@ def test_real_uvicorn_handshake_and_http_logs_redact_opaque_data():
         async def handshake():
             async with websockets.connect(f"ws://127.0.0.1:{port}/ws/live-map?ticket=NONSECRET_TEST_TICKET", proxy=None):
                 pass
+            try:
+                async with websockets.connect(f"ws://127.0.0.1:{port}/ws/live-map?ticket=NONSECRET_REJECTED_TICKET&reject=1",proxy=None):
+                    raise AssertionError("Rejected handshake was accepted")
+            except websockets.WebSocketException:
+                pass
         asyncio.run(handshake())
     finally:
         child.terminate()
         out, err = child.communicate(timeout=10)
     assert "NONSECRET_TEST_TICKET" not in out+err
+    assert "NONSECRET_REJECTED_TICKET" not in out+err
+    assert "403" in out+err
     assert "OPAQUE_TEST_HANDLE" not in out+err
     assert "WebSocket" in out+err

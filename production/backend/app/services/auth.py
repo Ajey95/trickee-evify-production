@@ -1,4 +1,5 @@
 import logging
+import asyncio
 import json
 import hashlib
 import secrets
@@ -230,6 +231,32 @@ def refresh_supabase_jwks(jwks_url: str) -> None:
     if not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list) or not 1 <= len(jwks["keys"]) <= 32:
         raise ValueError("Invalid identity key set")
     _JWKS_CACHE[jwks_url] = (time.time() + _JWKS_CACHE_TTL_SECONDS, jwks)
+
+
+def start_identity_refresh(app, settings):
+    """Shared main/CBC bridge lifecycle; provider I/O never runs in a handler."""
+    url = _supabase_jwks_url(settings)
+    previous = getattr(app.state, "identity_refresh", None)
+    if not url or (previous is not None and not previous.done()):
+        return
+    async def refresh():
+        while True:
+            try:
+                await asyncio.to_thread(refresh_supabase_jwks, url)
+            except Exception:
+                logger.warning("Identity key preparation unavailable")
+            await asyncio.sleep(10)
+    app.state.identity_refresh = asyncio.create_task(refresh())
+
+
+async def stop_identity_refresh(app):
+    task = getattr(app.state, "identity_refresh", None)
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 def _select_jwks_key(jwks: dict[str, Any], kid: str | None) -> dict[str, Any] | None:

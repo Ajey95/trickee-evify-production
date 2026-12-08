@@ -408,12 +408,19 @@ def test_worker_command_retries_only_latest_pending_and_repeated_end_is_immutabl
     e, monkeypatch
 ):
     from app.workers import charging_costs
+    from app.models import FinanceChargingCost
 
     with monkeypatch.context() as patch:
-        patch.setattr(charging_costs, "resolve_one", lambda receipt_id: False)
+        callbacks=[]
+        def pending(receipt_id, actor_id=None):
+            callbacks.append((receipt_id,actor_id))
+            return False
+        patch.setattr(charging_costs, "resolve_one", pending)
         data(tariff(e))
         sid = finish(e)
         assert receipt(e, sid)["status"] == "pending"
+        assert len(callbacks)==1 and callbacks[0][1]==e.user.id
+        assert e.db.get(FinanceChargingCost,callbacks[0][0]).session_id==sid
     assert charging_costs.run_once() == 1 and charging_costs.run_once() == 0
     prior = receipt(e, sid)
     op = data(

@@ -108,7 +108,7 @@ def copy_scope(db):
     return db.info.get("serving_scope")
 
 
-def verify_runtime(allowed_heads=None):
+def verify_runtime(allowed_heads=None, *, require_fault_ready=True):
     from app.database import engine
     if engine.dialect.name != "postgresql":
         return
@@ -119,3 +119,5 @@ def verify_runtime(allowed_heads=None):
         row = c.scalar(text("SELECT serving_runtime_state()"))
         if not row or any(row.get(k) != v for k, v in expected.items()) or row.get("restricted") is not True or row.get("head") not in (allowed_heads or {"0026_programme_statement_clock"}):
             raise ValueError("Serving runtime identity/schema is unavailable")
+        if require_fault_ready and (row.get("acl_head")!=row.get("head") or row.get("bridge_faults_ready") is not True):
+            raise ValueError("Bridge fault reconciliation/current capability is unavailable")
