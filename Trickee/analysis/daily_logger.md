@@ -459,3 +459,97 @@ Passed: 19 app tests, TypeScript, native release build/lint, APK signature/versi
 Deployed reviewed station/area charging estimates, optional manual payments and audited corrections across driver, finance and admin. Charging purchase/cash analytics preserve consumption-based operating net; driver recovery and admin cancellation handle lost starts without inventing bills. PR11 feature merge5459b08; backend charging1208b100%, Vercel dpl_GvNUSnxB6Uq2AQGjdgSjXHtNn341 READY on both domains. Migration0018/RLS/ACL and real PostgreSQL lock races passed in private removable schemas; customer tables were not seeded. GitHub228 backend tests and frontend lint/build passed; local mobile68/web73/types/build passed.
 
 Internal1.0.11/code12 APK and isolated native demo verified. Demo correction25 retains original22, day net968 and cash895. Original demo data preserved; emulator5584 left open. Automatic Google/operator tariff retrieval and bill collection remain unavailable; real reviewed coverage and public/native16KB/physical-device qualifications remain gates. Evidence, hashes, decisions and rollback constraints: docs/charging-cost-estimates-progress.md and D:/Trickee-Releases/2026-12-08/release-manifest.json.
+
+## 2026-07-01 - Selective Rohith UI Carry-Over
+
+### Work Completed
+
+- Compared the standalone `rohith-trickee-android` app with the canonical mobile app at:
+  - `production/trickee-driver-mobile`
+- Brought over only the safe reusable visual piece:
+  - `src/components/BackgroundLogo.tsx`
+- Wired the background logo into the Home dashboard behind existing content.
+- Kept all current mobile integrations intact:
+  - quick access buttons
+  - native quick settings/action bridge
+  - foreground GPS pings
+  - background GPS service code
+  - offline queue
+  - live-map WebSocket support
+  - backend login/demo stabilization
+
+### Verification
+
+- `npm.cmd run lint` passed with existing warnings only.
+- `npx.cmd tsc --noEmit` passed.
+- Local backend was running on port 8000.
+- Metro was available on port 8081.
+- Emulator `Trickee_API_34` launched the app successfully.
+- Signed in with the seeded driver account and verified the Home dashboard renders with the watermark behind the glass cards.
+
+### Notes
+
+- Did not copy the standalone backend from `rohith-trickee-android`.
+- Did not replace `production/trickee-driver-mobile`.
+- Did not remove or weaken any of the mobile backend/native integration work already added.
+
+---
+
+## 2026-07-01 - Mobile Invalid Icon Warning Fix
+
+### Work Completed
+
+- Fixed the LogBox warning caused by unsupported MaterialCommunityIcons names.
+- Replaced invalid `ev-station-off` usage with supported `power-plug-off` in:
+  - `src/screens/home/LiveMapScreen.tsx`
+  - `src/screens/detail/RouteIntelScreen.tsx`
+
+### Verification
+
+- Static icon validation passed for literal `Icon` and `EmptyState` icon names.
+- `npm.cmd run lint -- --quiet` passed.
+- `npx.cmd tsc --noEmit` passed.
+
+### Notes
+
+- The fix preserves the same "charger unavailable" UI meaning without relying on a glyph missing from the installed icon font.
+
+---
+
+## 2026-07-01 - Mobile Voice Trip Start and Copilot Layer
+
+### Work Completed
+
+- Added Android microphone permission for the driver mobile app.
+- Added a reusable native voice capture service around `@react-native-voice/voice`.
+- Wired the Copilot screen mic button to:
+  - capture driver speech
+  - send the transcript to `/api/v1/mobile/voice/copilot`
+  - render the backend `voice_response` in the existing assistant chat UI
+- Wired the Driver Actions sheet primary trip button to:
+  - capture speech
+  - resolve destination through `/api/v1/mobile/voice/resolve-destination`
+  - start a trip with the resolved destination through the existing start-trip API
+- Added typed mobile service support for voice destination resolution and voice Copilot replies.
+- Added a `patch-package` patch for `@react-native-voice/voice` so React Native's `NativeEventEmitter` warning is removed by providing listener stubs.
+- Fixed the Copilot mic runtime crash caused by a stale `err` reference after the catch parameter was renamed.
+- Improved Driver Actions voice failure alerts so native speech-service errors are shown instead of a generic retry message.
+
+### Verification
+
+- Backend voice endpoints were tested with seeded driver auth:
+  - `/api/v1/mobile/voice/resolve-destination`
+  - `/api/v1/mobile/voice/copilot`
+- `npx.cmd tsc --noEmit` passed.
+- `npm.cmd run lint -- --quiet` passed.
+- `cmd.exe /c "cd /d T:\android && gradlew.bat :app:assembleDebug --no-daemon"` passed.
+- Reinstalled the debug APK on `emulator-5554`.
+- Verified Copilot mic no longer shows a red render error.
+- Verified Driver Actions shows `Start trip with voice`.
+- Verified Driver Actions voice unavailable path now displays the real native reason: `Speech recognition is not available on this device.`
+
+### Notes
+
+- The current AOSP emulator does not provide Android speech recognition services, so real voice capture cannot complete there.
+- Real speech transcription should be validated on a Google Play Services emulator or physical Android device.
+- Backend voice integration is wired; production-quality regional language accuracy depends on the device speech recognizer or a future server-side ASR provider.

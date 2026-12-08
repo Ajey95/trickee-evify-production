@@ -12,7 +12,7 @@ DRIVER_KEY_PREFIX = "trickee:live-state:driver:"
 VEHICLE_KEY_PREFIX = "trickee:live-state:vehicle:"
 
 
-def _safe_point(point: dict[str, Any]) -> dict[str, Any]:
+def operational_vehicle_point(point: dict[str, Any]) -> dict[str, Any]:
     allowed = {
         "driver_id",
         "driver_code",
@@ -38,7 +38,7 @@ async def store_live_vehicle_point(point: dict[str, Any], redis_url: str | None 
     if not redis_url:
         return
 
-    payload = _safe_point(point)
+    payload = operational_vehicle_point(point)
     if not payload.get("vehicle_id") or not payload.get("driver_id"):
         return
 

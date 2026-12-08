@@ -1,0 +1,36 @@
+[
+  {
+    "jsonPayload": {
+      "after_source_expiry": {
+        "DEMO-EV-000": {
+          "can_authorize": false,
+          "mode": "unavailable",
+          "reasons": [
+            "stale_bms_signals",
+            "stale_telemetry",
+            "no_trusted_soc_anchor"
+          ],
+          "status": 200
+        },
+        "DEMO-EV-009": {
+          "can_authorize": false,
+          "mode": "fault",
+          "reasons": [
+            "battery_fault_requires_review"
+          ],
+          "status": 200
+        }
+      },
+      "counts": {
+        "drivers": 50,
+        "mobile_location_points": 2693,
+        "predictions": 1496,
+        "telemetry": 5524,
+        "vehicles": 50
+      },
+      "demo_final_probe": true,
+      "runtime_admin": false,
+      "runtime_role": "ev_supervisor_demo"
+    }
+  }
+]

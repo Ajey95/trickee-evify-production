@@ -197,6 +197,20 @@ export type MobileLocationPoint = {
   received_at?: string | null;
 };
 
+export type VoiceDestinationResolution = {
+  raw_text: string;
+  destination_text: string;
+  destination_lat?: number | null;
+  destination_lng?: number | null;
+  intent?: string | null;
+  confidence: number;
+  needs_confirmation: boolean;
+  candidates?: unknown[];
+  resolution_source?: string | null;
+  map_resolution_status?: string | null;
+  current_location?: {lat: number; lng: number} | null;
+};
+
 export type LiveMapVehiclePoint = {
   driver_id: string;
   driver_code?: string | null;
@@ -310,15 +324,6 @@ export type AssistantReply = {
 
 export type VoiceTranscription = {
   text: string;
-};
-
-export type VoiceDestinationResolution = {
-  intent: string;
-  destination_text?: string | null;
-  destination_lat?: number | null;
-  destination_lng?: number | null;
-  confidence?: number | null;
-  current_location?: {lat: number; lng: number} | null;
 };
 
 export type VoiceLiveContext = {

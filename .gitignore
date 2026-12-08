@@ -31,3 +31,7 @@ service-account*.json
 Thumbs.db
 .vercel
 .env.local
+
+
+# Local implementation evidence and execution ledger
+.superpowers/

@@ -413,6 +413,10 @@ def me(current_user: User = Depends(get_current_user)):
 
 @router.get("/ws-ticket")
 async def ws_ticket(request: Request, current_user: User = Depends(get_current_user)):
+    from app.services.ws_manager import LIVE_MAP_ROLES
+
+    if current_user.role not in LIVE_MAP_ROLES:
+        raise HTTPException(403, "Operational live map access required")
     await check_rate_limit(
         request=request,
         namespace="ws-ticket",

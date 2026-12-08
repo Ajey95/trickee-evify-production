@@ -246,6 +246,7 @@ def test_voice_copilot_routes_to_grounded_assistant(db_session):
 
 def test_voice_copilot_uses_fresh_mobile_context_for_live_status(db_session):
     user, _, _ = _seed_driver(db_session)
+    recorded_at = datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
 
     response = asyncio.run(
         voice_copilot(
@@ -255,7 +256,7 @@ def test_voice_copilot_uses_fresh_mobile_context_for_live_status(db_session):
                 live_context={
                     "speed_kmh": 42.0,
                     "soc": 63.0,
-                    "recorded_at": "2026-05-29T10:01:00Z",
+                    "recorded_at": recorded_at,
                 },
             ),
             _request("/api/v1/mobile/voice/copilot"),
@@ -265,9 +266,9 @@ def test_voice_copilot_uses_fresh_mobile_context_for_live_status(db_session):
     )["data"]
 
     assert response["intent"] == "LIVE_VEHICLE_STATUS"
-    assert "42 km/h" in response["voice_response"]
+    assert "The app reports: 42 km/h" in response["voice_response"]
     assert response["fallback_used"] is True
-    assert response["data_freshness"]["live_context_recorded_at"] == "2026-05-29T10:01:00Z"
+    assert response["data_freshness"]["live_context_recorded_at"] == recorded_at
 
 
 def test_voice_copilot_grounds_driver_performance_questions(db_session):

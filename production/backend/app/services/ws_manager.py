@@ -9,10 +9,14 @@ from typing import Any
 
 import anyio
 from fastapi import WebSocket
+from sqlalchemy import select
 
-from app.services.live_state import store_live_vehicle_point
+from app.database import SessionLocal
+from app.models import Driver, User, Vehicle
+from app.services.live_state import operational_vehicle_point, store_live_vehicle_point
 
 logger = logging.getLogger(__name__)
+LIVE_MAP_ROLES = ("trickee_admin", "fleet_operator", "driver")
 REDIS_CHANNEL = "trickee:live-map:vehicle-point"
 
 
@@ -23,6 +27,11 @@ class ConnectionScope:
     fleet_id: str | None
     driver_id: str | None
     selected_driver_id: str | None = None
+
+
+    @classmethod
+    def for_user(cls, user: User, selected_driver_id: str | None = None) -> ConnectionScope:
+        return cls(user.id, user.role, user.fleet_id, user.driver_id, selected_driver_id)
 
 
 class ConnectionManager:
@@ -63,6 +72,34 @@ class ConnectionManager:
             return bool(scope.driver_id and point_driver_id == scope.driver_id)
         return False
 
+    @staticmethod
+    def _current_point_scopes(targets, point):
+        driver_in_fleet = (
+            select(Driver.id).where(
+                Driver.id == point.get("driver_id"),
+                Driver.fleet_id == point.get("fleet_id"),
+                Driver.deleted_at.is_(None),
+            ).exists()
+        )
+        query = select(User.id, User.role, User.fleet_id, User.driver_id).where(
+            User.id.in_({scope.user_id for _, scope in targets}),
+            User.is_active.is_(True),
+            User.deleted_at.is_(None),
+            User.role.in_(LIVE_MAP_ROLES),
+            driver_in_fleet,
+        )
+        if point.get("vehicle_id"):
+            query = query.where(
+                select(Vehicle.id).where(
+                    Vehicle.id == point["vehicle_id"],
+                    Vehicle.fleet_id == point.get("fleet_id"),
+                    Vehicle.is_active.is_(True),
+                    Vehicle.deleted_at.is_(None),
+                ).exists()
+            )
+        with SessionLocal() as db:
+            return {row.id: (row.role, row.fleet_id, row.driver_id) for row in db.execute(query)}
+
     async def broadcast_vehicle_point(self, point: dict[str, Any]) -> None:
         async with self._lock:
             targets = [
@@ -74,19 +111,27 @@ class ConnectionManager:
         if not targets:
             return
 
-        payload = {key: value for key, value in point.items() if key != "fleet_id"}
-        stale: list[WebSocket] = []
-        for ws, scope in targets:
+        # Scope can change while a connection remains open or a Redis event is queued.
+        try:
+            current = await anyio.to_thread.run_sync(self._current_point_scopes, targets, point)
+        except Exception:
+            logger.warning("Live vehicle push skipped because access verification failed", exc_info=True)
+            return
+        payload = operational_vehicle_point(point)
+        payload.pop("fleet_id", None)
+        async def send_current_point(ws, scope):
+            if current.get(scope.user_id) != (scope.role, scope.fleet_id, scope.driver_id):
+                return
             try:
-                await ws.send_json({"type": "vehicle_point", "data": payload})
+                await asyncio.wait_for(ws.send_json({"type": "vehicle_point", "data": payload}), timeout=1.0)
             except Exception as exc:
-                logger.warning("WS push failed for user %s: %s", scope.user_id, exc)
-                stale.append(ws)
+                logger.warning("WS push failed for user %s: %s", scope.user_id, type(exc).__name__)
+                await self.disconnect(ws)
 
-        for ws in stale:
-            await self.disconnect(ws)
+        await asyncio.gather(*(send_current_point(ws, scope) for ws, scope in targets))
 
     async def publish_vehicle_point(self, point: dict[str, Any], redis_url: str | None = None) -> None:
+        point = operational_vehicle_point(point)
         await store_live_vehicle_point(point, redis_url)
         await self.broadcast_vehicle_point(point)
         if not redis_url:

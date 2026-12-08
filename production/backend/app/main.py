@@ -12,6 +12,8 @@ from app.routers import charging_costs
 from app.routers.finance import router as finance_router, admin_router as finance_admin_router, driver_router as finance_driver_router
 from app.routers.finance_economics import router as economics_router, admin_router as economics_admin_router, driver_router as economics_driver_router
 
+from app.services.decision_latency import DecisionLatencyMiddleware
+
 settings = get_settings()
 logging.basicConfig(
     level=logging.INFO,
@@ -21,6 +23,7 @@ logging.basicConfig(
 app = FastAPI(title=settings.app_name, version="1.0.0")
 
 app.add_middleware(SecurityMiddleware)
+app.add_middleware(DecisionLatencyMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.allowed_origin_list,
@@ -72,6 +75,7 @@ def health():
         "status": "ok",
         "model": "V4.1",
         "model_ready": ai_engine.ready,
+        "model_authorization_configured": settings.supervisor_model_cadence_seconds is not None,
         "seq_len": SEQ_LEN,
         "feature_count": len(FEATURE_COLS),
         "delta_soc_input": False,

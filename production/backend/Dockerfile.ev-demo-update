@@ -1,0 +1,5 @@
+# Immutable dependency/model base qualified by the first cloud deployment.
+FROM asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/ev-supervisor-demo@sha256:cbcc6092c0e2256725098366c4023350f15871285ade5e61a64a1375c5406385
+COPY --chown=appuser:appuser app /app/app
+COPY --chown=appuser:appuser scripts /app/scripts
+COPY --chown=appuser:appuser alembic /app/alembic

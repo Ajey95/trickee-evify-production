@@ -1542,3 +1542,115 @@ Passed: 19 app tests, TypeScript, native release build/lint, APK signature/versi
 Deployed reviewed station/area charging estimates, optional manual payments and audited corrections across driver, finance and admin. Charging purchase/cash analytics preserve consumption-based operating net; driver recovery and admin cancellation handle lost starts without inventing bills. PR11 feature merge5459b08; backend charging1208b100%, Vercel dpl_GvNUSnxB6Uq2AQGjdgSjXHtNn341 READY on both domains. Migration0018/RLS/ACL and real PostgreSQL lock races passed in private removable schemas; customer tables were not seeded. GitHub228 backend tests and frontend lint/build passed; local mobile68/web73/types/build passed.
 
 Internal1.0.11/code12 APK and isolated native demo verified. Demo correction25 retains original22, day net968 and cash895. Original demo data preserved; emulator5584 left open. Automatic Google/operator tariff retrieval and bill collection remain unavailable; real reviewed coverage and public/native16KB/physical-device qualifications remain gates. Evidence, hashes, decisions and rollback constraints: docs/charging-cost-estimates-progress.md and D:/Trickee-Releases/2026-12-08/release-manifest.json.
+
+---
+
+## 26. Selective Rohith UI Carry-Over
+
+Status: implemented on 2026-07-01.
+
+Decision:
+
+- Keep `production/trickee-driver-mobile` as the canonical mobile app.
+- Do not replace it with the standalone `rohith-trickee-android` folder because that copy is missing the newer production integrations.
+
+Built/changed:
+
+- Added:
+  - `production/trickee-driver-mobile/src/components/BackgroundLogo.tsx`
+- Wired the background logo into:
+  - `production/trickee-driver-mobile/src/screens/home/HomeScreen.tsx`
+- Removed the old unused local watermark styles from `HomeScreen`.
+
+Preserved:
+
+- Rohith dashboard UI structure.
+- Mobile quick access buttons.
+- Native quick settings/action bridge.
+- Foreground GPS ping path.
+- Background GPS service and local emulator gate.
+- Offline queue.
+- Live-map WebSocket support.
+- Backend API integration and demo login behavior.
+
+Verification:
+
+- `npm.cmd run lint` passed with existing warnings only.
+- `npx.cmd tsc --noEmit` passed.
+- Emulator launch verified on `Trickee_API_34`.
+- Signed in with `driver1@evify.in`.
+- Home dashboard rendered successfully with the watermark behind the glass cards.
+
+Remaining:
+
+- No further code from `rohith-trickee-android` should be copied wholesale.
+- Future UI imports from that branch should be reviewed file-by-file and must not remove production services/native integrations.
+
+---
+
+## 27. Mobile Invalid Icon Warning Fix
+
+Status: implemented on 2026-07-01.
+
+Issue:
+
+- Android LogBox showed a prop warning for an unsupported MaterialCommunityIcons glyph.
+- The invalid icon was used for "no charger recommendation / no chargers match" empty states.
+
+Built/changed:
+
+- Replaced `ev-station-off` with supported `power-plug-off` in:
+  - `production/trickee-driver-mobile/src/screens/home/LiveMapScreen.tsx`
+  - `production/trickee-driver-mobile/src/screens/detail/RouteIntelScreen.tsx`
+
+Verification:
+
+- Static scan confirmed literal `Icon` and `EmptyState` icon names are valid against the installed MaterialCommunityIcons glyph map.
+- `npm.cmd run lint -- --quiet` passed.
+- `npx.cmd tsc --noEmit` passed.
+
+Remaining:
+
+- If future LogBox icon warnings appear, validate the exact glyph name against `node_modules/react-native-vector-icons/glyphmaps/MaterialCommunityIcons.json` before adding it.
+
+---
+
+## 28. Mobile Voice Trip Start and Copilot Layer
+
+Status: implemented on 2026-07-01.
+
+Built/changed:
+
+- Added Android `RECORD_AUDIO` permission.
+- Added `production/trickee-driver-mobile/src/services/voiceInput.ts` for one-shot native speech capture.
+- Added mobile service methods for:
+  - `POST /api/v1/mobile/voice/resolve-destination`
+  - `POST /api/v1/mobile/voice/copilot`
+- Added response typing for voice destination resolution and voice Copilot replies.
+- Added a mic button to the existing Copilot chat screen without changing the Rohith layout structure.
+- Voice Copilot flow now sends captured speech to the backend voice endpoint and displays `voice_response`.
+- Changed the Driver Actions trip button to `Start trip with voice` when no trip is active.
+- Voice trip start flow now resolves the spoken destination and starts a trip with the resolved destination text.
+- Added `patches/@react-native-voice+voice+3.2.4.patch` to keep the native voice module compatible with React Native `NativeEventEmitter`.
+- Fixed the Copilot voice error path that previously referenced a stale `err` variable at runtime.
+- Improved Driver Actions voice errors so drivers see the actual permission/device speech-service reason.
+
+Verification:
+
+- Backend voice endpoint smoke tests passed with seeded driver auth.
+- `npx.cmd tsc --noEmit` passed.
+- `npm.cmd run lint -- --quiet` passed.
+- Android debug build passed from the short path:
+  - `cmd.exe /c "cd /d T:\android && gradlew.bat :app:assembleDebug --no-daemon"`
+- Debug APK installed on `emulator-5554`.
+- Copilot screen opened and the mic button rendered.
+- Tapping Copilot mic no longer produces a red LogBox render error.
+- Driver Actions sheet renders the `Start trip with voice` primary action.
+- On the current AOSP emulator, voice capture fails gracefully with:
+  - `Speech recognition is not available on this device.`
+
+Remaining:
+
+- Validate real spoken regional-language capture on a Google Play Services emulator or physical Android phone.
+- Decide whether production voice should rely on device speech recognition or move to backend/server-side ASR for more consistent multilingual support.
+- If server-side ASR is chosen, add audio upload/streaming and transcript handoff before calling the current voice intent endpoints.

@@ -1,0 +1,351 @@
+{
+  "code_revision": "3a0348ceb604a1016f88dc0098dc3dfea7fd3cba",
+  "code_tree_clean": true,
+  "package_versions": {
+    "fastapi": "0.116.1",
+    "sqlalchemy": "2.0.29",
+    "anyio": "4.13.0",
+    "uvicorn": "0.35.0",
+    "httpx": "0.28.1",
+    "torch": "2.14.0",
+    "pydantic": "2.11.7"
+  },
+  "transport": "loopback HTTP; separate uvicorn server process",
+  "runtime_metrics": {
+    "scope": "process_local_rolling_4096",
+    "percentile_method": "nearest_rank",
+    "capacity_rejections_total": 0,
+    "operations": {
+      "decision_queue": {
+        "window_samples": 2709,
+        "total_samples": 2709,
+        "p90_ms": 70.022,
+        "p95_ms": 73.383,
+        "deadline_misses_total": 2,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": true
+      },
+      "supervisor": {
+        "window_samples": 2707,
+        "total_samples": 2707,
+        "p90_ms": 20.205,
+        "p95_ms": 22.027,
+        "deadline_misses_total": 0,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": true
+      },
+      "route": {
+        "window_samples": 3608,
+        "total_samples": 3608,
+        "p90_ms": 17.523,
+        "p95_ms": 20.569,
+        "deadline_misses_total": 0,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": true
+      },
+      "decision_http": {
+        "window_samples": 2709,
+        "total_samples": 2709,
+        "p90_ms": 110.287,
+        "p95_ms": 115.645,
+        "deadline_misses_total": 8,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": false
+      },
+      "charging": {
+        "window_samples": 1804,
+        "total_samples": 1804,
+        "p90_ms": 18.942,
+        "p95_ms": 20.48,
+        "deadline_misses_total": 0,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": true
+      },
+      "live": {
+        "window_samples": 901,
+        "total_samples": 901,
+        "p90_ms": 26.167,
+        "p95_ms": 28.171,
+        "deadline_misses_total": 0,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": true
+      }
+    }
+  },
+  "generated_at_utc": "2026-12-07T18:30:53.010622Z",
+  "synthetic_only": true,
+  "environment": {
+    "python": "3.12.1",
+    "os": "Windows-11-10.0.26200-SP0",
+    "processor": "Intel64 Family 6 Model 191 Stepping 2, GenuineIntel"
+  },
+  "workload": {
+    "samples": 300,
+    "concurrency": 8,
+    "vehicles": 50,
+    "workers": 2,
+    "output": "../../docs/benchmarks/ev-supervisor-local-2026-12-07.json"
+  },
+  "database": "temporary SQLite WAL; 20 telemetry rows and one prediction per vehicle",
+  "exclusions": [
+    "real model execution/accuracy",
+    "JWT/JWKS verification",
+    "device/mobile/WAN",
+    "production Postgres",
+    "real route provider; fixture prewarms exact-coordinate context"
+  ],
+  "percentile_method": "nearest_rank",
+  "targets": {
+    "p90_ms": 100.0,
+    "p95_ms": 200.0
+  },
+  "results": {
+    "verified/supervisor": {
+      "samples": 300,
+      "p50_ms": 2.816,
+      "p90_ms": 3.114,
+      "p95_ms": 3.265,
+      "max_ms": 13.691,
+      "observed_modes": {
+        "verified": 300
+      }
+    },
+    "verified/route_http": {
+      "client_observed": {
+        "samples": 300,
+        "p50_ms": 91.411,
+        "p90_ms": 115.297,
+        "p95_ms": 122.676,
+        "max_ms": 144.765
+      },
+      "server_observed": {
+        "samples": 300,
+        "p50_ms": 85.769,
+        "p90_ms": 108.961,
+        "p95_ms": 114.94,
+        "max_ms": 138.512
+      },
+      "status_counts": {
+        "200": 300
+      },
+      "observed_modes": {
+        "verified": 300
+      }
+    },
+    "verified/charging_http": {
+      "client_observed": {
+        "samples": 300,
+        "p50_ms": 93.593,
+        "p90_ms": 103.733,
+        "p95_ms": 106.112,
+        "max_ms": 124.624
+      },
+      "server_observed": {
+        "samples": 300,
+        "p50_ms": 88.982,
+        "p90_ms": 98.63,
+        "p95_ms": 100.7,
+        "max_ms": 117.697
+      },
+      "status_counts": {
+        "200": 300
+      },
+      "observed_modes": {
+        "verified": 300
+      }
+    },
+    "verified/live_http": {
+      "client_observed": {
+        "samples": 300,
+        "p50_ms": 108.808,
+        "p90_ms": 119.851,
+        "p95_ms": 123.326,
+        "max_ms": 269.548
+      },
+      "server_observed": {
+        "samples": 300,
+        "p50_ms": 103.187,
+        "p90_ms": 113.71,
+        "p95_ms": 117.736,
+        "max_ms": 262.762
+      },
+      "status_counts": {
+        "200": 292,
+        "503": 8
+      },
+      "observed_modes": {
+        "verified": 292,
+        "no_decision": 8
+      }
+    },
+    "estimated/supervisor": {
+      "samples": 300,
+      "p50_ms": 3.807,
+      "p90_ms": 4.288,
+      "p95_ms": 4.397,
+      "max_ms": 6.402,
+      "observed_modes": {
+        "estimated": 300
+      }
+    },
+    "estimated/route_http": {
+      "client_observed": {
+        "samples": 300,
+        "p50_ms": 91.313,
+        "p90_ms": 100.748,
+        "p95_ms": 104.468,
+        "max_ms": 110.373
+      },
+      "server_observed": {
+        "samples": 300,
+        "p50_ms": 86.678,
+        "p90_ms": 95.984,
+        "p95_ms": 98.279,
+        "max_ms": 107.082
+      },
+      "status_counts": {
+        "200": 300
+      },
+      "observed_modes": {
+        "estimated": 300
+      }
+    },
+    "estimated/charging_http": {
+      "client_observed": {
+        "samples": 300,
+        "p50_ms": 100.146,
+        "p90_ms": 110.409,
+        "p95_ms": 113.06,
+        "max_ms": 121.054
+      },
+      "server_observed": {
+        "samples": 300,
+        "p50_ms": 95.714,
+        "p90_ms": 105.2,
+        "p95_ms": 108.195,
+        "max_ms": 115.807
+      },
+      "status_counts": {
+        "200": 300
+      },
+      "observed_modes": {
+        "estimated": 300
+      }
+    },
+    "estimated/live_http": {
+      "client_observed": {
+        "samples": 300,
+        "p50_ms": 113.262,
+        "p90_ms": 125.748,
+        "p95_ms": 128.67,
+        "max_ms": 140.383
+      },
+      "server_observed": {
+        "samples": 300,
+        "p50_ms": 108.073,
+        "p90_ms": 120.176,
+        "p95_ms": 123.208,
+        "max_ms": 133.123
+      },
+      "status_counts": {
+        "200": 300
+      },
+      "observed_modes": {
+        "estimated": 300
+      }
+    },
+    "unavailable/supervisor": {
+      "samples": 300,
+      "p50_ms": 2.802,
+      "p90_ms": 3.032,
+      "p95_ms": 3.202,
+      "max_ms": 4.868,
+      "observed_modes": {
+        "unavailable": 300
+      }
+    },
+    "unavailable/route_http": {
+      "client_observed": {
+        "samples": 300,
+        "p50_ms": 83.607,
+        "p90_ms": 123.723,
+        "p95_ms": 137.248,
+        "max_ms": 165.872
+      },
+      "server_observed": {
+        "samples": 300,
+        "p50_ms": 78.252,
+        "p90_ms": 117.48,
+        "p95_ms": 128.558,
+        "max_ms": 157.698
+      },
+      "status_counts": {
+        "200": 300
+      },
+      "observed_modes": {
+        "unavailable": 300
+      }
+    },
+    "unavailable/charging_http": {
+      "client_observed": {
+        "samples": 300,
+        "p50_ms": 89.327,
+        "p90_ms": 100.764,
+        "p95_ms": 102.411,
+        "max_ms": 120.862
+      },
+      "server_observed": {
+        "samples": 300,
+        "p50_ms": 83.79,
+        "p90_ms": 95.47,
+        "p95_ms": 96.996,
+        "max_ms": 114.98
+      },
+      "status_counts": {
+        "200": 300
+      },
+      "observed_modes": {
+        "unavailable": 300
+      }
+    },
+    "unavailable/live_http": {
+      "client_observed": {
+        "samples": 300,
+        "p50_ms": 102.491,
+        "p90_ms": 114.095,
+        "p95_ms": 118.84,
+        "max_ms": 259.154
+      },
+      "server_observed": {
+        "samples": 300,
+        "p50_ms": 96.787,
+        "p90_ms": 106.756,
+        "p95_ms": 110.577,
+        "max_ms": 119.099
+      },
+      "status_counts": {
+        "200": 300
+      },
+      "observed_modes": {
+        "unavailable": 300
+      }
+    }
+  },
+  "failures": [
+    "verified/route_http/latency",
+    "verified/live_http/latency",
+    "verified/live_http/mode",
+    "verified/live_http/status",
+    "estimated/charging_http/latency",
+    "estimated/live_http/latency",
+    "unavailable/route_http/latency",
+    "unavailable/live_http/latency"
+  ],
+  "passed": false
+}

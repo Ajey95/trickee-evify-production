@@ -337,6 +337,7 @@ export const api = {
       destination_lng?: number;
       origin?: {lat: number; lng: number};
       vehicle_id?: string;
+      confidence?: number;
       idempotency_key?: string;
     } = {},
   ) {

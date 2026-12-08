@@ -16,6 +16,8 @@ from app.services.live_driver_profile import live_driver_profile
 from app.services.live_intelligence import fleet_live_overview, live_driver_decision
 from app.services.physics import compute_range_factors
 from app.services.route_scorer import route_scores
+from app.services.guarded_decisions import guarded_route_scores, resolve_vehicle
+from app.services.prediction_supervisor import supervise_vehicle
 from app.services.serializers import prediction_dict, telemetry_dict, trip_dict
 
 
@@ -120,37 +122,9 @@ class AIToolRegistry:
 
     def _get_battery_prediction(self, payload: dict[str, Any]) -> dict[str, Any]:
         vehicle = assert_vehicle_access(self.db, self.user, str(payload["vehicle_id"]))
-        prediction = (
-            self.db.query(Prediction)
-            .filter(Prediction.vehicle_id == vehicle.id)
-            .order_by(desc(Prediction.predicted_at))
-            .first()
-        )
-        if prediction:
-            return prediction_dict(prediction)
-        latest = (
-            self.db.query(Telemetry)
-            .filter(Telemetry.vehicle_id == vehicle.id)
-            .order_by(desc(Telemetry.recorded_at))
-            .first()
-        )
-        if not latest:
-            return {"vehicle_id": vehicle.id, "prediction_status": "unavailable"}
-        factors = compute_range_factors(
-            soc=latest.soc,
-            soh=latest.soh,
-            temp_max=latest.temp_max,
-            power_density=latest.power_density,
-            max_range_km=vehicle.max_range_km,
-        )
-        return {
-            "vehicle_id": vehicle.id,
-            "actual_soc": latest.soc,
-            "predicted_next_soc": latest.soc,
-            "predicted_range_km": factors["dynamic_range_km"],
-            "prediction_status": "range_fallback",
-            **factors,
-        }
+        state = supervise_vehicle(self.db, vehicle)
+        return {"vehicle_id": vehicle.id, "supervision": state, "prediction_status": state["mode"],
+                "predicted_range_km": state["range_lower_km"], "predicted_next_soc": state["estimated_soc_pct"]}
 
     def _get_nearest_charger(self, payload: dict[str, Any]) -> dict[str, Any]:
         lat = float(payload["lat"])
@@ -160,19 +134,8 @@ class AIToolRegistry:
         return {"chargers": chargers[:5], "availability_confirmed": False}
 
     def _get_route_score(self, payload: dict[str, Any]) -> dict[str, Any]:
-        driver_id = payload.get("driver_id")
-        personal_factor = float(payload.get("personal_factor") or 1.1)
-        if driver_id:
-            driver = assert_driver_access(self.db, self.user, str(driver_id))
-            personal_factor = driver.personal_factor or personal_factor
-        return route_scores(
-            str(payload.get("day_type") or "weekday"),
-            str(payload.get("slot") or "morning"),
-            personal_factor,
-            float(payload.get("soc_start") or payload.get("current_soc") or 80.0),
-            origin=payload.get("origin"),
-            destination=payload.get("destination"),
-        )
+        vehicle = resolve_vehicle(self.db, self.user, vehicle_id=payload.get("vehicle_id"), driver_id=payload.get("driver_id"))
+        return guarded_route_scores(self.db, vehicle, origin=payload.get("origin"), destination=payload.get("destination"))
 
     def _get_trip_history(self, payload: dict[str, Any]) -> dict[str, Any]:
         driver = assert_driver_access(self.db, self.user, str(payload["driver_id"]))

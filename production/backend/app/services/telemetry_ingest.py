@@ -3,13 +3,13 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, desc, func, tuple_
+from sqlalchemy import and_, desc, func, tuple_, update
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Driver, Fleet, Telemetry, User, Vehicle
 from app.services.alert_service import maybe_create_charging_alert, maybe_create_driver_risk_alert
-from app.services.evify_adapter import normalize_evify_payload
+from app.services.evify_adapter import normalize_evify_payload, validate_core_inputs
 from app.services.live_driver_profile import record_soc_rise_charging_event
 from app.services.physics import compute_derived_fields
 from app.services.trip_inference import update_inferred_trip, update_inferred_trips_for_rows
@@ -49,6 +49,8 @@ def _get_or_create_driver(db: Session, fleet_id: str, driver_code: str | None, *
         return None
     driver = db.query(Driver).filter(Driver.driver_code == str(driver_code)).first()
     if driver:
+        if driver.fleet_id != fleet_id:
+            raise HTTPException(403, "Driver belongs to another fleet")
         return driver
     driver = Driver(
         fleet_id=fleet_id,
@@ -68,7 +70,8 @@ def ingest_evify_payload(
     user: User | None = None,
     commit: bool = True,
 ) -> tuple[Telemetry, Any | None]:
-    normalized = normalize_evify_payload(payload)
+    latch_reported_fault(db, payload, user=user)
+    normalized = validate_core_inputs(payload)
     if not normalized["vehicle_code"]:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing Evify vehicle registration")
 
@@ -81,6 +84,7 @@ def ingest_evify_payload(
     if user and user.role == "fleet_operator" and vehicle.fleet_id != user.fleet_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Vehicle belongs to another fleet")
 
+    apply_validated_fault(db, vehicle, normalized)
     driver_code = normalized.get("driver_code") or normalized["vehicle_code"]
     driver = _get_or_create_driver(db, vehicle.fleet_id, driver_code, vehicle_proxy=not bool(normalized.get("driver_code")))
     existing = (
@@ -138,7 +142,9 @@ def ingest_evify_payloads_bulk(
     *,
     user: User | None = None,
 ) -> list[Telemetry]:
-    normalized_rows = [normalize_evify_payload(payload) for payload in payloads]
+    for payload in payloads:
+        latch_reported_fault(db, payload, user=user)
+    normalized_rows = [validate_core_inputs(payload) for payload in payloads]
     missing_vehicle = next((row for row in normalized_rows if not row["vehicle_code"]), None)
     if missing_vehicle is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing Evify vehicle registration")
@@ -165,6 +171,11 @@ def ingest_evify_payloads_bulk(
         driver.driver_code: driver
         for driver in db.query(Driver).filter(Driver.driver_code.in_(driver_codes)).all()
     }
+    for normalized in normalized_rows:
+        code = str(normalized.get("driver_code") or normalized["vehicle_code"])
+        driver = drivers.get(code)
+        if driver and driver.fleet_id != vehicles[str(normalized["vehicle_code"])].fleet_id:
+            raise HTTPException(403, "Driver belongs to another fleet")
     for driver_code in sorted(driver_codes):
         if driver_code in drivers:
             continue
@@ -217,6 +228,7 @@ def ingest_evify_payloads_bulk(
     created_by_key: dict[tuple[str, Any], Telemetry] = {}
     for normalized in sorted(normalized_rows, key=lambda row: (str(row["vehicle_code"]), row["recorded_at"])):
         vehicle = vehicles[str(normalized["vehicle_code"])]
+        apply_validated_fault(db, vehicle, normalized)
         key = (vehicle.id, normalized["recorded_at"])
         existing = existing_by_key.get(key) or created_by_key.get(key)
         if existing:
@@ -259,3 +271,32 @@ def ingest_evify_payloads_bulk(
         update_wait_event(db, row)
         maybe_create_charging_alert(db, row) or maybe_create_driver_risk_alert(db, row)
     return result_rows
+
+
+def latch_reported_fault(db, payload, *, user=None):
+    """Retain safety evidence even when the rest of a packet cannot be ingested."""
+    from app.services.evify_adapter import _can_dict, _selected_temp_max, observed_bool
+    from app.services.prediction_supervisor import utcnow
+    temperature = _selected_temp_max(payload, _can_dict(payload))
+    fault = observed_bool(payload.get("bms_fault_active")) is True
+    if not fault and (temperature is None or temperature < get_settings().supervisor_hot_battery_c):
+        return
+    code = payload.get("RegNo") or payload.get("VehicleId") or payload.get("vehicle_id") or payload.get("vehicleCode")
+    vehicle = db.query(Vehicle).filter(Vehicle.vehicle_code == code).first()
+    if vehicle is None:
+        return
+    if user and user.role != "trickee_admin" and vehicle.fleet_id != user.fleet_id:
+        raise HTTPException(403, "Vehicle belongs to another fleet")
+    db.execute(update(Vehicle).where(Vehicle.id == vehicle.id).values(
+        safety_hold_reason="reported_battery_fault" if fault else "hot_battery",
+        safety_hold_at=utcnow(), safety_revision=Vehicle.safety_revision+1), execution_options={"synchronize_session": False})
+    db.commit()
+
+
+def apply_validated_fault(db, vehicle, normalized):
+    from app.services.prediction_supervisor import utcnow
+    fault = normalized["input_quality"].get("bms_fault_active") is True
+    if fault or normalized["temp_max"] >= get_settings().supervisor_hot_battery_c:
+        db.execute(update(Vehicle).where(Vehicle.id == vehicle.id).values(
+            safety_hold_reason="reported_battery_fault" if fault else "hot_battery",
+            safety_hold_at=utcnow(), safety_revision=Vehicle.safety_revision+1), execution_options={"synchronize_session": False})

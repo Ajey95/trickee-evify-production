@@ -59,8 +59,8 @@ export interface Prediction {
   predicted_range_km: number;
   actual_soc: number;
   predicted_delta_soc: number;
-  true_next_soc?: number;
-  ai_error?: number;
+  true_next_soc?: number | null;
+  ai_error?: number | null;
   soh_factor: number;
   thermal_factor: number;
   aggression_factor: number;

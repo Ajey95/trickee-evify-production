@@ -6,6 +6,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
 from app.database import get_db
@@ -43,19 +44,16 @@ async def ingest_evify(
         limit=get_settings().telemetry_rate_limit_per_minute,
         subject=f"user:{current_user.id}",
     )
-    row, alert = ingest_evify_payload(db, request.payload, user=current_user)
-    elapsed_ms = (time.perf_counter() - started_at) * 1000
-    logger.info(
-        "telemetry_ingest request_id=%s user_id=%s vehicle_id=%s driver_id=%s alert_created=%s elapsed_ms=%.2f",
-        request_id,
-        current_user.id,
-        row.vehicle_id,
-        row.driver_id,
-        bool(alert),
-        elapsed_ms,
-    )
-    data = {"telemetry": telemetry_dict(row), "alert": alert_dict(alert) if alert else None}
-    return ok(data, "Telemetry ingested")
+    def persist():
+        row, alert = ingest_evify_payload(db, request.payload, user=current_user)
+        elapsed_ms = (time.perf_counter() - started_at) * 1000
+        logger.info(
+            "telemetry_ingest request_id=%s user_id=%s vehicle_id=%s driver_id=%s alert_created=%s elapsed_ms=%.2f",
+            request_id, current_user.id, row.vehicle_id, row.driver_id, bool(alert), elapsed_ms,
+        )
+        data = {"telemetry": telemetry_dict(row), "alert": alert_dict(alert) if alert else None}
+        return ok(data, "Telemetry ingested")
+    return await run_in_threadpool(persist)
 
 
 @router.post("/evify/bulk")
@@ -87,22 +85,20 @@ async def ingest_evify_bulk(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
             detail=f"Bulk telemetry ingest is limited to {MAX_BULK_TELEMETRY_ROWS} rows per request",
         )
-    rows = ingest_evify_payloads_bulk(db, request, user=current_user)
-    db.commit()
-    _publish_bulk_live_points(db, rows)
-    elapsed_ms = (time.perf_counter() - started_at) * 1000
-    vehicle_count = len({row.vehicle_id for row in rows})
-    driver_count = len({row.driver_id for row in rows if row.driver_id})
-    logger.info(
-        "telemetry_bulk_ingest request_id=%s user_id=%s rows=%s vehicles=%s drivers=%s elapsed_ms=%.2f",
-        request_id,
-        current_user.id,
-        len(rows),
-        vehicle_count,
-        driver_count,
-        elapsed_ms,
-    )
-    return ok({"ingested": len(rows)}, "Telemetry batch ingested")
+    def persist():
+        rows = ingest_evify_payloads_bulk(db, request, user=current_user)
+        db.commit()
+        # The manager already bridges AnyIO workers to the ASGI loop safely.
+        _publish_bulk_live_points(db, rows)
+        elapsed_ms = (time.perf_counter() - started_at) * 1000
+        vehicle_count = len({row.vehicle_id for row in rows})
+        driver_count = len({row.driver_id for row in rows if row.driver_id})
+        logger.info(
+            "telemetry_bulk_ingest request_id=%s user_id=%s rows=%s vehicles=%s drivers=%s elapsed_ms=%.2f",
+            request_id, current_user.id, len(rows), vehicle_count, driver_count, elapsed_ms,
+        )
+        return ok({"ingested": len(rows)}, "Telemetry batch ingested")
+    return await run_in_threadpool(persist)
 
 
 def _publish_bulk_live_points(db: Session, rows: list[Any]) -> None:

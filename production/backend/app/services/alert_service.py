@@ -22,54 +22,9 @@ def nearest_charger(lat: float | None, lng: float | None) -> tuple[str | None, i
 
 
 def maybe_create_charging_alert(db: Session, row: Telemetry) -> Alert | None:
-    if row.ignition_on or row.speed >= 3 or row.soc >= 25:
-        return None
-
-    existing = (
-        db.query(Alert)
-        .filter(Alert.vehicle_id == row.vehicle_id, Alert.alert_type == "charging_opportunity", Alert.is_resolved.is_(False))
-        .order_by(desc(Alert.created_at))
-        .first()
-    )
-    if existing:
-        return existing
-
-    charger, distance_m = nearest_charger(row.lat, row.lng)
-    message = "Vehicle is parked with low SOC. Plug in now to recover delivery buffer."
-    if charger:
-        message = f"Vehicle is parked at {row.soc:.0f}% SOC. Nearest charger: {charger} (~{distance_m}m)."
-
-    alert = Alert(
-        vehicle_id=row.vehicle_id,
-        driver_id=row.driver_id,
-        alert_type="charging_opportunity",
-        message=message,
-        soc_at_alert=row.soc,
-        nearest_charger=charger,
-        charger_distance_m=distance_m,
-    )
-    db.add(alert)
-    db.flush()
-    db.add(
-        NudgeEvent(
-            driver_id=row.driver_id,
-            vehicle_id=row.vehicle_id,
-            alert_id=alert.id,
-            nudge_type="charging_opportunity",
-            channel="dashboard",
-            message=message,
-            payload={
-                "soc": row.soc,
-                "lat": row.lat,
-                "lng": row.lng,
-                "nearest_charger": charger,
-                "charger_distance_m": distance_m,
-            },
-            status="created",
-        )
-    )
-    _send_alert_push(db, alert, message)
-    return alert
+    # No current provider proves connector compatibility and availability.
+    # Legacy parked/low-SOC arithmetic cannot authorize a charging instruction.
+    return None
 
 
 def maybe_create_driver_risk_alert(db: Session, row: Telemetry) -> Alert | None:
@@ -149,79 +104,10 @@ def _alert_severity(alert: Alert) -> str:
 
 
 def _personalized_alert_message(db: Session, alert: Alert, fallback_message: str, user: User) -> tuple[str, str, bool]:
-    # Local imports avoid a module cycle because the AI tool registry imports
-    # external context, and external context imports charger constants here.
-    from app.models import NotificationPersonalizationLog
-    from app.services.ai import AIToolRegistry, llm_client
-    from app.services.ai.safety import sanitize_payload, sanitize_text
-
-    alert_type = _alert_personalization_type(alert)
-    severity = _alert_severity(alert)
-    tone = {"low": "calm", "medium": "helpful", "high": "urgent", "critical": "critical"}[severity]
-    registry = AIToolRegistry(db, user, feature="alert_fcm_personalization")
-    tools = []
-    if alert.driver_id:
-        tools.append(registry.call("get_driver_profile", {"driver_id": alert.driver_id}))
-    tools.extend(
-        [
-            registry.call("get_battery_prediction", {"vehicle_id": alert.vehicle_id}),
-            registry.call("get_vehicle_state", {"vehicle_id": alert.vehicle_id}),
-        ]
-    )
-    if alert_type == "charging_opportunity":
-        state = (tools[-1].data.get("latest") or {}) if tools[-1].success else {}
-        if state.get("lat") is not None and state.get("lng") is not None and alert.driver_id:
-            tools.append(
-                registry.call(
-                    "get_nearest_charger",
-                    {"driver_id": alert.driver_id, "lat": state["lat"], "lng": state["lng"], "radius_m": 2000},
-                )
-            )
-    facts = {tool.name: tool.data for tool in tools if tool.success}
-    result = llm_client.compose(
-        feature="alert_fcm_personalization",
-        system="Write one short EV driver/fleet push notification. Backend already decided severity and action. Use only tool facts.",
-        facts={
-            "alert": {
-                "type": alert_type,
-                "severity": severity,
-                "action": fallback_message,
-                "alert_id": alert.id,
-                "vehicle_id": alert.vehicle_id,
-                "driver_id": alert.driver_id,
-            },
-            "tool_facts": facts,
-            "tone": tone,
-        },
-        fallback=sanitize_text(fallback_message, max_chars=220),
-        max_sentences=2,
-        max_tokens=120,
-    )
-    llm_client.record(
-        db,
-        user=user,
-        feature="alert_fcm_personalization",
-        result=result,
-        driver_id=alert.driver_id,
-        vehicle_id=alert.vehicle_id,
-        tool_calls=[tool.name for tool in tools],
-    )
-    db.add(
-        NotificationPersonalizationLog(
-            user_id=user.id,
-            driver_id=alert.driver_id,
-            vehicle_id=alert.vehicle_id,
-            alert_type=alert_type,
-            severity=severity,
-            action=sanitize_text(fallback_message, max_chars=240),
-            message=result.text,
-            tone=tone,
-            send=True,
-            fallback_used=result.fallback_used,
-            raw_data_summary=sanitize_payload({"alert_id": alert.id, "source": "alert_fcm"}),
-        )
-    )
-    return result.text, tone, result.fallback_used
+    # Preserve server-authored vehicle warnings; generative copy is outside
+    # the safety path and cannot change the action or measured facts.
+    tone = {"low": "calm", "medium": "helpful", "high": "urgent", "critical": "critical"}[_alert_severity(alert)]
+    return fallback_message, tone, True
 
 
 def _send_alert_push(db: Session, alert: Alert, message: str) -> None:
