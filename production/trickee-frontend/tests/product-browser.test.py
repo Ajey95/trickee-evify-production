@@ -134,6 +134,8 @@ class ProductBrowser(unittest.TestCase):
             result = {"state": "internally_reviewed", "issued_units": 0}
         elif path == "/mobile/programmes/summary":
             result = {"safety": {"state": "insufficient_data"}, "maintenance": {"state": "fault"}, "carbon": {"avoided_kg_co2": "-3.25", "missing_trips": 2, "pending_trips": None}, "rewards": {"balance": 10, "benefits": []}, "credit": {}, "pending_trips": 1, "source_through": None}
+        elif path == "/mobile/programmes/services" and data:
+            result = {**data, "id": f"created-service-{len(self.writes)}", "revision": data["expected_revision"] + 1, "receipt_reference": "acknowledged-service-receipt"}
         elif path.endswith("/history"):
             result = {"entries": [], "next_offset": None}
         else:
@@ -194,6 +196,42 @@ class ProductBrowser(unittest.TestCase):
         expect(p.get_by_text("Signed avoided emissions (kgCO₂) · -3.25")).to_be_visible()
         self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 390)
         self.capture("programmes-mobile.png")
+
+    def test_sequential_service_entries_start_independent_records(self):
+        p = self.page
+        p.goto(BASE + "/programmes")
+        self.button("Service").click()
+        key = p.get_by_label("Service record key", exact=True)
+        revision = p.get_by_label("Current service revision", exact=True)
+        first_key = key.input_value()
+        p.get_by_label("Service date", exact=True).fill("2026-06-01")
+        p.get_by_label("Odometer reading (km)", exact=True).fill("100.000")
+        p.get_by_label("Service evidence source", exact=True).fill("first-service")
+        self.button("Record service").click()
+        expect(revision).to_have_value("1")
+        expect(p.get_by_text("Receipt reference · acknowledged-service-receipt", exact=True)).to_be_visible()
+        first = self.writes[-1][1]
+        self.assertEqual(first["record_key"], first_key)
+        self.assertEqual(first["expected_revision"], 0)
+        self.button("New service entry").click()
+        expect(key).not_to_have_value(first_key)
+        self.assertTrue(key.input_value())
+        expect(revision).to_have_value("0")
+        for label in ["Service date", "Odometer reading (km)", "Service evidence source"]:
+            expect(p.get_by_label(label, exact=True)).to_have_value("")
+        expect(p.get_by_text("Receipt reference · acknowledged-service-receipt", exact=True)).to_have_count(0)
+        expect(p.get_by_role("status").filter(has_text="Recorded by server.")).to_have_count(0)
+        p.get_by_label("Service date", exact=True).fill("2026-06-02")
+        p.get_by_label("Odometer reading (km)", exact=True).fill("110.000")
+        p.get_by_label("Service evidence source", exact=True).fill("second-service")
+        self.button("Record service").click()
+        expect(revision).to_have_value("1")
+        second = self.writes[-1][1]
+        self.assertNotEqual(second["record_key"], first_key)
+        self.assertNotEqual(second["action_id"], first["action_id"])
+        self.assertEqual(second["expected_revision"], 0)
+        self.assertEqual(second["serviced_on"], "2026-06-02")
+        self.assertEqual(second["odometer_km"], "110.000")
 
     def test_shared_projection_revocation_and_admin_review(self):
         self.role = "finance_partner"

@@ -301,7 +301,8 @@ function Services({
   updated: () => void;
 }) {
   const { Button } = useUI(),
-    [row, select] = useState<Data | null>(null);
+    [row, select] = useState<Data | null>(null),
+    [newEntry, startNew] = useState(0);
   const d: Fields = {};
   if (row) {
     for (const [k] of serviceFields) {
@@ -319,9 +320,15 @@ function Services({
   }
   return (
     <>
-      <Button label="New service entry" onPress={() => select(null)} />
+      <Button
+        label="New service entry"
+        onPress={() => {
+          select(null);
+          startNew((n) => n + 1);
+        }}
+      />
       <RecordForm
-        key={String(row?.id ?? "new")}
+        key={row ? String(row.id) : `new-${newEntry}`}
         name={row ? "Correct service record" : "Record service"}
         path={G + "/services"}
         fields={serviceFields}

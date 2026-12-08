@@ -141,6 +141,82 @@ test('new account cannot receive a late old account response', async () => {
   expect(JSON.stringify(tree.toJSON())).not.toContain('OLD SECRET');
 });
 
+test('new service entry resets an acknowledged record before the next creation', async () => {
+  const writes = [];
+  const c = client('A', async (path, method, body) => {
+    if (method === 'POST') {
+      writes.push(body);
+      return {
+        ...body,
+        id: `created-${writes.length}`,
+        revision: 1,
+        receipt_reference: 'acknowledged-service-receipt',
+      };
+    }
+    if (path.includes('/history')) {
+      return {entries: [], next_offset: null};
+    }
+    return {
+      safety: {},
+      maintenance: {state: 'fault', service_action: 'hold'},
+      carbon: {},
+      rewards: {},
+      credit: {},
+    };
+  });
+  await act(async () => {
+    tree = create(shell(c, <Programmes period={period} />));
+  });
+  await press('Service');
+  const input = label =>
+    tree.root
+      .findAllByType(Input)
+      .find(node => node.props.accessibilityLabel === label);
+  const firstKey = input('Service record key').props.value;
+  act(() => {
+    input('Service date').props.onChangeText('2026-06-01');
+    input('Odometer reading (km)').props.onChangeText('100.000');
+    input('Service evidence source').props.onChangeText('first-service');
+  });
+  await press('Record service');
+  expect(writes[0].record_key).toBe(firstKey);
+  expect(writes[0].expected_revision).toBe(0);
+  expect(input('Current service revision').props.value).toBe('1');
+  expect(JSON.stringify(tree.toJSON())).toContain(
+    'acknowledged-service-receipt',
+  );
+  await press('New service entry');
+  const nextKey = input('Service record key').props.value;
+  expect(nextKey).not.toBe(firstKey);
+  expect(nextKey).not.toBe('');
+  expect(input('Current service revision').props.value).toBe('0');
+  expect(input('Service date').props.value).toBe('');
+  expect(input('Odometer reading (km)').props.value).toBe('');
+  expect(input('Service evidence source').props.value).toBe('');
+  expect(JSON.stringify(tree.toJSON())).not.toContain(
+    'acknowledged-service-receipt',
+  );
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Recorded by server.');
+  expect(JSON.stringify(tree.toJSON())).toContain('hold');
+  act(() => {
+    input('Service date').props.onChangeText('2026-06-02');
+    input('Odometer reading (km)').props.onChangeText('110.000');
+    input('Service evidence source').props.onChangeText('second-service');
+  });
+  await press('Record service');
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(
+    expect.objectContaining({
+      record_key: nextKey,
+      expected_revision: 0,
+      serviced_on: '2026-06-02',
+      odometer_km: '110.000',
+      source: 'second-service',
+    }),
+  );
+  expect(writes[1].action_id).not.toBe(writes[0].action_id);
+});
+
 test('service correction retains the selected record key and expected revision', async () => {
   const writes = [];
   const row = {
