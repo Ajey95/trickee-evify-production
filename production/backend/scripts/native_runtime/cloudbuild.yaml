@@ -1,0 +1,29 @@
+# Supply immutable commit/archive/file hashes from prepare_source.py; never secrets.
+steps:
+- name: gcr.io/cloud-builders/docker@sha256:99f0e932c7c728e3443ee75c89a23acebf6e4bb8a79062b9fb92d1e5c7e72cf1
+  args: ['build', '--pull', '--platform=linux/amd64', '--label', 'org.opencontainers.image.revision=${_REVISION}', '--label', 'org.trickee.source-sha256=${_SOURCE_SHA}', '--label', 'org.trickee.dockerfile-sha256=${_DOCKERFILE_SHA}', '--label', 'org.trickee.requirements-sha256=${_REQUIREMENTS_SHA}', '-t', '${_IMAGE}', '.']
+- name: gcr.io/cloud-builders/docker@sha256:99f0e932c7c728e3443ee75c89a23acebf6e4bb8a79062b9fb92d1e5c7e72cf1
+  entrypoint: /bin/bash
+  args:
+  - -c
+  - |
+    set -euo pipefail
+    mkdir -p /workspace/evidence
+    chmod 777 /workspace/evidence
+    docker image inspect '${_IMAGE}' > /workspace/evidence/image-inspect.json
+    docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -v /workspace/evidence:/evidence '${_IMAGE}' python -m scripts.check_native_runtime --output /evidence/native-runtime.json
+    docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -v /workspace/evidence:/evidence '${_IMAGE}' python -m scripts.check_model_parity --output /evidence/model-parity.json
+    docker run --rm --network none --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges -v /workspace/tests:/contract-tests:ro '${_IMAGE}' python -B -m unittest discover -s /contract-tests -p test_native_runtime_contract.py -v
+    docker create --name native-package-receipts '${_IMAGE}'
+    docker cp native-package-receipts:/opt/native-runtime-build/. /workspace/evidence/
+    docker rm native-package-receipts
+    cp /workspace/native-source-manifest.json /workspace/evidence/
+images: ['${_IMAGE}']
+artifacts:
+  objects:
+    location: '${_EVIDENCE_PREFIX}'
+    paths: ['evidence/*']
+serviceAccount: projects/trickee-jaswanth-pilot/serviceAccounts/397358873357-compute@developer.gserviceaccount.com
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 1800s
