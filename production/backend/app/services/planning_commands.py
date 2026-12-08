@@ -44,7 +44,7 @@ def lookup_goal(db, scope, month, currency, as_of, *, latest_recorded=False):
     return row
 
 
-def view(row, scope=None, *, is_latest=True):
+def view(row, scope=None, *, is_latest=True, shared_fields=None):
     info = dict(
         revision=row.revision,
         recorded_at=row.created_at.replace(tzinfo=timezone.utc),
@@ -65,12 +65,12 @@ def view(row, scope=None, *, is_latest=True):
             active=active,
             share_id=row.handle if active else None,
             scope=row.record_key,
-            shared_fields=SHARED_FIELDS,
+            shared_fields=SHARED_FIELDS if shared_fields is None else shared_fields,
         )
     return {**info, row.kind: row.payload}
 
 
-def save(db, scope, command, kind):
+def save(db, scope, command, kind, *, purpose="budget_summary", shared_fields=None):
     today = datetime.now(ZoneInfo(scope.timezone)).date()
     if isinstance(command, GoalCommand):
         key, effective = (
@@ -80,7 +80,7 @@ def save(db, scope, command, kind):
     elif isinstance(command, WorkdayCommand):
         key, effective = goal_key(command.day, command.currency), command.day
     else:
-        key, effective = "budget_summary", today
+        key, effective = purpose, today
     payload = command.model_dump(mode="json")
     fingerprint = digest([kind, key, payload])
     old = db.scalar(
@@ -97,7 +97,9 @@ def save(db, scope, command, kind):
             .order_by(R.revision.desc())
             .limit(1)
         )
-        return view(old, scope, is_latest=head.id == old.id)
+        return view(
+            old, scope, is_latest=head.id == old.id, shared_fields=shared_fields
+        )
     previous = db.scalar(
         scope_rows(scope, kind)
         .where(R.record_key == key)
@@ -205,4 +207,4 @@ def save(db, scope, command, kind):
         raise HTTPException(
             409, "Concurrent revision or reused submission identifier"
         ) from exc
-    return view(row, scope)
+    return view(row, scope, shared_fields=shared_fields)

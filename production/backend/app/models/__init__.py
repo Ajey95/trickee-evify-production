@@ -73,3 +73,4 @@ __all__ = [
     "Vehicle",
     "WaitEvent",
 ]
+from . import programmes  # register programme tables and SQLite invalidation

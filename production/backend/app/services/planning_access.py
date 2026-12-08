@@ -27,9 +27,14 @@ WITH target AS (
           (SELECT 1 FROM finance_partner_memberships m WHERE m.partner_id=p.id AND m.user_id=u.id AND m.is_active)))
           AND EXISTS (SELECT 1 FROM finance_planning_revisions r WHERE r.partner_id=p.id AND r.asset_id=a.id
                       AND r.handle=:handle AND r.kind='sharing' AND r.record_key=:purpose)))
+), private_owners AS (
+    SELECT asset_id,partner_id,beneficiary_id,driver_id,id,kind,record_key,revision,created_at FROM finance_planning_revisions
+    UNION ALL
+    SELECT asset_id,partner_id,beneficiary_id,driver_id,job_id,'programme','programme_summary',0,started_at
+    FROM programme_trips WHERE :purpose='programme_summary' AND :handle='' AND :intent='read' AND asset_id=:asset AND beneficiary_id=:actor
 ), prior AS (
     SELECT r.driver_id,r.id
-    FROM finance_planning_revisions r JOIN target t ON t.asset_id=r.asset_id AND t.partner_id=r.partner_id
+    FROM private_owners r JOIN target t ON t.asset_id=r.asset_id AND t.partner_id=r.partner_id
     WHERE :handle='' AND r.beneficiary_id=t.actor_id AND (:intent='revoke' OR NOT t.enrollment_active OR t.actor_driver IS NULL OR t.current_driver IS NULL OR t.actor_driver<>t.current_driver)
       AND (:intent<>'revoke' OR (r.kind='sharing' AND r.record_key=:purpose))
     ORDER BY r.created_at DESC,r.revision DESC,r.id DESC LIMIT 1

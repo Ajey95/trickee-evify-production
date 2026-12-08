@@ -8,7 +8,7 @@ from app.routers import admin, alerts, assistant, auth, battery, chargers, drive
 from app.services.ai_engine import FEATURE_COLS, SEQ_LEN, ai_engine
 from app.services.security import SecurityMiddleware, http_exception_handler, unhandled_exception_handler
 from app.services.ws_manager import manager
-from app.routers import charging_costs, planning
+from app.routers import charging_costs, planning, programmes
 from app.routers.finance import router as finance_router, admin_router as finance_admin_router, driver_router as finance_driver_router
 from app.routers.finance_economics import router as economics_router, admin_router as economics_admin_router, driver_router as economics_driver_router
 
@@ -61,6 +61,8 @@ app.include_router(economics_admin_router, prefix=settings.api_prefix)
 app.include_router(economics_driver_router, prefix=settings.api_prefix)
 app.include_router(planning.driver, prefix=settings.api_prefix)
 app.include_router(planning.partner, prefix=settings.api_prefix)
+for programme_router in (programmes.driver, programmes.partner, programmes.admin):
+    app.include_router(programme_router, prefix=settings.api_prefix)
 # WebSocket router is registered without the /api/v1 prefix so the
 # endpoint lives at  wss://<host>/ws/live-map  (no version segment).
 app.include_router(ws.router)

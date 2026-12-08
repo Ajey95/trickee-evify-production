@@ -3,6 +3,7 @@
 import csv
 import io
 from datetime import datetime, timedelta, date
+from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response, Query
@@ -19,8 +20,6 @@ from app.models.finance import (
     FinanceInsuranceDecision,
     FinanceAssessment,
     FinanceEarningsOutbox,
-    FinanceTelemetryEvent,
-    FinanceDailyMetric,
     FinanceRideEarnings,
 )
 from app.schemas.api import ok
@@ -485,10 +484,15 @@ class Condition(Strict):
     threshold: float
     outcome: Literal["consider_discount", "maintain", "review_increase"]
     reason: str = Field(min_length=1, max_length=255)
-    premium_multiplier: float | None = Field(default=None, ge=0, le=10)
+    premium_multiplier: Decimal | None = Field(default=None, ge=0, le=10)
 
 
 class InsurerRules(Strict):
+    purpose: Literal["finance_observations", "driving_behaviour"] = (
+        "finance_observations"
+    )
+    provenance: Literal["supplied", "synthetic_demo_assumptions"] = "supplied"
+    min_moving_seconds: int = Field(default=60, ge=60, le=31536000)
     version: str = Field(min_length=1, max_length=80)
     min_samples: int = Field(ge=5)
     min_days: int = Field(ge=1, le=366)
@@ -847,11 +851,9 @@ def create_plan(
 ):
     scope = require_finance_scope(db, user, payload.partner_id)
     assert_finance_asset(db, scope, payload.asset_id)
-    if payload.rules and any(
-        c.metric not in SLOTS
-        or c.metric in {"battery_risk", "archetype", "archetype_confidence"}
-        for c in payload.rules.conditions
-    ):
+    from app.services.insurer_rules import supported
+
+    if payload.rules and not supported(payload.rules, payload.rules.purpose):
         raise HTTPException(
             422,
             "Use observed numeric evidence; battery score/archetype alone is not insurance risk",
@@ -868,7 +870,7 @@ def create_plan(
         loan_monthly=amount(payload.loan_monthly),
         premium=amount(payload.premium),
         effective_at=at,
-        rules=payload.rules.model_dump() if payload.rules else None,
+        rules=payload.rules.model_dump(mode="json") if payload.rules else None,
     )
     db.add(row)
     db.flush()
@@ -932,7 +934,15 @@ def record_decision(
         metadata={"partner_id": scope.partner_id, "plan_id": plan.id},
     )
     db.commit()
-    return ok({"recorded": True})
+    return ok(
+        {
+            "recorded": True,
+            "provenance": (plan.rules or {}).get("provenance", "supplied")
+            if isinstance(plan.rules, dict)
+            else "supplied",
+            "provider_execution": False,
+        }
+    )
 
 
 class DriverBillRequest(Strict):
