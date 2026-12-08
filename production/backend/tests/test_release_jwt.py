@@ -12,6 +12,7 @@ from sqlalchemy.orm import sessionmaker
 from app.models import User
 from app.routers import ws
 from app.services import auth
+from fastapi import HTTPException
 
 
 @pytest.fixture
@@ -84,11 +85,17 @@ def test_project_key_selection(settings, claims, monkeypatch, alg, case):
 
     def fetch(url, *, force_refresh=False):
         calls.append(force_refresh)
-        return {"keys": [jwk] if force_refresh and case != "missing" else []}
+        return {"keys": [jwk] if case != "missing" else []}
 
     monkeypatch.setattr(auth, "_fetch_supabase_jwks", fetch)
-    assert auth._decode_supabase_token(token, settings) == (claims if case == "rotated" else None)
-    assert calls == [False, True]
+    if case == "missing":
+        with pytest.raises(HTTPException) as unavailable:
+            auth._decode_supabase_token(token, settings)
+        assert unavailable.value.status_code == 503
+    else:
+        assert auth._decode_supabase_token(token, settings) == (claims if case == "rotated" else None)
+    # Key rotation is prepared outside requests; no synchronous forced refresh.
+    assert calls == [False]
 
 
 def test_live_map_ticket_is_scoped_to_its_transport(db_session, monkeypatch, claims, settings):

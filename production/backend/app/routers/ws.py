@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
@@ -12,12 +13,28 @@ from app.models import User
 from app.services.auth import decode_local_token
 from app.services.live_intelligence import live_map_context
 from app.services.ws_manager import LIVE_MAP_ROLES, ConnectionScope, manager
+from app.services.serving_access import bind_actor
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["websocket"])
 
 _PUSH_INTERVAL_SECONDS = 5
+WS_PROTOCOL = "trickee.live.v1"
+WS_TICKET_PREFIX = "trickee.ticket."
+
+
+def _transport_ticket(ws, query):
+    protocols = [p.strip() for p in ws.headers.get("sec-websocket-protocol", "").split(",") if p.strip()]
+    offered = [p[len(WS_TICKET_PREFIX):] for p in protocols if p.startswith(WS_TICKET_PREFIX)]
+    authorization = ws.headers.get("authorization", "")
+    header = authorization[7:] if authorization.startswith("Bearer ") else None
+    if query and not (os.getenv("WS_QUERY_TICKET_COMPAT_ENABLED", "false").lower() == "true" and os.getenv("WS_QUERY_LOG_EXCLUSION_VERIFIED", "false").lower() == "true"):
+        return None, None
+    choices = offered + ([header] if header else []) + ([query] if query else [])
+    if len(choices) != 1 or len(choices[0]) > 8192 or (offered and WS_PROTOCOL not in protocols):
+        return None, None
+    return choices[0], WS_PROTOCOL if offered else None
 
 
 def _get_user_from_ticket(ticket: str) -> User | None:
@@ -31,6 +48,7 @@ def _get_user_from_ticket(ticket: str) -> User | None:
     if payload is None:
         return None
     with SessionLocal() as db:
+        bind_actor(db, str(payload["sub"]), "GET:ws-ticket")
         user = db.get(User, payload["sub"])
         return user if _active_live_user(user) else None
 
@@ -41,6 +59,7 @@ def _active_live_user(user: User | None) -> bool:
 
 def _live_snapshot(scope: ConnectionScope) -> dict | None:
     with SessionLocal() as db:
+        bind_actor(db, scope.user_id, "GET:ws-snapshot", scope.selected_driver_id or "")
         user = db.get(User, scope.user_id)
         if not _active_live_user(user) or ConnectionScope.for_user(user, scope.selected_driver_id) != scope:
             return None
@@ -48,7 +67,7 @@ def _live_snapshot(scope: ConnectionScope) -> dict | None:
 
 
 @router.websocket("/ws/live-map")
-async def ws_live_map(ws: WebSocket, ticket: str = Query(...), driver_id: str | None = Query(default=None)):
+async def ws_live_map(ws: WebSocket, ticket: str | None = Query(default=None), driver_id: str | None = Query(default=None)):
     """Push live-map snapshots to the connected client every 5 seconds.
 
     Authentication is via a short-lived WS ticket from
@@ -62,15 +81,19 @@ async def ws_live_map(ws: WebSocket, ticket: str = Query(...), driver_id: str | 
     The client may send any text frame to keep the connection alive; such
     messages are silently ignored.
     """
-    user = await run_in_threadpool(_get_user_from_ticket, ticket)
+    ticket, protocol = _transport_ticket(ws, ticket)
+    user = await run_in_threadpool(_get_user_from_ticket, ticket) if ticket else None
     if user is None:
         await ws.close(code=4001)
         return
 
     scope = ConnectionScope.for_user(user, driver_id)
-    await manager.connect(ws, scope)
+    await manager.connect(ws, scope, subprotocol=protocol)
     try:
         while True:
+            if decode_local_token(ticket, get_settings(), purpose="ws_live_map") is None:
+                await ws.close(code=4001)
+                return
             data = await run_in_threadpool(_live_snapshot, scope)
             if data is None:
                 await ws.close(code=4001)

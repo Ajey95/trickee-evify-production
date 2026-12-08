@@ -1,0 +1,288 @@
+{
+  "source_proof_sha256": "28698b7d5b104901a30f16a503ba5b14b62892975eb94e0a9064e056400884c8",
+  "source_head": "0018_finance_charging_costs",
+  "tables": [
+    {
+      "table_name": "access_requests",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "ai_interaction_logs",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "alembic_version",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "alerts",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "assistant_messages",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "charging_decision_records",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "device_push_tokens",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "driver_behavior_snapshots",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "driver_coaching_events",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "driver_profile_snapshots",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "drivers",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_assessments",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_assets",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_charging_costs",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_charging_tariffs",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_daily_metrics",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_day_coverage",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_earnings_outbox",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_expenses",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_ingest_batches",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_insurance_decisions",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_insurance_plans",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_partner_memberships",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_partners",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_rate_cards",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_ride_earnings",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_telemetry_events",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "finance_trip_statements",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "fleet_summary_logs",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "fleets",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "mobile_charging_sessions",
+      "rls": false,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "mobile_issue_events",
+      "rls": false,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "mobile_location_points",
+      "rls": false,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "mobile_trip_sessions",
+      "rls": false,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "mobile_wait_events",
+      "rls": false,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "notification_personalization_logs",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "nudge_events",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "order_assignment_decisions",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "predictions",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "refresh_sessions",
+      "rls": false,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "security_events",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "telemetry",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "tool_call_logs",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "trips",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "users",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "vehicles",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    },
+    {
+      "table_name": "wait_events",
+      "rls": true,
+      "force_rls": false,
+      "policy_count": 0
+    }
+  ]
+}

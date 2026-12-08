@@ -9,7 +9,7 @@ from typing import Any
 
 import anyio
 from fastapi import WebSocket
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from app.database import SessionLocal
 from app.models import Driver, User, Vehicle
@@ -48,8 +48,11 @@ class ConnectionManager:
         self._instance_id = f"{os.getpid()}-{id(self)}"
         self._redis_listener_task: asyncio.Task | None = None
 
-    async def connect(self, ws: WebSocket, scope: ConnectionScope) -> None:
-        await ws.accept()
+    async def connect(self, ws: WebSocket, scope: ConnectionScope, *, subprotocol=None) -> None:
+        if subprotocol:
+            await ws.accept(subprotocol=subprotocol)
+        else:
+            await ws.accept()
         async with self._lock:
             self._connections[ws] = scope
         logger.info("WS connected: user=%s  total=%d", scope.user_id, len(self._connections))
@@ -98,6 +101,14 @@ class ConnectionManager:
                 ).exists()
             )
         with SessionLocal() as db:
+            if db.get_bind().dialect.name == "postgresql":
+                # One bounded event/candidate projection; never grant a general
+                # directory read merely because push revalidation crosses users.
+                rows = db.execute(text("SELECT * FROM serving_push_scopes(:ids,:driver,:fleet,:vehicle)"), {
+                    "ids": sorted({scope.user_id for _, scope in targets}),
+                    "driver": str(point.get("driver_id") or ""), "fleet": str(point.get("fleet_id") or ""), "vehicle": str(point.get("vehicle_id") or ""),
+                })
+                return {row.id: (row.role, row.fleet_id, row.driver_id) for row in rows}
             return {row.id: (row.role, row.fleet_id, row.driver_id) for row in db.execute(query)}
 
     async def broadcast_vehicle_point(self, point: dict[str, Any]) -> None:

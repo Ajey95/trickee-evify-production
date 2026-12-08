@@ -1,0 +1,1671 @@
+[
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "HEAD",
+      "OPTIONS"
+    ],
+    "path": "/openapi.json",
+    "regex": "^/openapi\\.json$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "HEAD",
+      "OPTIONS"
+    ],
+    "path": "/docs",
+    "regex": "^/docs$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "HEAD",
+      "OPTIONS"
+    ],
+    "path": "/docs/oauth2-redirect",
+    "regex": "^/docs/oauth2\\-redirect$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "HEAD",
+      "OPTIONS"
+    ],
+    "path": "/redoc",
+    "regex": "^/redoc$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/auth/signup-options",
+    "regex": "^/api/v1/auth/signup\\-options$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/auth/login",
+    "regex": "^/api/v1/auth/login$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/auth/firebase-login",
+    "regex": "^/api/v1/auth/firebase\\-login$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/auth/google-login",
+    "regex": "^/api/v1/auth/google\\-login$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/auth/refresh",
+    "regex": "^/api/v1/auth/refresh$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/auth/access-request",
+    "regex": "^/api/v1/auth/access\\-request$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/auth/me",
+    "regex": "^/api/v1/auth/me$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/auth/ws-ticket",
+    "regex": "^/api/v1/auth/ws\\-ticket$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/auth/fcm-token",
+    "regex": "^/api/v1/auth/fcm\\-token$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "DELETE",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/auth/fcm-token",
+    "regex": "^/api/v1/auth/fcm\\-token$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/auth/logout",
+    "regex": "^/api/v1/auth/logout$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/vehicles",
+    "regex": "^/api/v1/vehicles$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/vehicles/me",
+    "regex": "^/api/v1/vehicles/me$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/vehicles/{vehicle_id}",
+    "regex": "^/api/v1/vehicles/(?P<vehicle_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/vehicles/{vehicle_id}/telemetry",
+    "regex": "^/api/v1/vehicles/(?P<vehicle_id>[^/]+)/telemetry$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/drivers",
+    "regex": "^/api/v1/drivers$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/drivers/me",
+    "regex": "^/api/v1/drivers/me$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/drivers/{driver_id}",
+    "regex": "^/api/v1/drivers/(?P<driver_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/drivers/{driver_id}/trips",
+    "regex": "^/api/v1/drivers/(?P<driver_id>[^/]+)/trips$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/drivers/{driver_id}/trips/{trip_id}/trace",
+    "regex": "^/api/v1/drivers/(?P<driver_id>[^/]+)/trips/(?P<trip_id>[^/]+)/trace$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/drivers/{driver_id}/profile",
+    "regex": "^/api/v1/drivers/(?P<driver_id>[^/]+)/profile$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/drivers/{driver_id}/profile/update",
+    "regex": "^/api/v1/drivers/(?P<driver_id>[^/]+)/profile/update$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/drivers/{driver_id}/coaching",
+    "regex": "^/api/v1/drivers/(?P<driver_id>[^/]+)/coaching$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/drivers/{driver_id}/behavior",
+    "regex": "^/api/v1/intelligence/drivers/(?P<driver_id>[^/]+)/behavior$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/drivers/{driver_id}/live-profile",
+    "regex": "^/api/v1/intelligence/drivers/(?P<driver_id>[^/]+)/live\\-profile$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/drivers/{driver_id}/live-decision",
+    "regex": "^/api/v1/intelligence/drivers/(?P<driver_id>[^/]+)/live\\-decision$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/intelligence/drivers/{driver_id}/live-decision",
+    "regex": "^/api/v1/intelligence/drivers/(?P<driver_id>[^/]+)/live\\-decision$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/fleet/live",
+    "regex": "^/api/v1/intelligence/fleet/live$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/live-map",
+    "regex": "^/api/v1/intelligence/live\\-map$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/reports/weekly",
+    "regex": "^/api/v1/intelligence/reports/weekly$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/reports/charts",
+    "regex": "^/api/v1/intelligence/reports/charts$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/reports/daily-impact",
+    "regex": "^/api/v1/intelligence/reports/daily\\-impact$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/intelligence/context",
+    "regex": "^/api/v1/intelligence/context$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/intelligence/wait-time",
+    "regex": "^/api/v1/intelligence/wait\\-time$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/intelligence/orders/assign",
+    "regex": "^/api/v1/intelligence/orders/assign$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/intelligence/charging/decision",
+    "regex": "^/api/v1/intelligence/charging/decision$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/history/driver-behavior",
+    "regex": "^/api/v1/intelligence/history/driver\\-behavior$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/history/nudges",
+    "regex": "^/api/v1/intelligence/history/nudges$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/history/order-assignments",
+    "regex": "^/api/v1/intelligence/history/order\\-assignments$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/history/charging-decisions",
+    "regex": "^/api/v1/intelligence/history/charging\\-decisions$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/intelligence/history/waits",
+    "regex": "^/api/v1/intelligence/history/waits$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/telemetry/evify",
+    "regex": "^/api/v1/telemetry/evify$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/telemetry/evify/bulk",
+    "regex": "^/api/v1/telemetry/evify/bulk$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/predictions/infer/{vehicle_id}",
+    "regex": "^/api/v1/predictions/infer/(?P<vehicle_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/predictions/supervisor/metrics",
+    "regex": "^/api/v1/predictions/supervisor/metrics$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/predictions/{vehicle_id}/status",
+    "regex": "^/api/v1/predictions/(?P<vehicle_id>[^/]+)/status$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/predictions/{vehicle_id}/history",
+    "regex": "^/api/v1/predictions/(?P<vehicle_id>[^/]+)/history$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/predictions/{vehicle_id}/safety-hold/clear",
+    "regex": "^/api/v1/predictions/(?P<vehicle_id>[^/]+)/safety\\-hold/clear$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/routes/score",
+    "regex": "^/api/v1/routes/score$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/routes/reroute",
+    "regex": "^/api/v1/routes/reroute$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/routes/explain",
+    "regex": "^/api/v1/routes/explain$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/alerts",
+    "regex": "^/api/v1/alerts$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/alerts/{alert_id}/resolve",
+    "regex": "^/api/v1/alerts/(?P<alert_id>[^/]+)/resolve$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/alerts/test-push",
+    "regex": "^/api/v1/alerts/test\\-push$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/charging/open",
+    "regex": "^/api/v1/admin/charging/open$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/charging/{session_id}/cancel",
+    "regex": "^/api/v1/admin/charging/(?P<session_id>[^/]+)/cancel$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/metrics",
+    "regex": "^/api/v1/admin/metrics$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/users",
+    "regex": "^/api/v1/admin/users$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/mock-sos",
+    "regex": "^/api/v1/admin/mock\\-sos$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "PATCH"
+    ],
+    "path": "/api/v1/admin/users/{user_id}/mapping",
+    "regex": "^/api/v1/admin/users/(?P<user_id>[^/]+)/mapping$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/fleets",
+    "regex": "^/api/v1/admin/fleets$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/drivers",
+    "regex": "^/api/v1/admin/drivers$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/access-requests",
+    "regex": "^/api/v1/admin/access\\-requests$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/access-requests",
+    "regex": "^/api/v1/admin/access\\-requests$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/access-requests/{request_id}/approve",
+    "regex": "^/api/v1/admin/access\\-requests/(?P<request_id>[^/]+)/approve$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/access-requests/{request_id}/reject",
+    "regex": "^/api/v1/admin/access\\-requests/(?P<request_id>[^/]+)/reject$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/gps-pilot",
+    "regex": "^/api/v1/admin/gps\\-pilot$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/notifications/personalize",
+    "regex": "^/api/v1/notifications/personalize$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/assistant/transcribe",
+    "regex": "^/api/v1/assistant/transcribe$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/assistant/message",
+    "regex": "^/api/v1/assistant/message$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/battery/insight",
+    "regex": "^/api/v1/battery/insight$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/chargers/recommend",
+    "regex": "^/api/v1/chargers/recommend$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/fleet/summary",
+    "regex": "^/api/v1/fleet/summary$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/me",
+    "regex": "^/api/v1/mobile/me$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/location",
+    "regex": "^/api/v1/mobile/location$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/voice/resolve-destination",
+    "regex": "^/api/v1/mobile/voice/resolve\\-destination$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/voice/copilot",
+    "regex": "^/api/v1/mobile/voice/copilot$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/trips/start",
+    "regex": "^/api/v1/mobile/trips/start$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/trips/end",
+    "regex": "^/api/v1/mobile/trips/end$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/charging/submission",
+    "regex": "^/api/v1/mobile/charging/submission$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/charging/start",
+    "regex": "^/api/v1/mobile/charging/start$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/charging/end",
+    "regex": "^/api/v1/mobile/charging/end$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/waiting/start",
+    "regex": "^/api/v1/mobile/waiting/start$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/waiting/end",
+    "regex": "^/api/v1/mobile/waiting/end$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/issues",
+    "regex": "^/api/v1/mobile/issues$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/alerts",
+    "regex": "^/api/v1/mobile/alerts$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/alerts/{alert_id}/ack",
+    "regex": "^/api/v1/mobile/alerts/(?P<alert_id>[^/]+)/ack$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/partners",
+    "regex": "^/api/v1/finance/partners$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/portfolio",
+    "regex": "^/api/v1/finance/portfolio$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/assets/{asset_id}",
+    "regex": "^/api/v1/finance/assets/(?P<asset_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/assets/{asset_id}/metrics",
+    "regex": "^/api/v1/finance/assets/(?P<asset_id>[^/]+)/metrics$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/assets/{asset_id}/earnings",
+    "regex": "^/api/v1/finance/assets/(?P<asset_id>[^/]+)/earnings$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/drivers/{driver_reference}/earnings",
+    "regex": "^/api/v1/finance/drivers/(?P<driver_reference>[^/]+)/earnings$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/assets/{asset_id}/assessments",
+    "regex": "^/api/v1/finance/assets/(?P<asset_id>[^/]+)/assessments$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/assets/{asset_id}/insurance",
+    "regex": "^/api/v1/finance/assets/(?P<asset_id>[^/]+)/insurance$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/recommendations",
+    "regex": "^/api/v1/finance/recommendations$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/export.csv",
+    "regex": "^/api/v1/finance/export\\.csv$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/partners",
+    "regex": "^/api/v1/admin/finance/partners$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "PATCH"
+    ],
+    "path": "/api/v1/admin/finance/partners/{partner_id}",
+    "regex": "^/api/v1/admin/finance/partners/(?P<partner_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/finance/memberships",
+    "regex": "^/api/v1/admin/finance/memberships$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/memberships",
+    "regex": "^/api/v1/admin/finance/memberships$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/access-requests/{request_id}/approve",
+    "regex": "^/api/v1/admin/finance/access\\-requests/(?P<request_id>[^/]+)/approve$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/imports/{mode}",
+    "regex": "^/api/v1/admin/finance/imports/(?P<mode>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/finance/assets/{asset_id}",
+    "regex": "^/api/v1/admin/finance/assets/(?P<asset_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "PATCH"
+    ],
+    "path": "/api/v1/admin/finance/assets/{asset_id}",
+    "regex": "^/api/v1/admin/finance/assets/(?P<asset_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/earnings",
+    "regex": "^/api/v1/admin/finance/earnings$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/insurance/plans",
+    "regex": "^/api/v1/admin/finance/insurance/plans$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/insurance/decisions",
+    "regex": "^/api/v1/admin/finance/insurance/decisions$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/finance/collection",
+    "regex": "^/api/v1/admin/finance/collection$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/collection/{job_id}/retry",
+    "regex": "^/api/v1/admin/finance/collection/(?P<job_id>[^/]+)/retry$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/finance/trips/{session_id}/earnings",
+    "regex": "^/api/v1/mobile/finance/trips/(?P<session_id>[^/]+)/earnings$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/trips/{session_id}/collection",
+    "regex": "^/api/v1/mobile/finance/trips/(?P<session_id>[^/]+)/collection$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/charging/{session_id}",
+    "regex": "^/api/v1/mobile/finance/economics/charging/(?P<session_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/finance/economics/charging/{session_id}",
+    "regex": "^/api/v1/mobile/finance/economics/charging/(?P<session_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/economics/charging/{session_id}",
+    "regex": "^/api/v1/admin/finance/economics/charging/(?P<session_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/admin/finance/economics/charging-tariffs",
+    "regex": "^/api/v1/admin/finance/economics/charging\\-tariffs$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/economics/charging-tariffs",
+    "regex": "^/api/v1/admin/finance/economics/charging\\-tariffs$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/economics/charging-tariffs/{tariff_id}/retire",
+    "regex": "^/api/v1/admin/finance/economics/charging\\-tariffs/(?P<tariff_id>[^/]+)/retire$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/economics/charging-tariffs",
+    "regex": "^/api/v1/finance/economics/charging\\-tariffs$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/economics/rates",
+    "regex": "^/api/v1/finance/economics/rates$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/economics/assets",
+    "regex": "^/api/v1/finance/economics/assets$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/economics",
+    "regex": "^/api/v1/finance/economics$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/economics/export.csv",
+    "regex": "^/api/v1/finance/economics/export\\.csv$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/rates",
+    "regex": "^/api/v1/admin/finance/rates$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "PATCH"
+    ],
+    "path": "/api/v1/admin/finance/rates/{rate_id}",
+    "regex": "^/api/v1/admin/finance/rates/(?P<rate_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/assets/{asset_id}/rates",
+    "regex": "^/api/v1/admin/finance/assets/(?P<asset_id>[^/]+)/rates$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/economics/expenses",
+    "regex": "^/api/v1/admin/finance/economics/expenses$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/economics/coverage",
+    "regex": "^/api/v1/admin/finance/economics/coverage$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/economics/trips/{job_id}/amount",
+    "regex": "^/api/v1/admin/finance/economics/trips/(?P<job_id>[^/]+)/amount$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/context",
+    "regex": "^/api/v1/mobile/finance/economics/context$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics",
+    "regex": "^/api/v1/mobile/finance/economics$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/trips/{session_id}",
+    "regex": "^/api/v1/mobile/finance/economics/trips/(?P<session_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/finance/economics/trips/{session_id}/statement",
+    "regex": "^/api/v1/mobile/finance/economics/trips/(?P<session_id>[^/]+)/statement$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/finance/economics/expenses",
+    "regex": "^/api/v1/mobile/finance/economics/expenses$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/finance/economics/coverage",
+    "regex": "^/api/v1/mobile/finance/economics/coverage$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "PUT"
+    ],
+    "path": "/api/v1/mobile/finance/planning/goal",
+    "regex": "^/api/v1/mobile/finance/planning/goal$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "PUT"
+    ],
+    "path": "/api/v1/mobile/finance/planning/workday",
+    "regex": "^/api/v1/mobile/finance/planning/workday$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "PUT"
+    ],
+    "path": "/api/v1/mobile/finance/planning/sharing",
+    "regex": "^/api/v1/mobile/finance/planning/sharing$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/planning/workday",
+    "regex": "^/api/v1/mobile/finance/planning/workday$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/planning/sharing",
+    "regex": "^/api/v1/mobile/finance/planning/sharing$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/planning/goal",
+    "regex": "^/api/v1/mobile/finance/planning/goal$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/planning/forecast",
+    "regex": "^/api/v1/mobile/finance/planning/forecast$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/planning/{share_id}/forecast",
+    "regex": "^/api/v1/finance/planning/(?P<share_id>[^/]+)/forecast$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "PUT"
+    ],
+    "path": "/api/v1/mobile/programmes/sharing",
+    "regex": "^/api/v1/mobile/programmes/sharing$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/programmes/sharing",
+    "regex": "^/api/v1/mobile/programmes/sharing$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/programmes/summary",
+    "regex": "^/api/v1/mobile/programmes/summary$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/programmes/insurance",
+    "regex": "^/api/v1/mobile/programmes/insurance$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/programmes/history",
+    "regex": "^/api/v1/mobile/programmes/history$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/programmes/rewards/reserve",
+    "regex": "^/api/v1/mobile/programmes/rewards/reserve$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/programmes/rewards/{reservation}/{operation}",
+    "regex": "^/api/v1/mobile/programmes/rewards/(?P<reservation>[^/]+)/(?P<operation>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/programmes/services",
+    "regex": "^/api/v1/mobile/programmes/services$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/programmes/carbon/meter",
+    "regex": "^/api/v1/mobile/programmes/carbon/meter$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/programmes/carbon",
+    "regex": "^/api/v1/mobile/programmes/carbon$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/programmes/carbon/export",
+    "regex": "^/api/v1/mobile/programmes/carbon/export$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/programmes/credit-cases",
+    "regex": "^/api/v1/mobile/programmes/credit\\-cases$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/programmes/credit-cases/{case_id}",
+    "regex": "^/api/v1/mobile/programmes/credit\\-cases/(?P<case_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/programmes/{handle}/summary",
+    "regex": "^/api/v1/finance/programmes/(?P<handle>[^/]+)/summary$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/programmes/{handle}/carbon/export",
+    "regex": "^/api/v1/finance/programmes/(?P<handle>[^/]+)/carbon/export$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/programmes/{handle}/credit-cases",
+    "regex": "^/api/v1/admin/finance/programmes/(?P<handle>[^/]+)/credit\\-cases$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/programmes/services",
+    "regex": "^/api/v1/admin/finance/programmes/services$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/programmes/policies",
+    "regex": "^/api/v1/admin/finance/programmes/policies$",
+    "type": "http"
+  },
+  {
+    "path": "/ws/live-map",
+    "regex": "^/ws/live\\-map$",
+    "type": "websocket"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/health",
+    "regex": "^/health$",
+    "type": "http"
+  }
+]

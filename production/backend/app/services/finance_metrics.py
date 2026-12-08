@@ -40,12 +40,20 @@ SLOTS = {
 }
 
 
-def accepted_events(db, scope, asset_id):
-    rows = (
-        db.query(FinanceTelemetryEvent)
-        .filter_by(partner_id=scope.partner_id, asset_id=asset_id, data_tag="finance")
-        .all()
-    )
+def accepted_events(db, scope, asset_id, *, trip_id=None):
+    if db.get_bind().dialect.name == "postgresql" and trip_id is not None and not scope.is_admin:
+        from sqlalchemy import text
+        from fastapi import HTTPException
+        projected = db.execute(text("SELECT * FROM serving_trip_events(:partner,:asset,:trip)"), {"partner": scope.partner_id, "asset": asset_id, "trip": trip_id}).mappings().all()
+        if len(projected) > 30000 or any(row["id"] is None for row in projected):
+            raise HTTPException(503, "Finance source window exceeds the safe processing bound")
+        rows = [SimpleNamespace(**dict(row)) for row in projected]
+    else:
+        rows = (
+            db.query(FinanceTelemetryEvent)
+            .filter_by(partner_id=scope.partner_id, asset_id=asset_id, data_tag="finance")
+            .all()
+        )
     latest = {}
     for row in rows:
         if row.event_key not in latest or row.revision > latest[row.event_key].revision:

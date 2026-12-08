@@ -22,6 +22,7 @@ from app.services.firebase_service import verify_firebase_id_token
 from app.services.google_oauth import verify_google_id_token
 from app.services.rate_limit import check_rate_limit, ip_rate_limit
 from app.services.serializers import device_push_token_dict, user_dict
+from app.services.serving_access import bind_bootstrap
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -177,6 +178,9 @@ def signup_options(
     db: Session = Depends(get_db),
     _: None = Depends(ip_rate_limit("signup-options", lambda: get_settings().auth_rate_limit_per_minute)),
 ):
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy import text
+        return ok({"vehicles": db.scalar(text("SELECT serving_signup_options()"))})
     vehicles = db.query(Vehicle).filter(Vehicle.deleted_at.is_(None)).order_by(Vehicle.vehicle_code).limit(500).all()
     fleet_ids = {vehicle.fleet_id for vehicle in vehicles if vehicle.fleet_id}
     fleets = {
@@ -208,6 +212,7 @@ def login(
     if not get_settings().legacy_auth_enabled:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Legacy password login is disabled")
     login_key = _assert_login_allowed(request, payload.email)
+    bind_bootstrap(db, "email", payload.email.lower())
     user = db.query(User).filter(User.email == payload.email).first()
     if not user or not user.password_hash or not verify_password(payload.password, user.password_hash):
         _record_login_failure(login_key)
@@ -241,6 +246,8 @@ def firebase_login(
     email = decoded.get("email")
     if not firebase_uid or not email:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Firebase token must include uid and email")
+
+    bind_bootstrap(db, "email", email.lower(), provider="firebase", subject=firebase_uid)
 
     user = db.query(User).filter(User.firebase_uid == firebase_uid).first()
     if not user:
@@ -277,6 +284,8 @@ def google_login(
     email = str(decoded.get("email") or "").lower()
     if not google_sub or not email:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Google token must include sub and email")
+
+    bind_bootstrap(db, "email", email, provider="google", subject=google_sub)
 
     user = db.query(User).filter(User.google_sub == str(google_sub)).first()
     if not user:
@@ -379,6 +388,7 @@ def request_workspace_access(
     _: None = Depends(ip_rate_limit("access-request", lambda: get_settings().auth_rate_limit_per_minute)),
 ):
     email = payload.email.lower()
+    bind_bootstrap(db, "access_request", email)
     row = db.query(AccessRequest).filter(AccessRequest.email == email).first()
     if not row:
         row = AccessRequest(
@@ -434,7 +444,7 @@ async def ws_ticket(request: Request, current_user: User = Depends(get_current_u
         },
         expire_minutes=WS_TICKET_TTL_MINUTES,
     )
-    return ok({"ticket": ticket, "expires_in_seconds": WS_TICKET_TTL_MINUTES * 60})
+    return ok({"ticket": ticket, "expires_in_seconds": WS_TICKET_TTL_MINUTES * 60, "websocket_protocol": "trickee.live.v1", "ticket_protocol_prefix": "trickee.ticket."})
 
 
 @router.post("/fcm-token")

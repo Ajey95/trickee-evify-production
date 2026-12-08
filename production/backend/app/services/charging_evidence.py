@@ -95,7 +95,7 @@ def observed_battery_kwh(db, asset, charge, day):
     if polarity not in {"charge", "discharge"} or charge.ended_at <= charge.started_at:
         return None
     rows = (
-        db.query(Telemetry)
+        db.query(Telemetry.recorded_at, Telemetry.current, Telemetry.battery_voltage, Telemetry.charge_plug)
         .filter_by(driver_id=charge.driver_id, vehicle_id=charge.vehicle_id)
         .filter(Telemetry.recorded_at.between(charge.started_at, charge.ended_at))
         .order_by(Telemetry.recorded_at)

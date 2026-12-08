@@ -5,7 +5,6 @@ from math import ceil
 from threading import Lock
 from time import perf_counter
 
-from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
@@ -18,14 +17,16 @@ def register_decision_delivery(request, db, finalize, *, verify):
     # Use a fresh Session after ASGI delivery. Dependency teardown and the
     # decision worker's Session lifetime must not extend into delivery audit.
     bind = db.get_bind()
+    from app.services.serving_access import copy_scope, scoped_session
+    scope = copy_scope(db)
 
     def after_delivery(issued_at, expires_at):
-        with Session(bind) as audit:
+        with scoped_session(bind, scope) as audit:
             finalize(audit, issued_at, expires_at)
             audit.commit()
 
     def before_delivery():
-        with Session(bind) as audit:
+        with scoped_session(bind, scope) as audit:
             return verify(audit)
 
     request.state.decision_verify = before_delivery

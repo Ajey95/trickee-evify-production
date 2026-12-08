@@ -1,4 +1,7 @@
 import logging
+import asyncio
+from app.services.private_logging import install_private_record_factory
+install_private_record_factory()
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -70,7 +73,32 @@ app.include_router(ws.router)
 
 @app.on_event("startup")
 async def startup_live_broadcast() -> None:
+    from app.services.serving_access import verify_runtime
+    verify_runtime()
     await manager.start_redis_listener(settings.redis_url)
+    from app.services.auth import _supabase_jwks_url, refresh_supabase_jwks
+
+    url = _supabase_jwks_url(settings)
+    if url:
+        async def refresh():
+            while True:
+                try:
+                    await asyncio.to_thread(refresh_supabase_jwks, url)
+                except Exception:
+                    logging.getLogger(__name__).warning("Identity key preparation unavailable")
+                await asyncio.sleep(10)
+        app.state.identity_refresh = asyncio.create_task(refresh())
+
+
+@app.on_event("shutdown")
+async def shutdown_identity_refresh():
+    task = getattr(app.state, "identity_refresh", None)
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 @app.get("/health")

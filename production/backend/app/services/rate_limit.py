@@ -17,9 +17,8 @@ _memory_windows: dict[str, deque[float]] = defaultdict(deque)
 
 
 def _client_ip(request: Request) -> str:
-    forwarded_for = request.headers.get("x-forwarded-for", "")
-    if forwarded_for:
-        return forwarded_for.split(",", 1)[0].strip()
+    # Caller forwarding headers are not an authenticated peer identity. A relay
+    # shares this bounded peer budget; authenticated limits remain actor-scoped.
     return request.client.host if request.client else "unknown"
 
 

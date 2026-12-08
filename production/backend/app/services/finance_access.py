@@ -42,6 +42,8 @@ def require_finance_scope(db: Session, user: User, partner_id: str) -> FinanceSc
             user=user,
             metadata={"partner_id": partner_id},
         )
+    from app.services.serving_access import narrow_scope
+    narrow_scope(db, partner=partner_id)
     return FinanceScope(user.id, partner_id, admin)
 
 

@@ -64,12 +64,11 @@ def main():
             cursor.execute('SELECT 1 FROM pg_roles WHERE rolname=%s', (runtime.username,))
             if cursor.fetchone() is None:
                 cursor.execute(sql.SQL('CREATE ROLE {} LOGIN NOINHERIT PASSWORD %s').format(sql.Identifier(runtime.username)), (runtime.password,))
-            cursor.execute(sql.SQL('GRANT CONNECT ON DATABASE {} TO {}').format(sql.Identifier(runtime.database), sql.Identifier(runtime.username)))
-            cursor.execute(sql.SQL('GRANT USAGE ON SCHEMA public TO {}').format(sql.Identifier(runtime.username)))
-            cursor.execute(sql.SQL('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}').format(sql.Identifier(runtime.username)))
-            cursor.execute(sql.SQL('REVOKE ALL ON TABLE alembic_version FROM {}').format(sql.Identifier(runtime.username)))
-            cursor.execute(sql.SQL('GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO {}').format(sql.Identifier(runtime.username)))
             cursor.close()
+            from scripts.provision_serving import provision
+            provision(connection, runtime.username, expected_database=runtime.database,
+                      expected_schema='public', expected_head=expected_head, apply=True,
+                      reconcile_legacy=True)
         print(json.dumps({'demo_bootstrap': 'complete', 'database': engine.url.database,
                           'fresh_postgres_migration': fresh, 'vehicles': db.query(Vehicle).count(),
                           'scenario_mix': list(SCENARIOS), 'synthetic_only': True}))
