@@ -334,7 +334,6 @@ def stage(db, today):
                 action_id="demo-" + transition,
                 expected_revision=i,
             ),
-            datetime.now(timezone.utc).replace(tzinfo=None),
         )
     grant = save(
         db,
@@ -356,7 +355,6 @@ def stage(db, today):
         Credit(
             **case, transition="review", action_id="demo-review", expected_revision=2
         ),
-        datetime.now(timezone.utc).replace(tzinfo=None),
         admin=True,
     )
     save(

@@ -124,7 +124,7 @@ def meter_command(db, sc, cmd):
     return dict(id=row.id, revision=row.revision)
 
 
-def credit_state(db, sc, case_id):
+def credit_state(db, sc, case_id, now=None):
     rows = list(
         db.scalars(
             owned(Entry, sc)
@@ -135,7 +135,7 @@ def credit_state(db, sc, case_id):
     if not rows:
         raise HTTPException(404, "Credit case unavailable")
     last = rows[-1].payload
-    snapshot = totals(db, sc, rows[-1].day)[0]
+    snapshot = totals(db, sc, rows[-1].day, now)[0]
     pending = snapshot["pending_trips"]
     valid = snapshot["evidence_digest"] == last["digest"]
     return dict(
