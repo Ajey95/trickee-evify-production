@@ -97,6 +97,19 @@ class ProgrammeAttribution(Base):
     asset_epoch: Mapped[int] = mapped_column(Integer)
 
 
+class ProgrammeIntervalRevision(Base):
+    """One source-authored decision for each changed interval of an immutable job."""
+
+    __tablename__ = "programme_interval_revisions"
+    job_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    revision: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime)
+    enrolled_from: Mapped[datetime | None] = mapped_column(DateTime)
+    asset_epoch: Mapped[int]
+    verified: Mapped[bool]
+
+
 class ProgrammeTrackingStart(Base):
     __tablename__ = "programme_tracking_start"
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
@@ -270,3 +283,13 @@ def sqlite_programme_sources(metadata, conn, **kwargs):
         from app.services.programme_history import install_history
 
         install_history(conn)
+    if (
+        required <= existing
+        and "programme_interval_revisions" in existing
+        and not conn.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='programme_capture_interval'"
+        ).scalar()
+    ):
+        from app.services.programme_interval_history import install_intervals
+
+        install_intervals(conn)

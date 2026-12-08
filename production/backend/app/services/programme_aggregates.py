@@ -34,10 +34,12 @@ QUEUE_SQL = f"""SELECT row_to_json(x) FROM (SELECT count(*) FILTER (WHERE t.pend
 
 SERVICE_SQL = """WITH sc AS (SELECT s.*,timezone(s.timezone,statement_timestamp())::date today
     FROM planner_scope() s WHERE active_assignment AND current_setting('planner.purpose',true)='programme_summary'),
-heads AS (SELECT DISTINCT ON (r.record_key) r.serviced_on,r.odometer_km,r.is_void,r.service_type,r.created_at,r.record_key
+heads AS (SELECT DISTINCT ON (r.record_key) r.serviced_on,r.odometer_km,r.is_void,r.service_type,r.record_key,
+    first_value(r.created_at) OVER (PARTITION BY r.record_key ORDER BY r.revision) first_at,
+    first_value(r.id) OVER (PARTITION BY r.record_key ORDER BY r.revision) first_id
     FROM sc JOIN programme_services r ON r.vehicle_id=sc.vehicle_id ORDER BY r.record_key,r.revision DESC),
 baseline AS (SELECT serviced_on,odometer_km FROM heads WHERE NOT is_void AND service_type IN ('routine','commissioning')
-    ORDER BY serviced_on DESC,created_at DESC LIMIT 1),
+    ORDER BY serviced_on DESC,first_at DESC,first_id DESC LIMIT 1),
 axes AS (SELECT sc.today,p.id policy_id,b.serviced_on+(p.settings->>'service_days')::int next_date,
     b.odometer_km+(p.settings->>'service_km')::numeric next_km,
     (SELECT max(odometer_km) FROM heads WHERE NOT is_void AND serviced_on=sc.today) current_km,b.odometer_km starting_km

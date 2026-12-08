@@ -153,6 +153,20 @@ def provision(conn, login, worker, tenant):
     allowed_vehicle = asset_vehicle.replace("vehicle_id IN", "p_vehicle IN").replace(
         "OR vehicle_id=", "OR p_vehicle="
     )
+    from app.services.programme_service_validation import validation_sql
+
+    validation_access = f"""({purpose} AND {ctx("handle")}='' AND {ctx("intent")}='write' AND EXISTS(
+        SELECT 1 FROM planner_scope() s WHERE active_assignment AND s.vehicle_id=p_vehicle AND s.beneficiary_id={ctx("actor")}))
+        OR p_vehicle=(programme_admin_scope()->>'vehicle_id')"""
+    routine(
+        "programme_service_validation",
+        "p_vehicle varchar,p_key varchar,p_day date,p_km numeric",
+        "varchar,varchar,date,numeric",
+        "json",
+        f"SELECT row_to_json(v) FROM ({validation_sql(True)}) v WHERE ({validation_access})",
+        role,
+    )
+
     from app.services.programme_insurance import PLAN_SQL
 
     q = (

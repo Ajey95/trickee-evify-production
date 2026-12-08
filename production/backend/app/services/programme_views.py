@@ -31,16 +31,28 @@ def month_end(month):
     return month.replace(day=monthrange(month.year, month.month)[1])
 
 
-def totals(db, sc, month, at):
+def totals(db, sc, month, at=None):
     end = month_end(month)
     if db.get_bind().dialect.name == "postgresql":
-        values = db.scalar(
-            text("SELECT programme_monthly(:month,:at)"), dict(month=month, at=at)
-        )
+        if at is None:
+            # Align the current aggregate and cutoff to this statement's MVCC snapshot.
+            at, values = db.execute(
+                text("""SELECT cutoff,programme_monthly(:month,cutoff)
+                FROM (SELECT timezone('UTC',statement_timestamp()) cutoff) stamp"""),
+                dict(month=month),
+            ).one()
+        else:
+            values = db.scalar(
+                text("SELECT programme_monthly(:month,:at)"), dict(month=month, at=at)
+            )
         if not values:
             raise HTTPException(404, "Programme scope unavailable")
         return monthly_result(month, at, **values)
     from app.models.programmes import ProgrammeLegacyPosting, ProgrammeTrackingStart
+    from app.services.financial_planner import instant
+
+    if at is None:
+        at = instant(None)
 
     q = (
         owned(Entry, sc)
@@ -208,12 +220,19 @@ def services(db, sc):
 
 def effective_services(rows):
     heads = {}
+    first = {}
     for r in rows:
         if r.record_key not in heads or r.revision > heads[r.record_key].revision:
             heads[r.record_key] = r
+        if r.record_key not in first or r.revision < first[r.record_key].revision:
+            first[r.record_key] = r
     return sorted(
         (r for r in heads.values() if not r.is_void),
-        key=lambda r: (r.serviced_on, r.created_at),
+        key=lambda r: (
+            r.serviced_on,
+            first[r.record_key].created_at,
+            first[r.record_key].id,
+        ),
         reverse=True,
     )
 

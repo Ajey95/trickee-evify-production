@@ -75,3 +75,60 @@ def test_populated_upgrade_backfills_posting_boundary_and_both_pending_periods(
             text("""SELECT EXISTS(SELECT FROM pg_proc p,LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
         WHERE p.oid='programme_health(varchar)'::regprocedure AND a.grantee=0 AND a.privilege_type='EXECUTE')""")
         )
+
+
+def test_populated_0023_captures_supported_intervals_before_later_transfer(
+    migration_db,
+):
+    config = Config("alembic.ini")
+    command.upgrade(config, "0023_programme_evidence_guards")
+    with migration_db.begin() as c:
+        _seed_operational(c, nullable=False)
+        _seed_finance_corrections(c)
+        c.exec_driver_sql(
+            "UPDATE finance_assets SET enrolled_at='2026-01-01' WHERE id='a'"
+        )
+        c.exec_driver_sql("""INSERT INTO finance_assets(id,partner_id,source,external_asset_id,operational_vehicle_id,operational_driver_id,
+            driver_verified,enrollment_active,enrolled_at,mapping,created_at)
+            SELECT 'b',partner_id,source,'EV2','v','d',true,true,enrolled_at,'{}',now() FROM finance_assets WHERE id='a'""")
+        for i, (key, asset) in enumerate(
+            (("accepted", "a"), ("uncertain", "b")), start=1
+        ):
+            start = datetime(2026, 11, i, 8)
+            end = datetime(2026, 11, i, 9)
+            c.execute(
+                text("""INSERT INTO mobile_trip_sessions(id,user_id,driver_id,vehicle_id,started_at,ended_at,status,confidence,source,created_at,updated_at)
+                VALUES (:key,'u','d','v',:start,:end,'completed',1,'fixture',now(),now())"""),
+                dict(key=key, start=start, end=end),
+            )
+            c.execute(
+                text("""INSERT INTO finance_earnings_outbox(id,partner_id,asset_id,data_tag,source,origin,origin_id,completed_at,status,created_at,next_attempt_at,attempt_count,driver_verified)
+                VALUES (:key,'p',:asset,'finance','fixture','mobile_session',:key,:end,'queued',now(),now(),0,true)"""),
+                dict(key=key, asset=asset, end=end),
+            )
+        c.exec_driver_sql(
+            "UPDATE mobile_trip_sessions SET started_at=started_at-interval '1 second'"
+        )
+        c.exec_driver_sql(
+            "UPDATE finance_assets SET enrollment_active=false WHERE id='b'"
+        )
+    command.upgrade(config, "head")
+    with migration_db.begin() as c:
+        facts = c.execute(
+            text(
+                """SELECT job_id,revision,verified FROM programme_interval_revisions ORDER BY job_id"""
+            )
+        ).all()
+        assert facts == [("accepted", 1, True), ("uncertain", 1, False)]
+        assert c.scalar(text("SELECT bool_and(pending) FROM programme_trips"))
+        c.exec_driver_sql(
+            "UPDATE finance_assets SET enrollment_active=false WHERE id='a'"
+        )
+        c.exec_driver_sql(
+            "UPDATE mobile_trip_sessions SET started_at='2026-11-01 07:59:58' WHERE id='accepted'"
+        )
+        assert c.execute(
+            text(
+                "SELECT revision,verified FROM programme_interval_revisions WHERE job_id='accepted' ORDER BY revision"
+            )
+        ).all() == [(1, True), (2, False)]

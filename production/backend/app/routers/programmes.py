@@ -120,8 +120,8 @@ def get_summary(asset_id: str, month: date, db: DB, user: Actor):
         sc = owner(private, user, asset_id)
         result = summary(private, sc, month, instant(None), local_today(sc))
     with planner_session(db) as private:
-        sc = owner(private, user, asset_id)
-        recheck_maintenance(private, sc, result)
+        current = owner(private, user, asset_id)
+        recheck_maintenance(private, sc, current, result)
     return ok(result)
 
 
@@ -131,14 +131,17 @@ def get_shared(handle: str, partner_id: str, month: date, db: DB, user: Actor):
         sc = shared(private, user, partner_id, handle)
         data = summary(private, sc, month, instant(None), local_today(sc), shared=True)
     with planner_session(db) as private:
-        sc = shared(private, user, partner_id, handle)
-        recheck_maintenance(private, sc, data)
+        current = shared(private, user, partner_id, handle)
+        recheck_maintenance(private, sc, current, data)
     return ok(data)
 
 
-def recheck_maintenance(db, sc, result):
-    from app.services.programme_views import condition, maintenance_view
+def recheck_maintenance(db, prior_scope, sc, result):
+    from app.services.programme_views import asset_status, condition, maintenance_view
 
+    if prior_scope != sc:
+        result["maintenance"] = asset_status(db, sc, local_today(sc), instant(None))
+        return
     prior = result["maintenance"]
     if prior["state"] == "fault":
         return
@@ -317,7 +320,6 @@ def credit_command(cmd: Credit, db: DB, user: Actor):
                 owner(private, user, cmd.asset_id, "write"),
                 user.id,
                 cmd,
-                instant(None),
             )
         )
 
@@ -325,11 +327,7 @@ def credit_command(cmd: Credit, db: DB, user: Actor):
 @driver.get("/credit-cases/{case_id}", response_model=ApiResponse[CreditCase])
 def get_case(asset_id: str, case_id: str, db: DB, user: Actor):
     with planner_session(db) as private:
-        return ok(
-            credit_state(
-                private, owner(private, user, asset_id), case_id, instant(None)
-            )
-        )
+        return ok(credit_state(private, owner(private, user, asset_id), case_id))
 
 
 @admin.post("/{handle}/credit-cases", response_model=ApiResponse[CreditView])
@@ -338,7 +336,7 @@ def review(handle: str, partner_id: str, cmd: Credit, db: DB, user: Actor):
         sc = shared(private, user, partner_id, handle)
         if sc.asset_id != cmd.asset_id:
             raise HTTPException(404, "Case unavailable")
-        return ok(credit(private, sc, user.id, cmd, instant(None), admin=True))
+        return ok(credit(private, sc, user.id, cmd, admin=True))
 
 
 ADMIN_SCOPE = """SELECT a.id AS asset_id,a.partner_id,a.operational_vehicle_id AS vehicle_id,

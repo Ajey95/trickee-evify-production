@@ -3,8 +3,6 @@ from sqlalchemy import select
 from app.models.programmes import ProgrammeEntry as Entry, ServiceRecord
 from app.services.finance_ingest import digest
 from app.services.programme_views import (
-    services,
-    effective_services,
     service_view,
     totals,
     owned,
@@ -22,48 +20,50 @@ def record_service(db, sc, actor, cmd, today):
         db.execute(
             text("SELECT programme_lock_vehicle(:vehicle)"), {"vehicle": sc.vehicle_id}
         )
-    rows = services(db, sc)
-    old = next(
-        (r for r in rows if r.actor == actor and r.action_id == cmd.action_id), None
+    old = db.scalar(
+        select(ServiceRecord).filter_by(
+            vehicle_id=sc.vehicle_id,
+            partner_id=sc.partner_id,
+            actor=actor,
+            action_id=cmd.action_id,
+        )
     )
     if old:
         if old.command_hash != fingerprint:
             raise HTTPException(409, "Action identifier reused")
         return service_view(old)
-    prev = max(
-        (r for r in rows if r.record_key == cmd.record_key),
-        key=lambda r: r.revision,
-        default=None,
-    )
-    if (prev.revision if prev else 0) != cmd.expected_revision:
+
+    from app.services.programme_service_validation import validation
+
+    head = validation(db, sc, cmd)
+    if head is None:
+        raise HTTPException(404, "Current vehicle assignment required")
+    if head["revision"] != cmd.expected_revision:
         raise HTTPException(409, "Service revision changed")
     if cmd.service_type == "odometer_observation" and cmd.odometer_km is None:
         raise HTTPException(422, "An odometer observation requires a reading")
-    if cmd.serviced_on > today or (cmd.is_void and not prev):
+    if cmd.serviced_on > today or (cmd.is_void and not head["previous_id"]):
         raise HTTPException(422, "Invalid service date or void")
-    if not cmd.is_void and cmd.odometer_km is not None:
-        for other in effective_services(rows):
-            if other.odometer_km is None or other.record_key == cmd.record_key:
-                continue
-            days = (cmd.serviced_on - other.serviced_on).days
-            delta = cmd.odometer_km - other.odometer_km
-            if (
-                days * delta < 0
-                or (days == 0 and delta < 0)
-                or abs(delta) > 500 * (abs(days) + 1)
-            ):
-                raise HTTPException(422, "Inconsistent physical odometer")
+    if not cmd.is_void and not head["mileage_valid"]:
+        raise HTTPException(422, "Inconsistent physical odometer")
     row = ServiceRecord(
         vehicle_id=sc.vehicle_id,
         partner_id=sc.partner_id,
         actor=actor,
         revision=cmd.expected_revision + 1,
-        previous_id=prev.id if prev else None,
+        previous_id=head["previous_id"],
         command_hash=fingerprint,
         **cmd.model_dump(exclude={"asset_id", "expected_revision"}),
     )
     db.add(row)
-    db.flush()
+    from sqlalchemy.exc import IntegrityError
+
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        raise HTTPException(
+            409, "Service record revision or action identifier already used"
+        ) from exc
     return service_view(row)
 
 
@@ -124,7 +124,7 @@ def meter_command(db, sc, cmd):
     return dict(id=row.id, revision=row.revision)
 
 
-def credit_state(db, sc, case_id, now):
+def credit_state(db, sc, case_id):
     rows = list(
         db.scalars(
             owned(Entry, sc)
@@ -135,15 +135,15 @@ def credit_state(db, sc, case_id, now):
     if not rows:
         raise HTTPException(404, "Credit case unavailable")
     last = rows[-1].payload
-    snapshot = totals(db, sc, rows[-1].day, now)[0]
-    from app.models.programmes import ProgrammeTrip
-
-    pending = db.scalar(owned(ProgrammeTrip, sc).filter_by(pending=True).limit(1))
+    snapshot = totals(db, sc, rows[-1].day)[0]
+    pending = snapshot["pending_trips"]
     valid = snapshot["evidence_digest"] == last["digest"]
     return dict(
         **last,
         case_id=case_id,
-        current_state="pending_evidence"
+        current_state="coverage_unknown"
+        if pending is None
+        else "pending_evidence"
         if pending
         else last["state"]
         if valid
@@ -154,7 +154,7 @@ def credit_state(db, sc, case_id, now):
     )
 
 
-def credit(db, sc, actor, cmd, now, *, admin=False):
+def credit(db, sc, actor, cmd, *, admin=False):
     if cmd.transition in {"issue", "sell"}:
         raise HTTPException(
             403, "External programme verification and registry execution unavailable"
@@ -185,7 +185,7 @@ def credit(db, sc, actor, cmd, now, *, admin=False):
     revision = prev.payload["revision"] if prev else 0
     if revision != cmd.expected_revision or prev and prev.day != cmd.month:
         raise HTTPException(409, "Credit revision or month changed")
-    carbon, _ = totals(db, sc, cmd.month, now)
+    carbon, _ = totals(db, sc, cmd.month)
     prior = prev.payload["state"] if prev else None
     if prev and prev.payload["digest"] != carbon["evidence_digest"]:
         prior = "evidence_changed"
@@ -198,7 +198,7 @@ def credit(db, sc, actor, cmd, now, *, admin=False):
     if prior not in allowed[cmd.transition]:
         raise HTTPException(409, "Credit case transition unavailable")
     if cmd.transition in {"submit", "review"} and (
-        carbon["eligible_trips"] == 0 or carbon["pending_trips"]
+        carbon["eligible_trips"] == 0 or carbon["pending_trips"] != 0
     ):
         raise HTTPException(409, "Reconciled trip evidence required")
     state = {

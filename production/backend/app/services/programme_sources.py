@@ -20,10 +20,9 @@ def queries(pg):
         AND actual.vehicle_id=frozen.vehicle_id AND actual.driver_id=frozen.driver_id """
     where = " WHERE p.job_id=:job AND p.partner_id=:tenant "
     interval = """(frozen.enrolled_from IS NOT NULL AND frozen.enrolled_from<=actual.started_at AND
-              ((actual.started_at>=frozen.original_start AND actual.ended_at<=frozen.original_end) OR EXISTS(
-                SELECT 1 FROM finance_assets a WHERE a.id=frozen.asset_id AND a.partner_id=frozen.partner_id AND a.enrollment_active
-                AND a.operational_vehicle_id=frozen.vehicle_id AND a.operational_driver_id=frozen.driver_id AND a.enrolled_at=frozen.enrolled_from
-                AND coalesce((SELECT epoch FROM finance_planner_assignment_epochs e WHERE e.subject_kind='finance_assets' AND e.subject_id=a.id),0)=frozen.asset_epoch)))"""
+        coalesce((SELECT i.verified AND i.started_at=actual.started_at AND i.ended_at=actual.ended_at
+            FROM programme_interval_revisions i WHERE i.job_id=frozen.job_id ORDER BY i.revision DESC LIMIT 1),
+            actual.started_at=frozen.original_start AND actual.ended_at=frozen.original_end))"""
     result = {
         "identity": f"""SELECT t.user_id,t.driver_id,t.vehicle_id,t.started_at,t.ended_at,t.status,f.timezone,
             {interval} interval_verified,
