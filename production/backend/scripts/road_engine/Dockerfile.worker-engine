@@ -1,0 +1,13 @@
+# syntax=docker/dockerfile:1
+# Build context: production/backend, after OFFLINE qualification and source hashing.
+# No route server, ports, shell startup hook, cloud credentials or runtime downloads.
+FROM ghcr.io/valhalla/valhalla@sha256:09474155aa81dbda1b6bfa7bd32917040dcdf5c7a9a9a6322915fe4703ae19c2
+WORKDIR /opt/road-worker
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+COPY app/road_engine /opt/road-worker/app/road_engine
+# The distributor supplies this immutable, reviewed qualification directory.
+# Task7 must validate manifest/source/config hashes and materialize config paths
+# before initializing NativeEngine in a killable, bounded worker process.
+COPY road-engine-release/ /opt/road-worker/data/
+USER 65532:65532
+# Task7 owns worker orchestration. There is deliberately no CMD or listener.
