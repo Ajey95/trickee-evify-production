@@ -293,3 +293,13 @@ def sqlite_programme_sources(metadata, conn, **kwargs):
         from app.services.programme_interval_history import install_intervals
 
         install_intervals(conn)
+    if (
+        required <= existing
+        and "programme_interval_revisions" in existing
+        and not conn.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='programme_guard_original_clock'"
+        ).scalar()
+    ):
+        from app.services.programme_interval_clock import install_clock_guard
+
+        install_clock_guard(conn)
