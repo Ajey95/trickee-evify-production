@@ -39,9 +39,10 @@ describe('VRTrickee Android release identity', () => {
     expect(rootGradle).toContain('targetSdkVersion = 36');
   });
 
-  test('orders vector icon font copying before release lint model generation', () => {
+  test('orders vector icon font copying before lint models and analysis', () => {
+    expect(appGradle).toContain('it.name.startsWith("lint")');
     expect(appGradle).toContain(
-      'tasks.matching { it.name.startsWith("generate") && it.name.endsWith("LintVitalReportModel") }.configureEach',
+      'it.name.startsWith("generate") && it.name.contains("Lint")',
     );
     expect(appGradle).toContain(
       'dependsOn(tasks.named("copyReactNativeVectorIconFonts"))',

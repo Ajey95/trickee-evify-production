@@ -35,7 +35,9 @@ const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({navigation}) => {
       routeIntel: 'RouteIntel',
       pastTrips: 'PastTrips',
       dailyImpact: 'DailyImpact',
-        earnings: 'Earnings',
+      earnings: 'Earnings',
+      workPlan: 'WorkPlan',
+      programmes: 'Programmes',
     };
     const route = routeByMenu[screen];
     if (route) {

@@ -62,7 +62,9 @@ function previousDay(day: string, count: number) {
   d.setUTCDate(d.getUTCDate() - count);
   return d.toISOString().slice(0, 10);
 }
-export default function EarningsScreen() {
+export default function EarningsScreen({
+  navigation,
+}: {navigation?: {navigate: (route: 'WorkPlan' | 'Programmes') => void}} = {}) {
   const {user, token, sessionKey, isCurrentSession, restore} = useAuth();
   const userId = user?.id;
   const [assets, setAssets] = useState<DriverFinanceAsset[]>([]),
@@ -309,6 +311,18 @@ export default function EarningsScreen() {
             }}
           />
         }>
+        {user?.role === 'driver' && navigation && (
+          <View style={s.card}>
+            <EarningsButton
+              label="Work plan"
+              onPress={() => navigation.navigate('WorkPlan')}
+            />
+            <EarningsButton
+              label="Programmes"
+              onPress={() => navigation.navigate('Programmes')}
+            />
+          </View>
+        )}
         {error ? (
           <Text accessibilityRole="alert" style={s.error}>
             {error}

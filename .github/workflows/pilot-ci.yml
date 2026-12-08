@@ -101,11 +101,51 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Test frontend and route contracts
+        run: |
+          npm test
+          npm run test:contracts
+          npm run test:public-pages
+          npx --no-install tsc --noEmit
+
       - name: Lint frontend
         run: npm run lint
 
       - name: Build frontend
         run: npm run build
+
+      - name: Exercise isolated product journeys
+        env:
+          PRODUCT_TEST_URL: http://127.0.0.1:3149
+        run: |
+          python -m pip install playwright==1.59.0
+          python -m playwright install --with-deps chromium
+          npm start -- --hostname 127.0.0.1 --port 3149 >/tmp/product-next.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..60}; do
+            if curl --fail --silent "$PRODUCT_TEST_URL/work-plan" >/dev/null; then break; fi
+            sleep 1
+          done
+          python tests/product-browser.test.py
+
+  mobile:
+    name: Driver mobile types and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: production/trickee-driver-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: production/trickee-driver-mobile/package-lock.json
+      - run: npm ci
+      - run: npx --no-install tsc --noEmit
+      - run: npm test -- --runInBand
+      - run: npm run test:dependencies
 
   secret-safety:
     name: Secret and env safety
