@@ -1,0 +1,1222 @@
+{
+  "run_id": "20261208T100442Z-8976fe6a",
+  "synthetic_only": true,
+  "service_url": "https://trickee-ev-supervisor-demo-pylmkxap6a-el.a.run.app",
+  "image_revision": "8f2c91ec4080cd378c1c77f0387241a4c4a7b7c2",
+  "generated_at_utc": "2026-12-08T10:08:14.073881Z",
+  "first_health_client_ms": 106.632,
+  "cold_start_proven": false,
+  "health": {
+    "status": "ok",
+    "model": "V4.1",
+    "model_ready": true,
+    "model_authorization_configured": true,
+    "seq_len": 20,
+    "feature_count": 20,
+    "delta_soc_input": false,
+    "redis_configured": false,
+    "live_state_redis_enabled": false,
+    "version": "1.0.0"
+  },
+  "vehicles": 50,
+  "scenario_counts": {
+    "healthy": 18,
+    "low_soc": 4,
+    "charging": 4,
+    "can_loss": 4,
+    "stale_bms": 4,
+    "gps_loss": 4,
+    "bms_fault": 4,
+    "missing_optional": 4,
+    "invalid_core": 4
+  },
+  "workload": "closed-loop clients, 50ms think time; 1x30s, 4x120s, 8x30s; 5s simulated sensors with actual HTTP ingest/inference/GPS",
+  "targets": {
+    "p90_ms": 100,
+    "p95_ms": 200,
+    "issuance_deadline_ms": 200
+  },
+  "phases": {
+    "concurrency_1": {
+      "charging": {
+        "server": {
+          "samples": 37,
+          "p50_ms": 74.985,
+          "p90_ms": 135.404,
+          "p95_ms": 151.282,
+          "max_ms": 237.376
+        },
+        "client": {
+          "samples": 37,
+          "p50_ms": 94.639,
+          "p90_ms": 194.887,
+          "p95_ms": 224.841,
+          "max_ms": 306.478
+        },
+        "statuses": {
+          "503": 1,
+          "200": 36
+        },
+        "modes": {
+          "no_decision": 1,
+          "estimated": 1,
+          "unavailable": 27,
+          "verified": 8
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "live": {
+        "server": {
+          "samples": 37,
+          "p50_ms": 77.459,
+          "p90_ms": 162.71,
+          "p95_ms": 173.092,
+          "max_ms": 1226.321
+        },
+        "client": {
+          "samples": 37,
+          "p50_ms": 99.393,
+          "p90_ms": 227.127,
+          "p95_ms": 1022.408,
+          "max_ms": 1239.265
+        },
+        "statuses": {
+          "200": 36,
+          "503": 1
+        },
+        "modes": {
+          "unavailable": 32,
+          "verified": 4,
+          "no_decision": 1
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "route": {
+        "server": {
+          "samples": 37,
+          "p50_ms": 60.966,
+          "p90_ms": 130.454,
+          "p95_ms": 135.504,
+          "max_ms": 135.675
+        },
+        "client": {
+          "samples": 37,
+          "p50_ms": 87.072,
+          "p90_ms": 193.344,
+          "p95_ms": 203.205,
+          "max_ms": 208.193
+        },
+        "statuses": {
+          "200": 37
+        },
+        "modes": {
+          "unavailable": 33,
+          "verified": 4
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "status": {
+        "server": {
+          "samples": 38,
+          "p50_ms": 57.402,
+          "p90_ms": 129.868,
+          "p95_ms": 133.358,
+          "max_ms": 136.755
+        },
+        "client": {
+          "samples": 38,
+          "p50_ms": 91.745,
+          "p90_ms": 197.698,
+          "p95_ms": 1445.675,
+          "max_ms": 1678.446
+        },
+        "statuses": {
+          "200": 38
+        },
+        "modes": {
+          "unavailable": 29,
+          "verified": 9
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    },
+    "concurrency_4": {
+      "charging": {
+        "server": {
+          "samples": 572,
+          "p50_ms": 85.227,
+          "p90_ms": 144.694,
+          "p95_ms": 176.873,
+          "max_ms": 1800.74
+        },
+        "client": {
+          "samples": 572,
+          "p50_ms": 108.568,
+          "p90_ms": 215.308,
+          "p95_ms": 304.341,
+          "max_ms": 1813.842
+        },
+        "statuses": {
+          "200": 548,
+          "503": 24
+        },
+        "modes": {
+          "unavailable": 408,
+          "no_decision": 24,
+          "estimated": 1,
+          "verified": 139
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "live": {
+        "server": {
+          "samples": 573,
+          "p50_ms": 85.149,
+          "p90_ms": 149.995,
+          "p95_ms": 166.987,
+          "max_ms": 1805.331
+        },
+        "client": {
+          "samples": 573,
+          "p50_ms": 109.87,
+          "p90_ms": 211.819,
+          "p95_ms": 274.786,
+          "max_ms": 1825.731
+        },
+        "statuses": {
+          "200": 558,
+          "503": 15
+        },
+        "modes": {
+          "unavailable": 485,
+          "verified": 70,
+          "no_decision": 15,
+          "estimated": 3
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "route": {
+        "server": {
+          "samples": 599,
+          "p50_ms": 77.618,
+          "p90_ms": 144.115,
+          "p95_ms": 159.89,
+          "max_ms": 1808.445
+        },
+        "client": {
+          "samples": 599,
+          "p50_ms": 102.715,
+          "p90_ms": 206.161,
+          "p95_ms": 233.717,
+          "max_ms": 1830.459
+        },
+        "statuses": {
+          "200": 591,
+          "503": 8
+        },
+        "modes": {
+          "unavailable": 517,
+          "verified": 70,
+          "no_decision": 8,
+          "estimated": 4
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "status": {
+        "server": {
+          "samples": 595,
+          "p50_ms": 76.039,
+          "p90_ms": 144.242,
+          "p95_ms": 162.38,
+          "max_ms": 1498.509
+        },
+        "client": {
+          "samples": 595,
+          "p50_ms": 102.447,
+          "p90_ms": 209.826,
+          "p95_ms": 232.038,
+          "max_ms": 1820.665
+        },
+        "statuses": {
+          "200": 588,
+          "503": 7
+        },
+        "modes": {
+          "unavailable": 445,
+          "verified": 143,
+          "no_decision": 7
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    },
+    "concurrency_8": {
+      "charging": {
+        "server": {
+          "samples": 257,
+          "p50_ms": 59.921,
+          "p90_ms": 126.773,
+          "p95_ms": 141.357,
+          "max_ms": 1246.862
+        },
+        "client": {
+          "samples": 257,
+          "p50_ms": 83.952,
+          "p90_ms": 177.226,
+          "p95_ms": 223.186,
+          "max_ms": 18282.358
+        },
+        "statuses": {
+          "503": 104,
+          "200": 153
+        },
+        "modes": {
+          "no_decision": 104,
+          "unavailable": 99,
+          "verified": 54
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "live": {
+        "server": {
+          "samples": 312,
+          "p50_ms": 59.45,
+          "p90_ms": 135.583,
+          "p95_ms": 147.236,
+          "max_ms": 1621.82
+        },
+        "client": {
+          "samples": 313,
+          "p50_ms": 82.473,
+          "p90_ms": 176.288,
+          "p95_ms": 211.124,
+          "max_ms": 10377.621
+        },
+        "statuses": {
+          "503": 117,
+          "200": 195,
+          "0": 1
+        },
+        "modes": {
+          "no_decision": 117,
+          "unavailable": 163,
+          "verified": 32,
+          "transport_error": 1
+        },
+        "transport_errors": 1,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "route": {
+        "server": {
+          "samples": 377,
+          "p50_ms": 57.601,
+          "p90_ms": 126.274,
+          "p95_ms": 146.056,
+          "max_ms": 1601.299
+        },
+        "client": {
+          "samples": 377,
+          "p50_ms": 78.148,
+          "p90_ms": 178.778,
+          "p95_ms": 206.217,
+          "max_ms": 1616.326
+        },
+        "statuses": {
+          "503": 143,
+          "200": 234
+        },
+        "modes": {
+          "no_decision": 143,
+          "unavailable": 196,
+          "estimated": 4,
+          "verified": 34
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "status": {
+        "server": {
+          "samples": 352,
+          "p50_ms": 47.398,
+          "p90_ms": 124.259,
+          "p95_ms": 145.851,
+          "max_ms": 1599.974
+        },
+        "client": {
+          "samples": 352,
+          "p50_ms": 71.296,
+          "p90_ms": 178.423,
+          "p95_ms": 208.071,
+          "max_ms": 7706.578
+        },
+        "statuses": {
+          "200": 221,
+          "503": 131
+        },
+        "modes": {
+          "unavailable": 156,
+          "no_decision": 131,
+          "verified": 65
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    }
+  },
+  "scenarios": {
+    "bms_fault": {
+      "live": {
+        "server": {
+          "samples": 144,
+          "p50_ms": 80.414,
+          "p90_ms": 143.197,
+          "p95_ms": 163.789,
+          "max_ms": 1420.834
+        },
+        "client": {
+          "samples": 144,
+          "p50_ms": 105.212,
+          "p90_ms": 191.677,
+          "p95_ms": 217.897,
+          "max_ms": 1433.659
+        },
+        "statuses": {
+          "200": 123,
+          "503": 21
+        },
+        "modes": {
+          "unavailable": 123,
+          "no_decision": 21
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "route": {
+        "server": {
+          "samples": 165,
+          "p50_ms": 66.012,
+          "p90_ms": 139.873,
+          "p95_ms": 153.927,
+          "max_ms": 1808.445
+        },
+        "client": {
+          "samples": 165,
+          "p50_ms": 91.155,
+          "p90_ms": 197.128,
+          "p95_ms": 228.49,
+          "max_ms": 1829.663
+        },
+        "statuses": {
+          "200": 143,
+          "503": 22
+        },
+        "modes": {
+          "unavailable": 143,
+          "no_decision": 22
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    },
+    "can_loss": {
+      "charging": {
+        "server": {
+          "samples": 142,
+          "p50_ms": 82.109,
+          "p90_ms": 143.033,
+          "p95_ms": 177.15,
+          "max_ms": 976.115
+        },
+        "client": {
+          "samples": 142,
+          "p50_ms": 105.446,
+          "p90_ms": 215.308,
+          "p95_ms": 304.341,
+          "max_ms": 1526.843
+        },
+        "statuses": {
+          "200": 122,
+          "503": 20
+        },
+        "modes": {
+          "estimated": 2,
+          "unavailable": 104,
+          "no_decision": 20,
+          "verified": 16
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "status": {
+        "server": {
+          "samples": 153,
+          "p50_ms": 65.953,
+          "p90_ms": 136.454,
+          "p95_ms": 164.31,
+          "max_ms": 267.292
+        },
+        "client": {
+          "samples": 153,
+          "p50_ms": 96.204,
+          "p90_ms": 199.498,
+          "p95_ms": 228.076,
+          "max_ms": 1336.035
+        },
+        "statuses": {
+          "200": 132,
+          "503": 21
+        },
+        "modes": {
+          "unavailable": 115,
+          "no_decision": 21,
+          "verified": 17
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    },
+    "charging": {
+      "live": {
+        "server": {
+          "samples": 144,
+          "p50_ms": 78.54,
+          "p90_ms": 146.122,
+          "p95_ms": 165.211,
+          "max_ms": 995.229
+        },
+        "client": {
+          "samples": 144,
+          "p50_ms": 106.466,
+          "p90_ms": 209.724,
+          "p95_ms": 243.526,
+          "max_ms": 1263.076
+        },
+        "statuses": {
+          "200": 130,
+          "503": 14
+        },
+        "modes": {
+          "unavailable": 130,
+          "no_decision": 14
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "route": {
+        "server": {
+          "samples": 165,
+          "p50_ms": 72.717,
+          "p90_ms": 136.979,
+          "p95_ms": 165.518,
+          "max_ms": 981.43
+        },
+        "client": {
+          "samples": 165,
+          "p50_ms": 96.325,
+          "p90_ms": 197.969,
+          "p95_ms": 233.717,
+          "max_ms": 1425.89
+        },
+        "statuses": {
+          "200": 142,
+          "503": 23
+        },
+        "modes": {
+          "unavailable": 142,
+          "no_decision": 23
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    },
+    "gps_loss": {
+      "charging": {
+        "server": {
+          "samples": 136,
+          "p50_ms": 83.547,
+          "p90_ms": 143.693,
+          "p95_ms": 160.03,
+          "max_ms": 1800.74
+        },
+        "client": {
+          "samples": 136,
+          "p50_ms": 107.166,
+          "p90_ms": 216.203,
+          "p95_ms": 311.735,
+          "max_ms": 1813.842
+        },
+        "statuses": {
+          "200": 122,
+          "503": 14
+        },
+        "modes": {
+          "verified": 38,
+          "unavailable": 84,
+          "no_decision": 14
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "status": {
+        "server": {
+          "samples": 161,
+          "p50_ms": 66.41,
+          "p90_ms": 138.311,
+          "p95_ms": 147.469,
+          "max_ms": 1215.64
+        },
+        "client": {
+          "samples": 161,
+          "p50_ms": 91.167,
+          "p90_ms": 201.352,
+          "p95_ms": 229.259,
+          "max_ms": 1820.665
+        },
+        "statuses": {
+          "200": 137,
+          "503": 24
+        },
+        "modes": {
+          "unavailable": 92,
+          "verified": 45,
+          "no_decision": 24
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    },
+    "healthy": {
+      "charging": {
+        "server": {
+          "samples": 311,
+          "p50_ms": 78.962,
+          "p90_ms": 138.793,
+          "p95_ms": 157.266,
+          "max_ms": 1617.396
+        },
+        "client": {
+          "samples": 311,
+          "p50_ms": 100.654,
+          "p90_ms": 196.726,
+          "p95_ms": 224.841,
+          "max_ms": 18282.358
+        },
+        "statuses": {
+          "503": 47,
+          "200": 264
+        },
+        "modes": {
+          "no_decision": 47,
+          "unavailable": 162,
+          "verified": 102
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "live": {
+        "server": {
+          "samples": 332,
+          "p50_ms": 83.663,
+          "p90_ms": 146.845,
+          "p95_ms": 169.393,
+          "max_ms": 1805.331
+        },
+        "client": {
+          "samples": 332,
+          "p50_ms": 107.267,
+          "p90_ms": 216.92,
+          "p95_ms": 331.339,
+          "max_ms": 1825.731
+        },
+        "statuses": {
+          "200": 275,
+          "503": 57
+        },
+        "modes": {
+          "unavailable": 169,
+          "verified": 106,
+          "no_decision": 57
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "route": {
+        "server": {
+          "samples": 365,
+          "p50_ms": 72.431,
+          "p90_ms": 138.908,
+          "p95_ms": 152.088,
+          "max_ms": 1601.299
+        },
+        "client": {
+          "samples": 365,
+          "p50_ms": 100.254,
+          "p90_ms": 205.28,
+          "p95_ms": 227.742,
+          "max_ms": 1616.326
+        },
+        "statuses": {
+          "200": 313,
+          "503": 52
+        },
+        "modes": {
+          "unavailable": 205,
+          "verified": 108,
+          "no_decision": 52
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "status": {
+        "server": {
+          "samples": 356,
+          "p50_ms": 69.587,
+          "p90_ms": 140.898,
+          "p95_ms": 162.82,
+          "max_ms": 1599.974
+        },
+        "client": {
+          "samples": 356,
+          "p50_ms": 94.479,
+          "p90_ms": 206.503,
+          "p95_ms": 237.501,
+          "max_ms": 7706.578
+        },
+        "statuses": {
+          "200": 306,
+          "503": 50
+        },
+        "modes": {
+          "unavailable": 200,
+          "verified": 106,
+          "no_decision": 50
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    },
+    "invalid_core": {
+      "live": {
+        "server": {
+          "samples": 150,
+          "p50_ms": 47.715,
+          "p90_ms": 129.214,
+          "p95_ms": 138.645,
+          "max_ms": 1226.321
+        },
+        "client": {
+          "samples": 151,
+          "p50_ms": 76.194,
+          "p90_ms": 186.577,
+          "p95_ms": 205.713,
+          "max_ms": 10377.621
+        },
+        "statuses": {
+          "200": 129,
+          "503": 21,
+          "0": 1
+        },
+        "modes": {
+          "unavailable": 129,
+          "no_decision": 21,
+          "transport_error": 1
+        },
+        "transport_errors": 1,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "route": {
+        "server": {
+          "samples": 159,
+          "p50_ms": 59.783,
+          "p90_ms": 140.09,
+          "p95_ms": 155.628,
+          "max_ms": 1800.786
+        },
+        "client": {
+          "samples": 159,
+          "p50_ms": 82.882,
+          "p90_ms": 194.503,
+          "p95_ms": 214.775,
+          "max_ms": 1830.459
+        },
+        "statuses": {
+          "200": 128,
+          "503": 31
+        },
+        "modes": {
+          "unavailable": 128,
+          "no_decision": 31
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    },
+    "low_soc": {
+      "charging": {
+        "server": {
+          "samples": 135,
+          "p50_ms": 76.819,
+          "p90_ms": 139.944,
+          "p95_ms": 158.832,
+          "max_ms": 1282.297
+        },
+        "client": {
+          "samples": 135,
+          "p50_ms": 106.058,
+          "p90_ms": 204.498,
+          "p95_ms": 232.499,
+          "max_ms": 1772.059
+        },
+        "statuses": {
+          "200": 120,
+          "503": 15
+        },
+        "modes": {
+          "verified": 45,
+          "unavailable": 75,
+          "no_decision": 15
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "status": {
+        "server": {
+          "samples": 161,
+          "p50_ms": 70.177,
+          "p90_ms": 141.452,
+          "p95_ms": 150.586,
+          "max_ms": 1498.509
+        },
+        "client": {
+          "samples": 161,
+          "p50_ms": 96.469,
+          "p90_ms": 195.565,
+          "p95_ms": 217.828,
+          "max_ms": 1512.295
+        },
+        "statuses": {
+          "200": 142,
+          "503": 19
+        },
+        "modes": {
+          "unavailable": 93,
+          "verified": 49,
+          "no_decision": 19
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    },
+    "missing_optional": {
+      "charging": {
+        "server": {
+          "samples": 142,
+          "p50_ms": 73.356,
+          "p90_ms": 139.294,
+          "p95_ms": 198.247,
+          "max_ms": 1246.862
+        },
+        "client": {
+          "samples": 142,
+          "p50_ms": 95.751,
+          "p90_ms": 216.435,
+          "p95_ms": 309.409,
+          "max_ms": 1296.109
+        },
+        "statuses": {
+          "200": 109,
+          "503": 33
+        },
+        "modes": {
+          "unavailable": 109,
+          "no_decision": 33
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "status": {
+        "server": {
+          "samples": 154,
+          "p50_ms": 67.199,
+          "p90_ms": 135.601,
+          "p95_ms": 143.165,
+          "max_ms": 287.4
+        },
+        "client": {
+          "samples": 154,
+          "p50_ms": 93.889,
+          "p90_ms": 195.527,
+          "p95_ms": 225.704,
+          "max_ms": 1678.446
+        },
+        "statuses": {
+          "200": 130,
+          "503": 24
+        },
+        "modes": {
+          "unavailable": 130,
+          "no_decision": 24
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    },
+    "stale_bms": {
+      "live": {
+        "server": {
+          "samples": 152,
+          "p50_ms": 83.925,
+          "p90_ms": 150.065,
+          "p95_ms": 185.104,
+          "max_ms": 1621.82
+        },
+        "client": {
+          "samples": 152,
+          "p50_ms": 109.615,
+          "p90_ms": 208.739,
+          "p95_ms": 254.402,
+          "max_ms": 1633.921
+        },
+        "statuses": {
+          "200": 132,
+          "503": 20
+        },
+        "modes": {
+          "unavailable": 129,
+          "no_decision": 20,
+          "estimated": 3
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      },
+      "route": {
+        "server": {
+          "samples": 159,
+          "p50_ms": 74.854,
+          "p90_ms": 140.344,
+          "p95_ms": 151.274,
+          "max_ms": 1028.703
+        },
+        "client": {
+          "samples": 159,
+          "p50_ms": 97.975,
+          "p90_ms": 192.651,
+          "p95_ms": 219.705,
+          "max_ms": 1356.92
+        },
+        "statuses": {
+          "200": 136,
+          "503": 23
+        },
+        "modes": {
+          "unavailable": 128,
+          "estimated": 8,
+          "no_decision": 23
+        },
+        "transport_errors": 0,
+        "unsafe_approvals": 0,
+        "within_latency_targets": false
+      }
+    }
+  },
+  "auxiliary": {
+    "gps": {
+      "server": {
+        "samples": 0,
+        "p50_ms": null,
+        "p90_ms": null,
+        "p95_ms": null,
+        "max_ms": null
+      },
+      "client": {
+        "samples": 1278,
+        "p50_ms": 119.746,
+        "p90_ms": 139.551,
+        "p95_ms": 153.031,
+        "max_ms": 324.594
+      },
+      "statuses": {
+        "200": 1278
+      },
+      "modes": {
+        "no_decision": 1278
+      },
+      "transport_errors": 0,
+      "unsafe_approvals": 0,
+      "within_latency_targets": false
+    },
+    "inference": {
+      "server": {
+        "samples": 0,
+        "p50_ms": null,
+        "p90_ms": null,
+        "p95_ms": null,
+        "max_ms": null
+      },
+      "client": {
+        "samples": 1350,
+        "p50_ms": 112.203,
+        "p90_ms": 156.34,
+        "p95_ms": 167.73,
+        "max_ms": 624.703
+      },
+      "statuses": {
+        "200": 1350
+      },
+      "modes": {
+        "verified": 730,
+        "unavailable": 510,
+        "fault": 108,
+        "estimated": 2
+      },
+      "transport_errors": 0,
+      "unsafe_approvals": 0,
+      "within_latency_targets": false
+    },
+    "initial_ingest": {
+      "server": {
+        "samples": 0,
+        "p50_ms": null,
+        "p90_ms": null,
+        "p95_ms": null,
+        "max_ms": null
+      },
+      "client": {
+        "samples": 4,
+        "p50_ms": 2112.389,
+        "p90_ms": 2278.413,
+        "p95_ms": 2278.413,
+        "max_ms": 2278.413
+      },
+      "statuses": {
+        "200": 4
+      },
+      "modes": {
+        "no_decision": 4
+      },
+      "transport_errors": 0,
+      "unsafe_approvals": 0,
+      "within_latency_targets": false
+    },
+    "invalid_core_ingest": {
+      "server": {
+        "samples": 0,
+        "p50_ms": null,
+        "p90_ms": null,
+        "p95_ms": null,
+        "max_ms": null
+      },
+      "client": {
+        "samples": 108,
+        "p50_ms": 35.152,
+        "p90_ms": 45.622,
+        "p95_ms": 47.808,
+        "max_ms": 78.636
+      },
+      "statuses": {
+        "422": 108
+      },
+      "modes": {
+        "no_decision": 108
+      },
+      "transport_errors": 0,
+      "unsafe_approvals": 0,
+      "within_latency_targets": false
+    },
+    "metrics": {
+      "server": {
+        "samples": 0,
+        "p50_ms": null,
+        "p90_ms": null,
+        "p95_ms": null,
+        "max_ms": null
+      },
+      "client": {
+        "samples": 1,
+        "p50_ms": 35.267,
+        "p90_ms": 35.267,
+        "p95_ms": 35.267,
+        "max_ms": 35.267
+      },
+      "statuses": {
+        "200": 1
+      },
+      "modes": {
+        "no_decision": 1
+      },
+      "transport_errors": 0,
+      "unsafe_approvals": 0,
+      "within_latency_targets": false
+    },
+    "telemetry": {
+      "server": {
+        "samples": 0,
+        "p50_ms": null,
+        "p90_ms": null,
+        "p95_ms": null,
+        "max_ms": null
+      },
+      "client": {
+        "samples": 27,
+        "p50_ms": 1238.283,
+        "p90_ms": 1725.355,
+        "p95_ms": 1785.081,
+        "max_ms": 1814.064
+      },
+      "statuses": {
+        "200": 27
+      },
+      "modes": {
+        "no_decision": 27
+      },
+      "transport_errors": 0,
+      "unsafe_approvals": 0,
+      "within_latency_targets": false
+    }
+  },
+  "unsafe_approvals": 0,
+  "inference_outcomes": {
+    "complete": 730,
+    "input_or_output_ineligible": 620
+  },
+  "mode_counts": {
+    "unavailable": 2590,
+    "no_decision": 551,
+    "estimated": 13,
+    "verified": 632,
+    "transport_error": 1
+  },
+  "required_mode_coverage": {
+    "verified": 632,
+    "estimated": 13,
+    "unavailable": 2590,
+    "fault": 0
+  },
+  "background_errors": [],
+  "terminal_errors": [],
+  "mixed_workload_integrity": {
+    "passed": true,
+    "unexpected_statuses": {}
+  },
+  "single_replica_metrics_snapshot": {
+    "scope": "process_local_rolling_4096",
+    "percentile_method": "nearest_rank",
+    "capacity_rejections_total": 471,
+    "operations": {
+      "supervisor": {
+        "window_samples": 4096,
+        "total_samples": 4467,
+        "p90_ms": 21.26,
+        "p95_ms": 24.418,
+        "deadline_misses_total": 0,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": true
+      },
+      "decision_queue": {
+        "window_samples": 3242,
+        "total_samples": 3242,
+        "p90_ms": 23.472,
+        "p95_ms": 45.722,
+        "deadline_misses_total": 0,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": true
+      },
+      "decision_http": {
+        "window_samples": 3242,
+        "total_samples": 3242,
+        "p90_ms": 144.242,
+        "p95_ms": 164.151,
+        "deadline_misses_total": 80,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": false
+      },
+      "route": {
+        "window_samples": 3205,
+        "total_samples": 3205,
+        "p90_ms": 15.758,
+        "p95_ms": 18.93,
+        "deadline_misses_total": 0,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": true
+      },
+      "charging": {
+        "window_samples": 1547,
+        "total_samples": 1547,
+        "p90_ms": 20.521,
+        "p95_ms": 23.232,
+        "deadline_misses_total": 0,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": true
+      },
+      "live": {
+        "window_samples": 789,
+        "total_samples": 789,
+        "p90_ms": 33.944,
+        "p95_ms": 37.197,
+        "deadline_misses_total": 0,
+        "target_p90_ms": 100.0,
+        "target_p95_ms": 200.0,
+        "within_targets": true
+      }
+    }
+  },
+  "strict_normal_load_passed": false,
+  "versions": {
+    "fastapi": "0.110.0",
+    "sqlalchemy": "2.0.29",
+    "torch": "2.2.2+cpu",
+    "scikit-learn": "1.6.1",
+    "httpx": "0.27.0"
+  },
+  "limitations": [
+    "synthetic five-second cadence is not V4.1 training validation",
+    "no verified road/charger provider context; approvals must remain withheld",
+    "IAM and signed JWT/DB authorization included; external Google/Supabase interactive sign-in excluded",
+    "Redis not configured; metrics snapshot is process-local",
+    "no physical vehicle, accuracy, WAN or sustained open-loop capacity qualification"
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "run_id": "20261208T100028Z-3a30e07e",
+  "synthetic_only": true,
+  "service_url": "https://trickee-ev-supervisor-demo-pylmkxap6a-el.a.run.app",
+  "image_revision": "8f2c91ec4080cd378c1c77f0387241a4c4a7b7c2",
+  "generated_at_utc": "2026-12-08T10:00:29.132611Z",
+  "first_health_client_ms": null,
+  "cold_start_proven": false,
+  "health": {},
+  "vehicles": 50,
+  "scenario_counts": {
+    "healthy": 18,
+    "low_soc": 4,
+    "charging": 4,
+    "can_loss": 4,
+    "stale_bms": 4,
+    "gps_loss": 4,
+    "bms_fault": 4,
+    "missing_optional": 4,
+    "invalid_core": 4
+  },
+  "workload": "closed-loop clients, 50ms think time; 1x30s, 4x120s, 8x30s; 5s simulated sensors with actual HTTP ingest/inference/GPS",
+  "targets": {
+    "p90_ms": 100,
+    "p95_ms": 200,
+    "issuance_deadline_ms": 200
+  },
+  "phases": {},
+  "scenarios": {},
+  "auxiliary": {},
+  "unsafe_approvals": 0,
+  "inference_outcomes": {},
+  "mode_counts": {},
+  "required_mode_coverage": {
+    "verified": 0,
+    "estimated": 0,
+    "unavailable": 0,
+    "fault": 0
+  },
+  "background_errors": [],
+  "terminal_errors": [
+    "HTTPStatusError"
+  ],
+  "mixed_workload_integrity": {
+    "passed": true,
+    "unexpected_statuses": {}
+  },
+  "single_replica_metrics_snapshot": null,
+  "strict_normal_load_passed": false,
+  "versions": {
+    "fastapi": "0.110.0",
+    "sqlalchemy": "2.0.29",
+    "torch": "2.2.2+cpu",
+    "scikit-learn": "1.6.1",
+    "httpx": "0.27.0"
+  },
+  "limitations": [
+    "synthetic five-second cadence is not V4.1 training validation",
+    "no verified road/charger provider context; approvals must remain withheld",
+    "IAM and signed JWT/DB authorization included; external Google/Supabase interactive sign-in excluded",
+    "Redis not configured; metrics snapshot is process-local",
+    "no physical vehicle, accuracy, WAN or sustained open-loop capacity qualification"
+  ]
+}

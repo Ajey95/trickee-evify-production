@@ -18,8 +18,8 @@
 - Count all failures and retain original latency targets.
 
 ## Tasks
-- [ ] Add red-first generator/isolation tests, implement deterministic scenario payloads and bootstrap.
-- [ ] Add finite authenticated cloud workload, report serialization and safe build context; run full backend tests.
-- [ ] Provision isolated DB/secrets/IAM, build image, qualify migration 0014 on fresh Postgres and deploy private service.
-- [ ] Run same-region mixed load job, collect results/logs and verify live service remained unchanged.
-- [ ] Independent review, address material findings, document deployed revisions, results and limitations, commit.
+- [x] Add red-first generator/isolation tests, implement deterministic scenario payloads and bootstrap.
+- [x] Add finite authenticated cloud workload, report serialization and safe build context; run full backend tests.
+- [x] Provision isolated DB/secrets/IAM, build image, qualify migration 0014 on fresh Postgres and deploy private service.
+- [x] Run same-region mixed load job, collect results/logs and verify live service remained unchanged.
+- [x] Independent review, address material findings, document deployed revisions, results and limitations, commit.
