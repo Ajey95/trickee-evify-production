@@ -8,6 +8,7 @@ import AIAssistantScreen from '../screens/detail/AIAssistantScreen';
 import RouteIntelScreen from '../screens/detail/RouteIntelScreen';
 import PastTripsScreen from '../screens/detail/PastTripsScreen';
 import DailyImpactScreen from '../screens/detail/DailyImpactScreen';
+import ProductScreen from '../screens/detail/ProductScreen';
 import EarningsScreen from '../screens/detail/EarningsScreen';
 
 export type RootStackParamList = {
@@ -20,6 +21,8 @@ export type RootStackParamList = {
   PastTrips: undefined;
   DailyImpact: undefined;
   Earnings: undefined;
+  WorkPlan: undefined;
+  Programmes: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -43,6 +46,8 @@ const AppNavigator: React.FC = () => {
         <Stack.Screen name="RouteIntel" component={RouteIntelScreen} />
         <Stack.Screen name="PastTrips" component={PastTripsScreen} />
         <Stack.Screen name="DailyImpact" component={DailyImpactScreen} />
+        <Stack.Screen name="WorkPlan" component={ProductScreen} />
+        <Stack.Screen name="Programmes" component={ProductScreen} />
         <Stack.Screen name="Earnings" component={EarningsScreen} />
       </Stack.Group>
     </Stack.Navigator>

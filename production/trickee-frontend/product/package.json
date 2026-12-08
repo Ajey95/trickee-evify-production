@@ -1,0 +1,13 @@
+{
+  "name": "@trickee/driver-product",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "*.ts",
+    "*.tsx"
+  ],
+  "peerDependencies": {
+    "react": ">=18.2 <20"
+  }
+}

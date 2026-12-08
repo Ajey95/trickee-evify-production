@@ -18,6 +18,8 @@ export const ROLE_ROUTES: RoleRoute[] = [
   { label: "Finance", href: "/finance", roles: ["finance_partner", "trickee_admin"] },
   { label: "Fleet Overview", href: "/fleet", roles: ["trickee_admin", "fleet_operator"] },
   { label: "Vehicle Forecasts", href: "/vehicle", activePrefix: "/vehicle", roles: ["trickee_admin", "fleet_operator"] },
+  { label: "Work plan", href: "/work-plan", roles: ["driver"] },
+  { label: "Programmes", href: "/programmes", roles: ["driver"] },
   { label: "My Profile", href: "/driver", roles: ["driver"] },
   { label: "Past Trips", href: "/trips", roles: ["driver", "trickee_admin", "fleet_operator"] },
   { label: "Live Map", href: "/map", roles: ["driver", "trickee_admin", "fleet_operator"] },
