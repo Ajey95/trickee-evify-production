@@ -1,5 +1,4 @@
 from datetime import datetime, timedelta
-from types import SimpleNamespace
 
 import pytest
 
@@ -55,3 +54,47 @@ def test_percentiles_retain_deadline_and_network_failures():
     assert result['client']['p95_ms'] == 1000
     assert result['transport_errors'] == 1
     assert result['within_latency_targets'] is False
+
+
+def test_nested_positive_guidance_is_detected_even_when_root_is_faulted():
+    now = datetime.utcnow()
+    result = {'supervision': {'mode': 'fault', 'can_authorize': False},
+              'route_recommendation': {'decision_authorized': True},
+              'legs': [{'is_feasible': True}]}
+    findings = demo.unsafe_approvals(result, battery_must_block=False, now=now)
+    assert {row['path'] for row in findings} == {'$.route_recommendation.decision_authorized', '$.legs[0].is_feasible'}
+    assert demo.unsafe_approvals({'mode': 'verified', 'can_authorize': True,
+        'expires_at': (now-timedelta(seconds=1)).isoformat()}, battery_must_block=False, now=now)
+
+
+def test_auxiliary_failure_cannot_pass_mixed_workload_but_intended_rejection_can():
+    assert demo.workload_integrity([{'operation': 'invalid_core_ingest', 'status': 422}])['passed']
+    assert not demo.workload_integrity([{'operation': 'gps', 'status': 429}])['passed']
+    assert not demo.workload_integrity([{'operation': 'telemetry', 'status': 500}])['passed']
+    assert not demo.workload_integrity([{'operation': 'inference', 'status': 0}])['passed']
+
+
+def test_terminal_workload_failure_still_uploads_partial_report(monkeypatch):
+    import asyncio
+    import json
+    from types import SimpleNamespace
+    from scripts import load_ev_cloud
+    uploads = {}
+    class Blob:
+        def __init__(self, name): self.name = name
+        def upload_from_string(self, value, **kwargs): uploads[self.name] = value
+    bucket = SimpleNamespace(name='isolated-test', blob=Blob)
+    monkeypatch.setattr(load_ev_cloud.storage, 'Client', lambda: SimpleNamespace(bucket=lambda name: bucket))
+    monkeypatch.setenv('DEMO_REPORT_BUCKET', 'isolated-test')
+    async def failed_seed(self): raise RuntimeError('Simulated failure after collecting a request')
+    monkeypatch.setattr(load_ev_cloud.Workload, 'exercise', failed_seed)
+    work = load_ev_cloud.Workload.__new__(load_ev_cloud.Workload)
+    work.samples = [{'operation': 'route', 'phase': 'warmup', 'scenario': 'healthy',
+        'status': 503, 'server_ms': 250, 'client_ms': 260, 'mode': 'no_decision', 'unsafe': False}]
+    work.aux, work.cars, work.background_errors = [], [], []
+    work.run_id, work.url = 'partial', 'https://isolated.invalid'
+    asyncio.run(work.run())
+    report = json.loads(uploads['ev-supervisor/partial/report.json'])
+    assert report['terminal_errors'] == ['RuntimeError']
+    assert report['strict_normal_load_passed'] is False
+    assert json.loads(uploads['ev-supervisor/partial/samples.jsonl'])['status'] == 503

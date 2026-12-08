@@ -13,7 +13,7 @@ function Invoke-Cloud([string[]]$Arguments) {
     if ($LASTEXITCODE -ne 0) { throw "gcloud failed: $($Arguments[0..1] -join ' ')" }
 }
 
-function Ensure-DemoSecret([string]$Name, [string]$Value) {
+function Ensure-DemoSecret([string]$Name, [string]$Value, [switch]$MatchValue) {
     & $gcloud secrets describe $Name --project $project --format='value(name)' 2>$null | Out-Null
     if ($LASTEXITCODE -ne 0) {
         $secretFile = New-TemporaryFile
@@ -24,7 +24,16 @@ function Ensure-DemoSecret([string]$Name, [string]$Value) {
     }
     $secret = & $gcloud secrets versions access latest --secret $Name --project $project
     if ($LASTEXITCODE -ne 0) { throw 'Could not read isolated demo secret' }
-    return ($secret -join "`n").Trim()
+    $stored = ($secret -join "`n").Trim()
+    if ($MatchValue -and $stored -ne $Value) {
+        $secretFile = New-TemporaryFile
+        try {
+            [IO.File]::WriteAllText($secretFile.FullName, $Value)
+            Invoke-Cloud @('secrets','versions','add',$Name,'--project',$project,"--data-file=$($secretFile.FullName)",'--quiet') | Out-Null
+        } finally { Remove-Item -LiteralPath $secretFile.FullName -Force }
+        return $Value
+    }
+    return $stored
 }
 
 function New-DemoPassword {
@@ -47,11 +56,12 @@ $bootstrapPassword = Ensure-DemoSecret 'ev-supervisor-demo-bootstrap-password' (
 $runtimePassword = Ensure-DemoSecret 'ev-supervisor-demo-runtime-password' (New-DemoPassword)
 $null = Ensure-DemoSecret 'ev-supervisor-demo-app-secret' (New-DemoPassword)
 $null = Ensure-DemoSecret 'ev-supervisor-demo-load-password' (New-DemoPassword)
-$connection = 'trickee-jaswanth-pilot:asia-south1:trickee-pilot-postgres'
-$bootstrapUrl = "postgresql://ev_supervisor_bootstrap:$bootstrapPassword@/ev_supervisor_demo?host=/cloudsql/$connection"
-$runtimeUrl = "postgresql://ev_supervisor_demo:$runtimePassword@/ev_supervisor_demo?host=/cloudsql/$connection"
-$null = Ensure-DemoSecret 'ev-supervisor-demo-bootstrap-url' $bootstrapUrl
-$null = Ensure-DemoSecret 'ev-supervisor-demo-database-url' $runtimeUrl
+$privateIp = & $gcloud sql instances describe $instance --project $project --format='value(ipAddresses[0].ipAddress)'
+if ($LASTEXITCODE -ne 0 -or $privateIp -notmatch '^10\.') { throw 'Expected an existing private Cloud SQL address' }
+$bootstrapUrl = "postgresql://ev_supervisor_bootstrap:$bootstrapPassword@${privateIp}:5432/ev_supervisor_demo?sslmode=require&connect_timeout=5"
+$runtimeUrl = "postgresql://ev_supervisor_demo:$runtimePassword@${privateIp}:5432/ev_supervisor_demo?sslmode=require&connect_timeout=5"
+$null = Ensure-DemoSecret 'ev-supervisor-demo-bootstrap-url' $bootstrapUrl -MatchValue
+$null = Ensure-DemoSecret 'ev-supervisor-demo-database-url' $runtimeUrl -MatchValue
 
 $databases = & $gcloud sql databases list --project $project --instance $instance --format='value(name)'
 if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect databases' }

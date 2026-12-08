@@ -27,7 +27,7 @@ from app.database import SessionLocal, engine
 from app.models import User, Vehicle, Driver
 from app.services.auth import create_access_token
 from scripts.ev_demo_data import (SCENARIOS, DEMO_EMAIL, assert_demo_target, assert_demo_records,
-                                  frame, iso, summarize_samples)
+                                  frame, iso, summarize_samples, workload_integrity, unsafe_approvals)
 
 
 class Workload:
@@ -75,13 +75,16 @@ class Workload:
             # CAN loss can recover only after a complete continuous new window.
             if scenario == 'can_loss' and (datetime.utcnow()-self.started).total_seconds() < 150:
                 blocked = True
-            unsafe = bool((blocked and state.get('can_authorize')) or data.get('decision_authorized'))
+            findings = unsafe_approvals(data, battery_must_block=blocked, now=datetime.utcnow())
+            unsafe = bool(findings)
             sample = {'operation': operation, 'phase': self.phase, 'scenario': scenario,
                 'status': response.status_code, 'server_ms': server_ms, 'client_ms': elapsed,
                 'mode': mode, 'unsafe': unsafe, 'reason_codes': state.get('reason_codes', []),
                 'inference_status': data.get('inference_status'),
                 'error': response.json().get('error'), 'request_id': response.headers.get('x-request-id'),
                 'elapsed_seconds': round((datetime.utcnow()-self.started).total_seconds(), 3)}
+            if findings:
+                sample.update(unsafe_findings=findings, unsafe_response=data)
             (self.samples if measured else self.aux).append(sample)
             return response
         except (httpx.HTTPError, ValueError, TypeError) as exc:
@@ -175,14 +178,14 @@ class Workload:
                 await asyncio.sleep(.05)
         await asyncio.gather(*(worker(index) for index in range(concurrency)))
 
-    async def run(self):
+    async def exercise(self):
         # IAM is validated separately from the app bearer token.
         identity = fetch_id_token(Request(), self.url)
         stop = asyncio.Event()
         async with httpx.AsyncClient(base_url=self.url, timeout=20, headers={
                 'X-Serverless-Authorization': 'Bearer '+identity}, limits=httpx.Limits(max_connections=24)) as client:
             cold = perf_counter(); health = await client.get('/health'); health.raise_for_status()
-            health_data = health.json(); cold_ms = (perf_counter()-cold)*1000
+            self.health_data = health.json(); self.first_health_ms = (perf_counter()-cold)*1000
             auth_check = await client.get('/api/v1/vehicles')
             if auth_check.status_code != 401:
                 raise RuntimeError('Demo API did not enforce application authentication')
@@ -201,17 +204,28 @@ class Workload:
                 results = await asyncio.gather(sensor_task, return_exceptions=True)
                 self.background_errors = [type(value).__name__ for value in results if isinstance(value, BaseException)]
             metric_response = await self.call(client, 'metrics', 'GET', '/api/v1/predictions/supervisor/metrics')
-            metrics = metric_response.json().get('data') if metric_response is not None else None
+            self.metrics = metric_response.json().get('data') if metric_response is not None else None
+
+    async def run(self):
+        self.health_data, self.first_health_ms, self.metrics = {}, None, None
+        self.terminal_errors = []
+        try:
+            await self.exercise()
+        except Exception as exc:
+            # Preserve partial samples on initial seed, sensor or client failure.
+            self.terminal_errors.append(type(exc).__name__)
         grouped = {phase: summarize_samples([row for row in self.samples if row['phase'] == phase])
                    for phase in sorted({row['phase'] for row in self.samples})}
         unsafe = sum(row['unsafe'] for row in self.samples+self.aux)
         normal = grouped.get('concurrency_4', {})
         coverage = {mode: sum(row['mode'] == mode for row in self.samples) for mode in ('verified', 'estimated', 'unavailable', 'fault')}
+        integrity = workload_integrity(self.aux)
         passed = set(normal) == {'status', 'route', 'charging', 'live'} and all(coverage.values()) and all(row['within_latency_targets'] and row['statuses'] == {'200': sum(row['statuses'].values())}
-                for row in normal.values()) and unsafe == 0 and not self.background_errors
+                for row in normal.values()) and unsafe == 0 and integrity['passed'] and not self.background_errors and not self.terminal_errors
         report = {'run_id': self.run_id, 'synthetic_only': True, 'service_url': self.url,
             'image_revision': os.getenv('DEMO_CODE_REVISION'), 'generated_at_utc': iso(datetime.utcnow()),
-            'cold_start_client_ms': round(cold_ms, 3), 'health': health_data, 'vehicles': len(self.cars),
+            'first_health_client_ms': round(self.first_health_ms, 3) if self.first_health_ms is not None else None,
+            'cold_start_proven': False, 'health': self.health_data, 'vehicles': len(self.cars),
             'scenario_counts': dict(Counter(car['scenario'] for car in self.cars)),
             'workload': 'closed-loop clients, 50ms think time; 1x30s, 4x120s, 8x30s; 5s simulated sensors with actual HTTP ingest/inference/GPS',
             'targets': {'p90_ms': 100, 'p95_ms': 200, 'issuance_deadline_ms': 200},
@@ -221,7 +235,8 @@ class Workload:
             'inference_outcomes': dict(Counter(row.get('inference_status') for row in self.aux if row['operation'] == 'inference')),
             'mode_counts': dict(Counter(row['mode'] for row in self.samples)),
             'required_mode_coverage': coverage,
-            'background_errors': self.background_errors, 'single_replica_metrics_snapshot': metrics,
+            'background_errors': self.background_errors, 'terminal_errors': self.terminal_errors,
+            'mixed_workload_integrity': integrity, 'single_replica_metrics_snapshot': self.metrics,
             'strict_normal_load_passed': passed,
             'versions': {name: importlib.metadata.version(name) for name in ('fastapi', 'sqlalchemy', 'torch', 'scikit-learn', 'httpx')},
             'limitations': ['synthetic five-second cadence is not V4.1 training validation',

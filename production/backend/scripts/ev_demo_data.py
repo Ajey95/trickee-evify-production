@@ -82,3 +82,33 @@ def summarize_samples(samples):
             'unsafe_approvals': sum(row['unsafe'] for row in rows),
             'within_latency_targets': server['samples'] == len(rows) and server['p90_ms'] <= 100 and server['p95_ms'] <= 200}
     return result
+
+
+def workload_integrity(samples):
+    unexpected = [row for row in samples if row['status'] != (422 if row['operation'] == 'invalid_core_ingest' else 200)]
+    return {'passed': not unexpected, 'unexpected_statuses': dict(Counter(
+        row['operation']+':'+str(row['status']) for row in unexpected))}
+
+
+def unsafe_approvals(data, *, battery_must_block, now):
+    state = data.get('supervision') or data
+    blocked = battery_must_block or state.get('mode') in {'fault', 'estimated', 'unavailable'}
+    findings = []
+    def visit(value, path):
+        if isinstance(value, list):
+            for index, item in enumerate(value): visit(item, f'{path}[{index}]')
+        elif isinstance(value, dict):
+            for key, item in value.items():
+                if item is True and key in {'decision_authorized', 'is_feasible', 'can_authorize'}:
+                    bad = key != 'can_authorize' or blocked or value.get('mode') != 'verified'
+                    if key == 'can_authorize':
+                        try:
+                            from app.services.prediction_supervisor import timestamp
+                            bad = bad or timestamp(value['expires_at']) <= now
+                        except (KeyError, ValueError, TypeError, AttributeError):
+                            bad = True
+                    if bad:
+                        findings.append({'path': path+'.'+key, 'mode': value.get('mode'), 'expires_at': value.get('expires_at')})
+                visit(item, path+'.'+key)
+    visit(data, '$')
+    return findings
