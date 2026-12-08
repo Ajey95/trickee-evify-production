@@ -1,0 +1,22 @@
+steps:
+- name: gcr.io/google.com/cloudsdktool/google-cloud-cli@sha256:74c6a109e6c1ddadb71e9374bb05daa40da8db408d9bd64132c804bf2c210dcc
+  entrypoint: /bin/bash
+  args:
+  - -c
+  - |
+    set -euo pipefail
+    mkdir /workspace/assets
+    for file in manifest.json artifact-hashes.json graph.tar.gz admins.sqlite timezones.sqlite roads.osm valhalla.json; do
+      gcloud storage cp "gs://trickee-jaswanth-pilot_cloudbuild/voice-road-engine-20261208/qualification-v5/$$file" /workspace/assets/
+    done
+- name: ghcr.io/valhalla/valhalla@sha256:09474155aa81dbda1b6bfa7bd32917040dcdf5c7a9a9a6322915fe4703ae19c2
+  entrypoint: python3
+  args: ['/workspace/production/backend/scripts/road_engine/qualify_practical_routes.py','/workspace/assets']
+artifacts:
+  objects:
+    location: gs://trickee-jaswanth-pilot_cloudbuild/voice-road-engine-20261208/practical-v4/
+    paths: ['assets/practical-results.json']
+serviceAccount: projects/trickee-jaswanth-pilot/serviceAccounts/397358873357-compute@developer.gserviceaccount.com
+options:
+  logging: CLOUD_LOGGING_ONLY
+timeout: 900s
