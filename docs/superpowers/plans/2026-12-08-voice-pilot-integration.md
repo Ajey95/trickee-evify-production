@@ -1,0 +1,91 @@
+# Voice Pilot Integration Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement task-by-task. Use checkbox steps.
+
+**Goal:** Integrate finance and supervisor, implement the voice requirements with honest provider boundaries, verify realtime/load behaviour and release to main/cloud.
+
+**Architecture:** Merge tested branches, preserve finance ledger and supervisor safety, add bounded planning/programme services with typed UI consumers and public demo fixtures.
+
+**Tech Stack:** FastAPI, SQLAlchemy, Alembic, PostgreSQL, Next.js, React Native, Cloud Run, Vercel.
+
+**Spec:** docs/superpowers/specs/2026-12-08-voice-pilot-design.md
+
+## Global Constraints
+
+- Preserve financial history and forward-fix compatibility; never downgrade deployed finance schema or roll back to an incompatible pre-finance backend.
+- Preserve supervisor fault priority, current safety recheck, BMS timestamp/cadence checks and informational-only GPS fallback. Unknown inputs must not become a positive decision.
+- All money uses Decimal internally. No double subtraction of platform fees, regeneration, or charging cash plus consumed energy.
+- Version policies, retain source/evidence references, deduplicate operations and enforce server driver/partner/admin ownership.
+- Real provider credentials are unavailable; demo fixtures are isolated, explicitly labelled, and cannot issue real insurance, redeem provider money or mint/sell carbon credits.
+- Decision SLO: p90 <=100 ms and p95 <=200 ms under a documented realistic mixed workload; deadline 200 ms withdraws stale/late positive approval. Report p99, errors, rejections, queue and event freshness separately.
+- No secrets in repository, logs, reports, screenshots or final response.
+
+## Review Focus
+
+- Conflicting migration heads and nullable telemetry must preserve existing finance data and fail closed.
+- Missing/revised/duplicate earnings, unpaid km and annual obligations must not yield invented surplus or repeat rewards.
+- Driver remapping/role revocation must not leak budgets or transfer history.
+- GPS or cached UI values must not authorize routes or hide latched faults.
+- Mixed load failures/rejections and stale websocket events must appear in latency results, not disappear from percentiles.
+
+### Task 1: Integrate supervisor into finance baseline
+
+**Files:** Merge supervisor branch source into current worktree; reconcile app/config.py, app/main.py, entities, telemetry, ai_features, external_context, serializers and migration graph; tests/test_prediction_supervisor.py, test_guarded_decisions.py, test_finance_*.py, test_supervisor_migration.py; focused integration regression file.
+
+**Interfaces:** Preserve existing finance API contracts; expose supervisor status and guarded decisions exactly as supervisor branch with input_quality and safety fields. Add merge revision reconciling distinct heads; no downgrade. Record resulting runtime contracts in report.
+
+- [ ] Record baseline tests and merge supervisor 623bbca with real merge, preserving finance logic.
+- [ ] Write failing tests for finance completion/costs coexisting with nullable telemetry and supervised decision withdrawal.
+- [ ] Resolve conflicts with intentional schema/API compatibility, fix missing lowercase SOH alias, and prevent unobserved SOC from appearing verified.
+- [ ] Run full backend suite and migration graph checks; investigate failures without weakening safety or finance tests.
+- [ ] Commit merged source and focused fixes; report commits, exact contracts, commands/results and remaining concerns.
+
+### Task 2: Financial goals, target kilometres and repayment forecast
+
+**Files:** New models/planning.py, schemas/planning.py, services/financial_planner.py, routers/planning.py, appended Alembic migration, models/__init__.py and main.py registrations; tests/test_financial_planning.py and API/concurrency cases.
+
+**Interfaces:** /mobile/finance/planning driver-owned goal read/write and forecast; /finance/planning partner/admin view only with consent. Integrate finance_daily/finance_metrics and supervisor for feasibility without network on decision paths. Document exact request/response contracts in report for Task 4.
+
+- [ ] Test first goal revisions, authorization/privacy, monthly/annual obligations, negative margin, incomplete evidence, no workdays, corrections and paid/unpaid km.
+- [ ] Implement Decimal financial goals, period/weekly/monthly targets, explicit unknown/infeasible states and cash-aware EMI red/amber/green rules per spec.
+- [ ] Bind source hashes/as-of/current revisions so corrections change forecast once; supervisor unavailable/fault cannot produce positive feasibility.
+- [ ] Test APIs, SQLite and applicable PostgreSQL concurrency/RLS; run full backend tests.
+- [ ] Commit and publish exact UI contracts and evidence.
+
+### Task 3: Safety, rewards, maintenance and carbon programmes
+
+**Files:** New models/programmes.py, schemas/programmes.py, services/driving_safety.py, services/rewards.py, services/maintenance.py, services/carbon_accounting.py, routers/programmes.py, appended migration, tests per domain. Fixture source data supplied by controller in docs/pilot-public-sources.json; seed script separate and gated.
+
+**Interfaces:** /mobile/programmes scoped summary and permitted commands; /finance/programmes consented partner/admin summaries; rewards immutable/reversible and atomic redemption; carbon immutable/reversible and provider-blocked issuance; maintenance audited schedules/service records. Document exact contracts for Task 4.
+
+- [ ] Test supported safety events/exposure quality and ensure energy archetype does not become crash probability.
+- [ ] Test award replay/reversal, concurrent redemption, role revocation and partner isolation; implement configurable demo reward policy.
+- [ ] Test maintenance overdue/date/odometer/unknown/fault priority and service record updates.
+- [ ] Test sourced petrol/diesel baseline minus grid/losses, missing/negative energy, duplicate/revised trip accounting and blocked credit issuance/sales.
+- [ ] Implement endpoints, migration/RLS and isolated public-source demo fixtures; no invented partner approval or credentials.
+- [ ] Run domain/API/full backend suite, commit and report contracts/evidence.
+
+### Task 4: Driver mobile and web product flows
+
+**Files:** Existing navigation, services/types/api, finance views and operational screens; new focused planning/programme UI components/pages; mobile Jest and frontend tests/browser flows.
+
+**Interfaces:** Consume Task 2 and 3 contracts. All range displays consume supervisor mode/source/expiry; preserve existing finance screens/offline queue/account boundaries. Read Next-specific AGENTS docs and frontend skills before edits.
+
+- [ ] Test existing screens against missing/expired/fault supervisor outputs and remove unverified range labels.
+- [ ] Implement goal entry, weekly/monthly targets, EMI explanation, safety/rewards/history/redemption, maintenance records/assessment and carbon evidence/blocked-credit UI.
+- [ ] Use real destination context rather than fixed distances; preserve all existing features/navigation and clear demo labels.
+- [ ] Test loading/error/empty/offline/reconnect/account switching and keyboard/accessibility; run full Jest/frontend tests, types and production builds.
+- [ ] Browser-test driver/admin flows and Android build/test where available; commit and record evidence.
+
+### Task 5: Realtime mixed load, whole-branch qualification and release
+
+**Files:** Extend existing benchmark/load harnesses, release scripts/config as needed, durable context/handoff and required analysis logs; CI and cloud deployments.
+
+**Interfaces:** Combined main release, compatibility migration and explicit code revision/digest attribution. Preserve production finance history and isolated staging benchmark tenant.
+
+- [ ] Run pinned dependency backend and full web/mobile suites; PostgreSQL migration upgrade/RLS/concurrency, API/OpenAPI, authorization/replay checks and production builds.
+- [ ] Run bounded realistic mixed workload (100 vehicles, documented cadence and live clients); report latency percentiles and complete success/error/rejection/deadline/event-age denominators. Tune measured bottlenecks and retest until SLO achieved or identify hard blocker honestly.
+- [ ] Obtain fresh independent whole-branch review; fix critical/important findings and rerun relevant qualification.
+- [ ] Update PILOT_CONTEXT.md, built_implementation_and_remaining_work.md and daily_logger.md with implementation/provenance/test/cloud evidence and external gates.
+- [ ] Fetch remote, resolve drift, push/merge integrated changes to main without force or losing concurrent changes. Deploy compatible backend/migration/web and verify live revision, health, protected routes and isolated demo flows.
+- [ ] Deliver pilot entry points/accounts through existing secure mechanism, test matrix, deployed revision/digest, supported scope and exact remaining external activation steps.
