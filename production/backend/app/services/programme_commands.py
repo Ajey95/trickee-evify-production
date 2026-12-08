@@ -47,7 +47,11 @@ def record_service(db, sc, actor, cmd, today):
                 continue
             days = (cmd.serviced_on - other.serviced_on).days
             delta = cmd.odometer_km - other.odometer_km
-            if days * delta < 0 or abs(delta) > 500 * (abs(days) + 1):
+            if (
+                days * delta < 0
+                or (days == 0 and delta < 0)
+                or abs(delta) > 500 * (abs(days) + 1)
+            ):
                 raise HTTPException(422, "Inconsistent physical odometer")
     row = ServiceRecord(
         vehicle_id=sc.vehicle_id,
@@ -161,6 +165,7 @@ def credit(db, sc, actor, cmd, now, *, admin=False):
     if admin and db.get_bind().dialect.name == "postgresql":
         from sqlalchemy import text
 
+        db.execute(text("SELECT set_config('programme.credit_review','yes',true)"))
         db.execute(text("SELECT programme_review_lock()"))
     else:
         lock_wallet(db, sc.partner_id, sc.beneficiary_id)
@@ -192,11 +197,8 @@ def credit(db, sc, actor, cmd, now, *, admin=False):
     }
     if prior not in allowed[cmd.transition]:
         raise HTTPException(409, "Credit case transition unavailable")
-    from app.models.programmes import ProgrammeTrip
-
     if cmd.transition in {"submit", "review"} and (
-        carbon["eligible_trips"] == 0
-        or db.scalar(owned(ProgrammeTrip, sc).filter_by(pending=True).limit(1))
+        carbon["eligible_trips"] == 0 or carbon["pending_trips"]
     ):
         raise HTTPException(409, "Reconciled trip evidence required")
     state = {

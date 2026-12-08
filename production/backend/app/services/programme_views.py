@@ -32,11 +32,22 @@ def month_end(month):
 
 
 def totals(db, sc, month, at):
+    end = month_end(month)
+    if db.get_bind().dialect.name == "postgresql":
+        values = db.scalar(
+            text("SELECT programme_monthly(:month,:at)"), dict(month=month, at=at)
+        )
+        if not values:
+            raise HTTPException(404, "Programme scope unavailable")
+        return monthly_result(month, at, **values)
+    from app.models.programmes import ProgrammeLegacyPosting, ProgrammeTrackingStart
+
     q = (
         owned(Entry, sc)
+        .outerjoin(ProgrammeLegacyPosting, ProgrammeLegacyPosting.entry_id == Entry.id)
         .where(
             Entry.day.between(month, month_end(month)),
-            Entry.created_at <= at,
+            func.coalesce(ProgrammeLegacyPosting.posted_at, Entry.created_at) <= at,
             Entry.kind.in_(["trip", "trip_reversal"]),
         )
         .order_by(Entry.created_at, Entry.id)
@@ -66,10 +77,92 @@ def totals(db, sc, month, at):
             moving += sign * s["moving_seconds"]
             braking += sign * s["braking_events"]
             accel += sign * s["acceleration_events"]
+    from datetime import datetime, time, timedelta
+    from zoneinfo import ZoneInfo
+    from app.models.programmes import ProgrammePendingWindow as W
+
+    zone = ZoneInfo(sc.timezone)
+    lo = (
+        datetime.combine(month, time.min, zone)
+        .astimezone(timezone.utc)
+        .replace(tzinfo=None)
+    )
+    hi = (
+        datetime.combine(end + timedelta(days=1), time.min, zone)
+        .astimezone(timezone.utc)
+        .replace(tzinfo=None)
+    )
+    from sqlalchemy import case, distinct
+
+    pending, through = db.execute(
+        select(
+            func.count(
+                distinct(
+                    case(((W.cleared_at.is_(None)) | (W.cleared_at > at), W.job_id))
+                )
+            ),
+            func.max(case((W.cleared_at <= at, W.cleared_at))),
+        )
+        .join(Trip, Trip.job_id == W.job_id)
+        .where(
+            Trip.partner_id == sc.partner_id,
+            Trip.asset_id == sc.asset_id,
+            Trip.beneficiary_id == sc.beneficiary_id,
+            Trip.driver_id == sc.driver_id,
+            W.accounting_at >= lo,
+            W.accounting_at < hi,
+            W.known_from <= at,
+        )
+    ).one()
+    return monthly_result(
+        month,
+        at,
+        eligible,
+        missing,
+        km,
+        fuel,
+        grid,
+        avoided,
+        good,
+        moving,
+        braking,
+        accel,
+        digest(ids),
+        pending,
+        through,
+        db.get(ProgrammeTrackingStart, 1).started_at <= at,
+    )
+
+
+def monthly_result(
+    month,
+    at,
+    eligible,
+    missing,
+    km,
+    fuel,
+    grid,
+    avoided,
+    good,
+    moving,
+    braking,
+    accel,
+    evidence_digest,
+    pending,
+    source_through,
+    tracked,
+):
     return dict(
         month=month,
         as_of=at.replace(tzinfo=timezone.utc),
-        state="partial"
+        pending_trips=pending if tracked else None,
+        source_through=source_through,
+        coverage_basis="as_known_at_cutoff" if tracked else "posting_history_only",
+        state="historical_coverage_unknown"
+        if not tracked
+        else "pending"
+        if pending
+        else "partial"
         if eligible and missing
         else "available"
         if eligible
@@ -83,7 +176,7 @@ def totals(db, sc, month, at):
         unit="kgCO2",
         scope="comparable fuel tailpipe minus India grid generation",
         provenance="pilot_comparison_with_demo_assumptions",
-        evidence_digest=digest(ids),
+        evidence_digest=evidence_digest,
     ), dict(
         state="available" if good else "insufficient_data",
         eligible_trips=good,
@@ -191,6 +284,11 @@ def health_window(db, sc, now):
 
 
 def asset_status(db, sc, today, now):
+    if db.get_bind().dialect.name == "postgresql":
+        row = db.scalar(text("SELECT programme_service_schedule()")) or {}
+        pid = row.pop("policy_id", None)
+        status = row or dict(state="unknown", next_odometer_km=None, next_date=None)
+        return maintenance_view(status, pid, condition(db, sc, now))
     policy = current_policy(db, sc, now)
     settings = policy.settings if policy else None
     records = effective_services(services(db, sc))
@@ -198,13 +296,13 @@ def asset_status(db, sc, today, now):
         (r for r in records if r.service_type in {"routine", "commissioning"}), None
     )
     # A service-date odometer is contemporaneous only on that date.
-    odo = next(
+    odo = max(
         (
             r.odometer_km
             for r in records
             if r.serviced_on == today and r.odometer_km is not None
         ),
-        None,
+        default=None,
     )
     status = routine(
         baseline.serviced_on if baseline and settings else None,
@@ -214,24 +312,56 @@ def asset_status(db, sc, today, now):
         settings["service_days"] if settings else 0,
         settings["service_km"] if settings else 0,
     )
+    return maintenance_view(
+        status, policy.id if policy else None, condition(db, sc, now)
+    )
+
+
+def condition(db, sc, now):
+
+    health = {"state": "unknown", "observed_at": None}
     vehicle = None
+    fault_at = None
     if sc.active_assignment and sc.vehicle_id:
         if db.get_bind().dialect.name == "postgresql":
-            vehicle = db.scalar(
-                text("SELECT programme_vehicle_status(:vehicle)"),
-                {"vehicle": sc.vehicle_id},
-            )
+            vehicle = db.scalar(text("SELECT programme_condition()"))
+            if vehicle and vehicle["active"]:
+                from app.config import get_settings
+
+                settings = get_settings()
+                if (
+                    vehicle["hot_threshold"] != settings.supervisor_hot_battery_c
+                    or vehicle["age_limit"] != settings.supervisor_max_age_seconds
+                ):
+                    # A mismatched provisioner cannot qualify present condition.
+                    return (
+                        vehicle if vehicle["safety_hold_reason"] else None,
+                        health,
+                        None,
+                    )
+                fault_at = vehicle.get("fault_at")
+                if vehicle.get("observed_soh") is not None:
+                    health = dict(
+                        state="observed",
+                        soh_percent=vehicle["observed_soh"],
+                        observed_at=vehicle["observed_at"] + "Z",
+                        provenance="evify_bms_reported",
+                    )
+            else:
+                vehicle = None
         else:
             vehicle = (
-                db.execute(text(VEHICLE_QUERY), {"vehicle": sc.vehicle_id})
+                db.execute(text(VEHICLE_QUERY), dict(vehicle=sc.vehicle_id))
                 .mappings()
                 .first()
             )
-    health, fault_at = (
-        health_window(db, sc, now)
-        if vehicle
-        else (dict(state="unknown", observed_at=None), None)
-    )
+            if vehicle:
+                health, fault_at = health_window(db, sc, now)
+    return vehicle, health, fault_at
+
+
+def maintenance_view(status, policy_id, observations):
+    vehicle, health, fault_at = observations
     fault = (vehicle and vehicle["safety_hold_reason"]) or (
         "battery_fault_requires_review" if fault_at else None
     )
@@ -239,8 +369,8 @@ def asset_status(db, sc, today, now):
     return dict(
         state=state,
         routine=status,
-        policy_id=policy.id if policy else None,
-        provenance="generic_demo_not_oem" if settings else None,
+        policy_id=policy_id,
+        provenance="generic_demo_not_oem" if policy_id else None,
         service_action={
             "fault": "Use authorized safety review",
             "unknown": "Verify service and odometer",
@@ -251,6 +381,7 @@ def asset_status(db, sc, today, now):
         health=health,
         safety=dict(
             hold=bool(fault),
+            revision=vehicle["safety_revision"] if vehicle else None,
             reason=fault or None,
             observed_at=(vehicle["safety_hold_at"] or fault_at) if vehicle else None,
         ),
@@ -265,10 +396,16 @@ def summary(db, sc, month, at, today, *, shared=False):
         beneficiary_id=sc.beneficiary_id,
         driver_id=sc.driver_id,
     )
-    pending = db.scalar(
-        select(func.count()).select_from(Trip).filter_by(**conditions, pending=True)
-    )
-    through = db.scalar(select(func.max(Trip.source_through)).filter_by(**conditions))
+    if db.get_bind().dialect.name == "postgresql":
+        meta = db.scalar(text("SELECT programme_queue_status()"))
+        pending, through = meta["pending"], meta["through"]
+    else:
+        pending = db.scalar(
+            select(func.count()).select_from(Trip).filter_by(**conditions, pending=True)
+        )
+        through = db.scalar(
+            select(func.max(Trip.source_through)).filter_by(**conditions)
+        )
     result = dict(
         carbon=carbon,
         safety=safety,

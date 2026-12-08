@@ -84,6 +84,9 @@ class Safety(Strict):
 
 
 class Carbon(Strict):
+    pending_trips: int | None
+    source_through: datetime | None
+    coverage_basis: Literal["as_known_at_cutoff", "posting_history_only"]
     month: date
     as_of: datetime
     state: str

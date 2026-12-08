@@ -41,6 +41,9 @@ def test_worker_scoped_sources_private_wallet_race_and_revoke(migration_db):
         with eg.begin() as c:
             _seed_operational(c, nullable=False)
             _seed_finance_corrections(c)
+            c.exec_driver_sql(
+                "UPDATE finance_assets SET enrolled_at='2026-01-01' WHERE id='a'"
+            )
             c.exec_driver_sql("""INSERT INTO mobile_trip_sessions(id,user_id,driver_id,vehicle_id,started_at,ended_at,status,confidence,source,created_at,updated_at)
                 VALUES ('trip','u','d','v','2026-12-04','2026-12-04 00:01:10','completed',1,'test',now(),now())""")
             c.exec_driver_sql("""INSERT INTO finance_earnings_outbox(id,partner_id,asset_id,data_tag,source,origin,origin_id,completed_at,status,created_at,next_attempt_at,attempt_count,driver_verified)
@@ -199,7 +202,7 @@ def test_worker_scoped_sources_private_wallet_race_and_revoke(migration_db):
             authorize(
                 db, "viewer", partner="p", handle=grant["share_id"], purpose=PURPOSE
             )
-            assert db.scalar(text("SELECT count(*) FROM programme_entries")) == 3
+            assert db.scalar(text("SELECT count(*) FROM programme_entries")) == 0
             assert db.scalar(text("SELECT count(*) FROM programme_wallets")) == 0
             db.commit()
             sc = authorize(db, "u", asset="a", purpose=PURPOSE, intent="revoke")

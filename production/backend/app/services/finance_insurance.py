@@ -97,9 +97,7 @@ def assess(db, scope, asset, metrics, plan, start, end):
                         plan.premium is not None
                         and rule.get("premium_multiplier") is not None
                     ):
-                        proposed = float(
-                            quote(plan.premium, rule["premium_multiplier"])
-                        )
+                        proposed = str(quote(plan.premium, rule["premium_multiplier"]))
                     break
     # A rejected direct import can contain non-JSON numerics. Preserve a stable audit fingerprint without using them as evidence.
     if rules and not valid_rules(rules, "finance_observations"):
@@ -117,7 +115,7 @@ def assess(db, scope, asset, metrics, plan, start, end):
     h = digest(
         {
             "inputs": metrics["input_hash"],
-            "assessment_semantics": "purpose-checked-v2",
+            "assessment_semantics": "exact-premium-v3",
             "rules": rules,
             "plan": plan.id if plan else None,
             "start": start,
@@ -163,6 +161,9 @@ def assess(db, scope, asset, metrics, plan, start, end):
         db.flush()
     return {
         **row.payload,
+        "proposed_premium": float(row.payload["proposed_premium"])
+        if row.payload.get("proposed_premium") is not None
+        else None,
         "id": row.id,
         "computed_at": row.created_at.isoformat() + "Z",
         "superseded": row.superseded,

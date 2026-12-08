@@ -32,7 +32,7 @@ def avoided(distance, energy, boundary, fuel, km_per_litre, efficiency):
         km, kwh, kmpl = (Decimal(str(x)) for x in (distance, energy, km_per_litre))
         if (
             not all(x.is_finite() for x in (km, kwh, kmpl))
-            or km <= 0
+            or km < 0
             or kwh < 0
             or kmpl <= 0
         ):

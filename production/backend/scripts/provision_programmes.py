@@ -31,8 +31,9 @@ def provision(conn, login, worker, tenant):
     verified(conn, worker)
     if conn.scalar(
         text("""SELECT EXISTS(SELECT 1 FROM pg_class c WHERE c.relnamespace=current_schema()::regnamespace
-        AND c.relkind IN ('r','p') AND c.relname NOT IN ('programme_policies','programme_trips','programme_wallets','programme_entries')
-        AND has_any_column_privilege(:login,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))"""),
+        AND c.relkind IN ('r','p') AND (has_table_privilege(:login,c.oid,'DELETE,TRUNCATE,TRIGGER,REFERENCES')
+        OR (c.relname NOT IN ('programme_policies','programme_trips','programme_wallets','programme_entries')
+        AND has_any_column_privilege(:login,c.oid,'SELECT,INSERT,UPDATE,REFERENCES'))))"""),
         {"login": worker},
     ):
         raise ValueError(
@@ -116,7 +117,39 @@ def provision(conn, login, worker, tenant):
     asset_vehicle = f"({purpose} AND vehicle_id IN (SELECT vehicle_id FROM planner_scope() WHERE active_assignment)) OR vehicle_id=(programme_admin_scope()->>'vehicle_id')"
     review = f"{purpose} AND {ctx('handle')}<>'' AND EXISTS(SELECT FROM users WHERE id={ctx('actor')} AND role='trickee_admin' AND is_active AND deleted_at IS NULL)"
     routine("programme_is_reviewer", "", "", "boolean", "SELECT " + review, role)
-    review = "programme_is_reviewer()"
+    review = "(programme_is_reviewer() AND current_setting('programme.credit_review',true)='yes')"
+    owner_vehicle = f"{purpose} AND {ctx('handle')}='' AND vehicle_id IN (SELECT vehicle_id FROM planner_scope() WHERE active_assignment AND beneficiary_id={ctx('actor')})"
+    admin_vehicle = "vehicle_id=(programme_admin_scope()->>'vehicle_id') AND partner_id=(programme_admin_scope()->>'partner_id')"
+    from app.services.programme_aggregates import (
+        MONTHLY_SQL,
+        QUEUE_SQL,
+        SERVICE_SQL,
+        CONDITION_SQL,
+    )
+    from app.config import get_settings
+
+    routine(
+        "programme_monthly",
+        "p_month date,p_at timestamp",
+        "date,timestamp",
+        "json",
+        MONTHLY_SQL,
+        role,
+    )
+    routine("programme_queue_status", "", "", "json", QUEUE_SQL, role)
+    routine("programme_service_schedule", "", "", "json", SERVICE_SQL, role)
+    run(f"""CREATE OR REPLACE FUNCTION programme_observed_timestamp(value text) RETURNS timestamp
+        LANGUAGE plpgsql IMMUTABLE STRICT SET search_path=pg_catalog,{schema},pg_temp AS $$
+        BEGIN
+          IF length(value)>64 OR value !~ '(Z|[+-][0-9][0-9]:[0-9][0-9])$' THEN RETURN NULL; END IF;
+          RETURN timezone('UTC',value::timestamptz);
+        EXCEPTION WHEN data_exception THEN RETURN NULL; END $$""")
+    run("REVOKE ALL ON FUNCTION programme_observed_timestamp(text) FROM PUBLIC")
+    settings = get_settings()
+    query = CONDITION_SQL.replace(
+        "__HOT__", str(float(settings.supervisor_hot_battery_c))
+    ).replace("__AGE__", str(float(settings.supervisor_max_age_seconds)))
+    routine("programme_condition", "", "", "json", query, role)
     allowed_vehicle = asset_vehicle.replace("vehicle_id IN", "p_vehicle IN").replace(
         "OR vehicle_id=", "OR p_vehicle="
     )
@@ -136,6 +169,8 @@ def provision(conn, login, worker, tenant):
         f"SELECT row_to_json(result) FROM planner_scope() sc CROSS JOIN LATERAL ({q}) result WHERE {purpose} AND {ctx('handle')}='' AND sc.active_assignment",
         role,
     )
+    # Existing private source helpers are limited to owner/admin contexts.
+    allowed_vehicle = f"({allowed_vehicle}) AND {ctx('handle')}=''"
     sql = VEHICLE_QUERY.replace(":vehicle", "p_vehicle")
     from app.services.programme_views import HEALTH_QUERY
 
@@ -178,22 +213,22 @@ def provision(conn, login, worker, tenant):
     )
     ui = {
         "programme_policies": {
-            "SELECT": f"({asset}) OR ({admin_asset})",
+            "SELECT": f"(({asset}) AND {ctx('handle')}='') OR ({admin_asset})",
             "INSERT": admin_asset,
         },
-        "programme_trips": {"SELECT": f"{purpose} AND {scoped}"},
+        "programme_trips": {"SELECT": f"{mine} AND {scoped}"},
         "programme_wallets": {
             "SELECT": f"{mine} AND {wallet}",
             "INSERT": f"{write} AND {wallet} AND balance=0",
             "UPDATE": f"{write} AND {wallet}",
         },
         "programme_entries": {
-            "SELECT": f"({mine} AND {wallet}) OR ({purpose} AND {scoped} AND (kind IN ('trip','trip_reversal') OR (kind='credit' AND {review})))",
+            "SELECT": f"({mine} AND {wallet}) OR ({purpose} AND {scoped} AND kind='credit' AND {review})",
             "INSERT": f"{scoped} AND (({write} AND kind IN ('reserve','release','consume','credit')) OR ({review} AND kind='credit'))",
         },
         "programme_services": {
-            "SELECT": asset_vehicle,
-            "INSERT": f"({asset_vehicle}) AND (actor={ctx('actor')} AND {ctx('handle')}='' AND {ctx('intent')}='write' OR actor=coalesce(current_setting('programme.actor',true),''))",
+            "SELECT": f"({owner_vehicle}) OR ({admin_vehicle})",
+            "INSERT": f"(({owner_vehicle}) AND actor={ctx('actor')} AND {ctx('intent')}='write' AND partner_id IN (SELECT partner_id FROM planner_scope())) OR (({admin_vehicle}) AND actor<>'' AND actor=current_setting('programme.actor',true))",
         },
     }
     ui["programme_meters"] = {
@@ -233,7 +268,27 @@ def provision(conn, login, worker, tenant):
         "programme_wallets": ["SELECT", "UPDATE", "INSERT"],
         "programme_entries": ["SELECT", "INSERT"],
     }.items():
-        run(f"GRANT {','.join(modes)} ON {table} TO {runner}")
+        run(f"REVOKE ALL ON {table} FROM {runner}")
+        # A table-level REVOKE does not remove privileges granted on individual columns.
+        cols = conn.scalars(
+            text("""SELECT a.attname FROM pg_attribute a
+            WHERE a.attrelid=to_regclass(:table) AND a.attnum>0 AND NOT a.attisdropped AND EXISTS(
+            SELECT 1 FROM aclexplode(a.attacl) acl JOIN pg_roles r ON r.oid=acl.grantee WHERE r.rolname=:worker)"""),
+            dict(table=table, worker=worker),
+        ).all()
+        if cols:
+            names = ",".join(
+                conn.dialect.identifier_preparer.quote_identifier(col) for col in cols
+            )
+            run(f"REVOKE ALL ({names}) ON {table} FROM {runner}")
+        modes_granted = list(modes)
+        if table == "programme_trips":
+            modes_granted[modes_granted.index("UPDATE")] = (
+                "UPDATE(processed,pending,policy_id,digest,source_through,snapshot)"
+            )
+        if table == "programme_wallets":
+            modes_granted[modes_granted.index("UPDATE")] = "UPDATE(balance)"
+        run(f"GRANT {','.join(modes_granted)} ON {table} TO {runner}")
         for mode in modes:
             # One policy per tenant LOGIN. Its check restricts all partner rows to the permanent binding.
             import hashlib
@@ -245,6 +300,22 @@ def provision(conn, login, worker, tenant):
             policy(
                 table, "programmes_worker_" + mode.lower() + suffix, mode, check, runner
             )
+
+    # A direct REVOKE cannot remove permissions inherited from PUBLIC.
+    unsafe = conn.scalar(
+        text("""SELECT EXISTS(SELECT FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid
+        WHERE c.relnamespace=current_schema()::regnamespace AND a.attnum>0 AND NOT a.attisdropped
+        AND c.relname IN ('programme_trips','programme_policies','programme_wallets','programme_entries')
+        AND ((has_column_privilege(:worker,c.oid,a.attnum,'UPDATE') AND NOT (
+             (c.relname='programme_wallets' AND a.attname='balance') OR
+             (c.relname='programme_trips' AND a.attname IN ('processed','pending','policy_id','digest','source_through','snapshot'))))
+          OR (c.relname IN ('programme_trips','programme_policies') AND has_column_privilege(:worker,c.oid,a.attnum,'INSERT'))))"""),
+        dict(worker=worker),
+    )
+    if unsafe:
+        raise ValueError(
+            "Inherited worker column privileges exceed the materializer contract"
+        )
 
 
 def main():

@@ -80,6 +80,51 @@ class ProgrammeTrip(Base):
     snapshot: Mapped[dict | None] = mapped_column(JSON)
 
 
+class ProgrammeAttribution(Base):
+    """Creation-time envelope, written solely by the completion trigger."""
+
+    __tablename__ = "programme_attributions"
+    job_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    trip_id: Mapped[str] = mapped_column(String(36))
+    partner_id: Mapped[str] = mapped_column(String(36))
+    asset_id: Mapped[str] = mapped_column(String(36))
+    beneficiary_id: Mapped[str] = mapped_column(String(36))
+    driver_id: Mapped[str] = mapped_column(String(36))
+    vehicle_id: Mapped[str] = mapped_column(String(36))
+    enrolled_from: Mapped[datetime | None] = mapped_column(DateTime)
+    original_start: Mapped[datetime] = mapped_column(DateTime)
+    original_end: Mapped[datetime | None] = mapped_column(DateTime)
+    asset_epoch: Mapped[int] = mapped_column(Integer)
+
+
+class ProgrammeTrackingStart(Base):
+    __tablename__ = "programme_tracking_start"
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ProgrammeLegacyPosting(Base):
+    """Logical cutoff for reversals already stored before the shared posting clock."""
+
+    __tablename__ = "programme_legacy_postings"
+    entry_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    posted_at: Mapped[datetime] = mapped_column(DateTime)
+
+
+class ProgrammePendingWindow(Base):
+    """Half-open known-time interval for one queued trip/reporting instant."""
+
+    __tablename__ = "programme_pending_windows"
+    __table_args__ = (
+        Index("ix_programme_pending_window", "job_id", "accounting_at", "known_from"),
+    )
+    job_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    accounting_at: Mapped[datetime] = mapped_column(DateTime, primary_key=True)
+    generation: Mapped[int] = mapped_column(Integer, primary_key=True)
+    known_from: Mapped[datetime] = mapped_column(DateTime)
+    cleared_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
 class ProgrammeWallet(Base):
     __tablename__ = "programme_wallets"
     partner_id: Mapped[str] = mapped_column(String(36), primary_key=True)
@@ -215,3 +260,13 @@ def sqlite_programme_sources(metadata, conn, **kwargs):
         ).scalar()
     ):
         install(conn)
+    if (
+        required <= existing
+        and "programme_pending_windows" in existing
+        and not conn.exec_driver_sql(
+            "SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='programme_capture_attribution'"
+        ).scalar()
+    ):
+        from app.services.programme_history import install_history
+
+        install_history(conn)

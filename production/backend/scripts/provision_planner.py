@@ -145,7 +145,7 @@ def provision(conn, login):
         plans,
         "planner_schedule_read",
         "SELECT",
-        "(partner_id,asset_id) IN (SELECT partner_id,asset_id FROM planner_scope())",
+        f"{ctx('purpose')}='budget_summary' AND (partner_id,asset_id) IN (SELECT partner_id,asset_id FROM planner_scope())",
     )
     # Allow actual source identity readback without unrestricted grants to mobile
     # location, statements, household notes or previously ambiguous commercial rows.
@@ -154,10 +154,10 @@ def provision(conn, login):
         "trip varchar",
         "varchar",
         "boolean",
-        """SELECT EXISTS(SELECT 1 FROM planner_scope() s
+        f"""SELECT EXISTS(SELECT 1 FROM planner_scope() s
        JOIN mobile_trip_sessions t ON s.beneficiary_id=t.user_id AND s.driver_id=t.driver_id
        JOIN finance_earnings_outbox j ON j.asset_id=s.asset_id AND j.partner_id=s.partner_id
-       AND j.origin='mobile_session' AND j.origin_id=t.id WHERE t.id=trip)""",
+       AND j.origin='mobile_session' AND j.origin_id=t.id WHERE t.id=trip AND {ctx("purpose")}='budget_summary')""",
     )
     jobs = "finance_earnings_outbox"
     execute(
@@ -167,7 +167,7 @@ def provision(conn, login):
         jobs,
         "planner_source_job_read",
         "SELECT",
-        "data_tag='finance' AND (partner_id,asset_id) IN "
+        f"{ctx('purpose')}='budget_summary' AND data_tag='finance' AND (partner_id,asset_id) IN "
         "(SELECT partner_id,asset_id FROM planner_scope()) AND origin='mobile_session' AND planner_owned_trip(origin_id)",
     )
     mapping = dict(

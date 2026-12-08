@@ -118,7 +118,11 @@ def get_sharing(asset_id: str, db: DB, user: Actor):
 def get_summary(asset_id: str, month: date, db: DB, user: Actor):
     with planner_session(db) as private:
         sc = owner(private, user, asset_id)
-        return ok(summary(private, sc, month, instant(None), local_today(sc)))
+        result = summary(private, sc, month, instant(None), local_today(sc))
+    with planner_session(db) as private:
+        sc = owner(private, user, asset_id)
+        recheck_maintenance(private, sc, result)
+    return ok(result)
 
 
 @partner.get("/{handle}/summary", response_model=ApiResponse[SharedSummary])
@@ -127,8 +131,28 @@ def get_shared(handle: str, partner_id: str, month: date, db: DB, user: Actor):
         sc = shared(private, user, partner_id, handle)
         data = summary(private, sc, month, instant(None), local_today(sc), shared=True)
     with planner_session(db) as private:
-        shared(private, user, partner_id, handle)
+        sc = shared(private, user, partner_id, handle)
+        recheck_maintenance(private, sc, data)
     return ok(data)
+
+
+def recheck_maintenance(db, sc, result):
+    from app.services.programme_views import condition, maintenance_view
+
+    prior = result["maintenance"]
+    if prior["state"] == "fault":
+        return
+    fresh = maintenance_view(
+        prior["routine"], prior["policy_id"], condition(db, sc, instant(None))
+    )
+    if (
+        fresh["state"] not in {"fault", "unknown"}
+        and fresh["safety"]["revision"] != prior["safety"]["revision"]
+    ):
+        fresh.update(
+            state="unknown", service_action="Verify current vehicle safety status"
+        )
+    result["maintenance"] = fresh
 
 
 @driver.get("/insurance", response_model=ApiResponse[InsuranceView])
@@ -372,12 +396,21 @@ def policy(cmd: Policy, db: DB, user: Actor):
             return ok(dict(id=prev.id, settings=prev.settings))
         if at < instant(None):
             raise HTTPException(422, "Publish a prospective policy")
-        row = ProgrammePolicy(
-            partner_id=sc.partner_id,
-            asset_id=sc.asset_id,
-            effective_at=at,
-            settings=settings,
+        from sqlalchemy.dialects.postgresql import insert as pg_insert
+        from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+
+        insert = (
+            pg_insert
+            if private.get_bind().dialect.name == "postgresql"
+            else sqlite_insert
         )
-        private.add(row)
-        private.flush()
+        key = dict(partner_id=sc.partner_id, asset_id=sc.asset_id, effective_at=at)
+        private.execute(
+            insert(ProgrammePolicy)
+            .values(**key, settings=settings)
+            .on_conflict_do_nothing(index_elements=list(key))
+        )
+        row = private.scalar(select(ProgrammePolicy).filter_by(**key))
+        if row is None or row.settings != settings:
+            raise HTTPException(409, "Effective policy version already exists")
         return ok(dict(id=row.id, settings=row.settings))

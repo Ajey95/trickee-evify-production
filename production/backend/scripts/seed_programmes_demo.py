@@ -537,6 +537,23 @@ def seed_postgres(engine, tenant, environment):
                             source_through=trip.source_through,
                         )
                     )
+                # Preserve the generated fixture's real historical pending intervals instead of the import's trigger timing.
+                from app.models.programmes import ProgrammePendingWindow as Window
+
+                windows = Window.__table__
+                dest.execute(
+                    windows.delete().where(
+                        windows.c.job_id.in_(
+                            select(ProgrammeTrip.job_id).where(
+                                ProgrammeTrip.partner_id == TENANT
+                            )
+                        )
+                    )
+                )
+                dest.execute(
+                    windows.insert(),
+                    [dict(r) for r in src.execute(select(windows)).mappings()],
+                )
         finally:
             fixture.dispose()
     return "seeded"

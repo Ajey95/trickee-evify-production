@@ -45,6 +45,7 @@ def calculate(db, item, now):
     if (
         not item.enrollment_verified
         or not who
+        or not who.interval_verified
         or who.status != "completed"
         or who.enrollments != 1
         or who.overlapping
@@ -121,12 +122,21 @@ def calculate(db, item, now):
     if energy is None and declared.get("energy_kwh") is not None:
         energy = declared["energy_kwh"]
         energy_source = "driver_reported"
-    if energy is None and result.get("energy_source") in {
-        "driver_reported",
-        "rate_card_model",
-    }:
+    if energy is None and result.get("energy_source") == "driver_reported":
         energy = result.get("energy_kwh")
-        energy_source = result["energy_source"]
+        energy_source = "driver_reported"
+    if (
+        energy is None
+        and km is not None
+        and card.get("benchmark_wh_per_km") is not None
+    ):
+        try:
+            wh = Decimal(str(card["benchmark_wh_per_km"]))
+            if wh.is_finite() and wh > 0:
+                energy = wh * Decimal(str(km)) / 1000
+                energy_source = "rate_card_model"
+        except InvalidOperation:
+            pass
     meter = source(db, item, "meter")
     boundary = "battery"
     if meter and not meter[0].is_void:
@@ -134,8 +144,18 @@ def calculate(db, item, now):
         energy_source = "driver_declared_dedicated_wall_meter"
         boundary = "wall"
         base["meter_revision_id"] = meter[0].id
+    # A stationary comparison requires actual distance and independent energy evidence.
+    comparable_km = (
+        None
+        if km is not None
+        and Decimal(str(km)) == 0
+        and (
+            distance_source != "finance_odometer" or energy_source == "rate_card_model"
+        )
+        else km
+    )
     carbon = avoided(
-        km,
+        comparable_km,
         energy,
         boundary,
         settings["fuel"],
@@ -191,6 +211,12 @@ def project(db, item, now):
         )
         if item is None:
             return False
+    # The reversal, replacement and closure of pending coverage share one logical posting instant.
+    posted_at = (
+        db.scalar(text("SELECT timezone('UTC',clock_timestamp())"))
+        if db.get_bind().dialect.name == "postgresql"
+        else datetime.now(timezone.utc).replace(tzinfo=None)
+    )
     if item.digest != fingerprint:
         old = item.snapshot
         if old:
@@ -199,6 +225,7 @@ def project(db, item, now):
                 db,
                 item,
                 kind="trip_reversal",
+                created_at=posted_at,
                 action_id=f"reverse/{previous.id}",
                 command_hash=fingerprint,
                 subject=item.trip_id,
@@ -213,6 +240,7 @@ def project(db, item, now):
             db,
             item,
             kind="trip",
+            created_at=posted_at,
             action_id=f"trip/{item.job_id}/{item.generation}",
             command_hash=fingerprint,
             subject=item.trip_id,
@@ -225,7 +253,7 @@ def project(db, item, now):
         item.snapshot = result | dict(entry_id=entry.id)
         item.digest = fingerprint
         item.policy_id = result["policy_id"]
-    item.source_through = now
+    item.source_through = posted_at
     item.pending = False
     item.processed = item.generation
     return True
