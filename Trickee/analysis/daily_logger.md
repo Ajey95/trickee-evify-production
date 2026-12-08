@@ -574,3 +574,6 @@ Internal1.0.11/code12 APK and isolated native demo verified. Demo correction25 r
 - Verified selected production image application/model files against CBC60e8, handling OCI whiteouts and newline differences. This is source evidence, not dependency parity or complete image inventory.
 - Bounded real OSM graph experiment succeeded; six solves are not performance or physical qualification. Task 7 will build the actual scoped moving-route lifecycle. No live traffic/closure claims.
 - Programme first remediation: 467 passed, zero failures/skips, 8,119 warnings. All eleven original findings addressed; six new Important regressions remain in fix round 2. No release-readiness claim or main push.
+
+### 2026-12-08 interval proof review and UI scheduling
+Task3 R2: frozenfec473c 108 covering passes, 2260 warnings, 250.02s, zero failures/skips; overlapping priorfull467 belongs fad9fdb. Six findings accepted; new future-ended proof gap under R3. Added independentTask9 UI/dependency work in isolated checkout to shorten critical path; final road/device flows stayTask4. Singapore source/allowlistedIAM inspection read-only, proof savedD; no cloud mutation or deployment. Realtime100vehicle/100WS client-SLO qualification remains pendingTask5.

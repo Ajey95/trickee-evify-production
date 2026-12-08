@@ -83,3 +83,15 @@ Production’s table owner can access the legacy rows, while a non-owner subject
 
 The bridge’s ordinary actor policies, private source checks, application/worker role separation, authenticated old-schema service in both production regions and the one-forward-migration sequence remain release gates. These two catalogue observations provide no release-traffic, migration or positive finance readback evidence.
 
+## Workload IAM metadata, 8 December 2026
+
+The allowlisted read-only inventory in `D:/codex-build/voice-pilot-qualification-20261208/deployment-iam-scope-proof.json` found the Singapore service's default compute identity has project Editor, Secret Accessor, Run Admin, Service Account User and Artifact Registry Writer bindings. The India backend identity has a direct accessor binding on the production owner-DSN secret; the bootstrap identity has a direct accessor binding on the stage owner-DSN secret. All four examined workload identities have project Cloud SQL Client. No bindings were changed and no secret payloads were read in this inventory.
+
+This confirms that swapping a container's database secret alone cannot isolate it while its workload identity can retrieve owner credentials. The reviewed release must use dedicated serving, private request, worker and DDL identities with explicit resource grants, keep owner-secret access away from serving and worker identities, and replace old job bindings. Inventory the exact active revisions and effective access before removing legacy bindings; preserve unrelated workloads. The saved proof covers only project and two secret policies for four identities. It does not establish inherited organisation/folder/group access, transitive impersonation, or the effective privileges of future identities. Stage qualification must verify those actual identities separately.
+
+## Singapore image is a different source generation
+
+Read-only selected-file comparison against CBC60e8 for the Singapore digest `sha256:e531394a497a5b2fbfed9e69d761f613c3635ecc06bddc3101a6bca3358279d8` found 98 selected files, with 34 of the 130 CBC files absent, 13 text files changed, two extra Python files and no model-binary mismatch. Absent files include finance migrations 0015–0018, all finance/charging routers and the finance workers. Changed files include auth, entities, configuration, main and mobile. The two extra files implement Play reviewer provisioning. Compared files materialize in inspected layer 9; no skipped large layer follows them, and OCI whiteouts were processed. This remains a selected-source comparison, not a complete filesystem/dependency or exact source-commit proof. Evidence: `D:/codex-build/voice-pilot-qualification-20261208/production-singapore-image-code-proof.json`.
+
+Do not describe both regions as running CBC finance code. The bridge must preserve the current India finance API and account for older Singapore clients/authentication while replacing that incompatible reader before the shared migration. No traffic, image, grant or database change accompanied this inspection.
+
