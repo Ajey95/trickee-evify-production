@@ -7,11 +7,13 @@ from app.services.programme_interval_history import (
 )
 
 
-def install_clock_guard(conn):
+def install_clock_guard(conn, *, refresh_pg_functions=False):
     pg = conn.dialect.name == "postgresql"
+    if refresh_pg_functions and not pg:
+        return
     run = conn.exec_driver_sql
     if pg:
-        # Drain old source-trigger executions before auditing the latest revisions.
+        # Drain old source-trigger executions before replacing their definitions.
         run("LOCK TABLE programme_trips IN SHARE ROW EXCLUSIVE MODE")
     schema = (
         conn.dialect.identifier_preparer.quote_identifier(
@@ -20,6 +22,13 @@ def install_clock_guard(conn):
         if pg
         else None
     )
+
+    def complete(start, end):
+        if refresh_pg_functions:
+            # The request can authenticate and open its transaction before assigning the trip end.
+            return finished_interval(pg, start, end)
+        # Preserve the original 0025 installation and its one-time historical audit.
+        return finished_interval(pg, start, end, pg_clock="transaction_timestamp()")
 
     def known_before_correction(end):
         # The job's first mark precedes its first correction. A mark from a
@@ -37,18 +46,22 @@ def install_clock_guard(conn):
 
     columns = "job_id,revision,started_at,ended_at,enrolled_from,asset_epoch,verified"
     original_valid = "NOT EXISTS(SELECT 1 FROM programme_interval_revisions z WHERE z.job_id=f.job_id AND z.revision=0 AND NOT z.verified)"
-    complete = finished_interval(pg, "q.started_at", "q.ended_at")
-    capture = interval_insert("q.job_id=NEW.job_id", complete, original_valid)
+    capture = interval_insert(
+        "q.job_id=NEW.job_id", complete("q.started_at", "q.ended_at"), original_valid
+    )
     original = f"""INSERT INTO programme_interval_revisions({columns})
         SELECT NEW.job_id,0,NEW.original_start,NEW.original_end,NEW.enrolled_from,NEW.asset_epoch,false
-        WHERE NEW.enrolled_from IS NOT NULL AND NOT coalesce({finished_interval(pg, "NEW.original_start", "NEW.original_end")},false);"""
+        WHERE NEW.enrolled_from IS NOT NULL AND NOT coalesce({complete("NEW.original_start", "NEW.original_end")},false);"""
     if pg:
         run(f"""CREATE OR REPLACE FUNCTION programme_capture_interval() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
             SET search_path=pg_catalog,{schema},pg_temp AS $$ BEGIN {capture}; RETURN NEW; END $$""")
         run("REVOKE ALL ON FUNCTION programme_capture_interval() FROM PUBLIC")
-        run(f"""CREATE FUNCTION programme_guard_original_clock() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+        run(f"""CREATE OR REPLACE FUNCTION programme_guard_original_clock() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
             SET search_path=pg_catalog,{schema},pg_temp AS $$ BEGIN {original} RETURN NEW; END $$""")
         run("REVOKE ALL ON FUNCTION programme_guard_original_clock() FROM PUBLIC")
+        if refresh_pg_functions:
+            # 0026 keeps the existing trigger bindings, immutable evidence and ledger.
+            return
         run("""CREATE TRIGGER programme_guard_original_clock AFTER INSERT ON programme_attributions
             FOR EACH ROW EXECUTE FUNCTION programme_guard_original_clock()""")
     else:
@@ -71,7 +84,7 @@ def install_clock_guard(conn):
     run(f"""INSERT INTO programme_interval_revisions({columns})
         SELECT f.job_id,0,f.original_start,f.original_end,f.enrolled_from,f.asset_epoch,false {joins}
         WHERE f.enrolled_from IS NOT NULL AND NOT coalesce(
-            {finished_interval(pg, "f.original_start", "f.original_end")} AND ({live} OR {ORIGINAL_RECEIPT} OR {corroborated_original}),false)
+            {complete("f.original_start", "f.original_end")} AND ({live} OR {ORIGINAL_RECEIPT} OR {corroborated_original}),false)
         ON CONFLICT(job_id,revision) DO NOTHING""")
 
     # Preserve the 0024 ledger. Supersede only latest unsubstantiated positive proofs.
@@ -82,7 +95,7 @@ def install_clock_guard(conn):
         LEFT JOIN mobile_trip_sessions t ON t.id=f.trip_id AND t.user_id=f.beneficiary_id AND t.driver_id=f.driver_id AND t.vehicle_id=f.vehicle_id
         WHERE i.revision=(SELECT max(last.revision) FROM programme_interval_revisions last WHERE last.job_id=f.job_id)
         AND NOT coalesce(t.status='completed' AND t.started_at=i.started_at AND t.ended_at=i.ended_at AND
-          {finished_interval(pg, "i.started_at", "i.ended_at")} AND ({live} OR ({inside} AND {original_valid})
+          {complete("i.started_at", "i.ended_at")} AND ({live} OR ({inside} AND {original_valid})
           OR (NOT {inside} AND {known_before_correction("i.ended_at")})),false)""")
     run(f"""INSERT INTO programme_interval_revisions({columns}) SELECT job_id,revision+1,started_at,ended_at,enrolled_from,asset_epoch,false
         FROM programme_clock_withdrawals""")

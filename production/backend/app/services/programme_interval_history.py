@@ -11,9 +11,9 @@ ORIGINAL_RECEIPT = """EXISTS(SELECT 1 FROM finance_earnings_outbox j WHERE j.id=
         AND w.known_from>=f.original_end))"""
 
 
-def finished_interval(pg, start, end):
+def finished_interval(pg, start, end, *, pg_clock="statement_timestamp()"):
     if pg:
-        return f"({end}>{start} AND {end}<={start}+interval '24 hours' AND {end}<=timezone('UTC',transaction_timestamp()))"
+        return f"({end}>{start} AND {end}<={start}+interval '24 hours' AND {end}<=timezone('UTC',{pg_clock}))"
     # Preserve stored fractional seconds. Use the preceding complete SQLite clock tick.
     latest = "(strftime('%Y-%m-%d %H:%M:%f','now','-0.001 seconds')||'000')"
     one_day = f"(date(substr({start},1,10),'+1 day')||substr({start},11))"
@@ -39,7 +39,10 @@ def interval_insert(scope, complete, original_valid="true"):
 def install_intervals(conn, *, upgrade=False):
     pg = conn.dialect.name == "postgresql"
     run = conn.exec_driver_sql
-    complete = finished_interval(pg, "q.started_at", "q.ended_at")
+    # Retain the predicate used when installing the 0024 predecessor.
+    complete = finished_interval(
+        pg, "q.started_at", "q.ended_at", pg_clock="transaction_timestamp()"
+    )
     changed = "NEW.started_at IS DISTINCT FROM OLD.started_at OR NEW.ended_at IS DISTINCT FROM OLD.ended_at"
     capture = interval_insert("q.job_id=NEW.job_id", complete)
     if pg:

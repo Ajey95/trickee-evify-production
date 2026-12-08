@@ -1,9 +1,11 @@
 """Real source-clock boundary, intervening transfer, and late worker reconciliation."""
 
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from time import sleep
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
@@ -11,7 +13,12 @@ from app.models import MobileTripSession
 from app.models.entities import MobileLocationPoint
 from app.models.finance import FinanceAsset
 from app.models.finance_economics import FinanceTripStatement
-from app.models.programmes import ProgrammeTrip
+from app.models.programmes import (
+    ProgrammeAttribution,
+    ProgrammeEntry,
+    ProgrammeIntervalRevision,
+    ProgrammeTrip,
+)
 from app.services.programme_worker import reconcile
 from test_finance_economics import env as env
 from test_programme_corrections import prepared
@@ -23,12 +30,8 @@ def utcnow():
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def exercise(source, worker, trip_id, job_id, partner_id, asset_id):
-    trip = source.get(MobileTripSession, trip_id)
-    start = utcnow() - timedelta(seconds=75)
-    trip.started_at = start
-    trip.ended_at = start + timedelta(seconds=70)
-    for offset in range(0, 70, 5):
+def add_speed_points(source, trip, start, seconds):
+    for offset in range(0, seconds, 5):
         stamp = start + timedelta(seconds=offset)
         source.add(
             MobileLocationPoint(
@@ -43,6 +46,14 @@ def exercise(source, worker, trip_id, job_id, partner_id, asset_id):
                 received_at=stamp,
             )
         )
+
+
+def exercise(source, worker, trip_id, job_id, partner_id, asset_id):
+    trip = source.get(MobileTripSession, trip_id)
+    start = utcnow() - timedelta(seconds=75)
+    trip.started_at = start
+    trip.ended_at = start + timedelta(seconds=70)
+    add_speed_points(source, trip, start, 70)
     source.commit()
 
     def result():
@@ -100,6 +111,129 @@ def test_pg_future_interval_stays_unverified_after_transfer(private):
         )
         source.commit()
         exercise(source, worker, "trip0", "job0", "p", "a")
+
+
+def test_pg_authenticated_mobile_trip_end_with_server_time_keeps_original_proof(
+    private, monkeypatch
+):
+    from app import database
+    from app.config import get_settings
+    from app.main import app
+    from app.services.auth import create_access_token
+    from app.services.programme_sources import source as worker_source
+
+    # Keep the actual bearer lookup, session settings and FastAPI dependency ordering.
+    monkeypatch.setattr(
+        database, "SessionLocal", partial(database.SessionLocal, bind=private.eg)
+    )
+    monkeypatch.setattr(get_settings(), "finance_enabled", True)
+    client = TestClient(app)
+    headers = {
+        "Authorization": "Bearer "
+        + create_access_token({"sub": "u", "auth_provider": "google"})
+    }
+    start = utcnow() - timedelta(minutes=2)
+    with Session(private.eg) as db:
+        db.get(FinanceAsset, "a2").enrollment_active = False
+        trip = MobileTripSession(
+            id="mobile-clock",
+            user_id="u",
+            driver_id="d",
+            vehicle_id="v",
+            status="active",
+            started_at=start,
+        )
+        db.add(trip)
+        add_speed_points(db, trip, start, 120)
+        db.commit()
+    response = client.post(
+        "/api/v1/mobile/trips/end",
+        headers=headers,
+        json={"trip_session_id": "mobile-clock"},
+    )
+    assert response.status_code == 200, response.text
+    assert response.json()["data"]["status"] == "completed"
+    with Session(private.eg) as db:
+        job_id = db.scalar(
+            select(ProgrammeTrip.job_id).filter_by(trip_id="mobile-clock", asset_id="a")
+        )
+        assert job_id
+        frozen = db.get(ProgrammeAttribution, job_id)
+        assert frozen.original_end == db.get(MobileTripSession, "mobile-clock").ended_at
+        assert frozen.enrolled_from is not None
+        assert db.get(ProgrammeIntervalRevision, (job_id, 0)) is None
+        db.add(
+            FinanceTripStatement(
+                partner_id="p",
+                asset_id="a",
+                job_id=job_id,
+                driver_id="d",
+                revision=1,
+                action_id="mobile-clock",
+                created_by="u",
+                command_hash="fixture",
+                command={"distance_km": "10", "energy_kwh": ".2"},
+                result={},
+            )
+        )
+        db.commit()
+    with Session(private.worker) as db:
+        trip = db.get(ProgrammeTrip, job_id)
+        assert worker_source(db, trip, "identity")[0].interval_verified is True
+        assert reconcile(db, "p", 5) == 1
+        entry = db.get(ProgrammeEntry, trip.snapshot["entry_id"])
+        assert entry.points == 10
+        assert entry.payload["carbon"]["state"] == "available" and entry.avoided > 0
+
+
+def test_populated_0025_preserves_revisions_and_corrects_at_source_statement(
+    migration_db,
+):
+    from alembic import command
+    from alembic.config import Config
+    from test_voice_pilot_postgres_migration import (
+        _seed_finance_corrections,
+        _seed_operational,
+    )
+
+    cfg = Config("alembic.ini")
+    command.upgrade(cfg, "0025_programme_interval_clock")
+    revisions = text(
+        "SELECT revision,verified FROM programme_interval_revisions WHERE job_id='clock-job' ORDER BY revision"
+    )
+    with migration_db.begin() as conn:
+        _seed_operational(conn, nullable=False)
+        _seed_finance_corrections(conn)
+        conn.exec_driver_sql(
+            "UPDATE finance_assets SET enrolled_at='2026-01-01' WHERE id='a'"
+        )
+        conn.exec_driver_sql("""INSERT INTO mobile_trip_sessions(id,user_id,driver_id,vehicle_id,started_at,ended_at,status,confidence,source,created_at,updated_at)
+            VALUES ('clock-trip','u','d','v',timezone('UTC',now())-interval '2 minutes',timezone('UTC',now())+interval '1 hour','completed',1,'fixture',now(),now())""")
+        conn.exec_driver_sql("""INSERT INTO finance_earnings_outbox(id,partner_id,asset_id,data_tag,source,origin,origin_id,completed_at,status,created_at,next_attempt_at,attempt_count,driver_verified)
+            SELECT 'clock-job','p','a','finance','fixture','mobile_session',id,ended_at,'queued',now(),now(),0,true FROM mobile_trip_sessions WHERE id='clock-trip'""")
+        conn.exec_driver_sql(
+            "UPDATE mobile_trip_sessions SET ended_at=started_at+interval '1 minute' WHERE id='clock-trip'"
+        )
+        assert conn.execute(revisions).all() == [(0, False), (1, True)]
+    command.upgrade(cfg, "head")
+    with migration_db.begin() as conn:
+        assert conn.execute(revisions).all() == [(0, False), (1, True)]
+        # Replicate a correction supplied after a transaction is already open.
+        conn.exec_driver_sql("SELECT pg_sleep(0.02)")
+        end = conn.exec_driver_sql(
+            "SELECT timezone('UTC',statement_timestamp())"
+        ).scalar_one()
+        assert (
+            conn.exec_driver_sql(
+                "SELECT timezone('UTC',transaction_timestamp())"
+            ).scalar_one()
+            < end
+        )
+        conn.execute(
+            text("UPDATE mobile_trip_sessions SET ended_at=:end WHERE id='clock-trip'"),
+            {"end": end},
+        )
+        assert conn.execute(revisions).all() == [(0, False), (1, True), (2, True)]
 
 
 def test_future_original_envelope_cannot_authorize_a_later_correction(env):
