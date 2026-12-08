@@ -312,6 +312,14 @@ def _fault_observation(payload: dict[str, Any], signals: tuple[bool, float | Non
     return sha256(serialized.encode()).hexdigest(), observed_at
 
 
+def _sample_predates_clearance():
+    # A backdated frame or a timestamp tied with inspection cannot prove what was reviewed.
+    return and_(
+        Telemetry.recorded_at < Vehicle.safety_reviewed_at,
+        Telemetry.created_at < Vehicle.safety_reviewed_at,
+    )
+
+
 def _matches_previously_reviewed_frame(db, vehicle, payload, key):
     if vehicle.safety_reviewed_at is None:
         return False
@@ -322,7 +330,9 @@ def _matches_previously_reviewed_frame(db, vehicle, payload, key):
     if recorded_at >= vehicle.safety_reviewed_at:
         return False
     recorded = (
-        db.query(Telemetry).filter(Telemetry.vehicle_id == vehicle.id, Telemetry.recorded_at == recorded_at).first()
+        db.query(Telemetry).join(Vehicle, Telemetry.vehicle_id == Vehicle.id)
+        .filter(Telemetry.vehicle_id == vehicle.id, Telemetry.recorded_at == recorded_at, _sample_predates_clearance())
+        .first()
     )
     if recorded is None:
         return False
@@ -342,13 +352,27 @@ def _matches_timestamp_only_fault(db, claim, observed_at, signals, reason):
     lookback = timedelta(seconds=settings.supervisor_anchor_max_age_seconds)
     bms_time = Telemetry.input_quality["bms_observed_at"].as_string()
     limit = 64
+    unreviewed_claim = and_(
+        Vehicle.safety_hold_reason.is_not(None),
+        or_(Vehicle.safety_reviewed_at.is_(None), Vehicle.safety_reviewed_at < claim.latched_at),
+    )
+    # Only the most recent latch and clearance are retained on the vehicle. A
+    # later review cannot establish when an older, superseded claim was cleared.
+    reviewed_claim = and_(
+        Vehicle.safety_hold_reason.is_(None),
+        Vehicle.safety_hold_at == claim.latched_at,
+        Vehicle.safety_reviewed_at > claim.latched_at,
+        _sample_predates_clearance(),
+    )
     # Old claims stored the BMS time and server receipt, but not the frame's
     # transport timestamp. Use the vehicle/time index in bounded windows
     # around those original times, never around the retransmission.
     recorded = (
         db.query(Telemetry.temp_max, Telemetry.input_quality)
+        .join(Vehicle, Telemetry.vehicle_id == Vehicle.id)
         .filter(
             Telemetry.vehicle_id == claim.vehicle_id,
+            or_(unreviewed_claim, reviewed_claim),
             or_(
                 Telemetry.recorded_at.between(observed_at - skew, observed_at + lookback),
                 Telemetry.recorded_at.between(claim.latched_at - lookback, claim.latched_at + skew),

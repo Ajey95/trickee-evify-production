@@ -232,7 +232,8 @@ def test_safety_ledger_refuses_downgrade_and_keeps_fault_key(postgres_safety_db)
         assert db.get(VehicleSafetyFaultEvent, (vehicle_id, "prior-fault")) is not None
 
 
-def test_pg_timestamp_only_fault_recovery_uses_stored_bms_observation(postgres_safety_db):
+@pytest.mark.parametrize("persisted_after_review", [False, True], ids=["reviewed", "late-arrival"])
+def test_pg_timestamp_only_fault_recovery_uses_stored_bms_observation(postgres_safety_db, persisted_after_review):
     from datetime import timedelta
 
     from app.models import Telemetry
@@ -245,12 +246,15 @@ def test_pg_timestamp_only_fault_recovery_uses_stored_bms_observation(postgres_s
         original = db.scalars(
             select(Telemetry).where(Telemetry.vehicle_id == vehicle_id).order_by(Telemetry.recorded_at.desc()).limit(1)
         ).one()
-        observed_at = original.recorded_at
+        reviewed_at = utcnow() - timedelta(seconds=10)
+        held_at = reviewed_at - timedelta(seconds=100)
+        observed_at = held_at - timedelta(seconds=2)
         original.temp_max = 75
-        original.recorded_at += timedelta(milliseconds=100)
-        held_at = utcnow()
+        original.recorded_at = observed_at + timedelta(milliseconds=100)
+        original.input_quality = {**original.input_quality, "bms_observed_at": observed_at.isoformat() + "Z"}
+        original.created_at = reviewed_at + timedelta(seconds=5) if persisted_after_review else held_at
         vehicle.safety_hold_at = held_at
-        vehicle.safety_reviewed_at = held_at
+        vehicle.safety_reviewed_at = reviewed_at
         vehicle.safety_revision = 2
         db.add(VehicleSafetyFaultEvent(
             vehicle_id=vehicle_id, observation_key="timestamp:" + observed_at.isoformat(timespec="microseconds"),
@@ -263,6 +267,10 @@ def test_pg_timestamp_only_fault_recovery_uses_stored_bms_observation(postgres_s
             "soc": 50, "current": 3, "BatteryVoltage": 52, "Speed": 20, "soh": 95, "maxTemp": 75,
         }, user=user)
         db.refresh(vehicle)
-        assert vehicle.safety_hold_reason is None and vehicle.safety_revision == 2
-        assert vehicle.safety_hold_at == held_at
+        if persisted_after_review:
+            assert vehicle.safety_hold_reason == "hot_battery" and vehicle.safety_revision == 3
+            assert vehicle.safety_hold_at > reviewed_at
+        else:
+            assert vehicle.safety_hold_reason is None and vehicle.safety_revision == 2
+            assert vehicle.safety_hold_at == held_at
         assert db.query(VehicleSafetyFaultEvent).filter_by(vehicle_id=vehicle_id).count() == 2

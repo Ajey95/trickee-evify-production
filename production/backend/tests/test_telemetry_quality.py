@@ -181,7 +181,7 @@ def test_old_reviewed_fault_sample_is_not_reapplied_after_ledger_migration(db_se
     packet = {"RegNo": vehicle.vehicle_code, "eventTime": observed.isoformat(),
               "bms_observed_at": observed.isoformat(), "soc": 50, "BatteryVoltage": 52,
               "current": 3, "Speed": 20, "soh": 95, "maxTemp": 30, "bms_fault_active": True}
-    db_session.add(Telemetry(vehicle_id=vehicle.id, recorded_at=observed, soc=50, battery_voltage=52,
+    db_session.add(Telemetry(vehicle_id=vehicle.id, recorded_at=observed, created_at=observed, soc=50, battery_voltage=52,
                              current=3, speed=20, soh=95, temp_max=30, input_quality={
                                  "bms_fault_active": True, "bms_observed_at": observed.isoformat() + "Z",
                              }))
