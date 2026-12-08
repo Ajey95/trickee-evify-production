@@ -580,3 +580,6 @@ Task3 R2: frozenfec473c 108 covering passes, 2260 warnings, 250.02s, zero failur
 
 ### 2026-12-08 Sol-high continuation and measured latency constraint
 User switched all subagents to GPT-6.1 Sol high. Active Astra tasks stopped; replacements preserve uncommitted UI and frozen ca2d956 backend. Covering test restarted because interrupted log was empty and no process survived. Two read-only regional probes showed India full DB-cycle p95 243.56ms vs Singapore12.01ms; diagnostic only. Probe jobs deleted, proof JSON retained. Reviewed release procedure must co-locate realtime authority and preserve both URLs. Historical India/Gujarat geometry retained (2.998MB) with source/ODbL/offline checks; no native build qualification yet. Cloud serving/main push still pending.
+
+### 2026-12-08 Task3 review clean
+Fresh GPT6.1 Sol-high review accepted R3-1 at ca2d956, no Critical/Important new findings. Final39 tests passed, no fail/skip,472warnings184.60s. Task3 complete locally; hosted identity/image/load gates remain. Task8 now eligible for implementation; separate Task9 UI work continues. All future subagents remain Sol6.1 high per user.
