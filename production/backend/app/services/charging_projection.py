@@ -1,6 +1,7 @@
 """Read immutable purchase revisions once per asset for day and trip projections."""
 
 from datetime import timedelta
+from decimal import Decimal, ROUND_HALF_UP
 from sqlalchemy import func, null, select, union_all
 from app.models import FinanceChargingCost, MobileChargingSession
 from app.services.finance_charging import (
@@ -11,7 +12,7 @@ from app.services.finance_charging import (
 )
 from app.models.finance import FinancePartner
 from app.models.finance_economics import FinanceExpense
-from app.services.finance_energy import dec, money
+from app.services.finance_energy import dec
 from app.services.charging_sessions import not_cancelled
 
 
@@ -98,7 +99,7 @@ def purchase_snapshot(db, scope, asset, driver_id, start_date, end_date):
     return receipts, payments
 
 
-def consumption_estimate(receipts, trip, currency, consumed):
+def consumption_quote(receipts, trip, currency, consumed):
     if consumed is None or not trip:
         return None
     prior, linked = None, None
@@ -126,6 +127,11 @@ def consumption_estimate(receipts, trip, currency, consumed):
     if view is None:
         return None
     battery_kwh = dec(view["energy_kwh"]) * dec(view["charging_efficiency"])
-    return money(max(dec(consumed), 0) * dec(view["amount"]) / battery_kwh), view[
-        "session_id"
-    ]
+    cost = max(dec(consumed), 0) * dec(view["amount"]) / battery_kwh
+    return cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), view["session_id"]
+
+
+def consumption_estimate(receipts, trip, currency, consumed):
+    """Preserve the numeric JSON representation used by the existing daily summary."""
+    quote = consumption_quote(receipts, trip, currency, consumed)
+    return (float(quote[0]), quote[1]) if quote is not None else None

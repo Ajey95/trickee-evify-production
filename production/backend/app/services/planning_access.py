@@ -4,6 +4,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import lru_cache
 import os
+import sqlite3
+from sqlalchemy.exc import OperationalError
 
 from fastapi import HTTPException
 from sqlalchemy import create_engine, text
@@ -70,16 +72,51 @@ def planner_engine(url):
     return create_engine(url, pool_pre_ping=True, hide_parameters=True)
 
 
+def sqlite_busy(exc):
+    code = getattr(exc.orig, "sqlite_errorcode", 0) or 0
+    return code & 0xFF in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
+
+
+def begin_sqlite_write(db):
+    conn = db.connection()
+    if conn.connection.driver_connection.in_transaction:
+        # An existing request transaction can already hold a read snapshot.
+        # Acquire its writer lock before authorization and revision lookup.
+        try:
+            conn.exec_driver_sql(
+                "UPDATE finance_planning_revisions SET revision=revision WHERE 0"
+            )
+            return
+        except OperationalError as exc:
+            if not sqlite_busy(exc):
+                raise
+            # SQLite cannot promote a stale WAL snapshot. Restart before reading
+            # any planner state; the request has not acquired a write lock.
+            db.rollback()
+            conn = db.connection()
+    conn.exec_driver_sql("BEGIN IMMEDIATE")
+
+
 @contextmanager
 def planner_session(app_db, *, write=False):
     if app_db.get_bind().dialect.name != "postgresql":
         # SQLite's legacy driver does not start a snapshot for SELECT.
-        conn = app_db.connection()
-        if not conn.connection.driver_connection.in_transaction:
-            conn.exec_driver_sql("BEGIN")
         try:
+            if write:
+                begin_sqlite_write(app_db)
+            else:
+                conn = app_db.connection()
+                if not conn.connection.driver_connection.in_transaction:
+                    conn.exec_driver_sql("BEGIN")
             yield app_db
             app_db.commit()
+        except OperationalError as exc:
+            app_db.rollback()
+            if write and sqlite_busy(exc):
+                raise HTTPException(
+                    409, "Planning write is busy. Retry the same submission."
+                ) from exc
+            raise
         except Exception:
             app_db.rollback()
             raise

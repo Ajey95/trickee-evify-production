@@ -9,10 +9,17 @@ WITH candidates AS (
  SELECT j.id FROM finance_earnings_outbox j WHERE j.partner_id=:partner AND j.asset_id=:asset
  AND j.completed_at>=:lo AND j.completed_at<:hi
  UNION
+ -- Include a known interval crossing the final boundary even when its completion is excluded.
+ SELECT j.id FROM mobile_trip_sessions t JOIN finance_earnings_outbox j
+ ON j.origin='mobile_session' AND j.origin_id=t.id AND j.partner_id=:partner AND j.asset_id=:asset
+ WHERE t.user_id=:beneficiary AND t.driver_id=:driver AND t.started_at<:hi AND t.ended_at BETWEEN :hi AND :as_of
+ AND t.created_at<=:as_of AND j.created_at<=:as_of
+ UNION
  SELECT j.id FROM finance_ride_earnings hit JOIN finance_planner_ride_links link ON link.ride_id=hit.ride_id
  JOIN finance_earnings_outbox j ON j.id=link.job_id AND j.partner_id=hit.partner_id AND j.asset_id=hit.asset_id AND j.source=hit.source
  WHERE hit.partner_id=:partner AND hit.asset_id=:asset AND hit.completed_at>=:lo AND hit.completed_at<:hi
- AND hit.created_at<=:as_of
+ AND hit.created_at<=:as_of AND link.id=(SELECT l.id FROM finance_planner_ride_links l
+ WHERE l.job_id=j.id AND l.known_at<=:as_of ORDER BY l.known_at DESC,l.id DESC LIMIT 1)
 ), owned AS (
  SELECT j.id,j.created_at,j.source,link.ride_id,link.id link_id,link.known_at linked_at,j.completed_at,t.id trip_id,t.vehicle_id,t.started_at,t.ended_at
  FROM candidates k JOIN finance_earnings_outbox j ON j.id=k.id

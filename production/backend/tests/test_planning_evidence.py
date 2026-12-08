@@ -268,7 +268,8 @@ def test_paid_unpaid_deadhead_and_moved_expense_as_known(env):
                 revision=rev,
                 local_date=day,
                 action_id=f"parking-december-{rev}",
-                created_at=datetime.utcnow() + timedelta(seconds=rev),
+                created_at=datetime.now(timezone.utc).replace(tzinfo=None)
+                + timedelta(seconds=rev),
             )
         )
     e.db.commit()
@@ -276,7 +277,7 @@ def test_paid_unpaid_deadhead_and_moved_expense_as_known(env):
     def read(at):
         return read_days(e.db, scope, start, start, "INR", at)[0][start]
 
-    now = datetime.utcnow()
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     old = read(now + timedelta(seconds=1.5))
     current = read(now + timedelta(seconds=3))
     assert (old.km, old.payout, old.energy, old.other, old.reasons) == (

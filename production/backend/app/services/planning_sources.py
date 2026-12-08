@@ -7,7 +7,7 @@ import json
 from zoneinfo import ZoneInfo
 from types import SimpleNamespace
 from app.models import FinanceChargingCost
-from app.services.charging_projection import consumption_estimate
+from app.services.charging_projection import consumption_quote
 from app.services.finance_charging import receipt_view
 
 from sqlalchemy import text
@@ -155,6 +155,20 @@ def apply_jobs(rows, days, refs, currency, tz, priced, scope):
     for row in rows:
         work = days.get(local(row["completed_at"]))
         paid_day = days.get(local(row["bday"] or row["completed_at"]))
+        first = local(row["started_at"])
+        end = dt(row["ended_at"] or row["completed_at"])
+        crosses_midnight = first != local(end)
+        overlaps = []
+        if crosses_midnight:
+            # The interval is half open. Work ending at midnight occupies the prior date.
+            last_occupied = local(end - timedelta(microseconds=1))
+            overlaps = [
+                day for when, day in days.items() if first <= when <= last_occupied
+            ]
+        if work is None and paid_day is None and not overlaps:
+            continue
+        for day in overlaps:
+            day.reasons.add("cross_midnight_trip_unallocated")
         calc = obj(row["result"]) or {}
         source(refs, "job", row["id"], 1, row["created_at"])
         if row["link_id"]:
@@ -164,12 +178,9 @@ def apply_jobs(rows, days, refs, currency, tz, priced, scope):
         if row["bid"]:
             source(refs, "bill", row["bid"], row["brev"], row["bat"])
         if work:
-            first = local(row["started_at"])
-            last = local(row["completed_at"])
-            if first != last:
-                for d in days:
-                    if first <= d <= last:
-                        days[d].reasons.add("cross_midnight_trip_unallocated")
+            if crosses_midnight:
+                # A completion-day statement also requires an attributable day cost.
+                work.reasons.add("cross_midnight_trip_unallocated")
             if calc.get("energy_cost_source"):
                 work.energy_sources.add(calc["energy_cost_source"])
             cost = (
@@ -190,9 +201,9 @@ def apply_jobs(rows, days, refs, currency, tz, priced, scope):
                 and calc.get("currency") == currency
                 and finite(calc.get("energy_kwh")) is not None
             ):
-                quote = consumption_estimate(priced, trip, currency, calc["energy_kwh"])
+                quote = consumption_quote(priced, trip, currency, calc["energy_kwh"])
                 if quote:
-                    cost = finite(quote[0])
+                    cost = quote[0]
                     work.energy_sources.add("charging_receipt_estimate")
                     used = next(r for r, _, _ in priced if r.session_id == quote[1])
                     source(refs, "receipts", used.id, used.revision, used.created_at)

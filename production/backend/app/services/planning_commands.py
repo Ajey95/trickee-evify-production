@@ -144,6 +144,20 @@ def save(db, scope, command, kind):
                         else old_item.observed_on,
                     )
         for item in command.obligations:
+            baseline = command.snapshot.paid_at_close[item.id]
+            if (
+                item.observed_on
+                and item.observed_on > command.snapshot.close
+                and item.paid != baseline
+                and (
+                    baseline is None
+                    or item.paid < baseline
+                    or item.payment_funding != "tracked_cash"
+                )
+            ):
+                # Preserve uncertainty at first observation. Relabelling the same
+                # movement cannot establish what the closing cash actually covered.
+                review_after = max(review_after or item.observed_on, item.observed_on)
             if not item.scheduled_plan_id:
                 continue
             due_end = datetime.combine(
