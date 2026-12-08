@@ -560,3 +560,9 @@ Internal1.0.11/code12 APK and isolated native demo verified. Demo correction25 r
 - Verified full pinned backend356tests on b4a6d24 and subsequent targeted suites160/126/75, plus isolated PostgreSQL upgrades/races and numeric V4.1 artifact compatibility. Counts overlap; final release verification remains pending.
 - Audits found backend/web/mobile dependency vulnerabilities. Added pre-feature runtime hardening. Source inspection found exact-coordinate route-cache lifecycle gaps; added moving-route evidence preparation before UI/load qualification.
 - Remaining voice features,100vehicle arrival-paced mixed load, independent whole-branch review, main push and cloud deployment remain active work. Public data is factual reference; premiums, telemetry and provider fulfilment remain explicitly demo/blocked as applicable.
+
+### 2026-12-08: Accepted financial planning milestone
+
+- Task2 independently approved througha1115a5 after two scopedfixrounds. ActualPG/nonowner signedHTTP/RLS/poolreset/races and SQLiteWAL covered. Fullpre-review424passes; finalfocused138passes(0fail/0skip),2872warnings,128.17s. Counts overlap; final integrated suite later.
+- Task1supervisor and Task6runtime alreadyreviewclean; newplannerhead0021 is forward-only. NativeLinuxexperiment proved patchedsystemlibpq17.12/OpenSSL3.5.10/TLS againstisolateddemoDB; no customerrowsread/written. NativeHIGHscanfindings remain qualified/visible, finaladoption later. TemporaryQAjobsonlydeletedafterproof.
+- Continuingprogrammebackend, movingroad lifecycle, completeUI/dependency/build/deviceflows,100vehicle/100WSload, finalreview and remote/cloudrelease. No serving/mainpush in this phase. ExpandedupfrontSLOs: decisions100msp90/200msp95,ingest200msp95,push1sp95 at5scadence; allfailure/coverage/freshnessdenominatorsrequired. Externalphysical/provideractivation gates unchanged.

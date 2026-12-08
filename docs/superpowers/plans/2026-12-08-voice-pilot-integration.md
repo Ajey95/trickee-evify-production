@@ -110,6 +110,7 @@ Accept docs/superpowers/specs/2026-12-08-programmes-preflight.md as the implemen
 
 The source-anchored preflight cases are acceptance examples. Task3 must publish exact command/summary/history/credit/export contracts, policy defaults and provenance, correction triggers and release reconciliation setup in task-3-report.md for Task4/5.
 
+**Backend packaging:** The Docker context is production/backend; root docs/pilot-public-sources.json is absent in the image. Package/version the catalogue and factors in the backend or an explicit safe build input, preserve provenance, and prove the isolated seed from the built image. Seed complete planner calibration declarations only inside the explicit demo scope through Task 2's accepted contracts. Never fill missing customer history automatically.
 ### Task 7: Make road evidence usable for moving vehicles
 
 **Execution order:** after backend domain tasks 2 and 3, before UI task 4. The controller confirmed an existing functional gap: the exact-coordinate decision cache expires after 30 seconds and misses whenever location changes; ordinary bucket-cache hits do not refill it, and provider geometry is discarded.
@@ -130,7 +131,7 @@ The source-anchored preflight cases are acceptance examples. Task3 must publish 
 
 **Files:** Existing navigation, services/types/api, finance views and operational screens; new focused planning/programme UI components/pages; mobile Jest and frontend tests/browser flows.
 
-**Interfaces:** Consume Task 2 and 3 contracts. All range displays consume supervisor mode/source/expiry; preserve existing finance screens/offline queue/account boundaries. Read Next-specific AGENTS docs and frontend skills before edits.
+**Interfaces:** Consume the accepted Task 2, 3 and 7 contracts. Read docs/superpowers/specs/2026-12-08-product-flows-preflight.md for concrete current screen/cache/build gaps and the mobile security preflight for advisory reachability; verify dependency candidates at implementation time. All range displays consume supervisor mode/source/expiry; preserve existing finance screens/offline queue/account boundaries. Read Next-specific AGENTS docs and frontend skills before edits.
 
 - [ ] Test existing screens against missing/expired/fault supervisor outputs and remove unverified range labels.
 - [ ] Implement goal entry, weekly/monthly targets, EMI explanation, safety/rewards/history/redemption, maintenance records/assessment and carbon evidence/blocked-credit UI.
@@ -154,3 +155,7 @@ The source-anchored preflight cases are acceptance examples. Task3 must publish 
 
 
 
+
+**Additional Task 5 acceptance and preparation:** Read docs/superpowers/specs/2026-12-08-release-preflight.md and 2026-12-08-native-runtime-trial.md. They are source-backed proposals and labelled experiments, not deployed acceptance. Adopt and review the final source-built psycopg2-binary 2.9.13/system libpq/OpenSSL image changes, actual product pins and uvicorn-only startup; qualify PostgreSQL, image scans and the present-library reachability disposition on the final digest. Preserve TLS policy. Use normal disposable fixture logins and a scoped load identity, not database or application signing credentials. Narrow legacy bootstrap grants before private tables. Verify an actual compatibility bridge for both existing regions, serialized migration, current source/digest identities and real served flows.
+
+Upfront nominal gates: decision client p90 <=100 ms and p95 <=200 ms, with the 200 ms issuance deadline unchanged; telemetry-ingest client p95 <=200 ms; source-capture-to-WebSocket-client delivery p95 <=1000 ms at 100 vehicles/five-second cadence, 100 driver subscriptions plus a small fleet cohort. Push is an engineering pilot target, not physical calibration. Report p50/p90/p95/p99/max, clock uncertainty, all failures/rejections/deadlines/missed arrivals/queue and coverage, plus missing deliverable updates and reconnect gaps. Separate deliberate overload/fault/provider-blocked scenarios from nominal clean coverage. Fast unavailable-only runs cannot qualify. Retain the initial global decision constraints and final whole-branch review.
