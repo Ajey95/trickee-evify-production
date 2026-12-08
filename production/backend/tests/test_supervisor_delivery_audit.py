@@ -230,3 +230,39 @@ def test_safety_ledger_refuses_downgrade_and_keeps_fault_key(postgres_safety_db)
         command.downgrade(Config("alembic.ini"), "0019_voice_pilot_merge")
     with Session(engine) as db:
         assert db.get(VehicleSafetyFaultEvent, (vehicle_id, "prior-fault")) is not None
+
+
+def test_pg_timestamp_only_fault_recovery_uses_stored_bms_observation(postgres_safety_db):
+    from datetime import timedelta
+
+    from app.models import Telemetry
+    from app.services.telemetry_ingest import ingest_evify_payload
+
+    engine, vehicle_id, _, user_id = postgres_safety_db
+    with Session(engine) as db:
+        vehicle = db.get(Vehicle, vehicle_id)
+        user = db.get(User, user_id)
+        original = db.scalars(
+            select(Telemetry).where(Telemetry.vehicle_id == vehicle_id).order_by(Telemetry.recorded_at.desc()).limit(1)
+        ).one()
+        observed_at = original.recorded_at
+        original.temp_max = 75
+        original.recorded_at += timedelta(milliseconds=100)
+        held_at = utcnow()
+        vehicle.safety_hold_at = held_at
+        vehicle.safety_reviewed_at = held_at
+        vehicle.safety_revision = 2
+        db.add(VehicleSafetyFaultEvent(
+            vehicle_id=vehicle_id, observation_key="timestamp:" + observed_at.isoformat(timespec="microseconds"),
+            observed_at=observed_at, latched_at=held_at, reason="hot_battery",
+        ))
+        db.commit()
+        ingest_evify_payload(db, {
+            "RegNo": vehicle.vehicle_code, "eventTime": (observed_at + timedelta(milliseconds=500)).isoformat(),
+            "bms_observed_at": observed_at.isoformat(), "bms_fault_active": False,
+            "soc": 50, "current": 3, "BatteryVoltage": 52, "Speed": 20, "soh": 95, "maxTemp": 75,
+        }, user=user)
+        db.refresh(vehicle)
+        assert vehicle.safety_hold_reason is None and vehicle.safety_revision == 2
+        assert vehicle.safety_hold_at == held_at
+        assert db.query(VehicleSafetyFaultEvent).filter_by(vehicle_id=vehicle_id).count() == 2

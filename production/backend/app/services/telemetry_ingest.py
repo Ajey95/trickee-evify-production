@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from hashlib import sha256
 import json
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, case, desc, func, tuple_, update
+from sqlalchemy import and_, case, desc, func, or_, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as postgres_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
@@ -334,6 +334,57 @@ def _matches_previously_reviewed_frame(db, vehicle, payload, key):
     return _fault_observation(observed, signals)[0] == key
 
 
+def _matches_timestamp_only_fault(db, claim, observed_at, signals, reason):
+    if claim.reason != reason:
+        return False
+    settings = get_settings()
+    skew = timedelta(seconds=settings.supervisor_clock_skew_seconds)
+    lookback = timedelta(seconds=settings.supervisor_anchor_max_age_seconds)
+    bms_time = Telemetry.input_quality["bms_observed_at"].as_string()
+    limit = 64
+    # Old claims stored the BMS time and server receipt, but not the frame's
+    # transport timestamp. Use the vehicle/time index in bounded windows
+    # around those original times, never around the retransmission.
+    recorded = (
+        db.query(Telemetry.temp_max, Telemetry.input_quality)
+        .filter(
+            Telemetry.vehicle_id == claim.vehicle_id,
+            or_(
+                Telemetry.recorded_at.between(observed_at - skew, observed_at + lookback),
+                Telemetry.recorded_at.between(claim.latched_at - lookback, claim.latched_at + skew),
+            ),
+            Telemetry.created_at <= claim.latched_at + lookback,
+            or_(
+                bms_time == observed_at.isoformat() + "Z",
+                and_(bms_time.is_(None), Telemetry.recorded_at == observed_at),
+            ),
+        )
+        .order_by(Telemetry.recorded_at)
+        .limit(limit + 1)
+        .all()
+    )
+    if len(recorded) > limit:
+        return False
+    known = set()
+    for temperature, quality in recorded:
+        original_signals = _fault_signals((quality or {}).get("bms_fault_active") is True, temperature)
+        original_active, original_heat = original_signals
+        if reason == "reported_battery_fault" and original_active:
+            known.add(original_signals)
+        elif reason == "hot_battery" and not original_active and original_heat is not None:
+            known.add(original_signals)
+    return known == {signals}
+
+
+def _fault_already_recorded(db, vehicle, payload, key, observed_at, signals, reason):
+    if observed_at is not None:
+        legacy_key = "timestamp:" + observed_at.isoformat(timespec="microseconds")
+        legacy_claim = db.get(VehicleSafetyFaultEvent, (vehicle.id, legacy_key))
+        if legacy_claim is not None:
+            return _matches_timestamp_only_fault(db, legacy_claim, observed_at, signals, reason)
+    return _matches_previously_reviewed_frame(db, vehicle, payload, key)
+
+
 def latch_reported_fault(db, payload, *, user=None, vehicle=None, commit=True):
     """Latch a known fault once, even if the rest of its frame cannot be ingested."""
     from app.services.evify_adapter import _can_dict, _selected_temp_max, observed_bool
@@ -363,7 +414,9 @@ def latch_reported_fault(db, payload, *, user=None, vehicle=None, commit=True):
         ).on_conflict_do_nothing(index_elements=["vehicle_id", "observation_key"])
         .returning(VehicleSafetyFaultEvent.observation_key)
     ).scalar()
-    if claimed is not None and not _matches_previously_reviewed_frame(db, vehicle, payload, key):
+    if claimed is not None and not _fault_already_recorded(
+        db, vehicle, payload, key, observed_at, signals, reason
+    ):
         # A delayed concurrent transaction must not move the last latch backward.
         db.execute(
             update(Vehicle).where(Vehicle.id == vehicle.id).values(

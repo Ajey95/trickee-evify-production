@@ -271,3 +271,65 @@ def test_distinct_fault_signal_at_same_bms_time_relatches(
     db_session.refresh(vehicle)
     assert vehicle.safety_hold_reason == reason and vehicle.safety_revision == 3
     assert vehicle.safety_hold_at == hold_at
+
+
+@pytest.mark.parametrize(("reviewed", "evidence"), [
+    (False, "equivalent"),
+    (True, "equivalent"),
+    (True, "different"),
+    (True, "missing"),
+    (True, "conflicting"),
+], ids=["active-exact", "reviewed-restamped", "different", "missing", "conflicting"])
+def test_first_timestamp_only_fault_replay_preserves_original_hold(db_session, reviewed, evidence):
+    from app.models import Fleet, Telemetry, Vehicle, VehicleSafetyFaultEvent
+    from app.services.telemetry_ingest import ingest_evify_payload
+
+    now = utcnow()
+    observed_at = now - timedelta(seconds=15)
+    original_frame_at = observed_at + timedelta(seconds=4)
+    held_at = now - timedelta(seconds=9)
+    revision = 2 if reviewed else 1
+    reason = None if reviewed else "hot_battery"
+    vehicle = Vehicle(
+        fleet=Fleet(name="Legacy claim fixture", city="Fixture"),
+        vehicle_code="FIRST-LEGACY-REPLAY",
+        safety_revision=revision, safety_hold_reason=reason, safety_hold_at=held_at,
+        safety_reviewed_at=now - timedelta(seconds=5) if reviewed else None,
+    )
+    db_session.add(vehicle)
+    db_session.flush()
+    legacy_key = "timestamp:" + observed_at.isoformat(timespec="microseconds")
+    db_session.add(VehicleSafetyFaultEvent(
+        vehicle_id=vehicle.id, observation_key=legacy_key, observed_at=observed_at,
+        latched_at=held_at, reason="hot_battery",
+    ))
+    if evidence != "missing":
+        temperatures = [75, 82] if evidence == "conflicting" else [75]
+        for index, temperature in enumerate(temperatures):
+            db_session.add(Telemetry(
+                vehicle_id=vehicle.id, recorded_at=original_frame_at + timedelta(milliseconds=100 * index),
+                created_at=held_at + timedelta(milliseconds=50 + 100 * index),
+                soc=50, current=4, battery_voltage=52, speed=20, soh=95, temp_max=temperature,
+                input_quality={"bms_observed_at": observed_at.isoformat() + "Z", "bms_fault_active": False},
+            ))
+    db_session.commit()
+    retry_at = original_frame_at + timedelta(seconds=1) if reviewed else original_frame_at
+    packet = {
+        "RegNo": vehicle.vehicle_code, "eventTime": retry_at.isoformat(),
+        "bms_observed_at": observed_at.isoformat(), "bms_fault_active": False,
+        "soc": 50, "current": 4, "BatteryVoltage": 52, "Speed": 20, "soh": 95,
+        "maxTemp": 82 if evidence == "different" else 75,
+    }
+    ingest_evify_payload(db_session, packet)
+    db_session.refresh(vehicle)
+    if evidence == "equivalent":
+        assert (vehicle.safety_revision, vehicle.safety_hold_reason, vehicle.safety_hold_at) == (
+            revision, reason, held_at,
+        )
+    else:
+        assert vehicle.safety_revision == revision + 1
+        assert vehicle.safety_hold_reason == "hot_battery"
+        assert vehicle.safety_hold_at > held_at
+    claims = db_session.query(VehicleSafetyFaultEvent).filter_by(vehicle_id=vehicle.id).all()
+    assert len(claims) == 2 and all(claim.observed_at == observed_at for claim in claims)
+    assert legacy_key in {claim.observation_key for claim in claims}
