@@ -1,5 +1,13 @@
 # Task 5 release and qualification preflight
 
+## Measured regional constraint and release ruling
+
+Two bounded Cloud Run jobs used the same immutable native trial image and production Cloud SQL attachment, with driver-enforced default read-only transactions. They read no application rows. Fifty sequential `SELECT 1` samples on an existing connection measured p95 63.63 ms from India versus 3.06 ms from Singapore. Twenty-five complete pool checkout/pre-ping/SELECT/commit/return cycles measured p95 243.56 ms versus 12.01 ms. These small single-client samples diagnose network/transaction overhead; they do not qualify application/client latency, concurrency, device networks or model accuracy. Proofs: `D:/codex-build/voice-pilot-qualification-20261208/database-rtt-india-proof.json`, `database-rtt-singapore-proof.json` and `database-rtt-job-provenance.json` (source hash and immutable image). Both executions succeeded; their temporary jobs were deleted after proof collection.
+
+**Ruling:** qualify production's realtime authority with compute co-located with its existing Singapore database. The measured India transaction cycle exceeds the complete 200 ms target before application work. Preserve both public URLs and supported clients through a reviewed compatibility/routing plan; a bounded trusted relay is one option if required. Do not remove current-state checks, fake missing evidence, disable safety deadlines, or call an India-only isolated benchmark proof for the cross-region production path. Measure final client latency from the pilot's documented client/load-generator region. If a separate Singapore qualification stack is needed, isolate its database/CPU from production, bound its lifetime/cost and clean up only the new temporary resources. The existing India stage remains useful for migration/functional rehearsal but does not prove Singapore cross-region client performance.
+
+This ruling changes the release architecture to address measured latency. It has not changed a serving service, customer database, traffic allocation or client endpoint. Task 8 must account for it in the bridge/release procedure; Task 5 performs and measures the reviewed rollout.
+
 ## Scope and evidence
 
 This is an operational proposal. The source and sanitized 2026-12-08 cloud inventory were read; this preflight did not access credentials, execute a migration, build an image, start a load test or change the cloud. Re-read metadata immediately before rollout. Source paths below are relative to production/backend unless stated otherwise.

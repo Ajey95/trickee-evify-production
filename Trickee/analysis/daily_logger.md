@@ -577,3 +577,6 @@ Internal1.0.11/code12 APK and isolated native demo verified. Demo correction25 r
 
 ### 2026-12-08 interval proof review and UI scheduling
 Task3 R2: frozenfec473c 108 covering passes, 2260 warnings, 250.02s, zero failures/skips; overlapping priorfull467 belongs fad9fdb. Six findings accepted; new future-ended proof gap under R3. Added independentTask9 UI/dependency work in isolated checkout to shorten critical path; final road/device flows stayTask4. Singapore source/allowlistedIAM inspection read-only, proof savedD; no cloud mutation or deployment. Realtime100vehicle/100WS client-SLO qualification remains pendingTask5.
+
+### 2026-12-08 Sol-high continuation and measured latency constraint
+User switched all subagents to GPT-6.1 Sol high. Active Astra tasks stopped; replacements preserve uncommitted UI and frozen ca2d956 backend. Covering test restarted because interrupted log was empty and no process survived. Two read-only regional probes showed India full DB-cycle p95 243.56ms vs Singapore12.01ms; diagnostic only. Probe jobs deleted, proof JSON retained. Reviewed release procedure must co-locate realtime authority and preserve both URLs. Historical India/Gujarat geometry retained (2.998MB) with source/ODbL/offline checks; no native build qualification yet. Cloud serving/main push still pending.
