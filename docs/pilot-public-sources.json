@@ -1,0 +1,85 @@
+{
+  "version": "public-demo-sources-20261208",
+  "reviewed_on": "2026-12-08",
+  "usage": "Isolated pilot fixtures. Public specifications are snapshots; budgets, premiums, behaviour thresholds and telemetry are demo assumptions. No external partnership or physical-signal verification.",
+  "vehicles": [
+    {
+      "id": "ather-rizta-s-2024-2_9",
+      "manufacturer": "Ather Energy",
+      "model": "Rizta S",
+      "model_snapshot": "October 2024 specification",
+      "installed_battery_kwh": 2.9,
+      "certified_range_km": 123,
+      "range_standard": "IDC",
+      "usable_battery_kwh": null,
+      "source_url": "https://media.atherenergy.com/Ather-Rizta-Spec-Sheet-Oct-24.pdf",
+      "source_kind": "manufacturer_historical_specification",
+      "notes": "Use exact dated variant; current manufacturer lineup differs. Installed capacity is not measured usable energy. Any demo usable-energy conversion must be labelled assumed."
+    },
+    {
+      "id": "mg-comet-2023",
+      "manufacturer": "MG Motor India",
+      "model": "Comet EV",
+      "model_snapshot": "26 April 2023 launch",
+      "installed_battery_kwh": 17.3,
+      "certified_range_km": 230,
+      "range_standard": "manufacturer reported certified range",
+      "usable_battery_kwh": null,
+      "source_url": "https://www.mgmotor.co.in/media-center/newsroom/mg-motor-india-ushers-in-a-new-era-for-urban-mobility-with-mg-comet-ev-the-smart-electric-vehicle",
+      "source_kind": "manufacturer_dated_press_release",
+      "notes": "Specification snapshot, not a measured real-world range or current price."
+    }
+  ],
+  "insurers": [
+    {
+      "name": "ICICI Lombard General Insurance",
+      "product": "Electric bike insurance",
+      "source_url": "https://www.icicilombard.com/motor-insurance/two-wheeler-insurance/electric-bike-insurance",
+      "provider_access": false,
+      "premium": null,
+      "notes": "Product identity only. Public quote flow requires customer/vehicle inputs. Do not use embedded example premium as an actual EV quote or infer approved telematics discounts."
+    }
+  ],
+  "emissions": {
+    "grid": {
+      "value_kg_co2_per_kwh": 0.71,
+      "geography": "India grid including renewable energy",
+      "reporting_year": "FY2024-25",
+      "source_url": "https://www.cea.nic.in/api/dashboardReports/download-pdf/en/219ba1cc-2cac-4093-83c6-5bcf2497d9b2",
+      "source_title": "Central Electricity Authority Annual Report 2025-26",
+      "page_reference": "Carbon emission factor of grid electricity, report table/chart near PDF page31",
+      "notes": "Historical published grid factor, not a live location-specific factor or approved crediting methodology."
+    },
+    "fuel": {
+      "gasoline_kg_co2_per_us_gallon": 8.887,
+      "diesel_kg_co2_per_us_gallon": 10.18,
+      "litres_per_us_gallon": 3.785411784,
+      "source_url": "https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle",
+      "scope": "Tailpipe CO2. US EPA factors are illustrative and not an India-specific lifecycle methodology. Divide by litres_per_us_gallon for per-litre factor; require explicit demo baseline km/l."
+    }
+  },
+  "carbon_programme": {
+    "name": "Indian Carbon Market / Carbon Credit Trading Scheme",
+    "administrator": "Bureau of Energy Efficiency",
+    "source_url": "https://beeindia.gov.in/show_content.php?lang=1&level=1&lid=294&ls_id=116",
+    "registry_connected": false,
+    "issuance_enabled": false,
+    "sales_enabled": false,
+    "notes": "Published scheme identity; project eligibility, methodology, validation/verification and registration still required. No claim of credit eligibility or automatic monetisation."
+  },
+  "demo_assumptions": {
+    "annual_insurance_premium_inr": 3600,
+    "premium_source": "synthetic_demo_assumption_not_insurer_quote",
+    "monthly_household_inr": 12000,
+    "monthly_emi_inr": 4000,
+    "monthly_savings_inr": 3000,
+    "demo_payout_per_paid_km_inr": 12,
+    "demo_energy_price_inr_per_kwh": 8,
+    "charging_efficiency": 0.9,
+    "petrol_baseline_km_per_litre": 45,
+    "maintenance_interval_km": 3000,
+    "maintenance_interval_days": 90,
+    "maintenance_source": "generic_demo_policy_not_OEM_service_schedule",
+    "rewards": "Pilot badge/demo benefit only; no cash or external provider fulfilment"
+  }
+}
