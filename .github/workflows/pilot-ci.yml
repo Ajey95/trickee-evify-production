@@ -35,14 +35,18 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: pip
-          cache-dependency-path: production/backend/requirements.txt
+          cache-dependency-path: |
+            production/backend/requirements.txt
+            production/backend/requirements-test.txt
+            production/backend/constraints-runtime.txt
 
       - name: Install backend dependencies
         run: |
-          python -m pip install --upgrade pip setuptools wheel
-          python -m pip install -r requirements.txt
+          python -m pip install --upgrade pip==26.3
+          python -m pip install -r requirements-test.txt
+          python -m pip check
 
       - name: Compile backend
         run: python -m compileall app alembic
@@ -57,8 +61,11 @@ jobs:
             exit 1
           fi
 
+      - name: Check V4.1 synthetic runtime parity
+        run: python -m scripts.check_model_parity
+
       - name: Run backend tests
-        run: pytest tests -q
+        run: python -m pytest tests -q
 
   frontend:
     name: Frontend lint and build
