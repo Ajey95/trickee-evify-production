@@ -4,7 +4,7 @@ fastapi==0.165.2
 uvicorn[standard]==0.56.0
 sqlalchemy==2.0.29
 alembic==1.13.1
-psycopg2-binary==2.9.9
+psycopg2-binary==2.9.13
 python-dotenv==1.2.2
 PyJWT[crypto]==2.15.1
 passlib[bcrypt]==1.7.4
