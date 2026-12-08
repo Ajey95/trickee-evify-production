@@ -124,6 +124,60 @@ def test_commercial_reference_assigned_later_does_not_rewrite_prior_payout(env):
     assert payout(datetime.now(timezone.utc).replace(tzinfo=None)).payout == 600
 
 
+def test_expense_void_replay_and_currency_corrections_read_latest_before_filters(env):
+    from app.services.planning_access import authorize
+    from app.services.planning_sources import read_days
+
+    e = env
+    e.current[0] = e.user
+    day = date(2026, 12, 4)
+    sc = authorize(e.db, e.user.id, asset=e.asset.id)
+    body = dict(
+        asset_id=e.asset.id,
+        entry_id="parking-south",
+        action_id="parking-paid-revision-one",
+        expected_revision=0,
+        local_date=str(day),
+        currency="INR",
+        category="parking",
+        amount="40.00",
+    )
+    uri = "/api/v1/mobile/finance/economics/expenses"
+
+    def post(values):
+        response = e.client.post(uri, json=values)
+        assert response.status_code == 200, response.text
+        return response.json()["data"]["revision"]
+
+    def other(currency, at):
+        return read_days(e.db, sc, day, day, currency, at)[0][day].other
+
+    def now():
+        return datetime.now(timezone.utc).replace(tzinfo=None)
+
+    assert post(body) == 1
+    original = now()
+    assert other("INR", original) == 40
+    moved = {
+        **body,
+        "currency": "USD",
+        "action_id": "parking-currency-correction",
+        "expected_revision": 1,
+    }
+    assert post(moved) == 2
+    second = now()
+    assert other("INR", second) == 0 and other("USD", second) == 40
+    void = {
+        **moved,
+        "is_void": True,
+        "action_id": "parking-expense-void",
+        "expected_revision": 2,
+    }
+    assert post(void) == post(void) == 3
+    assert other("USD", now()) == 0
+    assert other("USD", second) == 40 and other("INR", original) == 40
+
+
 def test_paid_unpaid_deadhead_and_moved_expense_as_known(env):
     from app.services.planning_access import authorize
     from app.services.planning_commands import save
