@@ -14,7 +14,7 @@ from sqlalchemy import text
 from app.models import PlanningRevision as R
 from app.services.finance_energy import dec
 from app.services.planning_commands import scope_rows
-from app.services.planning_source_queries import QUERIES
+from app.services.planning_source_queries import QUERIES, SQLITE_JOB
 from app.schemas.planning import WorkdayCommand
 
 
@@ -104,7 +104,8 @@ def inputs(db, scope, start, end, currency, at):
                 )
                 for k, v in params.items()
             }
-            yield name, db.execute(text(sql), bindings).mappings().all()
+            query = SQLITE_JOB if name == "jobs" else sql
+            yield name, db.execute(text(query), bindings).mappings().all()
 
 
 def pricing_receipts(rows):

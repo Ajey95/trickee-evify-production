@@ -55,8 +55,6 @@ def test_energy_priced_from_scoped_receipt_is_not_a_cash_payment(env, monkeypatc
         e.db, scope, day, day, "INR", datetime.now(timezone.utc).replace(tzinfo=None)
     )[0][day]
     assert (result.energy, result.purchases, result.reasons) == (12, 0, set())
-    # A later legacy correction cannot silently transfer this owner's receipt and
-    # leave an apparently complete day. The foreign amount must not be returned.
     from app.models import FinanceChargingCost
 
     first = (
@@ -64,6 +62,31 @@ def test_energy_priced_from_scoped_receipt_is_not_a_cash_payment(env, monkeypatc
         .order_by(FinanceChargingCost.revision.desc())
         .first()
     )
+    # Legacy manual receipts can contain a non-finite JSON amount.
+    e.db.add(
+        FinanceChargingCost(
+            partner_id=first.partner_id,
+            asset_id=first.asset_id,
+            session_id=first.session_id,
+            driver_id=first.driver_id,
+            user_id=first.user_id,
+            local_date=day,
+            status="manual",
+            revision=first.revision + 1,
+            basis=first.basis,
+            inputs=first.inputs,
+            payment={"amount": "NaN", "currency": "INR"},
+        )
+    )
+    e.db.flush()
+    result = read_days(
+        e.db, scope, day, day, "INR", datetime.now(timezone.utc).replace(tzinfo=None)
+    )[0][day]
+    assert result.trips[0][3] is None
+    assert "full_work_energy_missing" in result.reasons
+    assert "charging_receipt_estimate" not in result.energy_sources
+
+    # A later transfer cannot leave an apparently complete day or disclose the foreign amount.
     e.db.add(
         FinanceChargingCost(
             partner_id=first.partner_id,
@@ -73,7 +96,7 @@ def test_energy_priced_from_scoped_receipt_is_not_a_cash_payment(env, monkeypatc
             user_id=e.outsider.id,
             local_date=day,
             status="manual",
-            revision=first.revision + 1,
+            revision=first.revision + 2,
             basis=first.basis,
             inputs=first.inputs,
             payment={"amount": "999", "currency": "INR"},
@@ -109,9 +132,8 @@ def test_commercial_reference_assigned_later_does_not_rewrite_prior_payout(env):
     )
     e.db.commit()
     as_of = datetime.now(timezone.utc).replace(tzinfo=None)
-    from time import sleep
+    from app.models.planning import PlanningRideLink
 
-    sleep(0.003)  # SQLite trigger timestamps have millisecond resolution.
     e.job.ride_id = "ride-known-later"
     e.db.commit()
     scope = authorize(e.db, e.user.id, asset=e.asset.id)
@@ -121,7 +143,12 @@ def test_commercial_reference_assigned_later_does_not_rewrite_prior_payout(env):
 
     assert payout(as_of).payout == 0
     assert "payout_or_currency_unknown" in payout(as_of).reasons
-    assert payout(datetime.now(timezone.utc).replace(tzinfo=None)).payout == 600
+    linked_at = (
+        e.db.query(PlanningRideLink.known_at)
+        .filter_by(ride_id="ride-known-later")
+        .scalar()
+    )
+    assert payout(linked_at + timedelta(milliseconds=1)).payout == 600
 
 
 def test_expense_void_replay_and_currency_corrections_read_latest_before_filters(env):

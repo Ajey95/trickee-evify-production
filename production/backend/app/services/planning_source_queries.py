@@ -4,7 +4,7 @@ Amounts in indeterminate legacy ownership chains are suppressed. Candidate keys
 come from the date range; latest-as-known ranking precedes effective-value filters.
 """
 
-JOB = """
+_JOB = """
 WITH candidates AS (
  SELECT j.id FROM finance_earnings_outbox j WHERE j.partner_id=:partner AND j.asset_id=:asset
  AND j.completed_at>=:lo AND j.completed_at<:hi
@@ -19,12 +19,12 @@ WITH candidates AS (
  JOIN finance_earnings_outbox j ON j.id=link.job_id AND j.partner_id=hit.partner_id AND j.asset_id=hit.asset_id AND j.source=hit.source
  WHERE hit.partner_id=:partner AND hit.asset_id=:asset AND hit.completed_at>=:lo AND hit.completed_at<:hi
  AND hit.created_at<=:as_of AND link.id=(SELECT l.id FROM finance_planner_ride_links l
- WHERE l.job_id=j.id AND l.known_at<=:as_of ORDER BY l.known_at DESC,l.id DESC LIMIT 1)
+ WHERE l.job_id=j.id AND {link_known} ORDER BY l.known_at DESC,l.id DESC LIMIT 1)
 ), owned AS (
  SELECT j.id,j.created_at,j.source,link.ride_id,link.id link_id,link.known_at linked_at,j.completed_at,t.id trip_id,t.vehicle_id,t.started_at,t.ended_at
  FROM candidates k JOIN finance_earnings_outbox j ON j.id=k.id
  LEFT JOIN finance_planner_ride_links link ON link.id=(SELECT l.id FROM finance_planner_ride_links l
- WHERE l.job_id=j.id AND l.known_at<=:as_of ORDER BY l.known_at DESC,l.id DESC LIMIT 1)
+ WHERE l.job_id=j.id AND {link_known} ORDER BY l.known_at DESC,l.id DESC LIMIT 1)
  JOIN mobile_trip_sessions t ON j.origin='mobile_session' AND t.id=j.origin_id
  WHERE j.data_tag='finance' AND j.created_at<=:as_of AND t.created_at<=:as_of
  AND t.user_id=:beneficiary AND t.driver_id=:driver
@@ -40,7 +40,7 @@ WITH candidates AS (
  LEFT JOIN mobile_trip_sessions t ON
  other.origin='mobile_session' AND t.id=other.origin_id WHERE other.partner_id=:partner AND other.asset_id=:asset
  AND other.source=o.source AND match_link.ride_id=o.ride_id AND other.created_at<=:as_of
- AND match_link.id=(SELECT l.id FROM finance_planner_ride_links l WHERE l.job_id=other.id AND l.known_at<=:as_of
+ AND match_link.id=(SELECT l.id FROM finance_planner_ride_links l WHERE l.job_id=other.id AND {link_known}
  ORDER BY l.known_at DESC,l.id DESC LIMIT 1)
  AND (t.id IS NULL OR t.user_id<>:beneficiary OR t.driver_id<>:driver)) ambiguous
  FROM owned o
@@ -55,6 +55,12 @@ SELECT o.id,o.created_at,o.link_id,o.linked_at,o.source,o.ride_id,o.trip_id,o.ve
 FROM source o LEFT JOIN finance_trip_statements s ON s.id=o.sid LEFT JOIN finance_ride_earnings b ON b.id=o.bid
 ORDER BY o.completed_at,o.id
 """
+
+
+JOB = _JOB.format(link_known="l.known_at<=:as_of")
+# SQLite links carry only milliseconds. Even an earlier-looking link in the
+# cutoff millisecond could have been recorded after this historical read.
+SQLITE_JOB = _JOB.format(link_known="l.known_at<substr(:as_of,1,23)")
 
 
 def legacy(table, key, fields, *, charged=False):

@@ -1,7 +1,7 @@
 """Read immutable purchase revisions once per asset for day and trip projections."""
 
 from datetime import timedelta
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, DecimalException, ROUND_HALF_UP
 from sqlalchemy import func, null, select, union_all
 from app.models import FinanceChargingCost, MobileChargingSession
 from app.services.finance_charging import (
@@ -126,9 +126,22 @@ def consumption_quote(receipts, trip, currency, consumed):
     view = linked or prior
     if view is None:
         return None
-    battery_kwh = dec(view["energy_kwh"]) * dec(view["charging_efficiency"])
-    cost = max(dec(consumed), 0) * dec(view["amount"]) / battery_kwh
-    return cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), view["session_id"]
+    # Manual payment JSON and older pricing bases can contain invalid numeric strings.
+    try:
+        energy = dec(view["energy_kwh"])
+        efficiency = dec(view["charging_efficiency"])
+        usage = dec(consumed)
+        amount = dec(view["amount"])
+        if not all(value.is_finite() for value in (energy, efficiency, usage, amount)):
+            return None
+        if energy <= 0 or efficiency <= 0 or amount < 0:
+            return None
+        cost = max(usage, 0) * amount / (energy * efficiency)
+        return cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), view[
+            "session_id"
+        ]
+    except DecimalException:
+        return None
 
 
 def consumption_estimate(receipts, trip, currency, consumed):

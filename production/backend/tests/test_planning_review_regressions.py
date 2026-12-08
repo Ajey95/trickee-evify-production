@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.models import PlanningRevision
 from app.models.finance import FinanceRideEarnings
+from app.models.planning import PlanningRideLink
 from app.schemas.planning import GoalCommand, SharingCommand, WorkdayCommand
 from app.services.financial_planner import forecast
 from app.services.planning_access import authorize, planner_session
@@ -69,7 +70,10 @@ def test_final_midnight_crossing_marks_every_overlapping_selected_date(
     assert e.job.id in {r["id"] for r in refs}
 
 
-def test_late_commercial_link_cannot_change_historical_hash_or_source_list(env):
+@pytest.mark.parametrize("tick_delta", [0, 1], ids=["same-tick", "next-tick"])
+def test_late_commercial_link_cannot_change_historical_hash_or_source_list(
+    env, tick_delta
+):
     e = env
     scope = authorize(e.db, e.user.id, asset=e.asset.id)
     # The work interval is in December; only the earlier commercial bill is in June.
@@ -88,17 +92,31 @@ def test_late_commercial_link_cannot_change_historical_hash_or_source_list(env):
     )
     save(e.db, scope, GoalCommand.model_validate(goal(e.asset.id)), "goal")
     e.db.commit()
-    cut = utc_now()
+    now = utc_now()
+    tick = now.replace(microsecond=now.microsecond // 1000 * 1000)
+    cut = tick + timedelta(microseconds=999)
     before = forecast(e.db, scope, JUNE, "INR", cut)
-    from time import sleep
-
-    sleep(0.003)  # SQLite records link trigger times to milliseconds.
+    # Control only the trigger's clock so even a slow host exercises both orderings.
+    recorded = tick + timedelta(milliseconds=tick_delta)
+    driver = e.db.connection().connection.driver_connection
+    driver.create_function(
+        "strftime", 2, lambda *_: recorded.isoformat(" ", timespec="milliseconds")
+    )
     e.job.ride_id = "june-receipt"
     e.db.commit()
+    assert (
+        e.db.scalar(
+            select(PlanningRideLink.known_at).where(
+                PlanningRideLink.ride_id == "june-receipt"
+            )
+        )
+        == recorded
+    )
     after = forecast(e.db, scope, JUNE, "INR", cut)
     assert after["sources"] == before["sources"]
     assert after["input_hash"] == before["input_hash"]
-    current = forecast(e.db, scope, JUNE, "INR", utc_now())
+    eligible = recorded + timedelta(milliseconds=1)
+    current = forecast(e.db, scope, JUNE, "INR", eligible)
     assert current["input_hash"] != before["input_hash"]
     # A candidate key can have a June revision while its effective bill and
     # work interval now both fall outside June. Neither belongs to this hash.
@@ -117,7 +135,7 @@ def test_late_commercial_link_cannot_change_historical_hash_or_source_list(env):
         )
     )
     e.db.commit()
-    moved = forecast(e.db, scope, JUNE, "INR", utc_now())
+    moved = forecast(e.db, scope, JUNE, "INR", max(eligible, utc_now()))
     assert moved["sources"] == before["sources"]
     assert moved["input_hash"] == before["input_hash"]
 
@@ -242,7 +260,15 @@ def test_sqlite_wal_serializes_entire_planner_commands(env, tmp_path, identical)
 
 @pytest.mark.parametrize(
     ("consumed", "price", "energy", "expected"),
-    [("9999", "99999999999.99", "1", "999899999999900.01"), ("1", "2.01", "2", "1.01")],
+    [
+        ("9999", "99999999999.99", "1", "999899999999900.01"),
+        ("1", "2.01", "2", "1.01"),
+        ("1", "NaN", "1", None),
+        ("1", "Infinity", "1", None),
+        ("1", "invalid", "1", None),
+        ("1", "2", "0", None),
+        ("1", "2", "Infinity", None),
+    ],
 )
 def test_planner_receipt_quote_keeps_cents_until_legacy_serialization(
     consumed, price, energy, expected
@@ -307,8 +333,12 @@ def test_planner_receipt_quote_keeps_cents_until_legacy_serialization(
         SimpleNamespace(beneficiary_id="owner", driver_id="driver"),
     )
     cost = days[at.date()].trips[0][3]
-    assert isinstance(cost, Decimal) and cost == Decimal(expected)
     quote = consumption_quote(priced, trip, "INR", consumed)
+    if expected is None:
+        assert quote is None and cost is None
+        assert "charging_receipt_estimate" not in days[at.date()].energy_sources
+        return
+    assert isinstance(cost, Decimal) and cost == Decimal(expected)
     assert isinstance(quote[0], Decimal) and quote == (Decimal(expected), "session")
     legacy = consumption_estimate(priced, trip, "INR", consumed)
     assert type(legacy[0]) is float and legacy == (float(expected), "session")
