@@ -51,7 +51,7 @@
 - [ ] Read actual full baseline audit D:\codex-build\voice-pilot-qualification-20261208\backend-full-audit-before.json and exact runtime freeze; use official current package metadata to choose compatible patched pins. No blanket ignores, unsafe audit-force upgrade or unsupported transitive overrides.
 - [ ] Preserve/add meaningful auth regressions before changes: expired/malformed/wrong algorithm/issuer/audience, valid local tokens and WebSocket purpose, supported asymmetric JWK and missing/rotated keys. If replacing jose with the existing PyJWT dependency removes unused vulnerable native ECDSA, verify equivalent protections and update all direct consumers/tests.
 - [ ] Update runtime and CPU Torch Docker installation compatibly; pin release-critical transitive packages or produce a reproducible platform-aware lock/constraints artifact. Keep scikit-learn compatible with committed scalers. Upgrade vulnerable build installer separately from serving dependencies.
-- [ ] Compare deterministic V4.1 model/scaler artifact hashes and synthetic numeric outputs against D:\codex-build\voice-pilot-qualification-20261208\model-parity-baseline222.json using D:\codex-build\voice-pilot-model-parity.py. Require absolute delta tolerance <=0.000001 for the same matrices and record results; this is runtime compatibility, not physical accuracy.
+- [ ] Compare deterministic V4.1 model/scaler artifact hashes and synthetic numeric outputs against D:\codex-build\voice-pilot-qualification-20261208\model-parity-baseline222.json using D:\codex-build\voice-pilot-model-parity.py. Require absolute delta tolerance <=0.000001 for the same matrices and record results; this is runtime compatibility, not physical accuracy. Preserve the canary recipe and baseline as a reproducible repository check for future Linux builds, with explicit synthetic provenance.
 - [ ] Run full backend suite including isolated PostgreSQL migration/concurrency tests under the chosen clean release runtime; exercise actual uvicorn startup, authenticated HTTP and a real WebSocket exchange/reconnect to catch protocol incompatibility. Keep temporary servers bound to loopback.
 - [ ] Re-run full installed dependency audit and record resolved findings and any concrete unsupported/unreachable residual, never fabricate a clean scan. Commit source/pins and append exact commands, outcomes, release Python path, artifact parity and warnings to task-6-report.md; no secrets.
 
@@ -80,6 +80,22 @@
 - [ ] Implement endpoints, migration/RLS and isolated public-source demo fixtures; no invented partner approval or credentials.
 - [ ] Run domain/API/full backend suite, commit and report contracts/evidence.
 
+### Task 7: Make road evidence usable for moving vehicles
+
+**Execution order:** after backend domain tasks 2 and 3, before UI task 4. The controller confirmed an existing functional gap: the exact-coordinate decision cache expires after 30 seconds and misses whenever location changes; ordinary bucket-cache hits do not refill it, and provider geometry is discarded.
+
+**Files:** Focused road-evidence preparation/cache/geometry service and schemas/router as needed, existing external_context and guarded route consumers, appended migration if durable journey context is required, focused domain/API/provider/privacy tests and benchmark fixtures.
+
+**Interfaces:** Prepare actual driver destination and Google road evidence outside the realtime decision path. Expose bounded pending/ready/unavailable states for Task 4. Keep supervisor fault priority, current driver/vehicle ownership, input identities, energy reserve and the 200 ms issuance deadline authoritative. Preserve existing route APIs.
+
+- [ ] Reproduce moving-origin and expired-context/bucket-hit failures before changes. Never pass qualification by returning only fast unavailable results or inserting synthetic geometry as real provider evidence.
+- [ ] Capture validated provider road geometry, source origin/destination, fetch time, source distances and policy expiry. Implement a bounded, coalesced, quota-aware preparation lifecycle off the decision path; recover after restart, destination changes, provider failures, expiry and reconnect without unbounded tasks or repeated per-GPS provider calls.
+- [ ] Bind evidence to the actual server-scoped current origin and requested destination. If reusing a route while moving, use validated road geometry and conservative distance/projection rules with explicit uncertainty; ambiguous, off-route, missing, malformed or expired evidence must withdraw positive guidance. Never authorize a straight-line fallback or merely relabel a bucket cache as exact evidence. Explain and test the versioned freshness policy; do not extend stale authority simply to pass latency.
+- [ ] Preserve the distinction between energy feasibility, traffic/ETA freshness, charger availability and a driving permission. Keep all provider/model/LLM calls outside bounded decision handlers and test that invariant.
+- [ ] Redact provider exceptions to stable non-secret error states; errors must not expose query-string API keys, credentials or raw secret-bearing URLs. Test failure bodies and logs.
+- [ ] Test actual destination changes and matching, movement/loops/ambiguous geometry, expiry and clock boundaries, coalescing/quotas, ownership/revocation and fault races. Use synthetic provider fixtures only in explicitly synthetic tests, and separately record genuine provider coverage in staging qualification.
+- [ ] Run focused/full backend checks appropriate to changes under the clean release runtime, PostgreSQL migration/access tests if needed, and a moving-route smoke. Commit and report exact UI contracts, source/freshness semantics, tests, provider cost bounds and remaining external gates in task-7-report.md.
+
 ### Task 4: Driver mobile and web product flows
 
 **Files:** Existing navigation, services/types/api, finance views and operational screens; new focused planning/programme UI components/pages; mobile Jest and frontend tests/browser flows.
@@ -104,4 +120,5 @@
 - [ ] Update PILOT_CONTEXT.md, built_implementation_and_remaining_work.md and daily_logger.md with implementation/provenance/test/cloud evidence and external gates.
 - [ ] Fetch remote, resolve drift, push/merge integrated changes to main without force or losing concurrent changes. Deploy compatible backend/migration/web and verify live revision, health, protected routes and isolated demo flows.
 - [ ] Deliver pilot entry points/accounts through existing secure mechanism, test matrix, deployed revision/digest, supported scope and exact remaining external activation steps.
+
 

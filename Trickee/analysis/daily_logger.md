@@ -553,3 +553,10 @@ Internal1.0.11/code12 APK and isolated native demo verified. Demo correction25 r
 - The current AOSP emulator does not provide Android speech recognition services, so real voice capture cannot complete there.
 - Real speech transcription should be validated on a Google Play Services emulator or physical Android device.
 - Backend voice integration is wired; production-quality regional language accuracy depends on the device speech recognizer or a future server-side ASR provider.
+
+### 2026-12-08: Voice pilot integration milestone
+
+- Merged finance and supervisor with preserved histories and forward-only migration head0020_supervisor_safety_hardening. Independent safety review/fixes in progress through c062bfb.
+- Verified full pinned backend356tests on b4a6d24 and subsequent targeted suites160/126/75, plus isolated PostgreSQL upgrades/races and numeric V4.1 artifact compatibility. Counts overlap; final release verification remains pending.
+- Audits found backend/web/mobile dependency vulnerabilities. Added pre-feature runtime hardening. Source inspection found exact-coordinate route-cache lifecycle gaps; added moving-route evidence preparation before UI/load qualification.
+- Remaining voice features,100vehicle arrival-paced mixed load, independent whole-branch review, main push and cloud deployment remain active work. Public data is factual reference; premiums, telemetry and provider fulfilment remain explicitly demo/blocked as applicable.

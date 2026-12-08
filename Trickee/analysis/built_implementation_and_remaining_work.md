@@ -1654,3 +1654,11 @@ Remaining:
 - Validate real spoken regional-language capture on a Google Play Services emulator or physical Android phone.
 - Decide whether production voice should rely on device speech recognition or move to backend/server-side ASR for more consistent multilingual support.
 - If server-side ASR is chosen, add audio upload/streaming and transcript handoff before calling the current voice intent endpoints.
+
+## 8 December 2026: Integrated voice pilot foundation, in progress
+
+Work is isolated on codex/voice-pilot-integration. Real merge05a5275 joins finance maincbc60e8 with supervisor623bbca. Follow-up safety commits extend through c062bfb; independent scoped review is pending. The root checkout's unrelated work is preserved.
+
+The full direct-pinned backend suite passed356tests at b4a6d24, including PostgreSQL fresh/populated finance/populated supervisor upgrades and concurrency. Later fixes passed covering suites of160,126and75tests; these overlap. Web61/mobile68/TypeScript checks preceded the new feature work. The direct-pinned V4.1 artifact canary loaded without scaler warnings. Deprecation warnings and dependency audit findings remain open.
+
+New goals/target-kilometre planning, safety/rewards/maintenance/carbon programmes, moving road-evidence lifecycle, final UI,100vehicle mixed load and cloud release are still pending. The implementation plan now orders tasks1,6,2,3,7,4,5, adding runtime security hardening and a real moving-route preparation lifecycle. Historic50vehicle load reports are not pilot acceptance evidence. No new deployment/main push has occurred in this implementation phase. See PILOT_CONTEXT.md and docs/superpowers/plans/2026-12-08-voice-pilot-integration.md for the evidence map and remaining gates.
