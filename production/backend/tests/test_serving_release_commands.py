@@ -41,7 +41,7 @@ def test_dry_run_preserves_configuration_and_refuses_owner_or_bridge_private_sec
     assert '--clear-secrets' in command['arguments'] and '--clear-cloudsql-instances' in command['arguments']
 
 
-@pytest.mark.parametrize('kind',['worker','ddl'])
+@pytest.mark.parametrize('kind',['worker','ddl','worker_acl_preview','worker_acl_apply'])
 def test_job_render_uses_exact_role_database_alias_and_independent_settings_key(tmp_path,kind):
     shell=shutil.which('pwsh')
     if not shell:pytest.skip('PowerShell 7 required')
@@ -49,6 +49,9 @@ def test_job_render_uses_exact_role_database_alias_and_independent_settings_key(
     proof={'path':str(evidence),'sha256':hashlib.sha256(evidence.read_bytes()).hexdigest()}
     secrets={'CHARGING_WORKER_DATABASE_URL':'charge-db:4','SECRET_KEY':'job-settings:2'} if kind=='worker' else {'SERVING_DDL_DATABASE_URL':'owner-db:2','SECRET_KEY':'job-settings:2'}
     job=dict(name='fault-job',kind=kind,region='asia-southeast1',image='image@sha256:'+'a'*64,service_account=('worker' if kind=='worker' else 'ddl')+'@synthetic.iam.gserviceaccount.com',args='-m,app.workers.charging_costs' if kind=='worker' else '-m,scripts.reconcile_bridge_faults,--database,synthetic,--schema,public',secrets=secrets,database='synthetic',schema='public',login='charge_login',cloudsql_instance='synthetic:asia-southeast1:db')
+    if kind.startswith('worker_acl_'):
+        job['kind']='ddl'
+        job['args']='-m,scripts.provision_serving_worker,--login,charge_login,--kind,charging,--database,synthetic,--schema,public,--head,0018_finance_charging_costs'+(',--apply' if kind.endswith('_apply') else '')
     manifest=dict(project='synthetic-project',ddl_service_account='ddl@synthetic.iam.gserviceaccount.com',owner_secret='owner-db:2',proofs={k:proof for k in ['inventory','effective_iam','restore','drained_consumers']},services=[{'name':'api','secrets':{'DATABASE_URL':'api-db:1','SECRET_KEY':'api-signer:1','PLANNING_DATABASE_URL':'viewer-db:1'}}],jobs=[job])
     target=tmp_path/'manifest.json'
     def run():
@@ -57,6 +60,9 @@ def test_job_render_uses_exact_role_database_alias_and_independent_settings_key(
     result=run();assert result.returncode==0,result.stderr
     commands=[json.loads(line) for line in result.stdout.splitlines()]
     assert len(commands)==2
+    if kind.startswith('worker_acl_'):
+        assert '--args='+job['args'] in commands[0]['arguments']
+        assert (',--apply' in job['args']) is kind.endswith('_apply')
     rendered=next(a for a in commands[0]['arguments'] if a.startswith('--set-secrets='))
     assert 'DATABASE_URL='+('charge-db:4' if kind=='worker' else 'owner-db:2') in rendered.removeprefix('--set-secrets=').split(',')
     secrets['SECRET_KEY']='api-signer:99'

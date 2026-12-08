@@ -1,5 +1,8 @@
 """Durable fault continuity on0018 and continuous current-head fallback writes."""
 from types import SimpleNamespace
+from concurrent.futures import ThreadPoolExecutor
+from queue import Queue
+import time
 
 import pytest
 from alembic import command
@@ -228,3 +231,97 @@ def test_capture_refuses_flushed_or_executed_writes_without_altering_caller_tran
     with serving[0].connect() as c:
         assert c.scalar(text("SELECT count(*) FROM mobile_issue_events WHERE id='uncommitted'"))==0
         assert c.scalar(text("SELECT count(*) FROM security_events WHERE event_type='bridge_vehicle_fault_v1'"))==0
+
+
+@pytest.mark.parametrize('head',['0018_finance_charging_costs','0026_programme_statement_clock'])
+@pytest.mark.parametrize('change',['activity','role','actor_fleet','vehicle_fleet'])
+def test_fault_scope_is_stable_across_privileged_append_and_latch(serving,head,change):
+    """A real LOGIN pauses after authorization; another connection changes scope."""
+    from scripts.provision_serving import provision
+    from app.services.serving_access import bind_actor
+    from sqlalchemy.exc import DBAPIError
+    owner,runtime,login=serving
+    if head.startswith('0026'):
+        command.upgrade(Config('alembic.ini'),'head')
+    with owner.begin() as c:
+        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head=head,apply=True)
+        c.exec_driver_sql("INSERT INTO fleets(id,name,city,created_at) VALUES('other-fleet','Other','Fixture',now())")
+        c.exec_driver_sql("INSERT INTO users(id,email,full_name,role,auth_provider,fleet_id,is_active,created_at,updated_at) VALUES('operator','op@local.invalid','Operator','fleet_operator','google','f',true,now(),now())")
+        c.exec_driver_sql("""CREATE FUNCTION fault_barrier() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+          IF NEW.event_type='bridge_vehicle_fault_v1' THEN PERFORM pg_advisory_xact_lock(728031); END IF;
+          RETURN NEW; END $$""")
+        c.exec_driver_sql("CREATE TRIGGER fault_barrier BEFORE INSERT ON security_events FOR EACH ROW EXECUTE FUNCTION fault_barrier()")
+    pid=Queue()
+    def capture():
+        with Session(runtime) as db:
+            bind_actor(db,'operator','POST:/api/v1/telemetry/evify')
+            pid.put(db.scalar(text('SELECT pg_backend_pid()')))
+            result=db.scalar(text("SELECT serving_bridge_fault('EV',:key,NULL,NULL,true,NULL,60,300,2)"),{'key':'a'*64})
+            db.commit()
+            return result
+    update={
+        'activity':"UPDATE users SET is_active=false WHERE id='operator'",
+        'role':"UPDATE users SET role='driver' WHERE id='operator'",
+        'actor_fleet':"UPDATE users SET fleet_id='other-fleet' WHERE id='operator'",
+        'vehicle_fleet':"UPDATE vehicles SET fleet_id='other-fleet' WHERE id='v'",
+    }[change]
+    blocks=change!='vehicle_fleet' or head.startswith('0018')
+    with owner.connect() as coordinator, ThreadPoolExecutor(max_workers=1) as pool:
+        coordinator.execute(text('SELECT pg_advisory_lock(728031)'));coordinator.commit()
+        future=pool.submit(capture)
+        try:
+            capture_pid=pid.get(timeout=5)
+            end=time.monotonic()+5
+            while not coordinator.scalar(text("SELECT wait_event='advisory' FROM pg_stat_activity WHERE pid=:pid"),{'pid':capture_pid}):
+                coordinator.rollback()
+                assert time.monotonic()<end, 'capture did not reach post-authorization barrier'
+                time.sleep(.01)
+            coordinator.rollback()
+            coordinator.exec_driver_sql("SET LOCAL lock_timeout='200ms'")
+            if blocks:
+                with pytest.raises(DBAPIError) as blocked:
+                    coordinator.exec_driver_sql(update)
+                assert blocked.value.orig.pgcode=='55P03'
+                coordinator.rollback()
+            else:
+                # Current capture claims the fault key before locking the vehicle.
+                # Force reassignment to commit first, then require a guarded denial.
+                coordinator.exec_driver_sql(update);coordinator.commit()
+        finally:
+            coordinator.rollback()
+            coordinator.execute(text('SELECT pg_advisory_unlock(728031)'));coordinator.commit()
+        assert future.result(timeout=5) is blocks
+        if blocks:
+            coordinator.exec_driver_sql(update);coordinator.commit()
+        assert coordinator.scalar(text("SELECT count(*) FROM security_events WHERE event_type='bridge_vehicle_fault_v1'"))==int(blocks)
+        if head.startswith('0026'):
+            assert coordinator.scalar(text('SELECT count(*) FROM vehicle_safety_fault_events'))==int(blocks)
+            assert coordinator.scalar(text("SELECT safety_hold_reason FROM vehicles WHERE id='v'"))==('reported_battery_fault' if blocks else None)
+        coordinator.rollback()
+    # A new attempt after revocation/reassignment is always denied, including replay.
+    assert capture() is False
+
+
+def test_private_reconciliation_preserves_old_authorized_fact_after_scope_revocation(serving):
+    from scripts.provision_serving import provision
+    from scripts.reconcile_bridge_faults import reconcile
+    owner,_,login=serving
+    with owner.begin() as c:
+        c.exec_driver_sql("INSERT INTO users(id,email,full_name,role,auth_provider,fleet_id,is_active,created_at,updated_at) VALUES('operator','op@local.invalid','Operator','fleet_operator','google','f',true,now(),now())")
+    payload={'RegNo':'EV','eventTime':'2026-12-08T03:00:00Z','bms_fault_active':True}
+    record(serving,[payload],who='operator')
+    with owner.begin() as c:
+        c.exec_driver_sql("INSERT INTO fleets(id,name,city,created_at) VALUES('other-fleet','Other','Fixture',now())")
+        c.exec_driver_sql("UPDATE users SET is_active=false,fleet_id='other-fleet' WHERE id='operator'")
+        c.exec_driver_sql("UPDATE vehicles SET fleet_id='other-fleet' WHERE id='v'")
+    command.upgrade(Config('alembic.ini'),'head')
+    schema=owner.url.query['options'].split('=',1)[1]
+    with owner.begin() as c:
+        provision(c,login,expected_database=owner.url.database,expected_schema=schema,expected_head='0026_programme_statement_clock',apply=True)
+        assert reconcile(c,database=owner.url.database,schema=schema)=={'processed':1,'remaining':0}
+        assert c.scalar(text("SELECT safety_hold_reason FROM vehicles WHERE id='v'"))=='reported_battery_fault'
+        assert c.scalar(text("SELECT user_id FROM security_events WHERE event_type='bridge_vehicle_fault_v1'"))=='operator'
+        assert reconcile(c,database=owner.url.database,schema=schema)=={'processed':0,'remaining':0}
+    with pytest.raises(HTTPException):record(serving,[payload],who='operator')
+    with owner.connect() as c:
+        assert c.scalar(text('SELECT count(*) FROM vehicle_safety_fault_events'))==1

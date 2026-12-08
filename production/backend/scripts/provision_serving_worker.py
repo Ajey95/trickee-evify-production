@@ -1,15 +1,24 @@
 """Install one finance worker capability under a dedicated LOGIN, private DDL runner only."""
 import argparse
+import json
 import os
 from sqlalchemy import create_engine, text, inspect
 from scripts.provision_planner import identifier
 from scripts.provision_serving import verify_login, _strict_schema
 
+SUPPORTED_HEADS = {"0018_finance_charging_costs", "0026_programme_statement_clock"}
 
-def _provision_worker(c, login, kind):
+
+def _provision_worker(c, login, kind, *, expected_database, expected_schema, expected_head, apply=False):
     if kind not in {"charging", "earnings"}:
         raise ValueError("Named worker required")
-    schema_name = c.scalar(text("SELECT current_schema()"))
+    if c.scalar(text("SELECT current_database()")) != expected_database or c.scalar(text("SELECT current_schema()")) != expected_schema:
+        raise ValueError("Unexpected worker database/schema")
+    schema_name = expected_schema
+    if expected_head not in SUPPORTED_HEADS:
+        raise ValueError("Unsupported worker migration head")
+    if c.exec_driver_sql(f"SELECT version_num FROM {identifier(schema_name)}.alembic_version").scalars().all() != [expected_head]:
+        raise ValueError("Unexpected worker migration head")
     verify_login(c, login, schema_name)
     _strict_schema(c, schema_name)
     s, role = identifier(schema_name), identifier(login)
@@ -40,6 +49,30 @@ def _provision_worker(c, login, kind):
       WHERE x.relnamespace=to_regnamespace(:s) AND (0=ANY(p.polroles) OR (SELECT oid FROM pg_roles WHERE rolname=:r)=ANY(p.polroles)) AND p.polname NOT LIKE 'worker_%'"""), {"s": schema_name, "r": login}):
         if row.relname in reads:
             raise ValueError("Unexpected worker-applicable policy")
+    objects, policies = [], []
+    for tab in sorted(reads):
+        columns = sorted(col['name'] for col in inspect(c).get_columns(tab, schema=schema_name))
+        selected = sorted({"recorded_at", "current", "battery_voltage", "charge_plug", "driver_id", "vehicle_id"}) if tab == "telemetry" else columns
+        changed = sorted(updates.get(tab, set()))
+        inserted = columns if tab == insert_table else []
+        objects.append({"table": tab, "select": selected, "insert": inserted, "update": changed, "rls": True})
+        predicate = f"{s}.serving_worker_row('{tab}',to_jsonb({identifier(tab)}))"
+        policies.append({"table": tab, "name": "worker_read_"+login[:28], "operation": "SELECT", "using": predicate, "check": None})
+        if changed:
+            policies.append({"table": tab, "name": "worker_update_"+login[:28], "operation": "UPDATE", "using": predicate, "check": predicate if tab == 'finance_earnings_outbox' else 'false'})
+        if inserted:
+            policies.append({"table": tab, "name": "worker_insert_"+login[:28], "operation": "INSERT", "using": None, "check": predicate})
+    plan = {"database": expected_database, "schema": schema_name, "head": expected_head, "login": login, "kind": kind, "apply": apply,
+            "objects": objects, "policies": policies,
+            "routines": ["serving_"+kind+"_capability()", "serving_worker_state()", "serving_worker_target()", "serving_worker_candidates(text,integer)", "serving_worker_row(text,jsonb)"],
+            "schema_privileges": ["USAGE"], "database_privileges": ["CONNECT"], "candidate_limit": 1000, "telemetry_hours": 24}
+    plan['routine_definitions'] = [{"routine": name, "operation": "create_or_replace", "execute_to_login": True} for name in plan['routines']]
+    other = 'earnings' if kind == 'charging' else 'charging'
+    if not c.scalar(text("SELECT to_regprocedure(:name) IS NOT NULL"), {"name": f"{s}.serving_{other}_capability()"}):
+        plan['routine_definitions'].append({"routine": f"serving_{other}_capability()", "operation": "create", "execute_to_login": False})
+    if not apply:
+        return plan
+    c.execute(text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"), {"key": "voice-serving-acl:" + expected_database})
     def fn(name, args, sig, returns, body, *, grant=True):
         run(f"CREATE OR REPLACE FUNCTION {s}.{name}({args}) RETURNS {returns} LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$ {body} $$")
         run(f"REVOKE ALL ON FUNCTION {s}.{name}({sig}) FROM PUBLIC")
@@ -119,11 +152,15 @@ def _provision_worker(c, login, kind):
             policy = identifier("worker_insert_"+login[:28])
             run(f"DROP POLICY IF EXISTS {policy} ON {relation}")
             run(f"CREATE POLICY {policy} ON {relation} FOR INSERT TO {role} WITH CHECK ({pred})")
+    return plan
 
 
-def provision_worker(c, login, kind):
-    with c.begin_nested():
-        return _provision_worker(c, login, kind)
+def provision_worker(c, login, kind, *, expected_database, expected_schema, expected_head, apply=False):
+    target = dict(expected_database=expected_database, expected_schema=expected_schema, expected_head=expected_head, apply=apply)
+    if apply:
+        with c.begin_nested():
+            return _provision_worker(c, login, kind, **target)
+    return _provision_worker(c, login, kind, **target)
 
 
 def main():
@@ -132,15 +169,16 @@ def main():
     p.add_argument("--kind", required=True, choices=["charging", "earnings"])
     p.add_argument("--database", required=True)
     p.add_argument("--schema", default="public")
-    p.add_argument("--head", required=True)
+    p.add_argument("--head", required=True, choices=sorted(SUPPORTED_HEADS))
+    p.add_argument("--apply", action="store_true")
     a = p.parse_args()
     engine = create_engine(os.environ["SERVING_DDL_DATABASE_URL"], hide_parameters=True)
     try:
         with engine.begin() as c:
-            if c.scalar(text("SELECT current_database()")) != a.database or c.scalar(text("SELECT current_schema()")) != a.schema or c.exec_driver_sql(f"SELECT version_num FROM {identifier(a.schema)}.alembic_version").scalars().all() != [a.head]:
-                raise ValueError("Unexpected worker database/schema/head")
-            provision_worker(c, a.login, a.kind)
-        print("worker_capability_installed")
+            if not a.apply:
+                c.exec_driver_sql("SET TRANSACTION READ ONLY")
+            plan = provision_worker(c, a.login, a.kind, expected_database=a.database, expected_schema=a.schema, expected_head=a.head, apply=a.apply)
+        print(json.dumps(plan, sort_keys=True))
     finally:
         engine.dispose()
 

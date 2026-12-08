@@ -12,6 +12,25 @@ PRIVATE_PREFIXES = ("programme_", "finance_plann")
 ORDINARY_TABLES = set("access_requests ai_interaction_logs alerts assistant_messages charging_decision_records device_push_tokens driver_behavior_snapshots driver_coaching_events driver_profile_snapshots drivers finance_assessments finance_assets finance_charging_costs finance_charging_tariffs finance_daily_metrics finance_day_coverage finance_earnings_outbox finance_expenses finance_ingest_batches finance_insurance_decisions finance_insurance_plans finance_partner_memberships finance_partners finance_rate_cards finance_ride_earnings finance_telemetry_events finance_trip_statements fleet_summary_logs fleets mobile_charging_sessions mobile_issue_events mobile_location_points mobile_trip_sessions mobile_wait_events notification_personalization_logs nudge_events order_assignment_decisions predictions refresh_sessions security_events telemetry tool_call_logs trips users vehicles wait_events vehicle_safety_fault_events notification_dispatch_windows".split())
 PROTECTED = {"users": {"id", "email", "google_sub", "firebase_uid", "supabase_user_id", "auth_provider", "password_hash", "role", "access_mode", "capabilities", "fleet_id", "driver_id", "is_active", "deleted_at"}}
 SUBJECTS = {"user_id", "driver_id", "vehicle_id", "partner_id", "asset_id", "beneficiary_id", "created_by", "owner_key", "data_tag", "fleet_id", "assigned_driver_id"}
+OWNED_ROUTINES = {
+    ("serving_actor", ""), ("serving_runtime_state", ""), ("serving_guard", ""),
+    ("serving_asset", "text, text"), ("serving_row", "text, jsonb, boolean"),
+    ("serving_signup_options", ""), ("serving_push_scopes", "text[], text, text, text"),
+    ("serving_trip_events", "text, text, text"), ("serving_bridge_apply_fault", "text"),
+    ("serving_bridge_fault", "text, text, timestamp without time zone, timestamp without time zone, boolean, double precision, double precision, double precision, double precision"),
+}
+
+
+def _grant_options(c, login, schema):
+    # Effective checks include PUBLIC, implicit ownership and column ACLs;
+    # relacl alone misses SELECT(column) WITH GRANT OPTION.
+    relations = c.scalar(text("""SELECT EXISTS(SELECT FROM pg_class x WHERE x.relnamespace=to_regnamespace(:s)
+      AND x.relkind IN ('r','p','v','m','f') AND (has_table_privilege(:r,x.oid,
+      'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,DELETE WITH GRANT OPTION,TRUNCATE WITH GRANT OPTION,REFERENCES WITH GRANT OPTION,TRIGGER WITH GRANT OPTION')
+      OR has_any_column_privilege(:r,x.oid,'SELECT WITH GRANT OPTION,INSERT WITH GRANT OPTION,UPDATE WITH GRANT OPTION,REFERENCES WITH GRANT OPTION')))"""), {"s": schema, "r": login})
+    routines = c.execute(text("""SELECT p.proname,oidvectortypes(p.proargtypes) args,p.proowner=current_user::regrole owned
+      FROM pg_proc p WHERE p.pronamespace=to_regnamespace(:s) AND has_function_privilege(:r,p.oid,'EXECUTE WITH GRANT OPTION')"""), {"s": schema, "r": login}).all()
+    return relations, routines
 
 
 def verify_login(c, login, schema):
@@ -105,6 +124,11 @@ def _provision(c, login, *, expected_database, expected_schema, expected_head, a
       AND (p.proname LIKE 'planner_%' OR p.proname LIKE 'planning_%' OR p.proname LIKE 'programme_%' OR p.proname IN ('serving_charging_capability','serving_earnings_capability'))
       AND has_function_privilege(:r,p.oid,'EXECUTE'))"""), {"s": expected_schema, "r": login}):
         raise ValueError("Ordinary API must not have private/worker routine authority")
+    relation_options, routine_options = _grant_options(c, login, expected_schema)
+    if (relation_options or routine_options) and not reconcile_legacy:
+        raise ValueError("Runtime grant option is forbidden; explicit legacy reconciliation required")
+    if any(not row.owned or (row.proname, row.args) not in OWNED_ROUTINES for row in routine_options):
+        raise ValueError("Unsupported routine grant option; review independently")
     plan = {"database": expected_database, "schema": expected_schema, "head": expected_head, "login": login, "tables": sorted(allowed), "denied": sorted(denied), "apply": apply}
     if not apply:
         return plan
@@ -119,6 +143,10 @@ def _provision(c, login, *, expected_database, expected_schema, expected_head, a
                 c.exec_driver_sql(f"REVOKE {privilege} ({','.join(identifier(x) for x in sorted(columns))}) ON {relation} FROM {role}")
         for seq in c.execute(text("SELECT c.relname FROM pg_class c WHERE c.relnamespace=to_regnamespace(:s) AND c.relkind='S'"), {"s": expected_schema}).scalars():
             c.exec_driver_sql(f"REVOKE ALL ON SEQUENCE {schema}.{identifier(seq)} FROM {role}")
+        for row in routine_options:
+            # Only our exact installer-owned signatures are normalized. RESTRICT
+            # refuses an existing downstream grant instead of cascading it away.
+            c.exec_driver_sql(f"REVOKE GRANT OPTION FOR EXECUTE ON FUNCTION {schema}.{identifier(row.proname)}({row.args}) FROM {role} RESTRICT")
     from scripts.serving_acl import install
     install(c, login, expected_schema, tables, allowed)
     verify_login(c, login, expected_schema)
@@ -128,8 +156,8 @@ def _provision(c, login, *, expected_database, expected_schema, expected_head, a
             raise ValueError("Unexpected effective destructive/propagating table privilege")
         if t in denied and c.scalar(text("SELECT has_any_column_privilege(:r,:t,'SELECT,INSERT,UPDATE,REFERENCES')"), {"r": login, "t": rel}):
             raise ValueError("Unexpected effective private table/column privilege")
-    if c.scalar(text("""SELECT EXISTS(SELECT FROM pg_class c,LATERAL aclexplode(c.relacl) a WHERE c.relnamespace=to_regnamespace(:s)
-      AND a.is_grantable AND a.grantee IN (0,(SELECT oid FROM pg_roles WHERE rolname=:r)))"""), {"s": expected_schema, "r": login}):
+    relation_options, routine_options = _grant_options(c, login, expected_schema)
+    if relation_options or routine_options:
         raise ValueError("Runtime grant option is forbidden")
     return plan
 

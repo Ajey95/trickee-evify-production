@@ -301,3 +301,61 @@ def test_actor_without_operation_context_has_no_read_authority(serving):
         bind_scope(db,ServingScope(actor='u'))
         assert db.scalar(text('SELECT count(*) FROM users'))==0
         assert db.scalar(text('SELECT count(*) FROM finance_charging_costs'))==0
+
+
+def _acl_snapshot(c):
+    queries=[
+      "SELECT oid,nspacl::text FROM pg_namespace WHERE oid=current_schema()::regnamespace",
+      "SELECT oid,datacl::text FROM pg_database WHERE datname=current_database()",
+      "SELECT defaclrole,defaclnamespace,defaclobjtype,defaclacl::text FROM pg_default_acl WHERE defaclnamespace IN (0,current_schema()::regnamespace) ORDER BY 1,2,3",
+      "SELECT oid,relacl::text,relrowsecurity FROM pg_class WHERE relnamespace=current_schema()::regnamespace ORDER BY oid",
+      "SELECT a.attrelid,a.attnum,a.attacl::text FROM pg_attribute a JOIN pg_class c ON c.oid=a.attrelid WHERE c.relnamespace=current_schema()::regnamespace ORDER BY 1,2",
+      "SELECT oid,proacl::text,md5(pg_get_functiondef(oid)) FROM pg_proc WHERE pronamespace=current_schema()::regnamespace ORDER BY oid",
+      "SELECT p.oid,p.polroles::text,pg_get_expr(p.polqual,p.polrelid),pg_get_expr(p.polwithcheck,p.polrelid) FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid WHERE c.relnamespace=current_schema()::regnamespace ORDER BY p.oid"]
+    return [c.execute(text(q)).all() for q in queries]
+
+
+@pytest.mark.parametrize('form',['column','routine'])
+def test_column_and_routine_grant_options_reject_atomically_then_cannot_propagate(serving,form):
+    from scripts.provision_serving import provision
+    owner,runtime,login=serving
+    schema=owner.url.query['options'].split('=',1)[1]
+    recipient='delegate_'+uuid4().hex
+    try:
+        with owner.begin() as c:
+            c.exec_driver_sql(f'CREATE ROLE {recipient} NOLOGIN')
+            grant=f'GRANT SELECT(email) ON users TO {login} WITH GRANT OPTION' if form=='column' else f'GRANT EXECUTE ON FUNCTION serving_signup_options() TO {login} WITH GRANT OPTION'
+            c.exec_driver_sql(grant)
+            before=_acl_snapshot(c)
+            with pytest.raises(ValueError,match='grant|propagat'):
+                provision(c,login,expected_database=owner.url.database,expected_schema=schema,expected_head='0018_finance_charging_costs',apply=True)
+            assert _acl_snapshot(c)==before
+            provision(c,login,expected_database=owner.url.database,expected_schema=schema,expected_head='0018_finance_charging_costs',apply=True,reconcile_legacy=True)
+            assert not c.scalar(text("SELECT has_column_privilege(:r,'users','email','SELECT WITH GRANT OPTION')"),{'r':login})
+            assert not c.scalar(text("SELECT has_function_privilege(:r,'serving_signup_options()','EXECUTE WITH GRANT OPTION')"),{'r':login})
+        with Session(runtime) as db:
+            # PostgreSQL may emit a no-privileges-granted warning instead of an
+            # exception. Check the recipient's effective rights after commit.
+            db.execute(text(f'GRANT SELECT(email) ON users TO {recipient}'))
+            db.execute(text(f'GRANT EXECUTE ON FUNCTION serving_signup_options() TO {recipient}'))
+            db.commit()
+        with owner.connect() as c:
+            assert not c.scalar(text("SELECT has_column_privilege(:r,'users','email','SELECT')"),{'r':recipient})
+            assert not c.scalar(text("SELECT has_function_privilege(:r,'serving_signup_options()','EXECUTE')"),{'r':recipient})
+    finally:
+        with owner.begin() as c:
+            if c.scalar(text('SELECT EXISTS(SELECT FROM pg_roles WHERE rolname=:r)'),{'r':recipient}):
+                c.exec_driver_sql(f'DROP OWNED BY {recipient}')
+                c.exec_driver_sql(f'DROP ROLE {recipient}')
+
+
+def test_legacy_reconcile_does_not_strip_unrelated_routine_grant_options(serving):
+    from scripts.provision_serving import provision
+    owner,_,login=serving
+    with owner.begin() as c:
+        c.exec_driver_sql('CREATE FUNCTION external_routine() RETURNS integer LANGUAGE sql IMMUTABLE AS $$ SELECT 1 $$')
+        c.exec_driver_sql(f'GRANT EXECUTE ON FUNCTION external_routine() TO {login} WITH GRANT OPTION')
+        before=_acl_snapshot(c)
+        with pytest.raises(ValueError,match='grant|propagat|supported'):
+            provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0018_finance_charging_costs',apply=True,reconcile_legacy=True)
+        assert _acl_snapshot(c)==before

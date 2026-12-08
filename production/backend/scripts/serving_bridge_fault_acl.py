@@ -18,21 +18,32 @@ def install(c, login, schema):
     # It cannot be called directly by the API role. Insertion wins the same
     # observation-key claim before touching the vehicle, matching ingest locks.
     function("serving_bridge_apply_fault","event text","text",f"""
-      DECLARE m jsonb; latched timestamp; observed timestamp; frame timestamp; v record; legacy record;
+      DECLARE m jsonb; latched timestamp; observed timestamp; frame timestamp; v record; legacy record; u jsonb;
        claimed text; known boolean:=false; fault boolean; heat double precision; hot_limit double precision;
        lookback double precision; skew double precision; samples bigint; eligible bigint; matching boolean;
       BEGIN
        IF (SELECT version_num FROM {s}.alembic_version)<>'0026_programme_statement_clock' THEN RETURN false; END IF;
        SELECT e.metadata INTO m FROM {s}.security_events e WHERE e.id=event AND e.event_type='bridge_vehicle_fault_v1';
        IF m IS NULL OR m->>'version'<>'1' THEN RETURN false; END IF;
-       SELECT * INTO v FROM {s}.vehicles WHERE id=m->>'vehicle_id';
-       IF NOT FOUND THEN RETURN false; END IF;
        observed:=(m->>'observed_at')::timestamp; frame:=(m->>'frame_at')::timestamp;
        fault:=(m->>'fault_active')::boolean; heat:=(m->>'hot_temperature_c')::double precision;
        hot_limit:=(m->>'hot_limit')::double precision; lookback:=(m->>'lookback')::double precision; skew:=(m->>'skew')::double precision;
        latched:=timezone('UTC',clock_timestamp());
        INSERT INTO {s}.vehicle_safety_fault_events(vehicle_id,observation_key,observed_at,latched_at,reason)
-        VALUES(v.id,m->>'observation_key',observed,latched,m->>'reason') ON CONFLICT DO NOTHING RETURNING observation_key INTO claimed;
+        VALUES(m->>'vehicle_id',m->>'observation_key',observed,latched,m->>'reason') ON CONFLICT DO NOTHING RETURNING observation_key INTO claimed;
+       -- Match main ingest's claim -> vehicle lock order. NO KEY UPDATE is
+       -- compatible with the event FK's KEY SHARE and stabilizes reassignment.
+       SELECT * INTO v FROM {s}.vehicles WHERE id=m->>'vehicle_id' FOR NO KEY UPDATE;
+       IF NOT FOUND THEN RETURN false; END IF;
+       -- Owner-only historical reconciliation preserves an authorized physical
+       -- fact after later remapping. A live API call must recheck current scope
+       -- even for a replay whose observation-key claim already exists.
+       IF NOT pg_has_role(session_user,current_user,'USAGE') THEN
+        u:={s}.serving_actor();
+        IF u IS NULL OR u->>'role' NOT IN ('trickee_admin','fleet_operator') OR coalesce(u->>'access_mode','full')='read_only'
+         OR v.deleted_at IS NOT NULL OR v.vehicle_code IS DISTINCT FROM m->>'vehicle_code'
+         OR (u->>'role'<>'trickee_admin' AND v.fleet_id IS DISTINCT FROM u->>'fleet_id') THEN RETURN false; END IF;
+       END IF;
        IF claimed IS NULL THEN RETURN true; END IF;
        -- Preserve accepted clearance chronology for an identical old stored
        -- frame. Compare the v2 identity's exact signals and BMS/source time.
@@ -75,23 +86,38 @@ def install(c, login, schema):
              "text,text,timestamp without time zone,timestamp without time zone,boolean,double precision,double precision,double precision,double precision",f"""
       DECLARE u jsonb; v record; head text; event_id text; reason text;
       BEGIN
-       u:={s}.serving_actor();
-       IF u IS NULL OR u->>'role' NOT IN ('trickee_admin','fleet_operator') OR coalesce(u->>'access_mode','full')='read_only'
+       -- Stabilize the real admin-editable actor mapping through commit. All
+       -- live captures lock actor first; they never trust an unlocked JSON copy.
+       SELECT to_jsonb(x) INTO u FROM {s}.users x WHERE x.id=nullif(current_setting('serving.actor',true),'') FOR SHARE;
+       IF u IS NULL OR NOT (u->>'is_active')::boolean OR u->>'deleted_at' IS NOT NULL
+        OR u->>'role' NOT IN ('trickee_admin','fleet_operator') OR coalesce(u->>'access_mode','full')='read_only'
         OR coalesce(current_setting('serving.intent',true),'') NOT IN ('POST:/api/v1/telemetry/evify','POST:/api/v1/telemetry/evify/bulk') THEN RETURN false; END IF;
        IF key !~ '^[a-f0-9]{{64}}$' OR length(code) NOT BETWEEN 1 AND 80 OR fault IS NULL OR (NOT fault AND heat IS NULL)
         OR hot_limit IS NULL OR hot_limit NOT BETWEEN 40 AND 80 OR lookback IS NULL OR lookback<=0 OR lookback>600
         OR skew IS NULL OR skew NOT BETWEEN 0 AND 10 OR (heat IS NOT NULL AND (heat<hot_limit OR heat>150 OR heat='NaN'::double precision)) THEN RETURN false; END IF;
-       SELECT * INTO v FROM {s}.vehicles WHERE vehicle_code=code AND deleted_at IS NULL;
-       IF NOT FOUND OR (u->>'role'<>'trickee_admin' AND v.fleet_id IS DISTINCT FROM u->>'fleet_id') THEN RETURN false; END IF;
        SELECT version_num INTO head FROM {s}.alembic_version;
        IF head NOT IN ('0018_finance_charging_costs','0026_programme_statement_clock') THEN RETURN false; END IF;
+       IF head='0018_finance_charging_costs' THEN
+        -- Old head has no event-claim table: lock its vehicle before append.
+        SELECT * INTO v FROM {s}.vehicles WHERE vehicle_code=code AND deleted_at IS NULL FOR SHARE;
+       ELSE
+        SELECT * INTO v FROM {s}.vehicles WHERE vehicle_code=code AND deleted_at IS NULL;
+       END IF;
+       IF NOT FOUND OR (u->>'role'<>'trickee_admin' AND v.fleet_id IS DISTINCT FROM u->>'fleet_id') THEN RETURN false; END IF;
        reason:=CASE WHEN fault THEN 'reported_battery_fault' ELSE 'hot_battery' END;
        event_id:=substr(encode(sha256(convert_to(v.id||':'||key,'UTF8')),'hex'),1,32);
-       INSERT INTO {s}.security_events(id,user_id,event_type,metadata,created_at)
-        VALUES(event_id,u->>'id','bridge_vehicle_fault_v1',jsonb_build_object('version',1,'vehicle_id',v.id,'observation_key',key,
+       BEGIN
+        INSERT INTO {s}.security_events(id,user_id,event_type,metadata,created_at)
+        VALUES(event_id,u->>'id','bridge_vehicle_fault_v1',jsonb_build_object('version',1,'vehicle_id',v.id,'vehicle_code',v.vehicle_code,'observation_key',key,
          'observed_at',observed,'frame_at',frame,'reason',reason,'fault_active',fault,'hot_temperature_c',heat,
          'hot_limit',hot_limit,'lookback',lookback,'skew',skew),timezone('UTC',clock_timestamp())) ON CONFLICT DO NOTHING;
-       IF head='0026_programme_statement_clock' THEN RETURN {s}.serving_bridge_apply_fault(event_id); END IF;
+        IF head='0026_programme_statement_clock' AND NOT {s}.serving_bridge_apply_fault(event_id) THEN
+         -- Roll back this call's tentative audit/claim on scope loss, without
+         -- changing the caller transaction or an earlier legitimate record.
+         RAISE EXCEPTION USING ERRCODE='P0F01',MESSAGE='fault scope changed';
+        END IF;
+       EXCEPTION WHEN SQLSTATE 'P0F01' THEN RETURN false;
+       END;
        RETURN true;
       END
     """,grant=True)
