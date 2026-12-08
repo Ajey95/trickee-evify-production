@@ -49,6 +49,10 @@ export type Telemetry = {
   vehicle_id?: string | null;
   driver_id?: string | null;
   recorded_at?: string | null;
+  /** Client presentation metadata: time attached to reported SOC, independent of GPS overlays. */
+  soc_recorded_at?: string | null;
+  /** Original telemetry-row time for reported pack signals, before coordinate overlays. */
+  signals_recorded_at?: string | null;
   soc?: number | null;
   current?: number | null;
   battery_voltage?: number | null;
@@ -306,6 +310,9 @@ export type ChargerOption = {
 
 /** Full response of POST /chargers/recommend. */
 export type ChargerRecommendation = {
+  supervision?: unknown;
+  decision_authorized?: boolean;
+  availability_confirmed?: boolean;
   recommended_charger: ChargerOption | null;
   reason: string;
   alternatives: ChargerOption[];
@@ -314,6 +321,7 @@ export type ChargerRecommendation = {
 
 /** Response of POST /assistant/message. */
 export type AssistantReply = {
+  supervision?: unknown;
   intent: string;
   answer: string;
   tools_called: string[];

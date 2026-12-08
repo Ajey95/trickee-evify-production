@@ -1,4 +1,10 @@
-import type {ChargingCostView,DriverFinanceAsset,EconomicsData,TripEconomics,StatementReceipt} from './economicsTypes';
+import type {
+  ChargingCostView,
+  DriverFinanceAsset,
+  EconomicsData,
+  TripEconomics,
+  StatementReceipt,
+} from './economicsTypes';
 /**
  * Trickee API client.
  *
@@ -9,6 +15,10 @@ import type {ChargingCostView,DriverFinanceAsset,EconomicsData,TripEconomics,Sta
  * The base URL comes from src/config — never hardcode a URL here.
  */
 import {API_BASE_URL, REQUEST_TIMEOUT_MS} from '../config';
+import {
+  normalizeKnownSupervisorFault,
+  type KnownSupervisorFault,
+} from './supervisorState';
 import type {
   Alert,
   ApiResponse,
@@ -37,13 +47,19 @@ export class ApiError extends Error {
   status: number;
   isNetwork: boolean;
   isAuth: boolean;
+  data: KnownSupervisorFault | null;
 
-  constructor(message: string, status: number) {
+  constructor(
+    message: string,
+    status: number,
+    data: KnownSupervisorFault | null = null,
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.isNetwork = status === 0;
     this.isAuth = status === 401 || status === 403;
+    this.data = data;
   }
 }
 
@@ -54,6 +70,7 @@ type RequestOptions = {
   /** Query params; undefined/null values are dropped. */
   query?: Record<string, string | number | boolean | undefined | null>;
   signal?: AbortSignal;
+  noStore?: boolean;
 };
 
 export type MobileLocationPayload = {
@@ -88,7 +105,7 @@ async function request<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const {method = 'GET', body, token, query, signal} = options;
+  const {method = 'GET', body, token, query, signal, noStore} = options;
 
   // Timeout via AbortController, merged with any caller-supplied signal.
   const controller = new AbortController();
@@ -110,9 +127,11 @@ async function request<T>(
         Accept: 'application/json',
         'Content-Type': 'application/json',
         ...(token ? {Authorization: `Bearer ${token}`} : {}),
+        ...(noStore ? {'Cache-Control': 'no-store'} : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
+      ...(noStore ? {cache: 'no-store' as const} : {}),
     });
   } catch (err) {
     const aborted = (err as Error)?.name === 'AbortError';
@@ -137,11 +156,18 @@ async function request<T>(
   }
 
   if (!response.ok || !envelope || !envelope.success) {
+    const fault =
+      response.status === 503 && envelope?.success === false
+        ? normalizeKnownSupervisorFault(envelope.data)
+        : null;
     const message =
-      envelope?.error ||
-      envelope?.message ||
-      `Request failed (${response.status})`;
-    throw new ApiError(message, response.status);
+      response.status === 503
+        ? fault?.instruction ||
+          'Current operational data is unavailable. Try again.'
+        : envelope?.error ||
+          envelope?.message ||
+          `Request failed (${response.status})`;
+    throw new ApiError(message, response.status, fault);
   }
 
   return envelope.data;
@@ -198,11 +224,18 @@ async function requestForm<T>(
   }
 
   if (!response.ok || !envelope || !envelope.success) {
+    const fault =
+      response.status === 503 && envelope?.success === false
+        ? normalizeKnownSupervisorFault(envelope.data)
+        : null;
     const message =
-      envelope?.error ||
-      envelope?.message ||
-      `Request failed (${response.status})`;
-    throw new ApiError(message, response.status);
+      response.status === 503
+        ? fault?.instruction ||
+          'Current operational data is unavailable. Try again.'
+        : envelope?.error ||
+          envelope?.message ||
+          `Request failed (${response.status})`;
+    throw new ApiError(message, response.status, fault);
   }
 
   return envelope.data;
@@ -264,10 +297,21 @@ export const api = {
     });
   },
 
-  wsTicket(token: string) {
+  wsTicket(token: string, signal?: AbortSignal) {
     return request<{ticket: string; expires_in_seconds: number}>(
       '/auth/ws-ticket',
-      {token},
+      {token, signal, noStore: true},
+    );
+  },
+
+  supervisorStatus(token: string, vehicleId: string, signal?: AbortSignal) {
+    return request<unknown>(
+      `/predictions/${encodeURIComponent(vehicleId)}/status`,
+      {
+        token,
+        signal,
+        noStore: true,
+      },
     );
   },
 
@@ -364,42 +408,105 @@ export const api = {
     });
   },
 
-  economicsContext(token:string) {
-    return request<{assets:DriverFinanceAsset[];automatic_bill_collection:string}>('/mobile/finance/economics/context',{token});
+  economicsContext(token: string) {
+    return request<{
+      assets: DriverFinanceAsset[];
+      automatic_bill_collection: string;
+    }>('/mobile/finance/economics/context', {token});
   },
-  economicsDaily(token:string,assetId:string,startDate:string,endDate=startDate) {
-    return request<EconomicsData>('/mobile/finance/economics',{token,query:{asset_id:assetId,start_date:startDate,end_date:endDate}});
+  economicsDaily(
+    token: string,
+    assetId: string,
+    startDate: string,
+    endDate = startDate,
+  ) {
+    return request<EconomicsData>('/mobile/finance/economics', {
+      token,
+      query: {asset_id: assetId, start_date: startDate, end_date: endDate},
+    });
   },
-  economicsTrip(token:string,sessionId:string,assetId:string) {
-    return request<TripEconomics>(`/mobile/finance/economics/trips/${encodeURIComponent(sessionId)}`,{token,query:{asset_id:assetId}});
+  economicsTrip(token: string, sessionId: string, assetId: string) {
+    return request<TripEconomics>(
+      `/mobile/finance/economics/trips/${encodeURIComponent(sessionId)}`,
+      {token, query: {asset_id: assetId}},
+    );
   },
-  saveEconomicsStatement(token:string,sessionId:string,body:Record<string,unknown>) {
-    return request<StatementReceipt>(`/mobile/finance/economics/trips/${encodeURIComponent(sessionId)}/statement`,{token,method:'POST',body});
+  saveEconomicsStatement(
+    token: string,
+    sessionId: string,
+    body: Record<string, unknown>,
+  ) {
+    return request<StatementReceipt>(
+      `/mobile/finance/economics/trips/${encodeURIComponent(
+        sessionId,
+      )}/statement`,
+      {token, method: 'POST', body},
+    );
   },
-  saveEconomicsExpense(token:string,body:Record<string,unknown>) {
-    return request<StatementReceipt>('/mobile/finance/economics/expenses',{token,method:'POST',body});
+  saveEconomicsExpense(token: string, body: Record<string, unknown>) {
+    return request<StatementReceipt>('/mobile/finance/economics/expenses', {
+      token,
+      method: 'POST',
+      body,
+    });
   },
-  saveEconomicsCoverage(token:string,body:Record<string,unknown>) {
-    return request<StatementReceipt>('/mobile/finance/economics/coverage',{token,method:'POST',body});
+  saveEconomicsCoverage(token: string, body: Record<string, unknown>) {
+    return request<StatementReceipt>('/mobile/finance/economics/coverage', {
+      token,
+      method: 'POST',
+      body,
+    });
   },
-  saveEconomicsCharging(token: string, sessionId: string, body: Record<string, unknown>) {
+  saveEconomicsCharging(
+    token: string,
+    sessionId: string,
+    body: Record<string, unknown>,
+  ) {
     return request<ChargingCostView>(
       `/mobile/finance/economics/charging/${encodeURIComponent(sessionId)}`,
       {token, method: 'POST', body},
     );
   },
   tripEarningsCollection(token: string, sessionId: string) {
-    return request<{enrolled: boolean; jobs: {id: string; asset_id: string; ride_id: string | null; status: string}[]}>(`/mobile/finance/trips/${encodeURIComponent(sessionId)}/collection`, {token});
+    return request<{
+      enrolled: boolean;
+      jobs: {
+        id: string;
+        asset_id: string;
+        ride_id: string | null;
+        status: string;
+      }[];
+    }>(`/mobile/finance/trips/${encodeURIComponent(sessionId)}/collection`, {
+      token,
+    });
   },
 
-  submitTripEarnings(token: string, sessionId: string, body: {asset_id: string; ride_id: string; gross?: string; payout?: string; currency: string; source_reference: string}) {
-    return request<{id: string; evidence_level: string}>(`/mobile/finance/trips/${encodeURIComponent(sessionId)}/earnings`, {method: 'POST', token, body});
+  submitTripEarnings(
+    token: string,
+    sessionId: string,
+    body: {
+      asset_id: string;
+      ride_id: string;
+      gross?: string;
+      payout?: string;
+      currency: string;
+      source_reference: string;
+    },
+  ) {
+    return request<{id: string; evidence_level: string}>(
+      `/mobile/finance/trips/${encodeURIComponent(sessionId)}/earnings`,
+      {method: 'POST', token, body},
+    );
   },
 
   chargingSubmission(token: string, actionId: string, vehicleId?: string) {
-    return request<MobileChargingSession | null>('/mobile/charging/submission', {
-      token, query: {action_id: actionId, vehicle_id: vehicleId},
-    });
+    return request<MobileChargingSession | null>(
+      '/mobile/charging/submission',
+      {
+        token,
+        query: {action_id: actionId, vehicle_id: vehicleId},
+      },
+    );
   },
 
   startCharging(

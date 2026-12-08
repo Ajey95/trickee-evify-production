@@ -2,108 +2,189 @@ import {WS_LIVE_MAP_URL} from '../config';
 import {api} from './api';
 import type {LiveMapSnapshot} from './types';
 
-type LiveMapMessage =
-  | {type: 'live_map'; data: LiveMapSnapshot}
-  | {type: string; data?: unknown};
-
 type Options = {
   token: string;
   driverId?: string | null;
+  vehicleId?: string | null;
+  sessionKey?: object | null;
   onSnapshot: (snapshot: LiveMapSnapshot) => void;
+  onConnectionChange?: (connected: boolean) => void;
   onError?: (error: unknown) => void;
 };
-
+let current: Options | null = null;
+let stopped = true,
+  generation = 0,
+  failures = 0;
 let socket: WebSocket | null = null;
-let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-let currentKey: string | null = null;
-let stopped = true;
+let pending: AbortController | null = null;
+let retry: ReturnType<typeof setTimeout> | null = null;
+let expiry: ReturnType<typeof setTimeout> | null = null;
+let silence: ReturnType<typeof setTimeout> | null = null;
+const mono = () =>
+  typeof performance === 'object' && typeof performance.now === 'function'
+    ? performance.now()
+    : NaN;
+const sameScope = (a: Options | null, b: Options) =>
+  a &&
+  a.token === b.token &&
+  a.driverId === b.driverId &&
+  a.vehicleId === b.vehicleId &&
+  a.sessionKey === b.sessionKey;
 
-function clearReconnectTimer() {
-  if (reconnectTimer) {
-    clearTimeout(reconnectTimer);
-    reconnectTimer = null;
+function retire() {
+  generation++;
+  if (retry !== null) {
+    clearTimeout(retry);
   }
-}
-
-function liveMapUrl(ticket: string, driverId?: string | null) {
-  const parts = [`ticket=${encodeURIComponent(ticket)}`];
-  if (driverId) {
-    parts.push(`driver_id=${encodeURIComponent(driverId)}`);
+  if (expiry !== null) {
+    clearTimeout(expiry);
   }
-  return `${WS_LIVE_MAP_URL}?${parts.join('&')}`;
-}
-
-function isLiveMapSnapshot(value: unknown): value is LiveMapSnapshot {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    Array.isArray((value as LiveMapSnapshot).vehicle_points)
-  );
-}
-
-function closeSocket() {
-  if (socket) {
-    socket.onopen = null;
-    socket.onmessage = null;
-    socket.onerror = null;
-    socket.onclose = null;
-    socket.close();
-    socket = null;
+  if (silence !== null) {
+    clearTimeout(silence);
   }
+  retry = expiry = silence = null;
+  pending?.abort();
+  pending = null;
+  const previous = socket;
+  socket = null;
+  if (previous) {
+    previous.onopen =
+      previous.onmessage =
+      previous.onerror =
+      previous.onclose =
+        null;
+    previous.close();
+  }
+  current?.onConnectionChange?.(false);
 }
-
-async function connect(options: Options) {
-  const key = `${options.token}:${options.driverId || ''}`;
-  if (!stopped && currentKey === key && socket) {
+function reconnect() {
+  retire();
+  if (stopped || !current) {
     return;
   }
-
-  stopped = false;
-  currentKey = key;
-  clearReconnectTimer();
-  closeSocket();
-
+  const delay = Math.min(30000, 1000 * 2 ** Math.min(failures++, 5));
+  retry = setTimeout(() => {
+    retry = null;
+    void connect();
+  }, delay * (0.8 + Math.random() * 0.2));
+}
+async function connect() {
+  if (stopped || !current || socket || pending) {
+    return;
+  }
+  const options = current,
+    attempt = ++generation;
+  const controller = new AbortController();
+  pending = controller;
+  const started = mono();
+  const active = () =>
+    !stopped &&
+    attempt === generation &&
+    !controller.signal.aborted &&
+    sameScope(current, options);
   try {
-    const {ticket} = await api.wsTicket(options.token);
-    if (stopped || currentKey !== key) {
+    const result = await api.wsTicket(options.token, controller.signal);
+    if (!active()) {
       return;
     }
-
-    socket = new WebSocket(liveMapUrl(ticket, options.driverId));
-    socket.onmessage = event => {
-      try {
-        const parsed = JSON.parse(String(event.data)) as LiveMapMessage;
-        if (parsed.type === 'live_map' && isLiveMapSnapshot(parsed.data)) {
-          options.onSnapshot(parsed.data);
-        }
-      } catch (err) {
-        options.onError?.(err);
-      }
-    };
-    socket.onerror = event => {
-      options.onError?.(event);
-    };
-    socket.onclose = () => {
-      socket = null;
-      if (!stopped && currentKey === key) {
-        reconnectTimer = setTimeout(() => connect(options), 10000);
-      }
-    };
-  } catch (err) {
-    options.onError?.(err);
-    if (!stopped && currentKey === key) {
-      reconnectTimer = setTimeout(() => connect(options), 30000);
+    pending = null;
+    const remaining = result.expires_in_seconds * 1000 - (mono() - started);
+    if (!result.ticket || !Number.isFinite(remaining) || remaining <= 0) {
+      return reconnect();
     }
+    const query = options.driverId
+      ? `?driver_id=${encodeURIComponent(options.driverId)}`
+      : '';
+    const ws = new WebSocket(`${WS_LIVE_MAP_URL}${query}`, [
+      'trickee.live.v1',
+      `trickee.ticket.${result.ticket}`,
+    ]);
+    socket = ws;
+    let opened = false;
+    const ownsSocket = () => active() && socket === ws;
+    const expectSnapshot = () => {
+      if (silence !== null) {
+        clearTimeout(silence);
+      }
+      silence = setTimeout(() => {
+        if (ownsSocket()) {
+          reconnect();
+        }
+      }, 15000);
+    };
+    ws.onopen = () => {
+      if (!ownsSocket()) {
+        return;
+      }
+      if (ws.protocol !== 'trickee.live.v1') {
+        return reconnect();
+      }
+      opened = true;
+      failures = 0;
+      current?.onConnectionChange?.(true);
+      expectSnapshot();
+    };
+    ws.onmessage = event => {
+      if (!ownsSocket() || !opened) {
+        return;
+      }
+      let message;
+      try {
+        message = JSON.parse(String(event.data));
+      } catch {
+        current?.onError?.(new Error('Invalid live-map frame.'));
+        return;
+      }
+      if (
+        message.type === 'live_map' &&
+        Array.isArray(message.data?.vehicle_points)
+      ) {
+        expectSnapshot();
+        current?.onSnapshot(message.data as LiveMapSnapshot);
+      }
+    };
+    ws.onerror = () => {
+      if (!ownsSocket()) {
+        return;
+      }
+      current?.onError?.(new Error('Live map connection is unavailable.'));
+      reconnect();
+    };
+    ws.onclose = () => {
+      if (ownsSocket()) {
+        reconnect();
+      }
+    };
+    expiry = setTimeout(() => {
+      if (ownsSocket()) {
+        reconnect();
+      }
+    }, remaining);
+  } catch {
+    if (!active()) {
+      return;
+    }
+    current?.onError?.(new Error('Live map connection is unavailable.'));
+    reconnect();
   }
 }
-
 export function startLiveMapSocket(options: Options) {
-  connect(options);
+  if (
+    !stopped &&
+    sameScope(current, options) &&
+    (socket || pending || retry !== null)
+  ) {
+    current = options;
+    return;
+  }
+  retire();
+  current = options;
+  stopped = false;
+  failures = 0;
+  void connect();
 }
-
 export function stopLiveMapSocket() {
   stopped = true;
-  currentKey = null;
-  clearReconnectTimer();
-  closeSocket();
+  retire();
+  current = null;
 }

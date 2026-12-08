@@ -229,6 +229,11 @@ html[data-theme="light"] {
   background: #df6d63;
 }
 
+.trickee-vehicle-marker.risk-unknown .trickee-marker-core,
+.trickee-vehicle-marker.risk-unknown .trickee-marker-pulse {
+  background: #7b828c;
+}
+
 .trickee-vehicle-marker:hover .trickee-marker-core,
 .trickee-charger-marker:hover .trickee-charger-dot {
   transform: translateY(-1px) scale(1.05);

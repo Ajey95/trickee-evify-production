@@ -17,8 +17,10 @@ import {
   readCachedProfile,
   readRefreshToken,
   writeAuthSession,
+  readAuthSessionVersion,
 } from "@/lib/auth-storage";
 import { isReadOnlyAccount } from "@/lib/account-access.mjs";
+import { normalizeKnownSupervisorFault, withdrawOperationalGuidance } from "@/lib/supervisor-state";
 
 // Browser requests stay same-origin so local development, Vercel previews, and
 // custom domains do not depend on the backend's CORS allow-list. Next.js
@@ -71,6 +73,7 @@ async function getAccessToken(forceRefresh = false) {
   if (refreshToken) {
     if (!refreshPromise) {
       const generation = sessionGeneration;
+      const credentialVersion = readAuthSessionVersion();
       const pendingRefresh = runNetworkRequest<{
         access_token: string;
         refresh_token?: string;
@@ -87,9 +90,9 @@ async function getAccessToken(forceRefresh = false) {
         REQUEST_TIMEOUT_MS,
       )
         .then((result) => {
-          if (generation !== sessionGeneration) return undefined;
+          if (generation !== sessionGeneration || credentialVersion !== readAuthSessionVersion()) return undefined;
           if (result.success && result.data?.access_token) {
-            writeAuthSession(result.data);
+            writeAuthSession(result.data, 'refresh');
             cachedToken = result.data.access_token;
             tokenExpiresAt = Date.now() + SESSION_CACHE_MS;
             return result.data.access_token;
@@ -129,6 +132,7 @@ function clearReadCache() {
 }
 
 export function resetApiClientState() {
+  withdrawOperationalGuidance('session_changed');
   clearReadCache();
   cachedToken = undefined;
   tokenExpiresAt = 0;
@@ -180,18 +184,26 @@ export async function fetcher<T>(
   }
   const generation = sessionGeneration;
   const token = publicAuth ? undefined : await getAccessToken();
+  let credentialVersion = readAuthSessionVersion();
+  const sessionChanged = () => ({ success: false, data: null as T, error: 'Session changed. Please sign in again.' });
+  if (!publicAuth && token !== readAccessToken()) return sessionChanged();
   const requestWithRefresh = async () => {
     let result = await runNetworkRequest<T>(url, requestOptions, method, token, timeoutMs);
+    if (!publicAuth && credentialVersion !== readAuthSessionVersion()) return sessionChanged();
     if (result.status === 401 && !publicAuth && generation === sessionGeneration) {
       // Another concurrent request may already have rotated this token.
       const current = readAccessToken();
       const freshToken = current && current !== token ? current : await getAccessToken(true);
       if (freshToken && generation === sessionGeneration) {
+        if (freshToken !== readAccessToken()) return sessionChanged();
+        credentialVersion = readAuthSessionVersion();
         result = await runNetworkRequest<T>(url, requestOptions, method, freshToken, timeoutMs);
       }
     }
-    if (generation !== sessionGeneration) {
-      return { success: false, data: null as T, error: 'Session changed. Please sign in again.' };
+    if (generation !== sessionGeneration || (!publicAuth && credentialVersion !== readAuthSessionVersion())) return sessionChanged();
+    if (!result.success && result.status === 503) {
+      const fault = normalizeKnownSupervisorFault(result.data);
+      withdrawOperationalGuidance(fault ? 'known_fault' : 'operational_unavailable', fault || undefined);
     }
     if (result.success && method !== 'GET') clearReadCache();
     return result;
@@ -272,11 +284,15 @@ async function runNetworkRequest<T>(
     const result = await response.json().catch(() => null);
     if (!response.ok) {
       const detail = result?.detail ?? result?.error;
+      const fault = response.status === 503 && result?.success === false
+        ? normalizeKnownSupervisorFault(result.data) : null;
       return {
         success: false,
-        data: null as T,
+        data: fault as T,
         status: response.status,
-        error: typeof detail === 'string' ? detail : Array.isArray(detail)
+        error: response.status === 503
+          ? fault?.instruction || 'Current operational data is unavailable. Try again.'
+          : typeof detail === 'string' ? detail : Array.isArray(detail)
           ? detail.map((item: { msg?: string }) => item.msg || 'Invalid input').join('; ')
           : `Request failed with ${response.status}`,
       };
@@ -315,7 +331,7 @@ export const api = {
       }>("/auth/signup-options", {
         cacheTtlMs: 60_000,
       }),
-    me: () => fetcher<User>("/auth/me"),
+    me: () => fetcher<User>("/auth/me", { cacheTtlMs: 0, cache: 'no-store' }),
     googleLogin: (
       idToken: string,
       context: {
@@ -371,17 +387,17 @@ export const api = {
         body: JSON.stringify(data),
         cacheTtlMs: 0,
       }),
-    wsTicket: () =>
+    wsTicket: (signal?: AbortSignal) =>
       fetcher<{ ticket: string; expires_in_seconds: number }>(
         "/auth/ws-ticket",
-        { cacheTtlMs: 0 },
+        { cacheTtlMs: 0, cache: 'no-store', signal },
       ),
   },
 
   // 6.2 Vehicles
   vehicles: {
-    list: () => fetcher<Vehicle[]>("/vehicles"),
-    mine: () => fetcher<Vehicle[]>("/vehicles/me"),
+    list: (options?: FetcherOptions) => fetcher<Vehicle[]>("/vehicles", options),
+    mine: (options?: FetcherOptions) => fetcher<Vehicle[]>("/vehicles/me", options),
     get: (id: string) => fetcher<Vehicle>(`/vehicles/${id}`),
     telemetry: (id: string, limit = 20) =>
       fetcher<any[]>(`/vehicles/${id}/telemetry?limit=${limit}`),
@@ -389,6 +405,10 @@ export const api = {
 
   // 6.3 Predictions
   predictions: {
+    status: (vehicle_id: string, signal?: AbortSignal) =>
+      fetcher<unknown>(`/predictions/${encodeURIComponent(vehicle_id)}/status`, {
+        cacheTtlMs: 0, cache: 'no-store', signal,
+      }),
     infer: (vehicle_id: string) =>
       fetcher<Prediction>(`/predictions/infer/${vehicle_id}`, {
         method: "POST",
@@ -430,7 +450,7 @@ export const api = {
       destination?: { lat: number; lng: number };
       origin_label: string;
       dest_label: string;
-    }) =>
+    }, signal?: AbortSignal) =>
       fetcher<{
         ranked_routes: Route[];
         departure_nudge?: Nudge;
@@ -441,9 +461,12 @@ export const api = {
         all_routes_infeasible?: boolean;
         route_status?: string;
         route_source?: string;
+        decision_authorized?: boolean;
+        supervision?: unknown;
       }>("/routes/score", {
         method: "POST",
         body: JSON.stringify(data),
+        signal,
       }),
     reroute: (data: {
       vehicle_id?: string;
@@ -583,7 +606,7 @@ export const api = {
       fetcher<any>(`/intelligence/fleet/live?window_minutes=${window_minutes}`),
     liveMap: (
       driver_id?: string,
-      options?: { timeoutMs?: number; cacheTtlMs?: number },
+      options?: { timeoutMs?: number; cacheTtlMs?: number; signal?: AbortSignal; cache?: RequestCache },
     ) =>
       fetcher<any>(
         `/intelligence/live-map${driver_id ? `?driver_id=${encodeURIComponent(driver_id)}` : ""}`,

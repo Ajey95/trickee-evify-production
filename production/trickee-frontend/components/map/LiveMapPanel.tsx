@@ -2,6 +2,7 @@
 
 import React from "react";
 import { BatteryCharging, Car, MapPin, TriangleAlert, type LucideIcon } from "lucide-react";
+import { observedSoc } from '@/lib/observed-telemetry';
 
 type LatLng = { lat: number; lng: number };
 
@@ -9,9 +10,9 @@ type VehiclePoint = LatLng & {
   driver_id: string;
   driver_code: string;
   vehicle_id: string;
-  soc: number;
+  soc: number | null;
   speed: number;
-  risk_level?: string;
+  risk_level?: string | null;
   recorded_at?: string;
 };
 
@@ -86,10 +87,14 @@ function project(point: LatLng, bounds: ReturnType<typeof boundsFor>) {
   };
 }
 
-function riskTone(risk?: string) {
+function riskTone(risk?: string | null) {
   if (risk === "high") return "risk-high";
   if (risk === "medium") return "risk-medium";
-  return "risk-low";
+  return risk === 'low' ? 'risk-low' : 'risk-unknown';
+}
+function socLabel(point: VehiclePoint, digits = 0) {
+  const value = observedSoc(point);
+  return value ? `${value.value.toFixed(digits)}% reported SOC` : 'SOC unavailable';
 }
 
 function escapeHtml(value: string | number | undefined | null) {
@@ -102,7 +107,7 @@ function escapeHtml(value: string | number | undefined | null) {
 }
 
 function vehicleIconHtml(point: VehiclePoint) {
-  const soc = Number(point.soc).toFixed(0);
+  const soc = socLabel(point);
   return `
     <div class="trickee-vehicle-marker ${riskTone(point.risk_level)}">
       <span class="trickee-marker-pulse"></span>
@@ -113,7 +118,7 @@ function vehicleIconHtml(point: VehiclePoint) {
       </span>
       <span class="trickee-marker-label">
         <b>${escapeHtml(point.driver_code)}</b>
-        <em>${escapeHtml(soc)}%</em>
+        <em>${escapeHtml(soc)}</em>
       </span>
     </div>`;
 }
@@ -140,7 +145,7 @@ function VehicleMarker({ point }: { point: VehiclePoint }) {
       </span>
       <span className="trickee-marker-label">
         <b>{point.driver_code}</b>
-        <em>{Number(point.soc).toFixed(0)}%</em>
+        <em>{socLabel(point)}</em>
       </span>
     </div>
   );
@@ -322,7 +327,9 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
   React.useEffect(() => {
     const L = lModRef.current;
     const map = mapObjRef.current;
-    if (!L || !map || !data) return;
+    if (!L || !map) return;
+    const layers: LiveMapData = data || {};
+    if (!data) { hasInitFit.current = false; lastFitKeyRef.current = null; }
     const cancelInvalidate = scheduleInvalidate(map);
 
     const fitKey = `${selectedDriverId || "all"}:${userLocation ? `${userLocation.lat.toFixed(5)},${userLocation.lng.toFixed(5)}` : "no-browser-location"}`;
@@ -351,10 +358,10 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           existing.setIcon(icon);
         } else {
           const marker = L.marker(ll, {
-            title: `${point.driver_code} - ${Number(point.soc).toFixed(1)}% SOC`,
+            title: `${point.driver_code} - ${socLabel(point, 1)}`,
             icon,
           })
-            .bindTooltip(`${point.driver_code} - ${Number(point.soc).toFixed(1)}% SOC`, {
+            .bindTooltip(`${point.driver_code} - ${socLabel(point, 1)}`, {
               className: "trickee-map-tooltip",
               direction: "top",
               offset: [0, -18],
@@ -376,7 +383,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
     staticLayersRef.current = [];
 
     if (visible.chargers) {
-      for (const point of data.charger_points || []) {
+      for (const point of layers.charger_points || []) {
         const layer = L.marker([point.lat, point.lng], {
           title: point.name,
           icon: L.divIcon({ className: "trickee-map-label", html: chargerIconHtml(point), iconSize: [1, 1] }),
@@ -406,7 +413,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
     }
 
     if (visible.lowSoc) {
-      for (const zone of data.low_soc_zones || []) {
+      for (const zone of layers.low_soc_zones || []) {
         const layer = L.circle([zone.center.lat, zone.center.lng], {
           radius: Math.min(420, 90 + zone.sample_count * 8),
           color: "#df6d63",
@@ -422,7 +429,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
     }
 
     if (visible.stops) {
-      for (const zone of data.frequent_stop_zones || []) {
+      for (const zone of layers.frequent_stop_zones || []) {
         const layer = L.circle([zone.center.lat, zone.center.lng], {
           radius: Math.min(360, 70 + zone.sample_count * 6),
           color: "#c69b55",
@@ -538,7 +545,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
                     key={`${point.driver_id}-${point.vehicle_id}`}
                     className="absolute -translate-x-1/2 -translate-y-1/2"
                     style={pos}
-                    title={`${point.driver_code} - ${Number(point.soc).toFixed(1)}% SOC`}
+                    title={`${point.driver_code} - ${socLabel(point, 1)}`}
                   >
                     <VehicleMarker point={point} />
                   </div>

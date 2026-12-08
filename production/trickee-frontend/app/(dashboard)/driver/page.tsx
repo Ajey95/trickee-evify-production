@@ -11,8 +11,16 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Activity, Battery, Clock, MapPin, Navigation, Shield, Zap } from "lucide-react";
 import { api } from "@/lib/api";
 import { Driver, Vehicle } from "@/types";
+import { useAuth } from '@/components/AuthProvider';
+import { useSupervisorStatus } from '@/hooks/useSupervisorStatus';
+import { SupervisorPanel } from '@/components/vehicle/SupervisorPanel';
+import { observedSoc } from '@/lib/observed-telemetry';
 
 export default function DriverProfilePage() {
+  const auth = useAuth();
+  const scope = JSON.stringify([auth.status, auth.reauthorizing, auth.user?.id, auth.user?.role, auth.user?.fleet_id]);
+  const allowed = auth.status === 'authenticated' && !auth.reauthorizing;
+  const [loadedScope, setLoadedScope] = useState('');
   const [driver, setDriver] = useState<Driver | null>(null);
   const [trips, setTrips] = useState<any[]>([]);
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
@@ -24,9 +32,12 @@ export default function DriverProfilePage() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
+    let retired = false;
     async function loadDriver() {
+      if (!allowed) return;
       setIsLoading(true);
       const mine = await api.drivers.me();
+      if (retired) return;
       const selectedDriver: Driver | null = mine.success ? mine.data : null;
 
       if (!selectedDriver) {
@@ -45,6 +56,7 @@ export default function DriverProfilePage() {
         api.intelligence.liveMap(selectedDriver.id),
       ]);
       const vehicleResult = myVehicleResult;
+      if (retired) return;
 
       if (tripResult.success) setTrips(tripResult.data);
       if (vehicleResult.success) setVehicles(vehicleResult.data);
@@ -54,14 +66,19 @@ export default function DriverProfilePage() {
       if (liveMapResult.success) setLiveMap(liveMapResult.data);
       setError("");
       setIsLoading(false);
+      setLoadedScope(scope);
     }
     loadDriver();
-  }, []);
+    return () => { retired = true; };
+  }, [scope, allowed]);
 
   const currentVehicle = useMemo(() => {
-    if (!driver) return null;
+    if (!driver || loadedScope !== scope || !allowed) return null;
     return vehicles.find((vehicle) => (vehicle.latest_telemetry || vehicle.latest)?.driver_id === driver.id) || null;
-  }, [driver, vehicles]);
+  }, [driver, vehicles, scope, loadedScope, allowed]);
+  const { supervision } = useSupervisorStatus(currentVehicle?.id);
+  const observation = observedSoc(currentVehicle?.latest_telemetry || currentVehicle?.latest);
+  const range = supervision.mode === 'verified' || supervision.mode === 'estimated' ? supervision.range_lower_km : null;
 
   return (
     <RoleGuard allowedRoles={["driver"]}>
@@ -78,7 +95,7 @@ export default function DriverProfilePage() {
         {isLoading && <Card><p className="text-sm text-text-dim">Loading driver profile...</p></Card>}
         {!isLoading && error && <Card className="border-accent-red/30 bg-accent-red/5"><p className="text-sm text-accent-red">{error}</p></Card>}
 
-        {driver && (
+        {driver && allowed && loadedScope === scope && (
           <>
             <DriverProfileCard driver={{ ...driver, ...(behavior || {}) }} currentVehicle={currentVehicle} />
             <ArchetypePanel archetype={liveProfile?.archetype || behavior?.archetype} />
@@ -111,30 +128,31 @@ export default function DriverProfilePage() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
+                    <SupervisorPanel status={supervision} />
                     {currentVehicle?.latest ? (
                       <div className="space-y-6">
                         <div className="flex justify-between items-end">
                           <div>
                             <p className="kpi-label">{currentVehicle.vehicle_code}</p>
                             <p className="text-2xl font-bold font-mono text-accent-teal">
-                              {Number(currentVehicle.latest.soc ?? 0).toFixed(1)}%
+                              {observation ? `${observation.value.toFixed(1)}%` : 'Unavailable'}
                             </p>
                           </div>
                           <div className="text-right">
-                            <p className="kpi-label">Est. Range</p>
+                            <p className="kpi-label">Planning reserve estimate</p>
                             <p className="text-2xl font-bold font-mono text-text-primary">
-                              {Number(currentVehicle.latest_dynamic_range_km ?? 0).toFixed(1)} km
+                              {range == null ? 'Unavailable' : `${range.toFixed(1)} km`}
                             </p>
                           </div>
                         </div>
                         <div className="space-y-2">
                           <div className="flex justify-between text-[10px] text-text-dim uppercase font-bold tracking-widest">
-                            <span>Battery Level</span>
-                            <span>{currentVehicle.latest.ignition_on ? "Driving" : "Idle"}</span>
+                            <span>{observation ? `Recorded ${new Date(observation.recordedAt).toLocaleString()}` : 'Observation unavailable'}</span>
+                            <span>{typeof currentVehicle.latest.ignition_on === 'boolean' ? currentVehicle.latest.ignition_on ? 'Ignition on' : 'Ignition off' : 'Unknown ignition'}</span>
                           </div>
-                          <div className="h-2 bg-bg-border rounded-full overflow-hidden">
-                            <div className="h-full bg-accent-teal" style={{ width: `${Math.max(0, Math.min(100, currentVehicle.latest.soc || 0))}%` }} />
-                          </div>
+                          {observation && <div className="h-2 bg-bg-border rounded-full overflow-hidden">
+                            <div className="h-full bg-accent-teal" style={{ width: `${observation.value}%` }} />
+                          </div>}
                         </div>
                       </div>
                     ) : (
@@ -147,23 +165,23 @@ export default function DriverProfilePage() {
                   <CardHeader>
                     <CardTitle className="text-base flex items-center gap-2">
                       <Activity className="w-4 h-4 text-accent-teal" />
-                      Live Personalization
+                      Recorded profile context
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {liveProfile?.profile_status === "live" ? (
+                    {liveProfile?.profile_status === "live" && (supervision.mode === 'verified' || supervision.mode === 'estimated') ? (
                       <>
                         <div className="p-4 rounded-xl border border-accent-teal/30 bg-accent-teal/5">
-                          <p className="text-xs font-bold text-text-dim uppercase tracking-wider mb-2">Recommended Action</p>
+                          <p className="text-xs font-bold text-text-dim uppercase tracking-wider mb-2">Journey guidance</p>
                           <p className="text-sm text-text-primary leading-relaxed">
-                            {liveDecision?.driver_nudge?.message || liveProfile.next_best_action}
+                            Request a fresh route decision for the selected journey. Profile records do not approve driving.
                           </p>
                         </div>
                         <div className="grid grid-cols-2 gap-3">
                           <div className="p-4 rounded-xl border border-bg-border bg-bg-primary/40">
                             <p className="text-xs font-bold text-text-dim uppercase tracking-wider mb-2">Risk</p>
                             <p className="text-sm text-text-primary capitalize">
-                              {liveProfile.battery?.risk_level || "low"} ({Number(liveProfile.battery?.battery_risk_score || 0).toFixed(0)})
+                              {liveProfile.battery?.risk_level || "Unavailable"} ({typeof liveProfile.battery?.battery_risk_score === 'number' ? liveProfile.battery.battery_risk_score.toFixed(0) : 'Unavailable'})
                             </p>
                           </div>
                           <div className="p-4 rounded-xl border border-bg-border bg-bg-primary/40">
@@ -173,7 +191,7 @@ export default function DriverProfilePage() {
                           <div className="p-4 rounded-xl border border-bg-border bg-bg-primary/40">
                             <p className="text-xs font-bold text-text-dim uppercase tracking-wider mb-2">Range</p>
                             <p className="text-sm text-text-primary">
-                              {Number(liveDecision?.personalized_range?.estimated_range_km || 0).toFixed(1)} km
+                              {range == null ? 'Unavailable' : `${range.toFixed(1)} km`} (planning reserve estimate)
                             </p>
                           </div>
                           <div className="p-4 rounded-xl border border-bg-border bg-bg-primary/40">
@@ -188,10 +206,10 @@ export default function DriverProfilePage() {
                         <div className="p-4 rounded-xl border border-bg-border bg-bg-primary/40 space-y-2">
                           <div className="flex items-center gap-2">
                             <Clock className="w-4 h-4 text-accent-teal" />
-                            <p className="text-xs font-bold text-text-dim uppercase tracking-wider">Live Wait State</p>
+                            <p className="text-xs font-bold text-text-dim uppercase tracking-wider">Recorded Wait State</p>
                           </div>
                           <p className="text-sm text-text-primary capitalize">
-                            {(liveDecision?.wait_classification?.wait_type || "moving").replaceAll("_", " ")}
+                            {(liveDecision?.wait_classification?.wait_type || "unavailable").replaceAll("_", " ")}
                           </p>
                         </div>
                         <div className="p-4 rounded-xl border border-bg-border bg-bg-primary/40 space-y-2">

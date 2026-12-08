@@ -20,7 +20,7 @@ export type Asset = {
 export type Client = {
   request: Request;
   current: () => boolean;
-  exportCsv: (csv: string) => void;
+  exportCsv: (csv: string) => void | Promise<void>;
   scope: string;
   commands: CommandBook;
 };

@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { api } from "@/lib/api";
+import { useEffect, useState } from 'react';
+import { api } from '@/lib/api';
+import { useAuth } from '@/components/AuthProvider';
+import { AUTH_SESSION_EVENT, isAuthSessionEvent, readAuthSessionVersion } from '@/lib/auth-storage';
+import { notifyOperationalSnapshot, withdrawOperationalGuidance } from '@/lib/supervisor-state';
 
 export type LiveMapData = {
   generated_at?: string;
@@ -9,156 +12,164 @@ export type LiveMapData = {
   charger_points?: any[];
 };
 
-function mergeVehiclePoint(current: LiveMapData | null, point: any): LiveMapData {
-  const rows = current?.vehicle_points || [];
-  const index = rows.findIndex(
-    (row) =>
-      (point.driver_id && row.driver_id === point.driver_id) ||
-      (point.vehicle_id && row.vehicle_id === point.vehicle_id)
-  );
-  const existing = index >= 0 ? rows[index] : {};
-  const nextPoint = { ...existing, ...point, risk_level: point.risk_level ?? existing.risk_level };
-  const vehicle_points =
-    index >= 0
-      ? rows.map((row, rowIndex) => (rowIndex === index ? nextPoint : row))
-      : [...rows, nextPoint];
-
+function mergeVehiclePoint(current: LiveMapData, point: any): LiveMapData {
+  const rows = current.vehicle_points || [];
+  const index = rows.findIndex(row =>
+    (point.driver_id && row.driver_id === point.driver_id) ||
+    (point.vehicle_id && row.vehicle_id === point.vehicle_id));
+  const nextPoint = { ...(index >= 0 ? rows[index] : {}), ...point, risk_level: point.risk_level ?? null };
   return {
     ...current,
-    low_soc_zones: current?.low_soc_zones || [],
-    frequent_stop_zones: current?.frequent_stop_zones || [],
-    charger_points: current?.charger_points || [],
-    generated_at: point.recorded_at || new Date().toISOString(),
-    vehicle_points,
+    generated_at: point.recorded_at || current.generated_at,
+    vehicle_points: index >= 0
+      ? rows.map((row, rowIndex) => rowIndex === index ? nextPoint : row)
+      : [...rows, nextPoint],
   };
 }
 
-/**
- * Converts the REST base URL to its WebSocket equivalent.
- *
- * NEXT_PUBLIC_BACKEND_URL is something like
- *   "https://api.example.com/api/v1"  → "wss://api.example.com"
- *   "http://localhost:8000/api/v1"    → "ws://localhost:8000"
- *
- * The WebSocket endpoint is mounted at the root of the server
- * (/ws/live-map), not under the /api/v1 prefix.
- */
 function wsBaseUrl(): string {
-  const rest = (process.env.NEXT_PUBLIC_WS_URL || "wss://trickee-backend-397358873357.asia-south1.run.app").replace(/\/$/, "");
-  return rest
-    .replace(/\/api\/v1$/, "")
-    .replace(/^https:/, "wss:")
-    .replace(/^http:/, "ws:");
+  return (process.env.NEXT_PUBLIC_WS_URL || 'wss://trickee-backend-397358873357.asia-south1.run.app')
+    .replace(/\/$/, '').replace(/\/api\/v1$/, '')
+    .replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
 }
 
-/**
- * React hook that maintains a persistent WebSocket connection to the
- * backend `/ws/live-map` endpoint and returns live-map snapshots.
- *
- * Features:
- * - Authenticates via a short-lived WS ticket. The normal dashboard JWT is
- *   never placed in the WebSocket URL where access logs can capture it.
- * - Auto-reconnects on disconnect with exponential back-off (1 s → 32 s).
- * - Filters by `driverId` when provided.
- *
- * @returns `{ data, connected }` where `data` is the latest snapshot and
- *   `connected` reflects the current WebSocket state.
- */
 export function useDriverLocationWS(driverId?: string): {
   data: LiveMapData | null;
   connected: boolean;
 } {
-  const [data, setData] = useState<LiveMapData | null>(null);
-  const [connected, setConnected] = useState(false);
+  const { user, status, reauthorizing } = useAuth();
+  const [sessionVersion, changeSession] = useState(0);
+  const operational = Boolean(status === 'authenticated' && !reauthorizing && user &&
+    ['driver', 'fleet_operator', 'trickee_admin'].includes(user.role));
+  const scope = JSON.stringify([wsBaseUrl(), status, reauthorizing, user?.id, user?.role, user?.fleet_id, user?.driver_id, driverId, sessionVersion, readAuthSessionVersion()]);
+  const [state, setState] = useState<{ scope: string; data: LiveMapData | null; connected: boolean } | null>(null);
 
-  const wsRef = useRef<WebSocket | null>(null);
-  const retryDelayRef = useRef(1000);
-  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    const changed = (event: Event) => { if (isAuthSessionEvent(event)) changeSession(value => value + 1); };
+    window.addEventListener(AUTH_SESSION_EVENT, changed);
+    window.addEventListener('storage', changed);
+    return () => {
+      window.removeEventListener(AUTH_SESSION_EVENT, changed);
+      window.removeEventListener('storage', changed);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
-    retryDelayRef.current = 1000;
-
-    function scheduleReconnect(connect: () => void) {
-      if (!active) return;
-      retryTimerRef.current = setTimeout(() => {
-        if (!active) return;
-        retryDelayRef.current = Math.min(retryDelayRef.current * 2, 30_000);
-        connect();
-      }, retryDelayRef.current);
-    }
-
+    let generation = 0;
+    let socket: WebSocket | null = null;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let expiry: ReturnType<typeof setTimeout> | null = null;
+    let silence: ReturnType<typeof setTimeout> | null = null;
+    let ticketRequest: AbortController | null = null;
+    let failures = 0;
+    let snapshot: LiveMapData | null = null;
+    const visible = () => document.visibilityState === 'visible' && navigator.onLine !== false;
+    const publish = (connected = false, data: LiveMapData | null = null) => {
+      if (active) setState({ scope, connected, data });
+    };
+    const retire = () => {
+      generation++;
+      if (retry !== null) clearTimeout(retry);
+      if (expiry !== null) clearTimeout(expiry);
+      if (silence !== null) clearTimeout(silence);
+      retry = expiry = null;
+      silence = null;
+      ticketRequest?.abort();
+      ticketRequest = null;
+      snapshot = null;
+      const old = socket;
+      socket = null;
+      if (old) {
+        old.onopen = old.onmessage = old.onclose = old.onerror = null;
+        old.close();
+      }
+      publish();
+    };
+    const reconnect = () => {
+      retire();
+      withdrawOperationalGuidance('disconnected');
+      if (!active || !operational || !visible()) return;
+      const delay = Math.min(30_000, 1000 * 2 ** Math.min(failures++, 5));
+      retry = setTimeout(connect, delay * (0.8 + Math.random() * 0.2));
+    };
     async function connect() {
-      if (!active) return;
-
-      const ticketResult = await api.auth.wsTicket();
-      if (!active) return;
-      const ticket = ticketResult.success ? ticketResult.data?.ticket : undefined;
-
-      if (!ticket) {
-        // Session not ready yet – retry shortly.
-        scheduleReconnect(connect);
-        return;
-      }
-
-      const params = new URLSearchParams({ ticket });
-      if (driverId) params.set("driver_id", driverId);
-
-      const url = `${wsBaseUrl()}/ws/live-map?${params.toString()}`;
-      let ws: WebSocket;
+      if (!active || !operational || !visible() || socket || ticketRequest) return;
+      const attempt = ++generation;
+      const controller = new AbortController();
+      ticketRequest = controller;
+      const started = performance.now();
+      const current = () => active && attempt === generation && !controller.signal.aborted && visible();
       try {
-        ws = new WebSocket(url);
-      } catch {
-        scheduleReconnect(connect);
-        return;
-      }
-      wsRef.current = ws;
-
-      ws.onopen = () => {
-        setConnected(true);
-        retryDelayRef.current = 1000; // reset back-off on successful connect
-      };
-
-      ws.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(event.data as string);
-          if (msg.type === "live_map" && msg.data) {
-            setData(msg.data as LiveMapData);
-          } else if (msg.type === "vehicle_point" && msg.data) {
-            setData((current) => mergeVehiclePoint(current, msg.data));
+        const result = await api.auth.wsTicket(controller.signal);
+        if (!current()) return;
+        ticketRequest = null;
+        const ticket = result.success ? result.data?.ticket : null;
+        const ttl = result.success ? result.data?.expires_in_seconds : null;
+        const remaining = typeof ttl === 'number' ? ttl * 1000 - (performance.now() - started) : NaN;
+        if (!ticket || !Number.isFinite(remaining) || remaining <= 0) return reconnect();
+        const query = driverId ? `?driver_id=${encodeURIComponent(driverId)}` : '';
+        const ws = new WebSocket(`${wsBaseUrl()}/ws/live-map${query}`, ['trickee.live.v1', `trickee.ticket.${ticket}`]);
+        socket = ws;
+        let opened = false;
+        const ownsSocket = () => current() && socket === ws;
+        const expectSnapshot = () => {
+          if (silence !== null) clearTimeout(silence);
+          // The server documents full scoped snapshots every five seconds.
+          // Three missed snapshots withdraw this view, never extend authority.
+          silence = setTimeout(() => { if (ownsSocket()) reconnect(); }, 15_000);
+        };
+        ws.onopen = () => {
+          if (!ownsSocket()) return;
+          if (ws.protocol !== 'trickee.live.v1') return reconnect();
+          opened = true;
+          failures = 0;
+          publish(true);
+          expectSnapshot();
+        };
+        ws.onmessage = event => {
+          if (!ownsSocket() || !opened) return;
+          let message;
+          try { message = JSON.parse(String(event.data)); }
+          catch { return; }
+          if (message.type === 'live_map' && Array.isArray(message.data?.vehicle_points)) {
+            snapshot = message.data;
+            expectSnapshot();
+            publish(true, snapshot);
+            notifyOperationalSnapshot();
+          } else if (message.type === 'vehicle_point' && snapshot && message.data && typeof message.data === 'object') {
+            snapshot = mergeVehiclePoint(snapshot, message.data);
+            publish(true, snapshot);
           }
-        } catch {
-          // malformed frame – ignore
-        }
-      };
-
-      ws.onclose = () => {
-        setConnected(false);
-        scheduleReconnect(connect);
-      };
-
-      ws.onerror = () => {
-        // onerror is always followed by onclose, so reconnect is handled there.
-        ws.close();
-      };
+        };
+        ws.onclose = ws.onerror = () => {
+          if (ownsSocket()) reconnect();
+        };
+        expiry = setTimeout(() => {
+          if (ownsSocket()) reconnect();
+        }, remaining);
+      } catch {
+        if (current()) reconnect();
+      }
     }
-
-    connect();
-
+    const visibilityChanged = () => {
+      retire();
+      withdrawOperationalGuidance(visible() ? 'stream_reconnecting' : 'view_unavailable');
+      if (visible()) void connect();
+    };
+    publish();
+    if (operational) void connect();
+    document.addEventListener('visibilitychange', visibilityChanged);
+    window.addEventListener('offline', visibilityChanged);
+    window.addEventListener('online', visibilityChanged);
     return () => {
       active = false;
-      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
-      const ws = wsRef.current;
-      wsRef.current = null;
-      if (ws) {
-        ws.onopen = null;
-        ws.onmessage = null;
-        ws.onerror = null;
-        ws.onclose = null;
-        ws.close();
-      }
+      retire();
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      window.removeEventListener('offline', visibilityChanged);
+      window.removeEventListener('online', visibilityChanged);
     };
-  }, [driverId]); // reconnect when the driverId filter changes
+  }, [scope, driverId, operational]);
 
-  return { data, connected };
+  return state?.scope === scope ? { data: state.data, connected: state.connected } : { data: null, connected: false };
 }

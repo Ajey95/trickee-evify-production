@@ -70,18 +70,21 @@ export function useRead<T>(
   allowEmpty = false
 ): Read<T> {
   const client = useClient();
+  const lifecycle = client as typeof client & { retainReadDraft?: () => boolean; readEpoch?: () => number };
   const [state, set] = useState<{
     client: Client;
     key: string;
+    path: string | null;
     result: Read<T>;
   } | null>(null);
   const key = JSON.stringify([path, version]);
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
+    const generation = lifecycle.readEpoch?.();
     const publish = (result: Read<T>) => {
-      if (!controller.signal.aborted && client.current())
-        set({ client, key, result });
+      if (!controller.signal.aborted && client.current() && generation === lifecycle.readEpoch?.())
+        set({ client, key, path, result });
     };
     client
       .request<T>(path, "GET", undefined, controller.signal)
@@ -95,6 +98,8 @@ export function useRead<T>(
         })
       )
       .catch((e) => {
+        if (controller.signal.aborted || generation !== lifecycle.readEpoch?.() ||
+            (e?.name === 'RetainedReadDeferred' && lifecycle.retainReadDraft?.())) return;
         const status = statusOf(e),
           missing = allowEmpty && status === 404;
         publish({
@@ -106,8 +111,9 @@ export function useRead<T>(
         });
       });
     return () => controller.abort();
-  }, [path, key, client, allowEmpty]);
-  return state?.client === client && state.key === key && client.current()
+  }, [path, key, client, lifecycle, allowEmpty]);
+  return state?.client === client && ((state.key === key && client.current()) ||
+    (state.path === path && lifecycle.retainReadDraft?.()))
     ? state.result
     : { loading: !!path, data: null, error: "", status: 0, missing: false };
 }

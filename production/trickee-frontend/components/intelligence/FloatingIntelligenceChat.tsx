@@ -8,6 +8,7 @@ import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
 import { api } from "@/lib/api";
 import { chatVehiclesForDriver, selectChatVehicleId } from "@/lib/chat-context.mjs";
 import type { Driver, Vehicle } from "@/types";
+import { useOperationalResult } from '@/hooks/useOperationalResult';
 
 type ChatMessage = { id: number; role: "assistant" | "user"; text: string };
 const seedMessages: ChatMessage[] = [{ id: 1, role: "assistant", text: "Ask about the selected driver and vehicle. Answers come from the authenticated Trickee backend." }];
@@ -18,7 +19,7 @@ function answerText(data: any) {
 }
 
 export function FloatingIntelligenceChat() {
-  const { user, status } = useAuth();
+  const { user, status, reauthorizing } = useAuth();
   const [isOpen, setIsOpen] = React.useState(false);
   const [input, setInput] = React.useState("");
   const [messages, setMessages] = React.useState<ChatMessage[]>(seedMessages);
@@ -40,7 +41,7 @@ export function FloatingIntelligenceChat() {
     requestPending.current = false;
     setIsLoading(false); setMessages(seedMessages); setInput(""); setRequestError(""); setLastFailedPrompt("");
     setDrivers([]); setVehicles([]); setSelectedDriverId(""); setSelectedVehicleId(""); setContextError("");
-    if (!user || status !== "authenticated") return;
+    if (!user || status !== "authenticated" || reauthorizing) return;
     let active = true;
     void (async () => {
       try {
@@ -62,7 +63,7 @@ export function FloatingIntelligenceChat() {
       }
     })();
     return () => { active = false; requestGeneration.current += 1; requestPending.current = false; };
-  }, [status, user]);
+  }, [status, user, reauthorizing]);
 
   React.useEffect(() => () => { requestGeneration.current += 1; requestPending.current = false; }, []);
 
@@ -70,13 +71,15 @@ export function FloatingIntelligenceChat() {
   const compatibleVehicles = chatVehiclesForDriver(vehicles, selectedDriverId) as Vehicle[];
   const selectedVehicle = compatibleVehicles.find((vehicle) => vehicle.id === selectedVehicleId);
   const contextLabel = selectedDriver && selectedVehicle ? `${selectedDriver.driver_code} · ${selectedDriver.full_name} / ${selectedVehicle.vehicle_code}` : "No fleet context selected";
+  const publication = useOperationalResult<any>(JSON.stringify([selectedDriverId, selectedVehicleId]), selectedVehicleId, false, true);
 
   async function sendMessage(nextInput = input) {
     const trimmed = nextInput.trim();
     if (!trimmed || requestPending.current) return;
-    if (status !== "authenticated" || !user) { setRequestError("Your session is no longer authenticated. Sign in again to use the assistant."); return; }
+    if (status !== "authenticated" || !user || reauthorizing) { setRequestError("Your session is no longer authenticated. Sign in again to use the assistant."); return; }
     if (!selectedDriver || !selectedVehicle) { setRequestError(contextError || "Select an assigned driver and vehicle before sending a message."); return; }
     const generation = requestGeneration.current;
+    const ticket = publication.begin();
     requestPending.current = true; setIsLoading(true); setRequestError(""); setLastFailedPrompt("");
     setMessages((current) => [...current, { id: messageId.current++, role: "user", text: trimmed }]); setInput("");
     const latest = selectedVehicle.latest ?? selectedVehicle.latest_telemetry;
@@ -84,8 +87,8 @@ export function FloatingIntelligenceChat() {
     try {
       const response = await api.assistant.message({ driver_id: selectedDriver.id, vehicle_id: selectedVehicle.id, channel: "app", message: trimmed, ...(Number.isFinite(lat) && Number.isFinite(lng) ? { location: { lat, lng } } : {}) });
       if (generation !== requestGeneration.current || status !== "authenticated") return;
+      publication.receive(ticket, response);
       if (!response.success) { setRequestError(response.error || "The assistant request failed. Please try again."); setLastFailedPrompt(trimmed); return; }
-      setMessages((current) => [...current, { id: messageId.current++, role: "assistant", text: answerText(response.data) }]);
     } catch {
       if (generation === requestGeneration.current) { setRequestError("Unable to reach the assistant backend. Check your connection and try again."); setLastFailedPrompt(trimmed); }
     } finally {
@@ -94,6 +97,7 @@ export function FloatingIntelligenceChat() {
   }
 
   function clearChat() {
+    publication.clear('');
     requestGeneration.current += 1; requestPending.current = false; setIsLoading(false); setMessages(seedMessages); setInput(""); setRequestError(""); setLastFailedPrompt(""); voice.cancel();
   }
 
@@ -124,7 +128,7 @@ export function FloatingIntelligenceChat() {
     <div className="border-b border-bg-border/60 px-4 py-2 text-[11px] text-text-dim"><p className="truncate" title={contextLabel}>Context: {contextLabel}</p>
       {(drivers.length > 1 || compatibleVehicles.length > 1) && <div className="mt-2 grid grid-cols-2 gap-2"><select aria-label="Chat driver context" value={selectedDriverId} onChange={(event) => changeDriverContext(event.target.value)} disabled={isLoading} className="min-w-0 rounded border border-bg-border bg-bg-primary px-2 py-1 text-text-primary disabled:opacity-60">{drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.driver_code} · {driver.full_name}</option>)}</select><select aria-label="Chat vehicle context" value={selectedVehicleId} onChange={(event) => changeVehicleContext(event.target.value)} disabled={isLoading || !compatibleVehicles.length} className="min-w-0 rounded border border-bg-border bg-bg-primary px-2 py-1 text-text-primary disabled:opacity-60">{!compatibleVehicles.length && <option value="">No mapped vehicle</option>}{compatibleVehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.vehicle_code}</option>)}</select></div>}
     </div>
-    <div className="max-h-[320px] space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">{messages.map((message) => <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}><div className={`max-w-[86%] rounded-xl px-3 py-2 text-sm leading-5 ${message.role === "user" ? "bg-accent-teal text-bg-primary" : "border border-bg-border bg-bg-primary/70 text-text-primary"}`}>{message.text}</div></div>)}{isLoading && <p className="text-xs text-text-dim">Assistant is checking the selected live context…</p>}</div>
+    <div className="max-h-[320px] space-y-3 overflow-y-auto px-4 py-4" aria-live="polite">{messages.map((message) => <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}><div className={`max-w-[86%] rounded-xl px-3 py-2 text-sm leading-5 ${message.role === "user" ? "bg-accent-teal text-bg-primary" : "border border-bg-border bg-bg-primary/70 text-text-primary"}`}>{message.text}</div></div>)}{publication.data && <p className="rounded-xl border border-bg-border p-3 text-sm">{answerText(publication.data)}</p>}{publication.error && <p role="status" className="text-xs text-accent-amber">{publication.error}</p>}{isLoading && <p className="text-xs text-text-dim">Assistant is checking the selected live context…</p>}</div>
     {(contextError || requestError || voice.error) && <div className="mx-4 mb-3 rounded-lg border border-accent-amber/30 bg-accent-amber/10 px-3 py-2 text-xs text-accent-amber"><p>{requestError || contextError || voice.error}</p>{lastFailedPrompt && <button type="button" onClick={() => void sendMessage(lastFailedPrompt)} className="mt-2 inline-flex items-center gap-1 font-semibold underline" disabled={isLoading}><RotateCcw className="h-3 w-3" /> Retry</button>}</div>}
     <div className="border-t border-bg-border/80 p-3"><div className="flex items-end gap-2"><textarea value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Ask about this driver and vehicle..." className="min-h-11 flex-1 resize-none rounded-lg border border-bg-border bg-bg-primary/70 px-3 py-2 text-sm text-text-primary outline-none" disabled={status !== "authenticated"} /><Button type="button" variant={voice.isListening ? "danger" : "secondary"} className="h-11 w-11 shrink-0 p-0" onClick={voice.isListening ? voice.stop : voice.start} aria-label={voice.isListening ? "Stop voice input" : "Use voice input"}>{voice.isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}</Button><Button type="button" className="h-11 w-11 shrink-0 p-0" onClick={() => void sendMessage()} aria-label="Send message" disabled={isLoading || !input.trim()}><Send className="h-4 w-4" /></Button></div></div>
   </section>;
