@@ -72,7 +72,9 @@ def abandon_response_body(path, payload):
     return asyncio.run(execute())
 
 
-def test_send_disconnect_leaves_assignment_history_non_authorizing(db_session, decision_client):
+def test_send_disconnect_leaves_assignment_history_non_authorizing(db_session, decision_client, monkeypatch):
+    # Exercise an abort after an on-time response starts; a deadline rejection takes a different audit path.
+    monkeypatch.setattr("app.services.decision_latency.perf_counter", lambda: 100.0)
     _, vehicle, driver = decision_client
     abandon_response_body("/api/v1/intelligence/orders/assign", {
         "available_drivers": [{"driver_id": driver.id, "vehicle_id": vehicle.id}],

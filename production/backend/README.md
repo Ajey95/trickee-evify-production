@@ -27,6 +27,8 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip==26.3
 python -m pip install -r requirements-test.txt
+$env:OMP_NUM_THREADS = "1"
+$env:MKL_NUM_THREADS = "1"
 Copy-Item .env.example .env
 alembic upgrade head
 python -m app.utils.seed

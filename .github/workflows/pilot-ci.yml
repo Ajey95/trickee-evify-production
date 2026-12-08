@@ -23,6 +23,8 @@ jobs:
         working-directory: production/backend
     env:
       ENVIRONMENT: test
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
       DATABASE_URL: sqlite:///./trickee_ci.db
       SECRET_KEY: ci-secret-key-not-production
       LEGACY_AUTH_ENABLED: "false"
