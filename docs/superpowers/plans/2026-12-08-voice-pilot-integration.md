@@ -69,7 +69,7 @@
 
 **Accepted Task 2 interface and calculation rulings**
 
-The proposal in task-2-preflight.md is accepted as the implementation direction, with the clarifications below. Incorporate these requirements into Task2's plan/brief before dispatch; do not treat the proposal as a claim that code already exists.
+The proposal in docs/superpowers/specs/2026-12-08-financial-planning-preflight.md is accepted as the implementation direction, with the clarifications below. Incorporate these requirements into Task2's plan/brief before dispatch; do not treat the proposal as a claim that code already exists.
 
 1. Add explicit immutable owner workday revisions and explicit revisioned sharing writes. Total work km includes paid, unpaid and deadhead distance once, with worked/no-work/incomplete classification and full-work energy coverage. Existing day-coverage command hashes must remain compatible. Use immutable beneficiary user identity alongside driver/asset snapshots; all relevant dates in the calibration window require coverage so skipped loss days cannot inflate contribution.
 2. Accept the bounded latest-as-known source reader and correction-key shortlist strategy. Resolve latest eligible revisions before date/currency/void filters. Use a consistent read snapshot or equivalent. Separate authorized viewer from beneficiary and exclude ambiguous ownership rather than treating it as zero. Reuse finite Decimal accounting components without daily full-history scans or charging/consumption double deduction.
@@ -80,7 +80,7 @@ The proposal in task-2-preflight.md is accepted as the implementation direction,
 
 Task2 must publish exact goal/workday/sharing/forecast request and response contracts, all source/as-of semantics, fixture examples and covering tests for Task4. The concrete preflight test cases are acceptance examples. The implementation may refine suffixes and internal structure while preserving these business and privacy rules.
 
-7. EMI follow-up is accepted: existing finance loan_monthly is a scheduled amount, collection jobs retrieve ride earnings, and manual payment snapshots are charging purchases. No installment receipt/due/payment ledger exists to auto-apply. Give each dated EMI a stable obligation ID. The pilot payment source is a revisioned driver-declared cumulative paid amount with observation date/reference and explicit unknown versus zero. A declaration decrease is not a refund. Pre-snapshot payments reduce outstanding only; later tracked payments reduce cash and liability once, with earmarks remaining part of cash until paid. Ambiguous funding/timing requires a refreshed cash snapshot before a definite affordability colour. Plan ID can prove scheduled amount only, not payment or bank settlement. The worked example and source anchors in task-2-preflight.md are accepted contract guidance.
+7. EMI follow-up is accepted: existing finance loan_monthly is a scheduled amount, collection jobs retrieve ride earnings, and manual payment snapshots are charging purchases. No installment receipt/due/payment ledger exists to auto-apply. Give each dated EMI a stable obligation ID. The pilot payment source is a revisioned driver-declared cumulative paid amount with observation date/reference and explicit unknown versus zero. A declaration decrease is not a refund. Pre-snapshot payments reduce outstanding only; later tracked payments reduce cash and liability once, with earmarks remaining part of cash until paid. Ambiguous funding/timing requires a refreshed cash snapshot before a definite affordability colour. Plan ID can prove scheduled amount only, not payment or bank settlement. The worked example and source anchors in docs/superpowers/specs/2026-12-08-financial-planning-preflight.md are accepted contract guidance.
 
 ### Task 3: Safety, rewards, maintenance and carbon programmes
 
@@ -97,7 +97,7 @@ Task2 must publish exact goal/workday/sharing/forecast request and response cont
 
 **Accepted Task 3 source and programme rulings**
 
-Accept task-3-preflight.md as the implementation direction, with these binding interfaces made explicit in the Task3 plan/brief before dispatch. Exact schema names can follow the actual completed Task2 contracts.
+Accept docs/superpowers/specs/2026-12-08-programmes-preflight.md as the implementation direction, with these binding interfaces made explicit in the Task3 plan/brief before dispatch. Exact schema names can follow the actual completed Task2 contracts.
 
 1. Attribute each completed trip to immutable beneficiary, driver, vehicle, tenant and unambiguous time interval. Use timed speed with established units and quality/exposure gates. No battery energy archetype, missing observations or absent speed-limit source becomes rash/crash probability or safe exposure. Enforce insurer metric purpose and evidence gates both when saving and executing stored rules; preserve labelled energy context and separate admin-recorded approvals from real underwriting.
 2. Source updates must transactionally enqueue idempotent durable reconciliation. Include completion, late observations and relevant finance revisions/voids, including both sides of a changed interval. Process off ingest/decision paths, keep a monotonic generation/digest, and prevent late work from reinstating superseded evidence. Summary reads do not award/post/review. Publish pending/source-through and a finite reconciliation command for release orchestration.
@@ -150,6 +150,7 @@ The source-anchored preflight cases are acceptance examples. Task3 must publish 
 - [ ] Update PILOT_CONTEXT.md, built_implementation_and_remaining_work.md and daily_logger.md with implementation/provenance/test/cloud evidence and external gates.
 - [ ] Fetch remote, resolve drift, push/merge integrated changes to main without force or losing concurrent changes. Deploy compatible backend/migration/web and verify live revision, health, protected routes and isolated demo flows.
 - [ ] Deliver pilot entry points/accounts through existing secure mechanism, test matrix, deployed revision/digest, supported scope and exact remaining external activation steps.
+
 
 
 
