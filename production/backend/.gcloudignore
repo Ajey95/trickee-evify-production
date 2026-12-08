@@ -1,0 +1,17 @@
+.gcloudignore
+.git
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+.superpowers/
+.venv/
+*.pyc
+*.log
+*.db
+.env
+.env.*
+*.env
+*firebase-adminsdk*.json
+service-account*.json
+tests/
+README.md
