@@ -50,6 +50,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Bridge qualification exports the pinned deployed CBC ancestor.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5

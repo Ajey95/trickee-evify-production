@@ -25,6 +25,13 @@ def test_bridge_export_contains_the_runtime_check_invoked_by_its_dockerfile(tmp_
     from scripts.build_serving_bridge import CBC
     expected = subprocess.check_output(["git", "show", CBC + ":production/backend/app/main.py"])
     assert (target / "app/main.py").read_bytes() == expected
+    probe = subprocess.run([os.sys.executable, "-c",
+        "import app.services.rate_limit, app.services.ws_manager; print('BRIDGE_IMPORTS=PASS')"],
+        cwd=target, env=dict(os.environ, PYTHONPATH=str(target), DATABASE_URL="sqlite:///:memory:",
+                            SECRET_KEY="bridge-import-test-settings", ENVIRONMENT="test"),
+        capture_output=True, text=True)
+    assert probe.returncode == 0, probe.stderr
+    assert "BRIDGE_IMPORTS=PASS" in probe.stdout
 
 
 def test_same_cbc_bridge_serves_populated_finance_before_and_after_upgrade(serving, tmp_path):
