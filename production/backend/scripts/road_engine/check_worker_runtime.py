@@ -19,6 +19,12 @@ def main():
     assert os.getuid() == 10001
     assert valhalla.__version__ == "3.9.3"
     assert importlib.metadata.version("psycopg2-binary") == "2.9.13"
+    # A target-directory install can shadow, but cannot remove, vulnerable
+    # distro package metadata. Reject either a stale import or a second copy.
+    http_pins = {"requests": "2.34.2", "urllib3": "2.8.0", "certifi": "2026.11.20", "idna": "3.21"}
+    for name, version in http_pins.items():
+        found = [d.version for d in importlib.metadata.distributions() if d.metadata["Name"].lower() == name]
+        assert found == [version], (name, found)
     assert not any(shutil.which(name) for name in ("gcc", "g++", "cc"))
     mapped = sorted({line.split()[-1] for line in Path("/proc/self/maps").read_text().splitlines()
                      if line.split()[-1].startswith("/") and any(n in line for n in ("libpq", "libssl", "libcrypto"))})

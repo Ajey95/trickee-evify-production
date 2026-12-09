@@ -22,6 +22,7 @@ FROM ghcr.io/valhalla/valhalla@sha256:09474155aa81dbda1b6bfa7bd32917040dcdf5c7a9
 USER root
 RUN apt-get update && apt-get upgrade -y \
     && apt-get install -y --no-install-recommends libpq5 ca-certificates \
+    && apt-get purge -y python3-requests python3-urllib3 python3-certifi python3-idna \
     && mkdir -p /opt/worker-runtime \
     && dpkg-query -W > /opt/worker-runtime/runtime-packages.txt \
     && cp -r /etc/apt/sources.list.d /opt/worker-runtime/apt-sources \

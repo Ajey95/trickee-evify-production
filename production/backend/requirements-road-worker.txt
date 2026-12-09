@@ -6,3 +6,4 @@ psycopg2-binary==2.9.13
 pydantic-settings==2.2.1
 httpx==0.27.0
 python-dotenv==1.2.4
+requests==2.34.2
