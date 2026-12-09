@@ -1,3 +1,7 @@
+# Live finance walkthrough - 10 December 2026
+
+Real user Google sign-in now verified through http://localhost:3000/finance (loopback alias to18897, API18896). Use localhost:3000 for real sign-in;127.0.0.1:18897 is not a registered Google origin. Existing public client audience configured locally; auth validation unchanged. User opened real admin Finance, bell, expanded EMI calculation and live CSV downloads. Admin email panel now shows read-only delivery readiness; finance members retain personal opt-in. Provider/scheduler not configured; no email sent. Mobile remains paused. See the dated follow-up in the website handover for exact source, operator and verification details.
+
 # Website complete locally; mobile paused - 9 December 2026
 
 Current handover: `docs/analysis/2026-12-09-website-handover.md`. Canonical worktree remains `.worktrees/finance-partner`, branch `codex/voice-pilot-integration`, baseline 92e797c. Website http://127.0.0.1:18897/finance; backend 18896 uses local showcase SQLite. Source is prepared as a local review checkpoint; no production promotion or real email.

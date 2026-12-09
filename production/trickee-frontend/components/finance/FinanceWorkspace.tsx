@@ -77,7 +77,7 @@ export function FinanceWorkspace({children}:{children:React.ReactNode}) {
     <nav className="flex flex-wrap gap-5 border-b border-bg-border pb-3 text-sm">{[["/finance","Portfolio"],["/finance/attention","Needs attention"],["/finance/shared","Driver-shared summaries"],["/finance/earnings","Daily earnings"],["/finance/recommendations","Insurance reviews"]].map(([path,label])=><Link key={path} href={`${path}?${query}`}>{label}</Link>)}{user?.role==="trickee_admin"&&<Link href="/admin#finance-management">Manage finance</Link>}</nav>
     {pathname==="/finance"&&partnerId&&!reauthorizing&&<FinanceAttention key={`payments:${user?.id}:${partnerId}`} compact/>}
     {error?<div role="alert" className={panelClass}>{error}</div>:!partnerId||reauthorizing?<div className={panelClass}>Select an active, assigned finance company.</div>:<React.Fragment key={`${user?.id}:${partnerId}`}>{children}</React.Fragment>}
-    {partnerId&&!reauthorizing&&user?.role==="finance_partner"&&<ReportSettings key={`email:${user.id}:${partnerId}`}/>}
+    {partnerId&&!reauthorizing&&(user?.role==="finance_partner"||user?.role==="trickee_admin")&&<ReportSettings key={`email:${user.id}:${partnerId}`}/>}
   </div></Context.Provider>;
 }
 export function EmptyChart({message="No observations for this period"}:{message?:string}) {return <div className="grid min-h-40 place-items-center rounded-xl border border-dashed border-bg-border p-6 text-center text-sm text-text-dim">{message}</div>;}
