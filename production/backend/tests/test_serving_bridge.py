@@ -14,6 +14,15 @@ from test_serving_access import serving as serving
 from test_voice_pilot_postgres_migration import migration_db as migration_db
 
 
+def test_bridge_export_contains_the_runtime_check_invoked_by_its_dockerfile(tmp_path):
+    from scripts.build_serving_bridge import build
+
+    target = tmp_path / "bridge"
+    build(target, test_workspace=True)
+    assert "scripts.check_native_runtime" in (target / "Dockerfile").read_text()
+    assert (target / "scripts/check_native_runtime.py").is_file()
+
+
 def test_same_cbc_bridge_serves_populated_finance_before_and_after_upgrade(serving, tmp_path):
     from scripts.build_serving_bridge import build
 

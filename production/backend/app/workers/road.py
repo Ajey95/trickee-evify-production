@@ -221,7 +221,15 @@ def run_once(db, native, initial=None):
     routes = []
     reason = None
     for destination in binding["waypoints"]:
-        result = native.solve(origin, destination, binding["scope"]["profile"])
+        try:
+            result = native.solve(origin, destination, binding["scope"]["profile"])
+        except (EOFError, OSError):
+            # Release the currently claimed lease; the outer startup handler
+            # only knows the first job in this finite batch.
+            reason = "native_runtime_unavailable"
+            routes = []
+            native.close()
+            break
         if isinstance(result, Unavailable):
             reason = result.reason
             break

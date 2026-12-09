@@ -701,6 +701,38 @@ def test_native_deadline_terminates_real_child_process():
         assert native.process.is_alive() is False
 
 
+def test_later_native_transport_failure_releases_only_its_current_job(monkeypatch):
+    from types import SimpleNamespace
+    from app.workers import road as worker
+
+    binding = {"origin": {"lat": 21, "lng": 72}, "waypoints": [{"lat": 21.1, "lng": 72.1}], "scope": {"profile": "motor_scooter"}}
+    jobs = iter([{"id": "first", "binding": binding}, {"id": "second", "binding": binding}])
+    completed = []
+    alive = True
+    solves = 0
+
+    def solve(*args):
+        nonlocal solves
+        solves += 1
+        if solves == 2:
+            raise OSError("private native transport detail must not enter a reason")
+        return "first-route"
+
+    def close():
+        nonlocal alive
+        alive = False
+
+    monkeypatch.setattr(worker, "claim", lambda db, token: next(jobs))
+    monkeypatch.setattr(worker, "complete", lambda db, job, token, routes, reason: completed.append((job, token, routes, reason)))
+    native = SimpleNamespace(process=SimpleNamespace(is_alive=lambda: alive), solve=solve, close=close)
+    assert worker.run_once(None, native)
+    assert worker.run_once(None, native)
+    assert [(job, routes, reason) for job, _, routes, reason in completed] == [
+        ("first", ["first-route"], None), ("second", [], "native_runtime_unavailable")]
+    assert completed[0][1] != completed[1][1]
+    assert worker.run_once(None, native) is False
+
+
 def test_authenticated_invalidation_push_filters_private_fields_and_rechecks_scope(
     db_session, monkeypatch
 ):

@@ -20,6 +20,7 @@ OVERLAY = (
     "app/workers/charging_costs.py", "app/workers/finance_earnings.py",
     "app/services/private_logging.py", "scripts/serve.py",
     "scripts/check_model_parity.py", "scripts/model_parity_baseline222.json",
+    "scripts/check_native_runtime.py",
 )
 
 
