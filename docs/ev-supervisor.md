@@ -68,7 +68,7 @@ Do not guess a cadence or widen ages until a window passes. Match training prepr
 
 ## Latency contract
 
-The realtime path has no provider or LLM calls. A separate bounded worker limiter keeps decision work off the event loop and separate from the default inference/provider limiter. Saturated admission returns 503 immediately. Redis rate-limit waits have a bounded dependency budget with the existing local limiter fallback.
+The realtime path has no provider or LLM calls. A separate bounded worker limiter keeps decision work off the event loop and separate from the default inference/provider limiter. Saturated admission returns 503 immediately. Redis rate-limit waits have a bounded dependency budget. Single-process serving retains the local fallback; qualified multiple processes require shared quotas and return503 when that store is unavailable.
 
 `Server-Timing: decision;dur=...` and `X-Decision-Deadline-Missed` describe application request handling. Late or expired successful responses are replaced with 503 and no decision. **This is an issuance check, not a hard execution-time guarantee:** database/OS delays can still make a request take longer than the budget. Mobile/WAN latency and availability are separate concerns.
 

@@ -22,7 +22,10 @@ if ($Phase -eq 'log-exclusion') {
   Proof 'all_log_routes_reviewed'
   $filter = $release.private_request_log_filter
   if (!$filter -or $filter -notlike '*cloud_run_revision*' -or $filter -notlike '*requestUrl*' -or $filter -notlike '*service_name*') { throw 'Scoped reviewed request-log filter required' }
-  Invoke-Gcloud @('logging','exclusions','create',$Name,"--project=$($release.project)","--log-filter=$filter",'--description=Exclude credential query and private sharing paths; retain redacted application metrics')
+  $sink=$release.private_log_sink
+  if (!$sink -or $sink -notmatch '^[A-Za-z0-9_][A-Za-z0-9_-]{0,99}$' -or $sink -eq '_Required' -or $filter.Contains('@@')) { throw 'Explicit reviewed mutable log sink and unambiguous filter required' }
+  $exclusion="--add-exclusion=^@@^name=$Name@@description=Exclude credential query and private sharing paths; retain redacted application metrics@@filter=$filter"
+  Invoke-Gcloud @('logging','sinks','update',$sink,"--project=$($release.project)",$exclusion,'--quiet')
   return
 }
 if ($Phase -eq 'deploy' -or $Phase -eq 'traffic') {
@@ -53,9 +56,19 @@ if ($Phase -eq 'deploy' -or $Phase -eq 'traffic') {
     if ($service.mode -eq 'bridge' -and @($service.secrets.PSObject.Properties | Where-Object Name -match 'PLANNING|PROGRAMME').Count -ne 0) { throw 'Bridge cannot receive private planner/programme credentials' }
     if (!$service.secrets.DATABASE_URL -or !$service.secrets.SECRET_KEY) { throw 'Ordinary DB and app signing references required' }
     if (!$service.environment.AUTH_REQUIRED_PROVIDER -or !$service.environment.LEGACY_AUTH_ENABLED -or !$service.environment.ENVIRONMENT) { throw 'Complete reviewed auth/environment configuration required' }
+    $workers=1
+    if ($service.environment.SERVING_WORKER_COUNT) {
+      if ("$($service.environment.SERVING_WORKER_COUNT)" -notmatch '^[1-4]$') { throw 'Serving worker count must be1 to4' }
+      $workers=[int]$service.environment.SERVING_WORKER_COUNT
+    }
+    if ($workers -gt 1) {
+      Proof 'shared_state_qualification'
+      if ($service.mode -ne 'main' -or !$service.vpc_connector -or !$service.secrets.REDIS_URL -or !$service.secrets.'/var/run/voice-redis/ca.pem' -or "$($service.environment.LIVE_STATE_REDIS_ENABLED)" -ne 'true') { throw 'Qualified main workers require shared TLS Redis references and reviewed VPC attachment' }
+    }
     $values=[ordered]@{}
     foreach($setting in $service.environment.PSObject.Properties) {
-      if ($setting.Name -match 'DDL|OWNER|BOOTSTRAP|WORKER|PASSWORD|SECRET|TOKEN|API_KEY|DATABASE_URL' -or "$($setting.Value)" -match 'postgres(ql)?://|[\r\n]') { throw 'Raw secrets/DSNs are forbidden in reviewed public configuration' }
+      $workerCount=$setting.Name -in @('SERVING_WORKER_COUNT','DECISION_WORKER_COUNT')
+      if ((!$workerCount -and $setting.Name -match 'DDL|OWNER|BOOTSTRAP|WORKER|PASSWORD|SECRET|TOKEN|API_KEY|DATABASE_URL|REDIS_URL') -or "$($setting.Value)" -match '(postgres(ql)?|rediss?)://|[\r\n]') { throw 'Raw secrets/DSNs are forbidden in reviewed public configuration' }
       $values[$setting.Name]="$($setting.Value)"
     }
     $values['FINANCE_ENABLED']='true'; $values['SERVING_EXPECTED_DATABASE']=$service.database; $values['SERVING_EXPECTED_SCHEMA']=$service.schema; $values['SERVING_EXPECTED_LOGIN']=$service.login
@@ -66,10 +79,9 @@ if ($Phase -eq 'deploy' -or $Phase -eq 'traffic') {
   }
   $environmentPath=$Manifest+'.'+$Name+'.environment.json'
   $values | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $environmentPath -Encoding utf8NoBOM
-  # Live subscriptions, rate budgets and caches currently have one authority.
-  # Multiple replicas require a separately qualified shared-state deployment.
+  # Keep one replica; multiple processes require the separate shared-state proof.
   $capacity=if($service.mode -eq 'main'){@('--cpu=4','--memory=4Gi')}else{@('--cpu=2','--memory=2Gi')}
-  $deployArguments=@('run','deploy',$Name,"--project=$($release.project)","--region=$($service.region)","--image=$($service.image)","--service-account=$($service.service_account)",'--command=python',"--args=$entry","--env-vars-file=$environmentPath",'--no-traffic',"--tag=$($service.tag)",'--concurrency=256','--max-instances=1','--timeout=600s') + $capacity + $secrets
+  $deployArguments=@('run','deploy',$Name,"--project=$($release.project)","--region=$($service.region)","--image=$($service.image)","--service-account=$($service.service_account)",'--command=python',"--args=$entry","--env-vars-file=$environmentPath",'--no-traffic',"--tag=$($service.tag)",'--concurrency=256','--max-instances=1','--min-instances=1','--timeout=600s') + $capacity + $secrets
   if ($service.vpc_connector) { $deployArguments+=@("--vpc-connector=$($service.vpc_connector)",'--vpc-egress=private-ranges-only') }
   Invoke-Gcloud $deployArguments
   return

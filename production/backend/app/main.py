@@ -86,6 +86,8 @@ async def startup_live_broadcast() -> None:
     from app.services.decision_runtime import prepare_memory
     prepare_memory()
     await manager.start_redis_listener(settings.redis_url)
+    if settings.serving_worker_count > 1 and not await manager.wait_for_redis_ready():
+        raise RuntimeError("Shared serving state is unavailable")
     from app.services.auth import start_identity_refresh
     start_identity_refresh(app, settings)
 
@@ -94,6 +96,9 @@ async def startup_live_broadcast() -> None:
 async def shutdown_identity_refresh():
     from app.services.auth import stop_identity_refresh
     await stop_identity_refresh(app)
+    await manager.stop_redis_listener()
+    from app.services.redis_clients import close_async_clients
+    await close_async_clients()
 
 
 @app.get("/health")
@@ -107,6 +112,8 @@ def health():
         "feature_count": len(FEATURE_COLS),
         "delta_soc_input": False,
         "redis_configured": bool(settings.redis_url),
+        "shared_event_transport_ready": manager.redis_ready,
+        "serving_workers": settings.serving_worker_count,
         "live_state_redis_enabled": settings.live_state_redis_enabled,
         "version": "1.0.0",
         "finance_enabled": settings.finance_enabled,

@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -69,6 +70,8 @@ class Settings(BaseSettings):
     report_from_email: str | None = None
     report_to_emails: str | None = None
     redis_url: str | None = None
+    redis_namespace: str = Field(default="trickee", min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
+    serving_worker_count: int = Field(default=1, ge=1, le=4)
     live_state_redis_enabled: bool = True
     live_state_ttl_seconds: int = 300
     environment: str = "development"
@@ -107,10 +110,21 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         protected_namespaces=("settings_",),
+        hide_input_in_errors=True,
     )
 
     @model_validator(mode="after")
     def validate_production_secrets(self):
+        if self.serving_worker_count > 1 and (not self.redis_url or not self.live_state_redis_enabled):
+            raise ValueError("Multiple serving workers require shared Redis limits and live state")
+        if self.serving_worker_count > 1 and self.environment.lower() in {"production", "prod"}:
+            url = urlsplit(self.redis_url)
+            query = parse_qs(url.query)
+            if (url.scheme != "rediss" or not url.password
+                    or query.get("ssl_cert_reqs") != ["required"]
+                    or query.get("ssl_check_hostname") != ["true"]
+                    or not query.get("ssl_ca_certs")):
+                raise ValueError("Production shared Redis requires AUTH, TLS CA and hostname verification")
         if not self.decision_target_p90_ms <= self.decision_target_p95_ms <= self.decision_deadline_ms:
             raise ValueError("Decision targets must satisfy p90 <= p95 <= deadline")
         if not self.database_url.startswith("sqlite") and self.secret_key == DEFAULT_SECRET_KEY:

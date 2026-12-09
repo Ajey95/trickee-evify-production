@@ -13,11 +13,12 @@ from sqlalchemy import select, text
 
 from app.database import SessionLocal
 from app.models import Driver, User, Vehicle
+from app.services.redis_clients import async_client, shared_key
 from app.services.live_state import operational_vehicle_point, store_live_vehicle_point
 
 logger = logging.getLogger(__name__)
 LIVE_MAP_ROLES = ("trickee_admin", "fleet_operator", "driver")
-REDIS_CHANNEL = "trickee:live-map:vehicle-point"
+
 
 
 @dataclass(frozen=True)
@@ -35,18 +36,14 @@ class ConnectionScope:
 
 
 class ConnectionManager:
-    """In-memory store of active WebSocket connections.
-
-    Keyed by the WebSocket object; value is the authenticated connection scope.
-    This is sufficient for a single-worker deployment.  For multi-worker
-    setups add a Redis pub/sub broadcast layer in front of this manager.
-    """
+    """Local sockets, shared Redis events, and fresh database scope checks."""
 
     def __init__(self) -> None:
         self._connections: dict[WebSocket, ConnectionScope] = {}
         self._lock = asyncio.Lock()
         self._instance_id = f"{os.getpid()}-{id(self)}"
         self._redis_listener_task: asyncio.Task | None = None
+        self._redis_ready = asyncio.Event()
 
     async def connect(self, ws: WebSocket, scope: ConnectionScope, *, subprotocol=None) -> None:
         if subprotocol:
@@ -148,19 +145,12 @@ class ConnectionManager:
         if not redis_url:
             return
         try:
-            from redis.asyncio import Redis
-        except Exception as exc:
-            logger.warning("Redis live-map broadcast disabled, package unavailable: %s", exc)
-            return
-        try:
-            client = Redis.from_url(redis_url, decode_responses=True)
-            await client.publish(
-                REDIS_CHANNEL,
+            await async_client(redis_url).publish(
+                shared_key("live-map:vehicle-point"),
                 json.dumps({"instance_id": self._instance_id, "point": point}, default=str),
             )
-            await client.aclose()
-        except Exception as exc:
-            logger.warning("Redis live-map publish failed: %s", exc)
+        except Exception:
+            logger.warning("Redis live-map publish unavailable")
 
     def broadcast_vehicle_point_from_thread(self, point: dict[str, Any]) -> None:
         if not self.active_count:
@@ -207,11 +197,10 @@ class ConnectionManager:
         await self.broadcast_operational_invalidation(event)
         if not redis_url: return
         try:
-            from redis.asyncio import Redis
-            client=Redis.from_url(redis_url,decode_responses=True,socket_connect_timeout=.05,socket_timeout=.05)
-            try: await client.publish(REDIS_CHANNEL,json.dumps({'instance_id':self._instance_id,'invalidation':event},default=str))
-            finally: await client.aclose()
-        except Exception: logger.warning('Operational invalidation transport unavailable')
+            await async_client(redis_url).publish(shared_key("live-map:vehicle-point"), json.dumps(
+                {"instance_id": self._instance_id, "invalidation": event}, default=str))
+        except Exception:
+            logger.warning("Operational invalidation transport unavailable")
 
     def schedule_operational_invalidation(self,event,redis_url=None):
         if not self.active_count and not redis_url: return
@@ -227,39 +216,63 @@ class ConnectionManager:
     async def start_redis_listener(self, redis_url: str | None) -> None:
         if not redis_url or self._redis_listener_task:
             return
+        from redis.asyncio import Redis
+
+        async def listen() -> None:
+            backoff = .1
+            while True:
+                # Dedicated blocking subscription: never occupy the request pool.
+                client = Redis.from_url(redis_url, decode_responses=True,
+                                        socket_connect_timeout=1, health_check_interval=10)
+                pubsub = client.pubsub()
+                try:
+                    channel = shared_key("live-map:vehicle-point")
+                    await pubsub.subscribe(channel)
+                    # Consume the server acknowledgement before advertising readiness.
+                    async for message in pubsub.listen():
+                        if message.get("type") == "subscribe":
+                            self._redis_ready.set()
+                            backoff = .1
+                            continue
+                        if message.get("type") != "message":
+                            continue
+                        payload = json.loads(message.get("data") or "{}")
+                        if payload.get("instance_id") == self._instance_id:
+                            continue
+                        if isinstance(payload.get("point"), dict):
+                            await self.broadcast_vehicle_point(payload["point"])
+                        if isinstance(payload.get("invalidation"), dict):
+                            await self.broadcast_operational_invalidation(payload["invalidation"])
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.warning("Redis live-map listener reconnecting")
+                finally:
+                    self._redis_ready.clear()
+                    await pubsub.aclose()
+                    await client.aclose()
+                await asyncio.sleep(backoff)
+                backoff = min(2, backoff * 2)
+
+        self._redis_listener_task = asyncio.create_task(listen())
+
+    async def wait_for_redis_ready(self, timeout=5) -> bool:
         try:
-            from redis.asyncio import Redis
-        except Exception as exc:
-            logger.warning("Redis live-map listener disabled, package unavailable: %s", exc)
-            return
+            await asyncio.wait_for(self._redis_ready.wait(), timeout)
+            return True
+        except TimeoutError:
+            return False
 
-        async def _listen() -> None:
-            client = Redis.from_url(redis_url, decode_responses=True)
-            pubsub = client.pubsub()
-            try:
-                await pubsub.subscribe(REDIS_CHANNEL)
-                logger.info("Redis live-map listener subscribed to %s", REDIS_CHANNEL)
-                async for message in pubsub.listen():
-                    if message.get("type") != "message":
-                        continue
-                    payload = json.loads(message.get("data") or "{}")
-                    if payload.get("instance_id") == self._instance_id:
-                        continue
-                    point = payload.get("point")
-                    if isinstance(point, dict):
-                        await self.broadcast_vehicle_point(point)
-                    invalidation=payload.get('invalidation')
-                    if isinstance(invalidation,dict):
-                        await self.broadcast_operational_invalidation(invalidation)
-            except asyncio.CancelledError:
-                raise
-            except Exception as exc:
-                logger.warning("Redis live-map listener stopped: %s", exc)
-            finally:
-                await pubsub.close()
-                await client.aclose()
+    async def stop_redis_listener(self) -> None:
+        task, self._redis_listener_task = self._redis_listener_task, None
+        if task:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+        self._redis_ready.clear()
 
-        self._redis_listener_task = asyncio.create_task(_listen())
+    @property
+    def redis_ready(self) -> bool:
+        return self._redis_ready.is_set()
 
     @property
     def active_count(self) -> int:

@@ -5,11 +5,11 @@ import logging
 from typing import Any
 
 from app.config import get_settings
+from app.services.redis_clients import async_client, sync_client, shared_key
 
 logger = logging.getLogger(__name__)
 
-DRIVER_KEY_PREFIX = "trickee:live-state:driver:"
-VEHICLE_KEY_PREFIX = "trickee:live-state:vehicle:"
+
 
 
 def operational_vehicle_point(point: dict[str, Any]) -> dict[str, Any]:
@@ -44,19 +44,14 @@ async def store_live_vehicle_point(point: dict[str, Any], redis_url: str | None 
 
     ttl_seconds = max(60, settings.live_state_ttl_seconds)
     try:
-        from redis.asyncio import Redis
-    except Exception as exc:
-        logger.warning("Redis live-state disabled, package unavailable: %s", exc)
-        return
-
-    try:
-        client = Redis.from_url(redis_url, decode_responses=True)
+        client = async_client(redis_url)
         encoded = json.dumps(payload, default=str)
-        await client.setex(f"{VEHICLE_KEY_PREFIX}{payload['vehicle_id']}", ttl_seconds, encoded)
-        await client.setex(f"{DRIVER_KEY_PREFIX}{payload['driver_id']}", ttl_seconds, encoded)
-        await client.aclose()
-    except Exception as exc:
-        logger.warning("Redis live-state write failed: %s", exc)
+        async with client.pipeline(transaction=False) as pipe:
+            pipe.setex(shared_key(f"live-state:vehicle:{payload['vehicle_id']}"), ttl_seconds, encoded)
+            pipe.setex(shared_key(f"live-state:driver:{payload['driver_id']}"), ttl_seconds, encoded)
+            await pipe.execute()
+    except Exception:
+        logger.warning("Redis live-state write unavailable")
 
 
 def load_live_points_for_drivers(driver_ids: list[str], redis_url: str | None = None) -> dict[str, dict[str, Any]]:
@@ -67,19 +62,11 @@ def load_live_points_for_drivers(driver_ids: list[str], redis_url: str | None = 
     if not redis_url or not driver_ids:
         return {}
 
+    keys = [shared_key(f"live-state:driver:{driver_id}") for driver_id in driver_ids]
     try:
-        from redis import Redis
-    except Exception as exc:
-        logger.warning("Redis live-state disabled, package unavailable: %s", exc)
-        return {}
-
-    keys = [f"{DRIVER_KEY_PREFIX}{driver_id}" for driver_id in driver_ids]
-    try:
-        client = Redis.from_url(redis_url, decode_responses=True)
-        values = client.mget(keys)
-        client.close()
-    except Exception as exc:
-        logger.warning("Redis live-state read failed: %s", exc)
+        values = sync_client(redis_url).mget(keys)
+    except Exception:
+        logger.warning("Redis live-state read unavailable")
         return {}
 
     points: dict[str, dict[str, Any]] = {}

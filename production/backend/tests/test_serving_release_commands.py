@@ -8,6 +8,29 @@ import subprocess
 import pytest
 
 
+def test_private_log_exclusion_preserves_the_reviewed_sink_and_filter(tmp_path):
+    shell=shutil.which('pwsh')
+    if not shell: pytest.skip('PowerShell 7 required')
+    evidence=tmp_path/'routes.json';evidence.write_text('{}')
+    proof={'path':str(evidence),'sha256':hashlib.sha256(evidence.read_bytes()).hexdigest()}
+    filter='resource.type="cloud_run_revision" AND resource.labels.service_name="synthetic-api" AND httpRequest.requestUrl:("/private,a" OR "/private,b")'
+    manifest=dict(project='synthetic-project',proofs={k:proof for k in ['inventory','effective_iam','all_log_routes_reviewed']},private_log_sink='_Default',private_request_log_filter=filter)
+    target=tmp_path/'release.json'
+    def run():
+        target.write_text(json.dumps(manifest))
+        return subprocess.run([shell,'-NoProfile','-File',str(Path('scripts/release_serving.ps1').resolve()),'-Manifest',str(target),'-Phase','log-exclusion','-Name','private-paths'],text=True,capture_output=True)
+    result=run();assert result.returncode==0,result.stderr
+    args=json.loads(result.stdout)['arguments']
+    assert args[:4]==['logging','sinks','update','_Default']
+    assert any(a.startswith('--add-exclusion=^@@^name=private-paths@@') and a.endswith('filter='+filter) for a in args)
+    assert '--clear-exclusions' not in args
+    assert not any(a.startswith('--log-filter=') for a in args)
+    manifest['private_log_sink']='unreviewed sink'
+    assert run().returncode!=0
+    manifest['private_log_sink']='_Required'
+    assert run().returncode!=0
+
+
 def test_dry_run_preserves_configuration_and_refuses_owner_or_bridge_private_secrets(tmp_path):
     shell=shutil.which('pwsh')
     if not shell: pytest.skip('PowerShell 7 required for release command qualification')
@@ -24,10 +47,29 @@ def test_dry_run_preserves_configuration_and_refuses_owner_or_bridge_private_sec
     assert command['executable']=='gcloud'
     assert '--no-traffic' in command['arguments'] and '--command=python' in command['arguments']
     assert '--service-account=api-workload@synthetic.iam.gserviceaccount.com' in command['arguments']
-    assert {'--cpu=4', '--memory=4Gi', '--concurrency=256', '--max-instances=1'} <= set(command['arguments'])
+    assert {'--cpu=4', '--memory=4Gi', '--concurrency=256', '--max-instances=1', '--min-instances=1'} <= set(command['arguments'])
     environment=json.loads(Path(str(target)+'.synthetic-api.environment.json').read_text(encoding='utf-8-sig'))
     assert environment['GOOGLE_OAUTH_CLIENT_IDS']=='one,two'
     assert 'DATABASE_URL' not in environment
+    service['environment'].update(SERVING_WORKER_COUNT='4', DECISION_WORKER_COUNT='2', LIVE_STATE_REDIS_ENABLED='true')
+    assert run().returncode!=0  # No shared-state qualification proof.
+    manifest['proofs']['shared_state_qualification']=proof
+    assert run().returncode!=0  # Proof alone cannot create shared transport.
+    service['vpc_connector']='projects/synthetic/locations/asia-southeast1/connectors/reviewed'
+    service['secrets']['REDIS_URL']='shared-redis:1'
+    service['reviewed_secret_keys'].append('REDIS_URL')
+    service['secrets']['/var/run/voice-redis/ca.pem']='shared-redis-ca:1'
+    service['reviewed_secret_keys'].append('/var/run/voice-redis/ca.pem')
+    result=run();assert result.returncode==0,result.stderr
+    environment=json.loads(Path(str(target)+'.synthetic-api.environment.json').read_text(encoding='utf-8-sig'))
+    assert environment['SERVING_WORKER_COUNT']=='4'
+    service['environment']['SERVING_WORKER_COUNT']='5'
+    assert run().returncode!=0
+    service['environment'].pop('SERVING_WORKER_COUNT')
+    service['environment'].pop('DECISION_WORKER_COUNT')
+    service['environment'].pop('LIVE_STATE_REDIS_ENABLED')
+    service['secrets'].pop('REDIS_URL')
+    service['secrets'].pop('/var/run/voice-redis/ca.pem')
     service['secrets']['DATABASE_URL']='owner-db:9'
     assert run().returncode!=0
     service['secrets']['DATABASE_URL']='api-db:2';service['mode']='bridge'
@@ -40,7 +82,7 @@ def test_dry_run_preserves_configuration_and_refuses_owner_or_bridge_private_sec
     result=run();assert result.returncode==0,result.stderr
     command=json.loads(result.stdout)
     assert '--clear-secrets' in command['arguments'] and '--clear-cloudsql-instances' in command['arguments']
-    assert {'--cpu=2', '--memory=2Gi', '--concurrency=256', '--max-instances=1'} <= set(command['arguments'])
+    assert {'--cpu=2', '--memory=2Gi', '--concurrency=256', '--max-instances=1', '--min-instances=1'} <= set(command['arguments'])
 
 
 @pytest.mark.parametrize('kind',['worker','road','ddl','worker_acl_preview','worker_acl_apply'])

@@ -1,0 +1,36 @@
+"""Bounded process-local pools; Redis carries the shared state across workers."""
+import asyncio
+from functools import lru_cache
+
+from app.config import get_settings
+
+_async_clients = {}
+
+
+def shared_key(suffix):
+    return f"{get_settings().redis_namespace}:{suffix}"
+
+
+def async_client(url):
+    from redis.asyncio import Redis
+    key = (asyncio.get_running_loop(), url)
+    if key not in _async_clients:
+        _async_clients[key] = Redis.from_url(
+            url, decode_responses=True, max_connections=32,
+            socket_connect_timeout=.05, socket_timeout=.05, retry_on_timeout=False,
+        )
+    return _async_clients[key]
+
+
+@lru_cache(maxsize=2)
+def sync_client(url):
+    from redis import Redis
+    return Redis.from_url(url, decode_responses=True, max_connections=16,
+                          socket_connect_timeout=.05, socket_timeout=.05, retry_on_timeout=False)
+
+
+async def close_async_clients():
+    loop = asyncio.get_running_loop()
+    for key in list(_async_clients):
+        if key[0] is loop:
+            await _async_clients.pop(key).aclose()
