@@ -21,6 +21,10 @@ def test_bridge_export_contains_the_runtime_check_invoked_by_its_dockerfile(tmp_
     build(target, test_workspace=True)
     assert "scripts.check_native_runtime" in (target / "Dockerfile").read_text()
     assert (target / "scripts/check_native_runtime.py").is_file()
+    import subprocess
+    from scripts.build_serving_bridge import CBC
+    expected = subprocess.check_output(["git", "show", CBC + ":production/backend/app/main.py"])
+    assert (target / "app/main.py").read_bytes() == expected
 
 
 def test_same_cbc_bridge_serves_populated_finance_before_and_after_upgrade(serving, tmp_path):

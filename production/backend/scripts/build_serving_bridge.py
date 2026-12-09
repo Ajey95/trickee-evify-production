@@ -35,7 +35,7 @@ def build(target, overlay_sha="HEAD", *, test_workspace=False):
     if target.exists() and any(target.iterdir()):
         raise ValueError("Bridge output must be a new empty directory")
     target.mkdir(parents=True, exist_ok=True)
-    archive = git("archive", "--format=zip", CBC, "production/backend")
+    archive = git("-c", "core.autocrlf=false", "archive", "--format=zip", CBC, "production/backend")
     with zipfile.ZipFile(io.BytesIO(archive)) as z:
         for item in z.infolist():
             if item.is_dir():

@@ -21,7 +21,7 @@ def main():
     revision = subprocess.check_output(["git", "rev-parse", "--verify", args.revision + "^{commit}"], cwd=repository, text=True).strip()
     if revision != args.revision:
         parser.error("Use the full 40-character commit SHA")
-    raw = subprocess.check_output(["git", "archive", "--format=tar", revision + ":production/backend"], cwd=repository)
+    raw = subprocess.check_output(["git", "-c", "core.autocrlf=false", "archive", "--format=tar", revision + ":production/backend"], cwd=repository)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     archive = args.output_dir / ("native-runtime-" + revision + ".tar.gz")
     if archive.exists():
