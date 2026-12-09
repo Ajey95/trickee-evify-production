@@ -1,0 +1,21 @@
+{
+  "file": "D:\\codex-build\\voice-pilot-final-20261209\\Trickee-1.0.13-internal-release.apk",
+  "bytes": 39814523,
+  "sha256": "dcd905d6980b5a23f96baa08c36238fca72614d97ce008015e87f577ca5261cb",
+  "package": "com.trickeeandroid",
+  "version_name": "1.0.13",
+  "version_code": 14,
+  "abis": [
+    "arm64-v8a",
+    "x86_64"
+  ],
+  "debuggable": false,
+  "signature_verified": true,
+  "certificate_sha256": "feda02d5ee0270c36eba28107c811e9a507eca1f29ce1d9e331ce42c0792c432",
+  "public_android_release": false,
+  "limitations": [
+    "Existing internal/debug signing identity; no public release key supplied",
+    "RN0.73 native dependencies remain unqualified for 16KB page-size devices",
+    "Operational synthetic UI flows used QA transport; this production-configured APK has install/cold/auth/offline-start proof"
+  ]
+}

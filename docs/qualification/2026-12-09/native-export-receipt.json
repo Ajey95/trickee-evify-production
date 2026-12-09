@@ -1,0 +1,18 @@
+{
+  "variant": "QA Android debug transport with production JS semantics; real synthetic API",
+  "passed": true,
+  "sent_to_external_app": false,
+  "sheet_text": [
+    "2:54",
+    "Share",
+    "month,as_of,pending_trips,source_through,coverage_basis,state,eligible_trips,missing_trips,known_km,fuel_kg_co2,grid_kg_co2,avoided_kg_co2,unit,scope,provenance,evidence_digest\r\n2026-12-01,2026-12-09 09:24:19.822295+00:00,0,2026-12-09 04:14:12.444063,as_known_at_cutoff,partial,2,1,11.3,0.563447,0.331334,0.232113,kgCO2,comparable fuel tailpipe minus India grid generation,pilot_comparison_with_demo_assumptions,9aa009f401fbb97cba46352bcc8bf95334ebdccf44a8a496a93909431db0cfe3\r\n",
+    "COPY",
+    "Bluetooth",
+    "Messaging"
+  ],
+  "package": {
+    "package": "android",
+    "activity": "com.android.internal.app.ChooserActivity",
+    "pid": 7979
+  }
+}

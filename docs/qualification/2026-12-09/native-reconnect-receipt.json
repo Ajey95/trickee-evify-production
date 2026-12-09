@@ -1,0 +1,9 @@
+{
+  "variant": "isolated Android debug transport; real synthetic API; not the retained release APK",
+  "checks": [
+    "Offline hides private controls and facts",
+    "Same-owner assignment reauthorization retains the edited month without submitting it",
+    "Explicit discard refreshes the records and resets the draft"
+  ],
+  "passed": true
+}

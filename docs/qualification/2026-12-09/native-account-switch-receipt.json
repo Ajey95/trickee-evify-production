@@ -1,0 +1,9 @@
+{
+  "synthetic_only": true,
+  "checks": [
+    "Normal sign-out and second-account sign-in shows the second profile",
+    "Second account cannot see the first account financial asset",
+    "First account reauthenticates normally and reloads its own asset"
+  ],
+  "passed": true
+}
