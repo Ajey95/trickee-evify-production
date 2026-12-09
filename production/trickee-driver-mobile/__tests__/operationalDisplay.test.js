@@ -1,3 +1,4 @@
+jest.mock('@react-navigation/native', () => ({useIsFocused: () => true}));
 import React from 'react';
 import {act, create} from 'react-test-renderer';
 import RouteIntelScreen from '../src/screens/detail/RouteIntelScreen';

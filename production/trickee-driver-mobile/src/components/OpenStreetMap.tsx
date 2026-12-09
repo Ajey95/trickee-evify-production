@@ -47,7 +47,8 @@ const OpenStreetMap: React.FC<OpenStreetMapProps> = ({
 
   // Build marker icons based on type
   const getMarkerIcon = (icon?: string, color?: string): string => {
-    const markerColor = color || Colors.trickeeYellow;
+    const markerColor =
+      color && /^#[0-9a-f]{6}$/i.test(color) ? color : Colors.trickeeYellow;
     switch (icon) {
       case 'car':
         return `
@@ -88,25 +89,45 @@ const OpenStreetMap: React.FC<OpenStreetMapProps> = ({
     }
   };
 
-  // Build markers JavaScript
+  const scriptValue = (value: string) =>
+    JSON.stringify(value)
+      .replace(/</g, '\\u003c')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+  const validPoint = (lat: number, lng: number) =>
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180;
+  const centerLat = validPoint(initialLatitude, initialLongitude)
+    ? initialLatitude
+    : 21.1702;
+  const centerLng = validPoint(initialLatitude, initialLongitude)
+    ? initialLongitude
+    : 72.8311;
+  const zoom = Number.isFinite(initialZoom)
+    ? Math.max(1, Math.min(18, initialZoom))
+    : 14;
+  // Server labels are text nodes. JSON strings also escape HTML script endings.
   const markersJS = markers
+    .filter(m => validPoint(m.latitude, m.longitude))
     .map(
       m => `
-    L.marker([${m.latitude}, ${m.longitude}], {
-      icon: ${getMarkerIcon(m.icon, m.color)}
-    })
-    .addTo(map)
-    .bindPopup('<div style="background:#1a1a2e;color:#fff;padding:8px 12px;border-radius:8px;font-family:system-ui;font-size:12px;font-weight:600;border:1px solid rgba(255,255,255,0.1);min-width:80px;text-align:center;">${
-      m.title
-    }</div>', {
-      className: 'dark-popup',
-      closeButton: false
-    })
-    .on('click', function() {
-      window.ReactNativeWebView.postMessage(JSON.stringify({type:'marker', id:'${
-        m.id
-      }'}));
-    });
+    {
+      const popup = document.createElement('div');
+      popup.textContent = ${scriptValue(String(m.title))};
+      popup.style.cssText = 'background:#1a1a2e;color:#fff;padding:8px 12px;border-radius:8px;font-family:system-ui;font-size:12px;font-weight:600;min-width:80px;text-align:center;';
+      L.marker([${m.latitude}, ${m.longitude}], {icon: ${getMarkerIcon(
+        m.icon,
+        m.color,
+      )}})
+        .addTo(map).bindPopup(popup, {className: 'dark-popup', closeButton: false})
+        .on('click', function() {
+          window.ReactNativeWebView.postMessage(JSON.stringify({type: 'marker', id: ${scriptValue(
+            String(m.id),
+          )}}));
+        });
+    }
   `,
     )
     .join('\n');
@@ -196,8 +217,8 @@ const OpenStreetMap: React.FC<OpenStreetMapProps> = ({
       <div id="map"></div>
       <script>
         var map = L.map('map', {
-          center: [${initialLatitude}, ${initialLongitude}],
-          zoom: ${initialZoom},
+          center: [${centerLat}, ${centerLng}],
+          zoom: ${zoom},
           zoomControl: true,
           attributionControl: true
         });

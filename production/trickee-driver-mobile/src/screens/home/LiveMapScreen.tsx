@@ -1,3 +1,5 @@
+import {useRoadJourney} from '../../hooks/useRoadJourney';
+import {RoadJourneyControls} from '../../components/RoadJourneyControls';
 import React, {useCallback, useEffect, useMemo, useState} from 'react';
 import {
   View,
@@ -66,22 +68,6 @@ const filterStyles = StyleSheet.create({
   pillText: {fontSize: 11, fontWeight: '700', color: 'rgba(255,255,255,0.5)'},
 });
 
-/** Rough straight-line distance in km (for the charger request hint only). */
-const haversineKm = (
-  a: {lat: number; lng: number},
-  b: {lat: number; lng: number},
-) => {
-  const R = 6371;
-  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
-  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
-  const lat1 = (a.lat * Math.PI) / 180;
-  const lat2 = (b.lat * Math.PI) / 180;
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
-  return R * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
-};
-
 const isFast = (c: ChargerOption) =>
   (c.charger_type || '').toLowerCase().includes('fast');
 
@@ -128,6 +114,8 @@ const LiveMapScreen: React.FC = () => {
       activeTrip?.destination_text,
     ],
   );
+  const journey = useRoadJourney(dest);
+  const destinationKm = journey.distanceKm;
   const publication = useOperationalResponse<ChargerRecommendation>(
     JSON.stringify([
       driver?.id,
@@ -146,8 +134,6 @@ const LiveMapScreen: React.FC = () => {
     receive: receiveResponse,
     fail: failResponse,
   } = publication;
-  const destinationLat = dest?.lat,
-    destinationLng = dest?.lng;
   const chargers = useMemo(
     () =>
       result
@@ -167,7 +153,8 @@ const LiveMapScreen: React.FC = () => {
         !driverId ||
         !vehicleId ||
         reportedLat == null ||
-        reportedLng == null
+        reportedLng == null ||
+        destinationKm === null
       ) {
         return;
       }
@@ -175,13 +162,6 @@ const LiveMapScreen: React.FC = () => {
       setChargersError(null);
       const request = beginResponse();
       try {
-        const destinationKm =
-          destinationLat != null && destinationLng != null
-            ? haversineKm(
-                {lat: vehicleLat, lng: vehicleLng},
-                {lat: destinationLat, lng: destinationLng},
-              )
-            : 10;
         const response = await api.recommendChargers(
           token,
           {
@@ -190,7 +170,7 @@ const LiveMapScreen: React.FC = () => {
             lat: vehicleLat,
             lng: vehicleLng,
             soc: requestSoc,
-            destination_km: Math.min(destinationKm, 500),
+            destination_km: destinationKm,
             available_time_min: 30,
           },
           signal,
@@ -214,8 +194,7 @@ const LiveMapScreen: React.FC = () => {
       reportedLat,
       reportedLng,
       requestSoc,
-      destinationLat,
-      destinationLng,
+      destinationKm,
       vehicleLat,
       vehicleLng,
       beginResponse,
@@ -352,6 +331,7 @@ const LiveMapScreen: React.FC = () => {
           height={300}
           borderRadius={20}
         />
+        <RoadJourneyControls journey={journey} hasDestination={Boolean(dest)} />
         <SupervisorNotice
           status={
             publication.supervision?.mode === 'fault'

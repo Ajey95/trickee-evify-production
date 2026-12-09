@@ -65,7 +65,7 @@ export function createOperationalInvalidations() {
           typeof data.vehicle_id !== 'string' || !vehicleId(data.vehicle_id) ||
           typeof data.driver_id !== 'string' || !vehicleId(data.driver_id) ||
           typeof data.safety_revision !== 'number' || !Number.isSafeInteger(data.safety_revision) || data.safety_revision < 0 ||
-          !['battery_fault_requires_review', 'current_status_required'].includes(String(data.reason)) ||
+          (data.reason !== 'battery_fault_requires_review' && data.reason !== 'current_status_required') ||
           (driver && data.driver_id !== driver) || (vehicle && data.vehicle_id !== vehicle)) return null;
       if (data.safety_revision <= (revisions.get(data.vehicle_id) ?? -1)) return null;
       revisions.set(data.vehicle_id, data.safety_revision);

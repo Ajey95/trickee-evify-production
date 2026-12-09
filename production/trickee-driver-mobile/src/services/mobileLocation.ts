@@ -1,3 +1,4 @@
+import {roadPosition} from '@trickee/driver-product/journey';
 import {PermissionsAndroid, Platform} from 'react-native';
 import Geolocation from 'react-native-geolocation-service';
 import {api, type MobileLocationPayload} from './api';
@@ -57,7 +58,9 @@ export async function ensureForegroundLocationPermission() {
   return granted;
 }
 
-export function getCurrentLocation(): Promise<LocationSnapshot> {
+export function getCurrentLocation(
+  maximumAge = 10000,
+): Promise<LocationSnapshot> {
   return new Promise((resolve, reject) => {
     Geolocation.getCurrentPosition(
       position => {
@@ -80,7 +83,7 @@ export function getCurrentLocation(): Promise<LocationSnapshot> {
         showLocationDialog: true,
         forceRequestLocation: true,
         timeout: 15000,
-        maximumAge: 10000,
+        maximumAge,
       },
     );
   });
@@ -132,4 +135,44 @@ export async function postForegroundLocation(
     locationPayloadFor(location, me),
     isCurrent,
   );
+}
+
+export function startRoadPositionTracking(
+  token: string,
+  me: MobileMe,
+  isCurrent: () => boolean,
+) {
+  let active = true;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const vehicle = me.vehicle?.id ?? me.active_trip?.vehicle_id;
+  const driver = me.driver?.id;
+  async function tick() {
+    if (!active || !isCurrent() || !vehicle || !driver) return;
+    const started = Date.now();
+    try {
+      if (
+        !(await ensureForegroundLocationPermission()) ||
+        !active ||
+        !isCurrent()
+      )
+        return;
+      const capture = await getCurrentLocation(0);
+      if (!active || !isCurrent()) return;
+      const position = roadPosition(capture, vehicle, driver);
+      if (position) await api.postRoadPosition(token, position);
+    } catch {
+      // Missing/old captures never extend road evidence; no offline replay.
+    } finally {
+      if (active && isCurrent())
+        timer = setTimeout(
+          () => void tick(),
+          Math.max(0, 5000 - (Date.now() - started)),
+        );
+    }
+  }
+  void tick();
+  return () => {
+    active = false;
+    if (timer !== null) clearTimeout(timer);
+  };
 }

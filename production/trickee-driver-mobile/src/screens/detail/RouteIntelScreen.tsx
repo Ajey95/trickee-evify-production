@@ -1,3 +1,5 @@
+import {useRoadJourney} from '../../hooks/useRoadJourney';
+import {RoadJourneyControls} from '../../components/RoadJourneyControls';
 import React, {useCallback, useEffect, useState} from 'react';
 import {View, Text, StyleSheet, ScrollView} from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
@@ -18,7 +20,14 @@ const fmt = (v: number | null | undefined, d = 1) =>
 
 const RouteIntelScreen: React.FC = () => {
   const {token} = useAuth();
-  const {driver, vehicle, telemetry, supervision} = useLiveData();
+  const {me, driver, vehicle, telemetry, supervision} = useLiveData();
+  const trip = me?.active_trip;
+  const destination =
+    trip?.destination_lat != null && trip.destination_lng != null
+      ? {lat: trip.destination_lat, lng: trip.destination_lng}
+      : null;
+  const journey = useRoadJourney(destination);
+  const distanceKm = journey.distanceKm;
   const driverId = driver?.id,
     vehicleId = vehicle?.id;
   const latitude = telemetry?.lat,
@@ -61,7 +70,8 @@ const RouteIntelScreen: React.FC = () => {
         !driverId ||
         !vehicleId ||
         latitude == null ||
-        longitude == null
+        longitude == null ||
+        distanceKm === null
       ) {
         setLoading(false);
         return;
@@ -78,7 +88,7 @@ const RouteIntelScreen: React.FC = () => {
             lat: latitude,
             lng: longitude,
             soc: requestSoc,
-            destination_km: 10,
+            destination_km: distanceKm,
             available_time_min: 30,
           },
           signal,
@@ -102,6 +112,7 @@ const RouteIntelScreen: React.FC = () => {
       latitude,
       longitude,
       requestSoc,
+      distanceKm,
       beginResponse,
       receiveResponse,
       failResponse,
@@ -137,6 +148,10 @@ const RouteIntelScreen: React.FC = () => {
           contentContainerStyle={styles.content}
           showsVerticalScrollIndicator={false}>
           <SupervisorNotice status={status} />
+          <RoadJourneyControls
+            journey={journey}
+            hasDestination={Boolean(destination)}
+          />
           {/* Range summary */}
           <GlassCard cornerRadius={18}>
             <View style={styles.rangeRow}>

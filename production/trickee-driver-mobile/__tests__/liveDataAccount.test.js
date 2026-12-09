@@ -34,6 +34,7 @@ jest.mock('../src/config', () => ({
   LOCATION_PING_INTERVAL_MS: 60_000,
 }));
 jest.mock('../src/services/mobileLocation', () => ({
+  startRoadPositionTracking: jest.fn(() => () => {}),
   postForegroundLocation: jest.fn(),
 }));
 jest.mock('../src/services/backgroundLocation', () => ({

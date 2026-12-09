@@ -1,3 +1,4 @@
+import {startRoadPositionTracking} from '../services/mobileLocation';
 import React, {
   createContext,
   useCallback,
@@ -224,6 +225,43 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
       online &&
       (!Features.liveWebSocket || socketReady),
   });
+  const roadDriver = visibleMe?.driver?.id;
+  const roadVehicle =
+    visibleMe?.vehicle?.id ?? visibleMe?.active_trip?.vehicle_id;
+  useEffect(() => {
+    if (
+      !Features.foregroundLocationPings ||
+      !token ||
+      token === 'mock-session-token' ||
+      !contextValid ||
+      !appVisible ||
+      !online ||
+      !roadDriver ||
+      !roadVehicle
+    )
+      return;
+    const snapshot = rawChargingContext.current?.mobile;
+    if (!snapshot) return;
+    return startRoadPositionTracking(
+      token,
+      snapshot,
+      () =>
+        isCurrentSession(sessionKey) &&
+        rawChargingContext.current?.mobile.driver?.id === roadDriver &&
+        (rawChargingContext.current?.mobile.vehicle?.id ??
+          rawChargingContext.current?.mobile.active_trip?.vehicle_id) ===
+          roadVehicle,
+    );
+  }, [
+    token,
+    sessionKey,
+    isCurrentSession,
+    contextValid,
+    appVisible,
+    online,
+    roadDriver,
+    roadVehicle,
+  ]);
   const withdrawSupervision = supervisor.withdraw;
   const refreshSupervision = supervisor.refresh;
   const getChargingEvidence = useCallback(

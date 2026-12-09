@@ -1,4 +1,9 @@
 import type {
+  JourneyRequest,
+  JourneyStatus,
+  RoadPosition,
+} from '@trickee/driver-product/journey';
+import type {
   ChargingCostView,
   DriverFinanceAsset,
   EconomicsData,
@@ -642,6 +647,32 @@ export const api = {
     });
   },
 
+  postRoadPosition(token: string, body: RoadPosition) {
+    return request<{accepted: boolean; reason: string}>('/routes/position', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+  prepareJourney(token: string, body: JourneyRequest) {
+    return request<JourneyStatus>('/routes/journeys', {
+      method: 'POST',
+      token,
+      body,
+    });
+  },
+  journeyStatus(token: string, generation: string) {
+    return request<JourneyStatus>(
+      `/routes/journeys/${encodeURIComponent(generation)}`,
+      {token},
+    );
+  },
+  cancelJourney(token: string, generation: string) {
+    return request(`/routes/journeys/${encodeURIComponent(generation)}`, {
+      method: 'DELETE',
+      token,
+    });
+  },
   // -- Intelligence --
   recommendChargers(
     token: string,

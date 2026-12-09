@@ -1,3 +1,4 @@
+import type {JourneyRequest, JourneyStatus, RoadPosition} from '../product/journey';
 import {
   AccessRequest,
   Fleet,
@@ -441,7 +442,12 @@ export const api = {
 
   // 6.5 Routes
   routes: {
+    position: (body: RoadPosition, signal?: AbortSignal) => fetcher<{accepted: boolean; reason: string}>("/routes/position", {method: 'POST', body: JSON.stringify(body), signal, cacheTtlMs: 0, cache: "no-store"}),
+    prepareJourney: (body: JourneyRequest) => fetcher<JourneyStatus>("/routes/journeys", {method: 'POST', body: JSON.stringify(body), cacheTtlMs: 0, cache: "no-store"}),
+    journeyStatus: (generation: string) => fetcher<JourneyStatus>(`/routes/journeys/${encodeURIComponent(generation)}`, {cacheTtlMs: 0, cache: "no-store"}),
+    cancelJourney: (generation: string) => fetcher<{state: string}>(`/routes/journeys/${encodeURIComponent(generation)}`, {method: 'DELETE', cacheTtlMs: 0, cache: "no-store"}),
     score: (data: {
+      vehicle_id?: string;
       driver_id: string;
       soc_start: number;
       day_type: string;
@@ -471,6 +477,7 @@ export const api = {
     reroute: (data: {
       vehicle_id?: string;
       driver_id?: string;
+      destination?: {lat: number; lng: number};
       incident_route_id: string;
       incident_type: string;
       current_soc: number;
@@ -480,6 +487,9 @@ export const api = {
       fetcher<any>("/routes/reroute", {
         method: "POST",
         body: JSON.stringify({
+          vehicle_id: data.vehicle_id,
+          driver_id: data.driver_id,
+          destination: data.destination,
           original_route: data.incident_route_id,
           incident_speed_kmh: data.incident_type === "traffic_jam" ? 8 : 15,
           soc_current: data.current_soc,

@@ -602,3 +602,7 @@ Final017e5a9 canonical593passed/0fail/error/skip/8367warnings1001.58s exit0; roo
 
 ### 9 December 2026 — client integration continuation
 Closed Task7 destination-fix acceptance and Task12 shared-core Q1 controller review; integrated accepted UI. Added immediate durable fault/reconnect invalidation and revision fences on both clients. Focused web18/native41 and both type checks pass (local synthetic; evidence D:/codex-build/voice-pilot-final-20261209). Journeys/browser/device/hosted load/security/release remain; no deployment or physical qualification claimed. User requires no subagents and economical targeted checks.
+
+
+### 9 December — journey and browser integration
+Explicit journey previews/cancel/status, scoped fresh GNSS captures, current road-distance hints and reroute selectors connected. Both browser regressions fixed without removing reauthorization fences; map HTML injection regression fixed. Web163/native146/type checks and production Next build passed; all4 production-browser fixture journeys passed. Internal Android1.0.12/code13 assemble/lint underway. Actual-backend/device/hosted100-vehicle/security/backup/release gates remain; no push or deployment yet. Evidence: D:/codex-build/voice-pilot-final-20261209.

@@ -22,12 +22,14 @@ let originalFetch;
 test.afterEach(() => { cleanup(); globalThis.fetch = originalFetch; });
 test.after(() => dom.window.close());
 
-async function mountWorkspace({ delaySummary = false, strict = false, delayCommand = false, abortSummary = false, delayedCommandSuccess = false, missingSharing = false, seedCommand = true } = {}) {
+async function mountWorkspace({ delaySummary = false, strict = false, delayCommand = false, abortSummary = false, delayedCommandSuccess = false, missingSharing = false, seedCommand = true, sharingScenario = false, partnerScenario = false } = {}) {
   originalFetch = globalThis.fetch;
   let token = 'access-before-rotation';
   let auth;
   const commands = [];
   let currentOwner = { ...owner }, failure = null;
+  let consent = {revision: 1, active: true, share_id: 'driver-handle', shared_fields: []};
+  let sharedRevoked = false;
   const environment = { env: { NODE_ENV: 'test', NEXT_PUBLIC_BACKEND_URL: 'https://example.test/api/v1' } };
   const failureStatus = () => failure?.includes('unavailable') ? 503 : 403;
   let assetId = 'asset-a', beneficiary = 'beneficiary-a';
@@ -76,12 +78,20 @@ async function mountWorkspace({ delaySummary = false, strict = false, delayComma
   modules['@/components/AuthProvider'] = provider;
   const { ProductSession } = load(path.join(root, 'components/product/ProductSession.tsx'));
   const { useCommands, useUI, useRead, Notice } = load(path.join(root, 'product/ui.tsx'));
+  const {Sharing, PartnerSummary} = load(path.join(root, 'product/Sharing.tsx'));
   const response = data => ({ ok: true, status: 200, json: async () => ({ success: true, data }) });
   globalThis.fetch = async (url, options = {}) => {
     if (url.endsWith('/auth/me')) return failure
       ? { ok: false, status: failureStatus(), json: async () => ({ success: false, error: failure }) }
       : response({ ...currentOwner });
     if (url.endsWith('/mobile/finance/economics/context')) return response({ assets: [{ id: assetId, label: 'Financial asset', partner_id: 'partner-a', timezone: 'Asia/Kolkata', can_write: true }] });
+    if (sharingScenario && url.includes('/mobile/programmes/sharing')) {
+      if (options.method === 'PUT') consent = {...consent, revision: consent.revision + 1, active: JSON.parse(options.body).granted, share_id: null};
+      return response(consent);
+    }
+    if (partnerScenario && url.includes('/finance/planning/driver-handle/forecast')) return sharedRevoked
+      ? {ok: false, status: 404, json: async () => ({detail: 'Consent unavailable'})}
+      : response({state: 'available', emi_colours: ['amber']});
     if (url.includes('/mobile/programmes/sharing?')) return { ok: false, status: 404, json: async () => ({ detail: 'No programme consent' }) };
     if (url.includes('/mobile/programmes/insurance?')) return assetId === 'asset-a'
       ? response({ beneficiary_id: beneficiary })
@@ -119,12 +129,14 @@ async function mountWorkspace({ delaySummary = false, strict = false, delayComma
       sharing.missing && React.createElement(Text, null, 'Programme sharing has not been granted.'),
       React.createElement(Status, null, command.message));
   }
-  function Capture() { auth = provider.useAuth(); return React.createElement(ProductSession, { roles: ['driver'] }, React.createElement(Draft)); }
+  function Capture() { auth = provider.useAuth(); return React.createElement(ProductSession, { roles: ['driver'] }, sharingScenario ? React.createElement(Sharing, {asset: 'asset-a', programme: true}) : partnerScenario ? React.createElement(PartnerSummary, {partner: 'partner-a', month: '2026-12-01', currency: 'INR', programme: false, admin: false}) : React.createElement(Draft)); }
   let view;
   await act(async () => {
     const tree = React.createElement(provider.AuthProvider, null, React.createElement(Capture));
     view = render(strict ? React.createElement(React.StrictMode, null, tree) : tree);
   });
+  if ((sharingScenario || partnerScenario) && view.queryByText('Discard retained draft and refresh records'))
+    await act(async () => fireEvent.click(view.getByText('Discard retained draft and refresh records')));
   if (seedCommand) {
     await act(async () => fireEvent.change(view.getByLabelText('Private cash draft'), { target: { value: '42' } }));
     await act(async () => fireEvent.click(view.getByText('Record private draft')));
@@ -132,7 +144,7 @@ async function mountWorkspace({ delaySummary = false, strict = false, delayComma
     assert.equal(commands[0].cash, '42');
   }
   return {
-    view, commands,
+    view, commands, revokeShared: () => {sharedRevoked = true;},
     rotate: async (changes = {}) => act(async () => {
       token = 'access-after-rotation';
       currentOwner = changes.owner ?? currentOwner;
@@ -288,4 +300,25 @@ test('a retained uncertain command pins the body and blocks refresh until retry 
   await act(async () => fireEvent.click(view.getByText('Record private draft')));
   assert.equal(commands.length, 2);
   assert.notEqual(commands[1].action_id, commands[0].action_id);
+});
+
+
+test('a driver can revoke their own sharing while retaining an authorized usable workspace', async () => {
+  const {view} = await mountWorkspace({sharingScenario: true, seedCommand: false});
+  await act(async () => fireEvent.click(view.getByText('Revoke sharing')));
+  assert.ok(view.queryByText('Private'));
+  assert.ok(view.queryByText('Grant sharing'));
+  assert.equal(view.queryByRole('alert'), null);
+});
+
+test('a revoked partner handle clears its facts and input without removing the lookup console', async () => {
+  const {view, revokeShared} = await mountWorkspace({partnerScenario: true, seedCommand: false});
+  await act(async () => fireEvent.change(view.getByLabelText('Budget consent handle'), {target: {value: 'driver-handle'}}));
+  await act(async () => fireEvent.click(view.getByText('Open shared summary')));
+  assert.match(view.container.textContent, /amber/);
+  revokeShared();
+  await act(async () => fireEvent.click(view.getByText('Open shared summary')));
+  assert.doesNotMatch(view.container.textContent, /amber/);
+  assert.equal(view.getByLabelText('Budget consent handle').value, '');
+  assert.ok(view.queryByText('Open shared summary'));
 });

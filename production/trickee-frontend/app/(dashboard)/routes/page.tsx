@@ -13,6 +13,7 @@ import { Route as RouteIcon, Search, Clock, BarChart2, AlertTriangle, RefreshCw,
 import { Driver, Route, Vehicle } from "@/types";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
+import {useJourney} from '@/product/useJourney';
 import { useOperationalResult } from '@/hooks/useOperationalResult';
 import { useSupervisorStatus } from '@/hooks/useSupervisorStatus';
 import { SupervisorPanel } from '@/components/vehicle/SupervisorPanel';
@@ -44,6 +45,27 @@ export default function RouteIntelligencePage() {
   const publication = useOperationalResult<any>(decisionScope, selectedVehicleId, true);
   const reroute = useOperationalResult<any>(decisionScope + '/reroute', selectedVehicleId, true);
   const {supervision} = useSupervisorStatus(contextScope === accountScope ? selectedVehicleId : null);
+  const [viewActive, setViewActive] = useState(true);
+  useEffect(() => {
+    const update = () => setViewActive(document.visibilityState === 'visible' && navigator.onLine !== false);
+    update();
+    document.addEventListener('visibilitychange', update);
+    window.addEventListener('online', update); window.addEventListener('offline', update);
+    return () => { document.removeEventListener('visibilitychange', update); window.removeEventListener('online', update); window.removeEventListener('offline', update); };
+  }, []);
+  const journeyTransport = useMemo(() => {
+    const unwrap = async <T,>(request: Promise<{success: boolean; data: T}>) => {
+      const result = await request;
+      if (!result.success || !result.data) throw Error('Journey unavailable');
+      return result.data;
+    };
+    return {
+      prepare: (body: Parameters<typeof api.routes.prepareJourney>[0]) => unwrap(api.routes.prepareJourney(body)),
+      status: (generation: string) => unwrap(api.routes.journeyStatus(generation)),
+      cancel: (generation: string) => unwrap(api.routes.cancelJourney(generation)),
+    };
+  }, []);
+  const journey = useJourney(JSON.stringify([accountScope, selectedDriverId, selectedVehicleId, destination]), journeyTransport, operational && viewActive);
   const pendingScore = React.useRef<AbortController | null>(null);
   useEffect(() => {
     setIsCalculating(false);
@@ -161,6 +183,7 @@ export default function RouteIntelligencePage() {
     pendingScore.current = controller;
     const request = publication.begin();
     const result = await api.routes.score({
+      vehicle_id: selectedVehicleId,
       driver_id: selectedDriver.id,
       soc_start: socStart,
       day_type: dayType,
@@ -181,6 +204,7 @@ export default function RouteIntelligencePage() {
     const result = await api.routes.reroute({
       vehicle_id: selectedVehicle.id,
       driver_id: selectedDriver.id,
+      destination: {lat: destination.lat, lng: destination.lng},
       incident_route_id: routes[0].route_id,
       incident_type: "traffic_jam",
       current_soc: socStart,
@@ -202,6 +226,13 @@ export default function RouteIntelligencePage() {
       </div>
 
       {shownError && <Card className="border-accent-red/30 bg-accent-red/5"><p className="text-sm text-accent-red">{shownError}</p></Card>}
+      <Card>
+        <p role="status" className="text-sm text-text-dim">{journey.error || (journey.status ? `Journey preview: ${journey.status.state}. ${journey.status.reason || ''}` : 'Prepare the selected destination from the vehicle’s latest GPS capture before scoring. Preparation readiness does not authorize driving.')}</p>
+        <div className="mt-3 flex flex-wrap gap-3">
+          <Button disabled={!operational || !selectedVehicleId || !selectedDriverId || journey.preparing} onClick={() => void journey.prepare({vehicle_id: selectedVehicleId, driver_id: selectedDriverId, waypoints: [{lat: destination.lat, lng: destination.lng}], preview: true, trip_id: null})}>Prepare selected journey</Button>
+          {journey.status && <Button onClick={() => void journey.cancel()}>Cancel journey</Button>}
+        </div>
+      </Card>
       <SupervisorPanel status={publication.supervision?.mode === 'fault' ? publication.supervision : supervision} />
 
       {routeStatus === "charge_required" && nudge?.destination_charge_plan && (
@@ -277,7 +308,7 @@ export default function RouteIntelligencePage() {
             ["Vehicle", selectedVehicle?.vehicle_code || "No vehicle selected"],
             ["Origin", origin.label],
             ["Destination", destination.label],
-            ["Route basis", "ETA + SOC + energy + traffic"],
+            ["Route basis", "Current engineering road evidence; traffic and closures unknown"],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border border-bg-border bg-bg-primary/40 p-3">
               <p className="text-[10px] uppercase tracking-wider text-text-dim">{label}</p>

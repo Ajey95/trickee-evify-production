@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=22.13.0"
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "dev": "next dev",
@@ -12,7 +12,7 @@
     "lint": "eslint .",
     "test:backend-contract": "node tests/backend-contract.mjs",
     "test:contracts": "node --test tests/backend-config.test.mjs tests/frontend-brand-map-contract.test.mjs tests/google-button-controller.test.mjs tests/gps-pilot-contract.test.mjs",
-    "test": "node --test tests/journey-motion.test.mjs tests/journey-navigation.test.mjs tests/theme-system.test.mjs tests/logo-motion.test.mjs tests/api-client.test.mjs tests/intro-sequence.test.mjs tests/operational-inputs.test.mjs tests/voice-intelligence.test.mjs tests/audio-lifecycle.test.mjs tests/google-identity.test.mjs tests/chat-lifecycle.test.mjs tests/decision-run-cache.test.mjs tests/finance-charging.test.mjs tests/predictive-kpis.test.mjs tests/finance-time.test.mjs tests/product.test.mjs tests/auth-generation.test.mjs tests/auth-command-retention.test.mjs tests/live-map-hook.test.mjs tests/observation-display.test.mjs tests/supervisor-state.test.mjs tests/operational-invalidation.test.mjs tests/supervisor-hook.test.mjs tests/route-presenter.test.mjs tests/operational-route-page.test.mjs tests/operational-consumers.test.mjs tests/map-withdrawal.test.mjs",
+    "test": "node --test tests/journey-motion.test.mjs tests/journey-navigation.test.mjs tests/theme-system.test.mjs tests/logo-motion.test.mjs tests/api-client.test.mjs tests/intro-sequence.test.mjs tests/operational-inputs.test.mjs tests/voice-intelligence.test.mjs tests/audio-lifecycle.test.mjs tests/google-identity.test.mjs tests/chat-lifecycle.test.mjs tests/decision-run-cache.test.mjs tests/finance-charging.test.mjs tests/predictive-kpis.test.mjs tests/finance-time.test.mjs tests/product.test.mjs tests/auth-generation.test.mjs tests/auth-command-retention.test.mjs tests/live-map-hook.test.mjs tests/observation-display.test.mjs tests/supervisor-state.test.mjs tests/operational-invalidation.test.mjs tests/journey-client.test.mjs tests/journey-lifecycle.test.mjs tests/supervisor-hook.test.mjs tests/route-presenter.test.mjs tests/operational-route-page.test.mjs tests/operational-consumers.test.mjs tests/map-withdrawal.test.mjs",
     "test:public-pages": "node --test tests/public-pages.test.mjs"
   },
   "dependencies": {

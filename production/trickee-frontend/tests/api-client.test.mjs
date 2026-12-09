@@ -11,6 +11,8 @@ function client(handler, initial = { refresh_token: 'refresh-old' }) {
   let authVersion = 0;
   const storage = {
     readAccessToken: () => session?.access_token,
+    readCachedProfile: () => null,
+    isReadOnlyAccount: () => false,
     readRefreshToken: () => session?.refresh_token,
     readAuthSessionVersion: () => authVersion,
     writeAuthSession: (value) => { session = value; authVersion++; },
@@ -32,6 +34,26 @@ function client(handler, initial = { refresh_token: 'refresh-old' }) {
   return { ...exports, session: () => session, replaceSession: value => { session = value; authVersion++; } };
 }
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status });
+
+test('journey lifecycle is uncached and reroute retains the selected actor, vehicle and destination', async () => {
+  const requests = [];
+  const c = client(async (url, options) => {
+    requests.push({url, options});
+    return response({success: true, data: {generation: 'generation-a', state: 'pending', decision_authorized: false}});
+  }, {access_token: 'ordinary-bearer'});
+  assert.equal(typeof c.api.routes.prepareJourney, 'function');
+  await c.api.routes.prepareJourney({vehicle_id: 'vehicle-a', driver_id: 'driver-a', waypoints: [{lat: 21, lng: 72}], preview: true, trip_id: null});
+  await c.api.routes.journeyStatus('generation-a');
+  await c.api.routes.cancelJourney('generation-a');
+  assert.deepEqual(requests.map(r => r.options.method || 'GET'), ['POST', 'GET', 'DELETE']);
+  for (const request of requests) assert.equal(request.options.cache, 'no-store');
+  await c.api.routes.reroute({vehicle_id: 'vehicle-a', driver_id: 'driver-a', incident_route_id: 'A', incident_type: 'traffic_jam', current_soc: 40,
+    day_type: 'weekday', slot: 'morning', destination: {lat: 21, lng: 72}});
+  const payload = JSON.parse(requests.at(-1).options.body);
+  assert.equal(payload.vehicle_id, 'vehicle-a');
+  assert.equal(payload.driver_id, 'driver-a');
+  assert.deepEqual(payload.destination, {lat: 21, lng: 72});
+});
 
 test('concurrent expired sessions rotate once and authenticate both reads', async () => {
   let refreshes = 0;

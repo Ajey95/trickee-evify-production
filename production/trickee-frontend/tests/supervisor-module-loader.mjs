@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-export function supervisorModuleLoader(globals = {}) {
+export function supervisorModuleLoader(globals = {}, external = {}) {
   const modules = new Map();
   function load(file) {
     if (modules.has(file.href)) return modules.get(file.href);
@@ -15,6 +15,7 @@ export function supervisorModuleLoader(globals = {}) {
     vm.runInNewContext(source, {
       console, Number, Math, Date, performance, setTimeout, clearTimeout, ...globals, exports,
       require: specifier => {
+        if (external[specifier]) return external[specifier];
         if (specifier === '@trickee/driver-product/supervisor-core')
           return load(new URL('../product/supervisor-core.ts', import.meta.url));
         if (specifier.startsWith('.'))

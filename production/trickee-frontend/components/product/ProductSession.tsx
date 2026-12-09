@@ -241,7 +241,10 @@ function Session({
         if (ownEpoch !== requestEpoch.current || !operations.current.current()) throw new Error('Retired private read');
         if (read) {
           const pin = scopePin(path, value);
-          if (read.permitted && read.pin !== pin) { operations.current.invalidate(); throw new Error('Retired private read'); }
+          // A live owner can change their own consent. Reauthorization still
+          // compares the old pin before revealing any retained draft.
+          const liveOwnerConsent = !held.current && /^\/mobile\/(finance\/planning|programmes)\/sharing(?:\?|$)/.test(path);
+          if (read.permitted && read.pin !== pin && !liveOwnerConsent) { operations.current.invalidate(); throw new Error('Retired private read'); }
           const wasPermitted = read.permitted;
           read.permitted = true; read.pin = pin;
           if (!held.current) read.readAt = Date.now();
@@ -256,9 +259,15 @@ function Session({
         if (ownEpoch !== requestEpoch.current || !operations.current.current()) {
           const cancellation = new Error('Private request generation retired'); cancellation.name = 'AbortError'; throw cancellation;
         }
-        if (read && error instanceof ProductError &&
-            ([401, 403].includes(error.status) || (error.status === 404 && read.permitted)))
-          operations.current.invalidate();
+        if (read && error instanceof ProductError) {
+          // A revoked lookup handle retires that projection; it does not
+          // revoke the partner account or its ability to open another handle.
+          const missingSharedHandle = !held.current && error.status === 404 &&
+            /^\/finance\/(planning|programmes)\/[^/?]+\/(forecast|summary)(?:\?|$)/.test(path);
+          if (missingSharedHandle) { read.permitted = false; read.pin = null; }
+          else if ([401, 403].includes(error.status) || (error.status === 404 && read.permitted))
+            operations.current.invalidate();
+        }
         throw error;
       } finally {
         requests.current.delete(controller);

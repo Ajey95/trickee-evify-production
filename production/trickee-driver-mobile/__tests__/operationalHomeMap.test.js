@@ -12,6 +12,7 @@ jest.mock('../src/context/AuthContext', () => ({
 }));
 jest.mock('../src/services/api', () => ({api: {recommendChargers: jest.fn()}}));
 jest.mock('@react-navigation/native', () => ({
+  useIsFocused: () => true,
   useNavigation: () => ({navigate: jest.fn()}),
 }));
 jest.mock('react-native-vector-icons/MaterialCommunityIcons', () => 'Icon');
