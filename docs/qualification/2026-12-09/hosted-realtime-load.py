@@ -259,7 +259,7 @@ class Load:
         await asyncio.gather(*(self.connect({'index':100+i}) for i in range(5)))
         assert len(self.connections)==len(self.cars)+5,'subscription_count_incomplete'
         self.subscription_counts['nominal']=sum(i<100 and s.state.name=='OPEN' for i,s in self.connections.items())
-        await self.phase_run('nominal',120 if self.vehicle_count==100 else 20)
+        await self.phase_run('nominal',300 if self.vehicle_count==100 else 20)
         await self.phase_run('reconnect',30 if self.vehicle_count==100 else 10,reconnect=True)
         if self.vehicle_count!=100: return
         self.phase='fault-withdrawal'; await self.state(self.phase)
@@ -296,7 +296,7 @@ class Load:
         positives={phase:{profile:sum(r.get('authorized',False) for r in self.samples if r['phase']==phase and r.get('profile')==profile and r['operation']=='decision') for profile in self.traces} for phase in ['nominal','reconnect']}
         faults=percentile([e['capture_to_client_ms'] for e in self.events if e['kind']=='fault'])
         gates += [len(self.native_ready)==100,len(self.fault_notified)==10,bool(faults['samples'] and faults['p95_ms']<=1000),all(n>=3 for rows in positives.values() for n in rows.values()),10 in self.cancelled,all(self.subscription_counts.get(p)==100 for p in ['nominal','reconnect'])]
-        return {'run':self.run,'profile':self.profile,'vehicle_count':self.vehicle_count,'qualification_target':100,'capacity_profile':os.environ.get('QA_TARGET_PROFILE','singapore_authority_4cpu_db8'),'reconnect_burst_span_s':.99,'stream_offsets_after_capture_s':{'inference':.081,'status':.823,'decision':1.237},'inference_waits_for_corresponding_telemetry_ack_max_s':1,'continuous_capture_across_phase_transitions':True,'native_preparation':self.preparations,'synthetic_only':True,'phase_windows':self.phase_windows,'client_region':os.environ.get('QA_CLIENT_REGION'),'api':self.base,'phases':groups,
+        return {'run':self.run,'profile':self.profile,'vehicle_count':self.vehicle_count,'qualification_target':100,'required_nominal_seconds':300,'capacity_profile':os.environ.get('QA_TARGET_PROFILE','singapore_authority_4cpu_db8'),'reconnect_burst_span_s':.99,'stream_offsets_after_capture_s':{'inference':.081,'status':.823,'decision':1.237},'inference_waits_for_corresponding_telemetry_ack_max_s':1,'continuous_capture_across_phase_transitions':True,'native_preparation':self.preparations,'synthetic_only':True,'phase_windows':self.phase_windows,'client_region':os.environ.get('QA_CLIENT_REGION'),'api':self.base,'phases':groups,
                 'positive_coverage':positives,'fault_notifications':faults,'fault_vehicles_notified':sorted(self.fault_notified),'cancelled_control':sorted(self.cancelled),
                 'open_driver_subscriptions':self.subscription_counts,'fleet_subscriptions':5,'normal_ticket_renewals':sum(self.ticket_renewals.values()),
                 'capture_to_driver':events,'missing_accepted_updates':missing,'native_ready':getattr(self,'native_ready',[]),
@@ -320,5 +320,6 @@ class Load:
             self.bucket.blob('reports/'+self.run+'/samples.jsonl').upload_from_string('\n'.join(json.dumps(r) for r in self.samples),content_type='application/x-ndjson')
             self.bucket.blob('reports/'+self.run+'/events.jsonl').upload_from_string('\n'.join(json.dumps(e) for e in self.events),content_type='application/x-ndjson')
             await self.state('complete',passed=report['passed'],report='reports/'+self.run+'/report.json')
+            return report['passed']
 
-if __name__=='__main__': asyncio.run(Load().run_all())
+if __name__=='__main__': raise SystemExit(0 if asyncio.run(Load().run_all()) else 1)

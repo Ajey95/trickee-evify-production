@@ -31,7 +31,8 @@ def test_production_shared_state_rejects_unverified_tls_without_echoing_credenti
     url="rediss://:PRIVATE_TEST_VALUE@127.0.0.1:6378/0?ssl_cert_reqs=none"
     with pytest.raises(ValueError) as failure:
         Settings(_env_file=None, serving_worker_count=2, redis_url=url, environment="production",
-                 database_url="postgresql://localhost/test", secret_key="independent-test-settings")
+                 live_state_redis_enabled=True, database_url="postgresql://localhost/test",
+                 secret_key="independent-test-settings")
     assert "hostname verification" in str(failure.value)
     assert "PRIVATE_TEST_VALUE" not in str(failure.value)
 
@@ -65,11 +66,12 @@ def test_real_redis_atomic_rolling_budget_and_expiry():
     url = isolated_redis_url()
     async def exercise():
         from redis.asyncio import Redis
-        from app.services.redis_clients import close_async_clients
+        from app.services.redis_clients import close_async_clients, warm_async_pool
         from uuid import uuid4
         key = "voice-qualification:" + uuid4().hex
         client = Redis.from_url(url)
         try:
+            await warm_async_pool(url, 8)
             counts = await asyncio.gather(*(rate_limit._redis_increment(key, 1, url, 5) for _ in range(25)))
             assert sorted(counts) == [1, 2, 3, 4, 5] + [6] * 20
             # A busy caller cannot keep a fixed counter alive indefinitely.

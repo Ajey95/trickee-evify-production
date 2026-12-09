@@ -18,6 +18,12 @@ jobs:
   backend:
     name: Backend tests and migration sanity
     runs-on: ubuntu-latest
+    services:
+      shared-state-redis:
+        image: redis:7-alpine
+        ports:
+          - 56389:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 2s --health-retries 10
     defaults:
       run:
         working-directory: production/backend
@@ -30,6 +36,7 @@ jobs:
       LEGACY_AUTH_ENABLED: "false"
       LIVE_STATE_REDIS_ENABLED: "false"
       EXTERNAL_CONTEXT_REDIS_CACHE_ENABLED: "false"
+      VOICE_TEST_REDIS_URL: redis://127.0.0.1:56389/0
     steps:
       - name: Checkout
         uses: actions/checkout@v4

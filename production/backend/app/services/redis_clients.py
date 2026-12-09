@@ -17,9 +17,25 @@ def async_client(url):
     if key not in _async_clients:
         _async_clients[key] = Redis.from_url(
             url, decode_responses=True, max_connections=32,
-            socket_connect_timeout=.05, socket_timeout=.05, retry_on_timeout=False,
+            socket_connect_timeout=1, socket_timeout=.05, retry_on_timeout=False,
         )
     return _async_clients[key]
+
+
+async def warm_async_pool(url, connections):
+    """Complete TLS handshakes before admitting latency-bounded requests."""
+    client = async_client(url)
+    pool = client.connection_pool
+    borrowed = []
+    try:
+        for _ in range(min(32, connections)):
+            connection = await pool.get_connection("PING")
+            borrowed.append(connection)
+            await connection.send_command("PING")
+            await connection.read_response()
+    finally:
+        for connection in borrowed:
+            await pool.release(connection)
 
 
 @lru_cache(maxsize=2)
