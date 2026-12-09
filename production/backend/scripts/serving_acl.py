@@ -20,8 +20,10 @@ def install(c, login, schema_name, tables, allowed):
             run(f"REVOKE ALL ON FUNCTION {full}({signature}) FROM {identifier(other)}")
         run(f"GRANT EXECUTE ON FUNCTION {full}({signature}) TO {role}")
     function("serving_actor", "", "", "jsonb", f"SELECT to_jsonb(u) FROM {s}.users u WHERE u.id=nullif(current_setting('serving.actor',true),'') AND u.is_active AND u.deleted_at IS NULL AND coalesce(current_setting('serving.intent',true),'')<>''")
+    from scripts.road_acl import schema_predicate, COLUMN_SPEC
+    road_shape = schema_predicate(schema_name) if head=="0027_road_authority" else "true"
     function("serving_runtime_state", "", "", "jsonb", f"""SELECT jsonb_build_object('database',current_database(),'schema','{schema_name}','login',session_user,
-      'head',(SELECT version_num FROM {s}.alembic_version),'acl_head','{head}','bridge_faults_ready',({ready}),'restricted',EXISTS(SELECT FROM pg_roles r WHERE r.rolname=session_user
+      'head',(SELECT version_num FROM {s}.alembic_version),'acl_head','{head}','bridge_faults_ready',({ready}),'restricted',({road_shape}) AND EXISTS(SELECT FROM pg_roles r WHERE r.rolname=session_user
        AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication)
        AND NOT EXISTS(SELECT FROM pg_auth_members WHERE member=r.oid)
        AND NOT has_schema_privilege(r.oid,'{schema_name}','CREATE') AND NOT has_database_privilege(r.oid,current_database(),'CREATE')
@@ -95,6 +97,8 @@ def install(c, login, schema_name, tables, allowed):
       BEGIN
        IF EXISTS(SELECT FROM pg_class x WHERE x.oid=TG_RELID AND pg_has_role(session_user,x.relowner,'USAGE')) THEN RETURN NEW; END IF;
        u:={actor}; newrow:=to_jsonb(NEW); oldrow:=CASE WHEN TG_OP='UPDATE' THEN to_jsonb(OLD) ELSE '{{}}'::jsonb END;
+       IF TG_TABLE_NAME='vehicles' AND ((TG_OP='INSERT' AND newrow->>'routing_profile' IS NOT NULL)
+         OR (TG_OP='UPDATE' AND oldrow->'routing_profile' IS DISTINCT FROM newrow->'routing_profile')) THEN RAISE EXCEPTION 'Release-owned vehicle class'; END IF;
        IF TG_TABLE_NAME='vehicles' AND TG_OP='UPDATE' AND (
           oldrow->'safety_hold_reason' IS DISTINCT FROM newrow->'safety_hold_reason' OR oldrow->'safety_hold_at' IS DISTINCT FROM newrow->'safety_hold_at' OR
           oldrow->'safety_reviewed_at' IS DISTINCT FROM newrow->'safety_reviewed_at' OR oldrow->'safety_revision' IS DISTINCT FROM newrow->'safety_revision') THEN
@@ -147,6 +151,20 @@ def install(c, login, schema_name, tables, allowed):
       AND (vehicle='' OR EXISTS(SELECT FROM {s}.vehicles v WHERE v.id=vehicle AND v.fleet_id=fleet AND v.is_active AND v.deleted_at IS NULL))
       AND (u.role='trickee_admin' OR (u.role='fleet_operator' AND u.fleet_id=fleet) OR (u.role='driver' AND u.driver_id=driver))
     """)
+    function('serving_fault_updates','codes text[]','text[]','jsonb',f"""
+      SELECT coalesce(jsonb_agg(x),'[]'::jsonb) FROM (
+       SELECT 1 version,v.id vehicle_id,t.driver_id,v.fleet_id,v.safety_revision,
+        CASE WHEN v.safety_hold_reason IS NOT NULL THEN 'battery_fault_requires_review' ELSE 'current_status_required' END reason,
+        (SELECT to_char(f.observed_at,'YYYY-MM-DD"T"HH24:MI:SS.US')||'Z' FROM {s}.vehicle_safety_fault_events f WHERE f.vehicle_id=v.id ORDER BY f.latched_at DESC LIMIT 1) source_observed_at,
+        to_char(CASE WHEN v.safety_hold_reason IS NOT NULL THEN v.safety_hold_at ELSE v.safety_reviewed_at END,'YYYY-MM-DD"T"HH24:MI:SS.US')||'Z' accepted_at,
+        jsonb_build_object('accepted_at','server_utc','published_at','server_utc','source_observed_at','reported_bms_unverified','source_uncertainty_ms',NULL) time_provenance,
+        'snapshot_replay' delivery_kind,true invalidate
+       FROM {s}.vehicles v CROSS JOIN LATERAL (SELECT z.driver_id FROM {s}.telemetry z WHERE z.vehicle_id=v.id ORDER BY z.recorded_at DESC,z.id DESC LIMIT 1) t
+       WHERE (codes IS NULL OR cardinality(codes) BETWEEN 1 AND 1000 AND v.vehicle_code=ANY(codes)) AND v.is_active AND v.deleted_at IS NULL AND v.safety_revision>0 AND t.driver_id IS NOT NULL
+       AND EXISTS(SELECT FROM {s}.drivers d WHERE d.id=t.driver_id AND d.fleet_id=v.fleet_id AND d.deleted_at IS NULL)
+       AND (({actor}->>'role')='trickee_admin' OR (({actor}->>'role')='fleet_operator' AND v.fleet_id=({actor}->>'fleet_id')) OR (({actor}->>'role')='driver' AND t.driver_id=({actor}->>'driver_id')))
+       ORDER BY v.id LIMIT 1000) x
+    """ if head in {'0026_programme_statement_clock','0027_road_authority'} else "SELECT '[]'::jsonb")
     if "finance_assets" in tables:
         function("serving_trip_events", "partner text,asset text,trip text", "text,text,text", 'TABLE(id varchar,event_key varchar,event_at timestamp,revision integer,received_at timestamp,"values" jsonb)', f"""
           WITH target AS (SELECT t.started_at,t.ended_at FROM {s}.mobile_trip_sessions t JOIN {s}.finance_assets a ON a.id=asset AND a.partner_id=partner
@@ -166,13 +184,21 @@ def install(c, login, schema_name, tables, allowed):
         """)
     run(f"GRANT USAGE ON SCHEMA {s} TO {role}")
     run(f"GRANT CONNECT ON DATABASE {identifier(c.engine.url.database)} TO {role}")
-    for tab in sorted(allowed):
+    from scripts.road_acl import API_TABLES, install_api
+    if head=="0027_road_authority": install_api(c,login,schema_name)
+    for tab in sorted(allowed-API_TABLES):
         relation = f"{s}.{identifier(tab)}"
         run(f"ALTER TABLE {relation} ENABLE ROW LEVEL SECURITY")
         ops = ["SELECT", "INSERT"] + (["UPDATE"] if tab in MUTABLE else [])
-        run(f"GRANT SELECT,INSERT ON {relation} TO {role}")
+        if tab=="vehicles" and head=="0027_road_authority":
+            fields=','.join(identifier(name) for name in sorted(COLUMN_SPEC[tab]))
+            run(f"GRANT SELECT ({fields}),INSERT ({fields}) ON {relation} TO {role}")
+        else:
+            run(f"GRANT SELECT,INSERT ON {relation} TO {role}")
         if "UPDATE" in ops:
             columns = " (superseded)" if tab == "finance_assessments" else " (revoked_at,rotated_at,replaced_by_session_id)" if tab == "refresh_sessions" else ""
+            if tab=="vehicles" and head=="0027_road_authority":
+                columns=" ("+','.join(identifier(name) for name in sorted(set(COLUMN_SPEC[tab])-{'routing_profile'}))+")"
             run(f"GRANT UPDATE{columns} ON {relation} TO {role}")
         for op in ops:
             pname = identifier("serving_" + op.lower() + "_" + login[:28])

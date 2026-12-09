@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.models import Driver, Telemetry, Vehicle
 from app.services.access import assert_driver_access, assert_vehicle_access
 from app.services.decision_latency import decision_latency
-from app.services.external_context import external_context
+from app.services import road_authority
 from app.services.prediction_supervisor import guard_decision, supervise_vehicle, timestamp, utcnow, recheck_vehicle_safety
 
 
@@ -83,7 +83,7 @@ def withdraw_route(result, state, *, status="guidance_unavailable"):
     return result
 
 
-def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervision=None, _finalize=True):
+def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervision=None, _finalize=True, _road_context=None, _ordered=False):
     started = perf_counter()
     state = supervision if supervision is not None else evidence(db, vehicle, _defer_recheck=True)
     state = guard_decision(state)
@@ -100,24 +100,29 @@ def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervis
             if not (finite(origin.get("lat")) and finite(origin.get("lng"))) or haversine_km(origin["lat"], origin["lng"], server_origin["lat"], server_origin["lng"]) > .1:
                 server_origin = None
         origin = server_origin
-        context = external_context.cached_decision_directions(origin, destination) if origin and destination else None
-        if not context or context.get('source') != 'google_directions' or timestamp(context['expires_at']) <= utcnow():
+        context = _road_context if _ordered else (road_authority.decision_context(db, vehicle, destination) if destination else None)
+        if not context or context.get('source') != 'osm_geofabrik_valhalla' or timestamp(context['expires_at']) <= utcnow():
             result.update(route_status='context_unavailable')
             result['nudge']['message'] = 'Route details need refreshing before a recommendation is available.'
         else:
-            state = {**state, 'expires_at': min(timestamp(state['expires_at']), timestamp(context['expires_at'])).isoformat()+'Z'}
+            state = {**state, 'expires_at': min(timestamp(state['expires_at']), timestamp(context['expires_at'])).isoformat()+'Z',
+                     'road_reference': {'generation':context['generation'],'revision':context['revision']}}
+            road_authority.register_delivery(db,state)
             distance = context.get('distance_km')
             from app.services.prediction_supervisor import finite
             valid = finite(distance) and distance > 0 and not context.get('incident_closure')
-            feasible = bool(valid and distance*1.15 <= state['range_lower_km'])
-            route = {'route': 'A', 'name': 'Verified road route', 'distance_km': distance,
-                     'personalized_eta_min': context.get('duration_traffic_min'), 'is_feasible': feasible,
+            feasible = bool(valid and distance*(1.30 if _ordered else 1.15) <= state['range_lower_km'])
+            route = {'route': 'A', 'name': 'Engineering road distance', 'distance_km': distance,
+                     'personalized_eta_min': None, 'eta_provenance': 'unavailable', 'road_evidence': context, 'is_feasible': feasible,
                      'feasibility_reason': None if feasible else 'Insufficient verified range or route evidence.',
                      'source': context['source']}
             result.update(ranked_routes=[route], best_informational_route=route,
                           recommended_route=route if feasible else None, all_routes_infeasible=not feasible,
                           decision_authorized=feasible, route_status='route_available' if feasible else 'review_required',
                           route_source=context['source'], supervision=state)
+            if _ordered:
+                result['legs']=context.get('legs',[])
+                result['total_distance_km']=distance
             result['nudge']['message'] = 'Route is within the current planning reserve.' if feasible else 'Review range and charging before this journey.'
     final_state = recheck_vehicle_safety(db, result['supervision']) if _finalize else result['supervision']
     elapsed_ms = (perf_counter()-started)*1000
@@ -129,33 +134,12 @@ def guarded_route_scores(db, vehicle, *, origin=None, destination=None, supervis
 
 
 def guarded_itinerary(db, vehicle, *, pickup, destination=None, supervision=None, _finalize=True):
-    result = guarded_route_scores(db, vehicle, destination=pickup, supervision=supervision, _finalize=False)
-    if not destination:
-        state = recheck_vehicle_safety(db, result["supervision"]) if _finalize else result["supervision"]
-        return withdraw_route(result, state, status="delivery_leg_required")
-    if not result["decision_authorized"]:
-        if _finalize:
-            result["supervision"] = recheck_vehicle_safety(db, result["supervision"])
-            if not result["supervision"]["can_authorize"]:
-                result = withdraw_route(result, result["supervision"])
-        return result
-    context = external_context.cached_decision_directions(pickup, destination)
-    from app.services.prediction_supervisor import finite
-    state = result["supervision"]
-    valid = (context and context.get("source") == "google_directions" and finite(context.get("distance_km"))
-             and context["distance_km"] > 0 and not context.get("incident_closure")
-             and timestamp(context["expires_at"]) > utcnow())
-    if valid:
-        state = {**state, "expires_at": min(timestamp(state["expires_at"]), timestamp(context["expires_at"])).isoformat()+"Z"}
-        total = result["recommended_route"]["distance_km"] + context["distance_km"]
-        valid = total*1.3 <= state["range_lower_km"]
-        result["legs"] = [result["recommended_route"], context]
-        result["total_distance_km"] = total
-    state = recheck_vehicle_safety(db, guard_decision(state)) if _finalize else guard_decision(state)
-    result["supervision"] = state
-    if not valid or not state["can_authorize"]:
-        result = withdraw_route(result, state, status="itinerary_unavailable")
-    return result
+    # One ordered generation contains both directed legs. A second unrelated
+    # cache entry cannot authorize a pickup or silently skip to its destination.
+    context = road_authority.decision_context(db, vehicle, destination, pickup=pickup) if destination else None
+    # Pass the typed context explicitly rather than changing global state.
+    return guarded_route_scores(db, vehicle, destination=destination, supervision=supervision,
+                                _finalize=_finalize, _road_context=context, _ordered=True)
 
 
 def guarded_charging_decision(db, vehicle, *, origin=None, destination=None, pickup=None, supervision=None, _finalize=True):

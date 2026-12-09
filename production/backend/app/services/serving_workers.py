@@ -26,7 +26,7 @@ def worker_session(kind, target=""):
             raise ValueError("Worker runtime identity is unavailable")
         state = db.scalar(text("SELECT serving_worker_state()"))
         expected = {key: os.environ.get("WORKER_EXPECTED_"+key.upper()) for key in ("database", "schema", "login")}
-        if not all(expected.values()) or any(state.get(k) != v for k, v in expected.items()) or state.get("head") not in {"0018_finance_charging_costs", "0026_programme_statement_clock"} or not db.scalar(text("SELECT current_user=session_user")):
+        if not all(expected.values()) or any(state.get(k) != v for k, v in expected.items()) or state.get("head") not in {"0018_finance_charging_costs", "0026_programme_statement_clock", "0027_road_authority"} or not db.scalar(text("SELECT current_user=session_user")):
             raise ValueError("Worker database/schema/login manifest does not match")
         yield db
 

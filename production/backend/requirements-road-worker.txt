@@ -1,0 +1,8 @@
+# Separate native worker, not the Torch API serving dependency set.
+-c constraints-runtime.txt
+fastapi==0.165.2
+sqlalchemy==2.0.29
+psycopg2-binary==2.9.13
+pydantic-settings==2.2.1
+httpx==0.27.0
+python-dotenv==1.2.4

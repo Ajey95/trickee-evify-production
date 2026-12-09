@@ -11,7 +11,6 @@ from app.main import app
 from app.models import ChargingDecisionRecord, Driver, NotificationPersonalizationLog, NudgeEvent, OrderAssignmentDecision, Prediction
 from app.services.auth import get_current_user
 from app.services.evify_adapter import normalize_evify_payload
-from app.services.external_context import external_context
 from app.services.prediction_supervisor import supervise_vehicle, utcnow
 from test_prediction_supervisor import seed_window
 
@@ -37,12 +36,19 @@ def decision_client(db_session, verified_window, monkeypatch):
 
     app.dependency_overrides[get_current_user] = lambda: user
     app.dependency_overrides[get_db] = session
-    monkeypatch.setattr(external_context, "cached_decision_directions", lambda *args: {
-        "source": "google_directions", "distance_km": 1,
+    from app.services import road_authority
+    monkeypatch.setattr(road_authority, "decision_context", lambda *args, **kwargs: {
+        "source": "osm_geofabrik_valhalla", "distance_km": 2,
+        "generation": "delivery-audit-fixture", "revision": 1,
+        "legs": [{"distance_km": 1}, {"distance_km": 1}],
         "expires_at": (utcnow() + timedelta(seconds=10)).isoformat(),
     })
+    monkeypatch.setattr(road_authority, "verify_delivery", lambda *args: True)
     try:
-        yield TestClient(app), vehicle, driver
+        # Exercise the serving lifecycle: readiness prepares the route/dependency
+        # metadata and stable heap before any deadline-guarded request arrives.
+        with TestClient(app) as client:
+            yield client, vehicle, driver
     finally:
         app.dependency_overrides.clear()
 

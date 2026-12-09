@@ -556,6 +556,46 @@
   {
     "decision": false,
     "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/routes/position",
+    "regex": "^/api/v1/routes/position$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/routes/journeys",
+    "regex": "^/api/v1/routes/journeys$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/routes/journeys/{generation}",
+    "regex": "^/api/v1/routes/journeys/(?P<generation>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": true,
+    "methods": [
+      "DELETE",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/routes/journeys/{generation}",
+    "regex": "^/api/v1/routes/journeys/(?P<generation>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
       "GET",
       "OPTIONS"
     ],

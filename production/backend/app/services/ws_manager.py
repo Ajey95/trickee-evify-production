@@ -189,6 +189,41 @@ class ConnectionManager:
             return
         loop.create_task(self.publish_vehicle_point(point, redis_url))
 
+    async def broadcast_operational_invalidation(self,event):
+        from app.services.operational_invalidation import wire
+        async with self._lock:
+            targets=[(ws,scope) for ws,scope in self._connections.items() if self._can_receive(scope,event)]
+        if not targets: return
+        try: current=await anyio.to_thread.run_sync(self._current_point_scopes,targets,event)
+        except Exception:
+            logger.warning('Operational invalidation scope unavailable');return
+        async def send(ws,scope):
+            if current.get(scope.user_id)!=(scope.role,scope.fleet_id,scope.driver_id): return
+            try: await asyncio.wait_for(ws.send_json({'type':'operational_invalidation','data':wire(event)}),timeout=1)
+            except Exception: await self.disconnect(ws)
+        await asyncio.gather(*(send(ws,scope) for ws,scope in targets))
+
+    async def publish_operational_invalidation(self,event,redis_url=None):
+        await self.broadcast_operational_invalidation(event)
+        if not redis_url: return
+        try:
+            from redis.asyncio import Redis
+            client=Redis.from_url(redis_url,decode_responses=True,socket_connect_timeout=.05,socket_timeout=.05)
+            try: await client.publish(REDIS_CHANNEL,json.dumps({'instance_id':self._instance_id,'invalidation':event},default=str))
+            finally: await client.aclose()
+        except Exception: logger.warning('Operational invalidation transport unavailable')
+
+    def schedule_operational_invalidation(self,event,redis_url=None):
+        if not self.active_count and not redis_url: return
+        try: loop=asyncio.get_running_loop()
+        except RuntimeError:
+            def enqueue():
+                asyncio.get_running_loop().create_task(self.publish_operational_invalidation(event,redis_url))
+            try: anyio.from_thread.run_sync(enqueue)
+            except RuntimeError: logger.warning('Operational invalidation awaits durable replay')
+            return
+        loop.create_task(self.publish_operational_invalidation(event,redis_url))
+
     async def start_redis_listener(self, redis_url: str | None) -> None:
         if not redis_url or self._redis_listener_task:
             return
@@ -213,6 +248,9 @@ class ConnectionManager:
                     point = payload.get("point")
                     if isinstance(point, dict):
                         await self.broadcast_vehicle_point(point)
+                    invalidation=payload.get('invalidation')
+                    if isinstance(invalidation,dict):
+                        await self.broadcast_operational_invalidation(invalidation)
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

@@ -124,4 +124,6 @@ def clear_safety_hold(vehicle_id: str, payload: SafetyHoldReviewRequest,
                          event_metadata={"vehicle_id": vehicle.id, "previous_reason": previous,
                                          "inspection_confirmed": True, "review_note": payload.review_note}))
     db.commit()
+    from app.services.operational_invalidation import publish_after_commit
+    publish_after_commit(db,codes=[vehicle.vehicle_code])
     return ok({"vehicle_id": vehicle.id, "safety_hold_active": False, "prediction_status": "fresh_prediction_required"})

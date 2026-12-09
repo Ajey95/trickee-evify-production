@@ -12,11 +12,11 @@ def test_one_locked_forward_migration_keeps_populated_finance(serving):
         lock.execute(text("SELECT pg_advisory_lock(hashtextextended(:key,0))"), {"key": "voice-forward:"+owner.url.database+":"+schema})
         try:
             with pytest.raises(ValueError, match="already active"):
-                upgrade_locked(owner.url, owner.url.database, schema, "0018_finance_charging_costs", "0026_programme_statement_clock")
+                upgrade_locked(owner.url, owner.url.database, schema, "0018_finance_charging_costs", "0027_road_authority")
         finally:
             lock.execute(text("SELECT pg_advisory_unlock(hashtextextended(:key,0))"), {"key": "voice-forward:"+owner.url.database+":"+schema})
-    result = upgrade_locked(owner.url, owner.url.database, schema, "0018_finance_charging_costs", "0026_programme_statement_clock")
-    assert result["head"] == "0026_programme_statement_clock"
+    result = upgrade_locked(owner.url, owner.url.database, schema, "0018_finance_charging_costs", "0027_road_authority")
+    assert result["head"] == "0027_road_authority"
     assert result["finance_counts"]["finance_charging_costs"] == 2
     assert result["finance_counts"]["finance_expenses"] == 2
     with owner.connect() as c:

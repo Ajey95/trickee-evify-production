@@ -22,7 +22,7 @@ def install(c, login, schema):
        claimed text; known boolean:=false; fault boolean; heat double precision; hot_limit double precision;
        lookback double precision; skew double precision; samples bigint; eligible bigint; matching boolean;
       BEGIN
-       IF (SELECT version_num FROM {s}.alembic_version)<>'0026_programme_statement_clock' THEN RETURN false; END IF;
+       IF (SELECT version_num FROM {s}.alembic_version) NOT IN ('0026_programme_statement_clock','0027_road_authority') THEN RETURN false; END IF;
        SELECT e.metadata INTO m FROM {s}.security_events e WHERE e.id=event AND e.event_type='bridge_vehicle_fault_v1';
        IF m IS NULL OR m->>'version'<>'1' THEN RETURN false; END IF;
        observed:=(m->>'observed_at')::timestamp; frame:=(m->>'frame_at')::timestamp;
@@ -96,7 +96,7 @@ def install(c, login, schema):
         OR hot_limit IS NULL OR hot_limit NOT BETWEEN 40 AND 80 OR lookback IS NULL OR lookback<=0 OR lookback>600
         OR skew IS NULL OR skew NOT BETWEEN 0 AND 10 OR (heat IS NOT NULL AND (heat<hot_limit OR heat>150 OR heat='NaN'::double precision)) THEN RETURN false; END IF;
        SELECT version_num INTO head FROM {s}.alembic_version;
-       IF head NOT IN ('0018_finance_charging_costs','0026_programme_statement_clock') THEN RETURN false; END IF;
+       IF head NOT IN ('0018_finance_charging_costs','0026_programme_statement_clock','0027_road_authority') THEN RETURN false; END IF;
        IF head='0018_finance_charging_costs' THEN
         -- Old head has no event-claim table: lock its vehicle before append.
         SELECT * INTO v FROM {s}.vehicles WHERE vehicle_code=code AND deleted_at IS NULL FOR SHARE;
@@ -111,7 +111,7 @@ def install(c, login, schema):
         VALUES(event_id,u->>'id','bridge_vehicle_fault_v1',jsonb_build_object('version',1,'vehicle_id',v.id,'vehicle_code',v.vehicle_code,'observation_key',key,
          'observed_at',observed,'frame_at',frame,'reason',reason,'fault_active',fault,'hot_temperature_c',heat,
          'hot_limit',hot_limit,'lookback',lookback,'skew',skew),timezone('UTC',clock_timestamp())) ON CONFLICT DO NOTHING;
-        IF head='0026_programme_statement_clock' AND NOT {s}.serving_bridge_apply_fault(event_id) THEN
+        IF head IN ('0026_programme_statement_clock','0027_road_authority') AND NOT {s}.serving_bridge_apply_fault(event_id) THEN
          -- Roll back this call's tentative audit/claim on scope loss, without
          -- changing the caller transaction or an earlier legitimate record.
          RAISE EXCEPTION USING ERRCODE='P0F01',MESSAGE='fault scope changed';

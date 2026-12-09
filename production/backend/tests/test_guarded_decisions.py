@@ -51,9 +51,10 @@ def test_cold_context_returns_without_provider_or_fake_route(db_session, monkeyp
 
 def test_verified_route_uses_server_range_and_conservative_limit(db_session, monkeypatch):
     _, vehicle, *_ = seed_window(db_session)
-    context = {'source': 'google_directions', 'distance_km': 2, 'duration_traffic_min': 5,
+    context = {'source': 'osm_geofabrik_valhalla', 'distance_km': 2, 'generation':'guard-fixture','revision':1, 'duration_traffic_min': 5,
                'expires_at': (datetime.utcnow()+timedelta(seconds=20)).isoformat()}
-    monkeypatch.setattr(external_context, 'cached_decision_directions', lambda *args: context)
+    monkeypatch.setattr(decisions.road_authority, 'decision_context', lambda *args, **kwargs: context)
+    monkeypatch.setattr(decisions.road_authority, 'verify_delivery', lambda *args: True)
     result = decisions.guarded_route_scores(db_session, vehicle, origin={'lat': 21.17, 'lng': 72.83},
                                            destination={'lat': 21.19, 'lng': 72.85})
     assert result['decision_authorized'] is True
@@ -270,16 +271,17 @@ def test_live_reply_withdraws_earlier_route_when_fault_arrives(db_session, monke
     from app.services.live_intelligence import live_driver_decision
     _, vehicle, _, _, driver, _ = seed_window(db_session)
     calls = 0
-    def context(*args):
+    def context(*args, **kwargs):
         nonlocal calls
         calls += 1
         if calls == 2:
             with db_session.bind.begin() as connection:
                 connection.execute(text('UPDATE vehicles SET safety_hold_reason=:reason WHERE id=:id'),
                                    {'reason': 'reported_battery_fault', 'id': vehicle.id})
-        return {'source': 'google_directions', 'distance_km': 1,
+        return {'source': 'osm_geofabrik_valhalla', 'distance_km': 1, 'generation':'fault-fixture','revision':1,
                 'expires_at': (datetime.utcnow()+timedelta(seconds=20)).isoformat()}
-    monkeypatch.setattr(external_context, 'cached_decision_directions', context)
+    monkeypatch.setattr(decisions.road_authority, 'decision_context', context)
+    monkeypatch.setattr(decisions.road_authority, 'verify_delivery', lambda *args: True)
     result = live_driver_decision(db_session, driver, destination={'lat': 21.19, 'lng': 72.85})
     assert not result['route_recommendation']['decision_authorized']
     assert result['supervision']['mode'] == 'fault'

@@ -43,6 +43,8 @@ app.include_router(intelligence.router, prefix=settings.api_prefix)
 app.include_router(telemetry.router, prefix=settings.api_prefix)
 app.include_router(predictions.router, prefix=settings.api_prefix)
 app.include_router(routes.router, prefix=settings.api_prefix)
+from app.routers import road
+app.include_router(road.router,prefix=settings.api_prefix)
 app.include_router(alerts.router, prefix=settings.api_prefix)
 app.include_router(admin.router, prefix=settings.api_prefix)
 app.include_router(gps_pilot.router, prefix=settings.api_prefix)
@@ -74,6 +76,12 @@ app.include_router(ws.router)
 async def startup_live_broadcast() -> None:
     from app.services.serving_access import verify_runtime
     verify_runtime()
+    from app.services.road_release import configure_serving
+    configure_serving()
+    # Materialize the pinned FastAPI lazy route/dependency contexts before traffic.
+    app.openapi()
+    from app.services.decision_runtime import prepare_memory
+    prepare_memory()
     await manager.start_redis_listener(settings.redis_url)
     from app.services.auth import start_identity_refresh
     start_identity_refresh(app, settings)

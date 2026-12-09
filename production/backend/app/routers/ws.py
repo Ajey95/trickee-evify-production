@@ -71,7 +71,11 @@ def _live_snapshot(scope: ConnectionScope) -> dict | None:
         user = db.get(User, scope.user_id)
         if not _active_live_user(user) or ConnectionScope.for_user(user, scope.selected_driver_id) != scope:
             return None
-        return live_map_context(db, user, driver_id=scope.selected_driver_id)
+        data=live_map_context(db, user, driver_id=scope.selected_driver_id)
+        from app.services.operational_invalidation import current,wire
+        events=current(db,user=user)
+        data['operational_invalidations']=[wire(e) for e in events if not scope.selected_driver_id or e.get('driver_id')==scope.selected_driver_id]
+        return data
 
 
 @router.websocket("/ws/live-map")

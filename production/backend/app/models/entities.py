@@ -243,6 +243,7 @@ class Vehicle(Base):
     battery_chemistry: Mapped[str] = mapped_column(String(20), nullable=False, default="LFP")
     manufacture_year: Mapped[int] = mapped_column(Integer, nullable=False, default=2024)
     safety_revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    routing_profile: Mapped[str | None] = mapped_column(String(20), nullable=True, deferred=True)
     safety_hold_reason: Mapped[str | None] = mapped_column(String(80), nullable=True)
     safety_hold_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     safety_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

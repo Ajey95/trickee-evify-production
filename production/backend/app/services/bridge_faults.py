@@ -50,5 +50,7 @@ def record_bridge_faults(db, payloads):
             accepted = capture.scalar(text("SELECT serving_bridge_fault(:code,:key,:observed,:frame,:fault,:heat,:hot_limit,:lookback,:skew)"), fact)
             denied = denied or not accepted
         capture.commit()
+        from app.services.operational_invalidation import publish_after_commit
+        publish_after_commit(capture,codes=[fact['code'] for fact in facts])
     if denied:
         raise HTTPException(403, "Fault observation could not be acknowledged")

@@ -85,7 +85,7 @@ intelligence.live_map_context = safe_live_map
 @app.on_event("startup")
 async def verify_bridge():
     from app.services.serving_access import verify_runtime
-    verify_runtime({"0018_finance_charging_costs", "0026_programme_statement_clock"},require_fault_ready=False)
+    verify_runtime({"0018_finance_charging_costs", "0026_programme_statement_clock", "0027_road_authority"},require_fault_ready=False)
     from app.config import get_settings
     from app.services.auth import start_identity_refresh
     start_identity_refresh(app, get_settings())

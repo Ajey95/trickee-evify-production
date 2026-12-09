@@ -38,7 +38,7 @@ def test_populated_0014_stage_nonowner_writes_and_forward_role_reprovision(migra
         with owner.begin() as c:
             _seed_finance_corrections(c)
             c.exec_driver_sql("UPDATE finance_expenses SET owner_key='d'")
-            provision(c,name,expected_database=owner.url.database,expected_schema=schema,expected_head='0026_programme_statement_clock',apply=True)
+            provision(c,name,expected_database=owner.url.database,expected_schema=schema,expected_head='0027_road_authority',apply=True)
             c.exec_driver_sql("INSERT INTO users(id,email,full_name,role,auth_provider,is_active,created_at,updated_at) VALUES('admin','safety@local.invalid','Admin','trickee_admin','google',true,now(),now())")
         with Session(runtime) as db:
             bind_actor(db,'u','GET:/api/v1/mobile/finance/economics')

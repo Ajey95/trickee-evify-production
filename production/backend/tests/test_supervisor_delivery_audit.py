@@ -16,8 +16,8 @@ from app.models import ChargingDecisionRecord, NotificationPersonalizationLog, N
 from app.services.auth import get_current_user
 from app.services.prediction_supervisor import timestamp, utcnow
 from test_prediction_supervisor import seed_window
-from test_supervisor_review_regressions import _order, decision_client, set_verified_soc, verified_window
-from test_voice_pilot_postgres_migration import migration_db
+from test_supervisor_review_regressions import _order, decision_client as decision_client, set_verified_soc, verified_window as verified_window
+from test_voice_pilot_postgres_migration import migration_db as migration_db
 
 
 def test_successful_http_delivery_finalizes_assignment_audit(db_session, decision_client):
@@ -125,7 +125,7 @@ def postgres_safety_db(migration_db, monkeypatch):
     command.upgrade(Config("alembic.ini"), "0020_supervisor_safety_hardening")
     monkeypatch.setattr(get_settings(), "supervisor_model_cadence_seconds", 5)
     with Session(migration_db) as db:
-        _, vehicle, _, _, driver, user = seed_window(db)
+        _, vehicle, _, _, driver, user = seed_window(db, historical_vehicle=True)
         yield migration_db, vehicle.id, driver.id, user.id
 
 
@@ -178,13 +178,16 @@ def test_concurrent_pg_notification_retries_issue_once(postgres_safety_db):
             "severity": "low", "action": "Concurrent synthetic coaching"}
 
     def submit():
-        response = TestClient(app).post("/api/v1/notifications/personalize", json=body)
-        assert response.status_code == 200, response.text
+        response = client.post("/api/v1/notifications/personalize", json=body)
+        assert response.status_code == 200, (response.text, response.headers.get("server-timing"))
         return response.json()["data"]["send"]
 
     try:
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            assert sorted(pool.map(lambda _: submit(), range(2))) == [False, True]
+        # One started ASGI worker serves concurrent requests; creating a new
+        # portal per request measures application construction inside the race.
+        with TestClient(app) as client:
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                assert sorted(pool.map(lambda _: submit(), range(2))) == [False, True]
     finally:
         app.dependency_overrides.clear()
     with Session(engine) as db:

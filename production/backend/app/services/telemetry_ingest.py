@@ -440,4 +440,6 @@ def latch_reported_fault(db, payload, *, user=None, vehicle=None, commit=True):
         )
     if commit and claimed is not None:
         db.commit()
+        from app.services.operational_invalidation import publish_after_commit
+        publish_after_commit(db,codes=[vehicle.vehicle_code])
     return True

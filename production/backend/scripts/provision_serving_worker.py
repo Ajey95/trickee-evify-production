@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, text, inspect
 from scripts.provision_planner import identifier
 from scripts.provision_serving import verify_login, _strict_schema
 
-SUPPORTED_HEADS = {"0018_finance_charging_costs", "0026_programme_statement_clock"}
+SUPPORTED_HEADS = {"0018_finance_charging_costs", "0026_programme_statement_clock", "0027_road_authority"}
 
 
 def _provision_worker(c, login, kind, *, expected_database, expected_schema, expected_head, apply=False):
@@ -34,7 +34,7 @@ def _provision_worker(c, login, kind, *, expected_database, expected_schema, exp
       WHERE d.defaclnamespace IN (0,to_regnamespace(:s)) AND a.grantee<>d.defaclrole)"""), {"s": schema_name}):
         raise ValueError("Worker installation requires reviewed default ACLs")
     if c.scalar(text("""SELECT EXISTS(SELECT FROM pg_proc p WHERE p.pronamespace=to_regnamespace(:s)
-      AND (p.proname LIKE 'planner_%' OR p.proname LIKE 'planning_%' OR p.proname LIKE 'programme_%' OR p.proname IN ('serving_runtime_state',:other))
+      AND (p.proname LIKE 'planner_%' OR p.proname LIKE 'planning_%' OR p.proname LIKE 'programme_%' OR p.proname IN ('serving_runtime_state','road_claim','road_complete',:other))
       AND has_function_privilege(:r,p.oid,'EXECUTE'))"""), {"s": schema_name, "r": login, "other": "serving_"+("earnings" if kind == "charging" else "charging")+"_capability"}):
         raise ValueError("Worker cannot share API/private/other worker authority")
     updates = {"finance_partners": {"is_active"}, "finance_assets": {"enrollment_active"}, "finance_earnings_outbox": {"status", "next_attempt_at", "last_error", "lease_owner", "lease_until", "attempt_count", "resolved_earnings_id"}}

@@ -160,6 +160,9 @@ def recheck_vehicle_safety(db, result, *, now=None):
         reason = "safety_state_changed"
     elif (current.safety_reviewed_at.isoformat() if current.safety_reviewed_at else None) != result.get("safety_reviewed_at"):
         reason = "safety_review_changed"
+    if not reason and result.get('road_reference'):
+        from app.services.road_authority import verify_delivery
+        if not verify_delivery(db,result): reason='road_generation_or_fix_changed'
     if reason:
         return {**result, "mode": "fault" if current and current.safety_hold_reason else "unavailable",
                 "can_authorize": False, "range_lower_km": None,

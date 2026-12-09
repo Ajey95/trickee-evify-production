@@ -157,6 +157,8 @@ def _assert_schema(engine):
     assert TASK_ONE_TABLES.issubset(inspector.get_table_names())
     for name in ("vehicles", "telemetry", "predictions", "finance_expenses", "finance_charging_costs"):
         mapped = set(Base.metadata.tables[name].columns.keys())
+        # This function deliberately rehearses historical0019, before the road column.
+        if name=="vehicles": mapped-= {"routing_profile"}
         actual = {column["name"] for column in inspector.get_columns(name)}
         assert mapped <= actual, (name, mapped - actual)
 

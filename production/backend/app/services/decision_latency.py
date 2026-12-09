@@ -110,7 +110,7 @@ class DecisionLatencyMiddleware:
 
     @staticmethod
     def _guarded(path):
-        return (path.startswith('/api/v1/routes/') or path == '/api/v1/chargers/recommend'
+        return ((path in {'/api/v1/routes/score','/api/v1/routes/reroute','/api/v1/routes/explain'} or path.startswith('/api/v1/routes/journeys/')) or path == '/api/v1/chargers/recommend'
                 or path == '/api/v1/notifications/personalize' or path.endswith('/live-decision') or path.endswith('/charging/decision')
                 or path.endswith('/orders/assign') or (path.startswith('/api/v1/predictions/') and path.endswith('/status')))
 

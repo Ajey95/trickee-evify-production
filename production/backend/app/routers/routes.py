@@ -9,10 +9,8 @@ from app.database import get_db
 from app.models import User
 from app.schemas.api import ok
 from app.services.auth import get_current_user
-from app.services.access import assert_driver_access, assert_vehicle_access
-from app.services.ai import AIToolRegistry, llm_client
+from app.services.access import assert_driver_access
 from app.services.rate_limit import check_rate_limit
-from app.services.route_scorer import route_scores, score_route
 from app.services.guarded_decisions import guarded_route_scores, resolve_vehicle
 
 router = APIRouter(prefix="/routes", tags=["routes"])
@@ -123,6 +121,6 @@ async def explain_route(
         result = guarded_route_scores(db, vehicle, origin=payload.origin.model_dump(), destination=payload.destination.model_dump())
         return ok({**result, "explanation": result["nudge"]["message"], "alternatives": [],
                    "data_used": {"battery_score": result["supervision"]["can_authorize"],
-                                 "traffic_score": result["route_source"] == "google_directions", "charger_context": False}})
+                                 "traffic_score": False, "charger_context": False}})
 
     return await run_decision(compute)

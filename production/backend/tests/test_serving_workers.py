@@ -13,7 +13,7 @@ from test_voice_pilot_postgres_migration import migration_db as migration_db
 
 
 @pytest.mark.parametrize('kind',['charging','earnings'])
-@pytest.mark.parametrize('head',['0018_finance_charging_costs','0026_programme_statement_clock'])
+@pytest.mark.parametrize('head',['0018_finance_charging_costs','0026_programme_statement_clock','0027_road_authority'])
 def test_worker_plan_is_read_only_pinned_and_cli_requires_explicit_apply(serving,kind,head):
     from alembic import command
     from alembic.config import Config
@@ -25,7 +25,7 @@ def test_worker_plan_is_read_only_pinned_and_cli_requires_explicit_apply(serving
     name='preview_'+uuid4().hex
     password=token_urlsafe(32)
     runtime=create_engine(owner.url.set(username=name,password=password))
-    if head.startswith('0026'):command.upgrade(Config('alembic.ini'),'head')
+    if head!='0018_finance_charging_costs':command.upgrade(Config('alembic.ini'),head)
     try:
         with owner.begin() as c:
             c.exec_driver_sql(f"CREATE ROLE {name} LOGIN NOINHERIT PASSWORD '{password}'")
@@ -178,7 +178,7 @@ def test_immediate_api_resolver_keeps_actual_actor_in_fresh_nonowner_session(ser
     with owner.begin() as c:
         c.exec_driver_sql("UPDATE finance_charging_costs SET inputs=inputs::jsonb || '{\"currency\":\"INR\",\"latitude\":null,\"longitude\":null,\"station_place_id\":null,\"station_name\":null}'::jsonb,basis=basis::jsonb || '{\"currency\":\"INR\"}'::jsonb")
         c.exec_driver_sql("UPDATE finance_charging_costs SET status='pending' WHERE id='m'")
-        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0026_programme_statement_clock',apply=True)
+        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0027_road_authority',apply=True)
     monkeypatch.setenv('FINANCE_ENABLED','true')
     monkeypatch.setenv('CHARGING_GOOGLE_SEARCH_ENABLED','false')
     monkeypatch.setattr('app.database.SessionLocal',sessionmaker(bind=runtime))

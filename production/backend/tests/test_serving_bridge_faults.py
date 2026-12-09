@@ -63,9 +63,9 @@ def test_reconcile_then_new_fallback_fault_blocks_fresh_delivery_without_reopeni
     monkeypatch.setattr('app.database.engine',runtime)
     for key,value in [('DATABASE',owner.url.database),('SCHEMA',schema),('LOGIN',login)]:monkeypatch.setenv('SERVING_EXPECTED_'+key,value)
     with pytest.raises(ValueError,match='reconciliation'):verify_runtime()
-    verify_runtime({'0026_programme_statement_clock'},require_fault_ready=False)
+    verify_runtime({'0027_road_authority'},require_fault_ready=False)
     with owner.begin() as c:
-        provision(c,login,expected_database=owner.url.database,expected_schema=schema,expected_head='0026_programme_statement_clock',apply=True)
+        provision(c,login,expected_database=owner.url.database,expected_schema=schema,expected_head='0027_road_authority',apply=True)
         assert c.scalar(text("SELECT serving_runtime_state()->>'bridge_faults_ready'"))=='false'
     with pytest.raises(ValueError,match='reconciliation'):verify_runtime()
     with owner.begin() as c:
@@ -126,7 +126,7 @@ def test_legacy_reviewed_fault_replay_preserves_chronology_but_new_signal_latche
     owner,_,login=serving
     command.upgrade(Config('alembic.ini'),'head')
     with owner.begin() as c:
-        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0026_programme_statement_clock',apply=True)
+        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0027_road_authority',apply=True)
         c.exec_driver_sql("UPDATE telemetry SET temp_max=65,input_quality='{\"bms_fault_active\":false,\"bms_observed_at\":\"2026-12-08T00:00:00Z\"}'::jsonb WHERE id='t'")
         c.exec_driver_sql("UPDATE vehicles SET safety_hold_reason=NULL,safety_hold_at='2026-12-08 00:00:05',safety_reviewed_at='2026-12-08 00:00:20',safety_revision=9 WHERE id='v'")
         if prior=='timestamp_claim':
@@ -155,7 +155,7 @@ def test_untimed_fault_dedup_keeps_only_bounded_provenance_and_preserves_clearan
         assert 'Latitude' not in str(meta) and 'not-retained' not in str(meta)
     command.upgrade(Config('alembic.ini'),'head')
     with owner.begin() as c:
-        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0026_programme_statement_clock',apply=True)
+        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0027_road_authority',apply=True)
         reconcile(c,database=owner.url.database,schema=owner.url.query['options'].split('=',1)[1])
         c.exec_driver_sql("UPDATE vehicles SET safety_hold_reason=NULL,safety_reviewed_at=timezone('UTC',clock_timestamp()),safety_revision=safety_revision+1 WHERE id='v'")
         revision=c.scalar(text("SELECT safety_revision FROM vehicles WHERE id='v'"))
@@ -171,7 +171,7 @@ def test_new_fault_cannot_be_discarded_by_ahead_review_clock(serving):
     owner,_,login=serving
     command.upgrade(Config('alembic.ini'),'head')
     with owner.begin() as c:
-        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0026_programme_statement_clock',apply=True)
+        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0027_road_authority',apply=True)
         c.exec_driver_sql("UPDATE vehicles SET safety_hold_reason=NULL,safety_reviewed_at=timezone('UTC',clock_timestamp())+interval '2 seconds',safety_revision=7 WHERE id='v'")
     record(serving,[{'RegNo':'EV','eventTime':'2026-12-08T03:00:00Z','bms_fault_active':True}])
     with owner.connect() as c:
@@ -233,7 +233,7 @@ def test_capture_refuses_flushed_or_executed_writes_without_altering_caller_tran
         assert c.scalar(text("SELECT count(*) FROM security_events WHERE event_type='bridge_vehicle_fault_v1'"))==0
 
 
-@pytest.mark.parametrize('head',['0018_finance_charging_costs','0026_programme_statement_clock'])
+@pytest.mark.parametrize('head',['0018_finance_charging_costs','0026_programme_statement_clock','0027_road_authority'])
 @pytest.mark.parametrize('change',['activity','role','actor_fleet','vehicle_fleet'])
 def test_fault_scope_is_stable_across_privileged_append_and_latch(serving,head,change):
     """A real LOGIN pauses after authorization; another connection changes scope."""
@@ -241,8 +241,8 @@ def test_fault_scope_is_stable_across_privileged_append_and_latch(serving,head,c
     from app.services.serving_access import bind_actor
     from sqlalchemy.exc import DBAPIError
     owner,runtime,login=serving
-    if head.startswith('0026'):
-        command.upgrade(Config('alembic.ini'),'head')
+    if head!='0018_finance_charging_costs':
+        command.upgrade(Config('alembic.ini'),head)
     with owner.begin() as c:
         provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head=head,apply=True)
         c.exec_driver_sql("INSERT INTO fleets(id,name,city,created_at) VALUES('other-fleet','Other','Fixture',now())")
@@ -317,7 +317,7 @@ def test_private_reconciliation_preserves_old_authorized_fact_after_scope_revoca
     command.upgrade(Config('alembic.ini'),'head')
     schema=owner.url.query['options'].split('=',1)[1]
     with owner.begin() as c:
-        provision(c,login,expected_database=owner.url.database,expected_schema=schema,expected_head='0026_programme_statement_clock',apply=True)
+        provision(c,login,expected_database=owner.url.database,expected_schema=schema,expected_head='0027_road_authority',apply=True)
         assert reconcile(c,database=owner.url.database,schema=schema)=={'processed':1,'remaining':0}
         assert c.scalar(text("SELECT safety_hold_reason FROM vehicles WHERE id='v'"))=='reported_battery_fault'
         assert c.scalar(text("SELECT user_id FROM security_events WHERE event_type='bridge_vehicle_fault_v1'"))=='operator'

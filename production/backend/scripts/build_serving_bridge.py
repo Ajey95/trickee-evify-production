@@ -10,7 +10,7 @@ import zipfile
 CBC = "cbc60e8ab14860e278a1239a4f215e060ecf40d2"
 OVERLAY = (
     "requirements.txt", "constraints-runtime.txt", "Dockerfile", "app/config.py",
-    "app/bridge.py", "app/services/bridge_faults.py", "app/services/fault_observation.py", "app/services/serving_access.py", "app/services/auth.py",
+    "app/bridge.py", "app/services/bridge_faults.py", "app/services/operational_invalidation.py", "app/services/fault_observation.py", "app/services/serving_access.py", "app/services/auth.py",
     "app/routers/auth.py", "app/routers/mobile.py", "app/routers/ws.py",
     "app/services/ws_manager.py", "app/services/live_state.py", "app/services/evify_adapter.py",
     "app/services/serving_workers.py", "app/services/charging_evidence.py",

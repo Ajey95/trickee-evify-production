@@ -12,10 +12,23 @@ def test_cadence(monkeypatch):
     monkeypatch.setattr(get_settings(), "supervisor_model_cadence_seconds", 5)
 
 
-def seed_window(db, *, now=None):
+def seed_window(db, *, now=None, historical_vehicle=False):
     now = now or datetime.utcnow()
     fleet = Fleet(name='Supervisor test', city='Surat')
-    vehicle = Vehicle(fleet=fleet, vehicle_code='SUP-1', battery_capacity_kwh=1.824, max_range_km=85)
+    if historical_vehicle:
+        # Rehearse the actual old DDL; current mappings may acquire new columns.
+        from sqlalchemy import text
+        from uuid import uuid4
+        db.add(fleet); db.flush()
+        vehicle_id = str(uuid4())
+        db.execute(text("""INSERT INTO vehicles
+            (id,fleet_id,vehicle_code,make,model,battery_capacity_kwh,max_range_km,
+             battery_chemistry,manufacture_year,safety_revision,is_active,created_at,updated_at)
+            VALUES (:id,:fleet,'SUP-1','Evify','S1 Pro',1.824,85,'LFP',2024,0,true,:now,:now)"""),
+            {"id": vehicle_id, "fleet": fleet.id, "now": now})
+        vehicle = db.get(Vehicle, vehicle_id)
+    else:
+        vehicle = Vehicle(fleet=fleet, vehicle_code='SUP-1', battery_capacity_kwh=1.824, max_range_km=85)
     driver = Driver(fleet=fleet, driver_code='SUP-D', full_name='Driver')
     user = User(fleet=fleet, driver=driver, email='sup@example.test', full_name='Ops', role='trickee_admin')
     db.add_all([vehicle, driver, user]); db.flush()
