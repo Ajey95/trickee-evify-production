@@ -598,3 +598,7 @@ Task8frozen1246819 fullcanonicalbackend-cwd running; initialwrong-cwd3collection
 
 ### 2026-12-09 Task8 final593 acceptance and local source integration
 Final017e5a9 canonical593passed/0fail/error/skip/8367warnings1001.58s exit0; rootvalidatedloghash468f5f81...a766a9c, before/aftercleanproduct/index/rootdocpreservation andall180CBCexporthashes. I1/I2/I3/N1 closedindependentSolreviews after2rounds; lifecycleminorremainsfinaltriage. AcceptedUIc775/c279cherrypicked0ac9355/5c96246; nativea2cc/7eabcherrypicked3a67e09/2b80439, no conflicts. No mainpush/servingmutation. Task12CPUreleasedserialweb/nativeTDD, no production/devicebuild. PrimaryPILOT_CONTEXT rewrittenascurrentstate/handoff; sourceTask7mustextendclosedhead/relaymatrices andpublishdurablefaultinvalidation, notguessunsupportedAPIs. Finalclient100vehicle/100WS+status20rps mixedload andexternalactivation gates remain.
+
+
+### 9 December 2026 — client integration continuation
+Closed Task7 destination-fix acceptance and Task12 shared-core Q1 controller review; integrated accepted UI. Added immediate durable fault/reconnect invalidation and revision fences on both clients. Focused web18/native41 and both type checks pass (local synthetic; evidence D:/codex-build/voice-pilot-final-20261209). Journeys/browser/device/hosted load/security/release remain; no deployment or physical qualification claimed. User requires no subagents and economical targeted checks.

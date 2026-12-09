@@ -3,6 +3,8 @@ import {useAuth} from '../context/AuthContext';
 import {useLiveData} from '../context/LiveDataContext';
 import {ApiError} from '../services/api';
 import {
+  operationalRevision,
+  subscribeOperationalWithdrawals,
   createSupervisorState,
   normalizeKnownSupervisorFault,
   type SupervisorStatus,
@@ -90,9 +92,15 @@ export function useOperationalResponse<T extends {supervision?: unknown}>(
   latest.current = instance;
   useLayoutEffect(() => {
     instance.active = Boolean(token);
-    instance.machine.activate(scope, vehicleId || '');
+    instance.machine.activate(scope, vehicleId || '', operationalRevision(vehicleId));
+    const unsubscribe = subscribeOperationalWithdrawals((reason, fault, subject, revision) => {
+      if (reason === 'current_snapshot' || (subject && subject !== vehicleId)) return;
+      if (revision !== undefined) instance.machine.invalidate(revision, fault);
+      else instance.machine.withdraw(reason, fault);
+    });
     return () => {
       instance.active = false;
+      unsubscribe();
       instance.machine.dispose();
     };
   }, [instance, scope, vehicleId, token]);

@@ -9,6 +9,7 @@ import {
 import {API_BASE_URL} from '../config';
 import {api, ApiError} from '../services/api';
 import {
+  operationalRevision,
   createSupervisorState,
   normalizeKnownSupervisorFault,
   subscribeOperationalWithdrawals,
@@ -81,6 +82,7 @@ export function useLiveSupervisor({
     instance.machine.activate(
       JSON.stringify([API_BASE_URL, vehicleId]),
       vehicleId || '',
+      operationalRevision(vehicleId),
     );
     return () => {
       instance.active = false;
@@ -186,7 +188,7 @@ export function useLiveSupervisor({
       instance.machine.withdraw('view_or_stream_unavailable');
     }
     const unsubscribe = subscribeOperationalWithdrawals(
-      (reason, fault, subject) => {
+      (reason, fault, subject, revision) => {
         if (
           reason === 'authority_changed' ||
           (subject && subject !== vehicleId) ||
@@ -199,7 +201,8 @@ export function useLiveSupervisor({
           return;
         }
         cancel();
-        instance.machine.withdraw(reason, fault);
+        if (revision !== undefined) instance.machine.invalidate(revision, fault);
+        else instance.machine.withdraw(reason, fault);
         schedule();
       },
     );

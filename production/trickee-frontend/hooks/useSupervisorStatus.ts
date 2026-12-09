@@ -6,7 +6,7 @@ import { api } from '@/lib/api';
 import { AUTH_SESSION_EVENT, isAuthSessionEvent, readAuthSessionVersion } from '@/lib/auth-storage';
 import { resolveBrowserBackendUrl } from '@/lib/backend-url.mjs';
 import {
-  createSupervisorState, normalizeKnownSupervisorFault, subscribeOperationalWithdrawals,
+  operationalRevision, createSupervisorState, normalizeKnownSupervisorFault, subscribeOperationalWithdrawals,
   withdrawOperationalGuidance, type SupervisorStatus,
 } from '@/lib/supervisor-state';
 
@@ -46,7 +46,7 @@ function statusStore(scope: string, vehicle: string): StatusStore {
       withdrawOperationalGuidance('authority_changed', fault || undefined, vehicle);
     }
   } });
-  machine.activate(scope, vehicle);
+  machine.activate(scope, vehicle, operationalRevision(vehicle));
   const canRead = () => active && !streamPaused && document.visibilityState === 'visible' && navigator.onLine !== false;
   const clearTimer = () => { if (timer !== null) clearTimeout(timer); timer = null; };
   const schedule = () => {
@@ -90,12 +90,13 @@ function statusStore(scope: string, vehicle: string): StatusStore {
   const start = () => {
     if (active) return;
     active = true;
-    machine.activate(scope, vehicle);
-    unsubscribe = subscribeOperationalWithdrawals((reason, fault, subject) => {
+    machine.activate(scope, vehicle, operationalRevision(vehicle));
+    unsubscribe = subscribeOperationalWithdrawals((reason, fault, subject, revision) => {
       if (reason === 'authority_changed' || (subject && subject !== vehicle) || (fault?.vehicle_id && fault.vehicle_id !== vehicle)) return;
       if (reason === 'current_snapshot') { streamPaused = false; void refresh(); return; }
       controller?.abort();
-      machine.withdraw(reason, fault);
+      if (revision !== undefined) machine.invalidate(revision, fault);
+      else machine.withdraw(reason, fault);
       if (reason === 'disconnected' || reason === 'stream_reconnecting') streamPaused = true;
       clearTimer();
       schedule();

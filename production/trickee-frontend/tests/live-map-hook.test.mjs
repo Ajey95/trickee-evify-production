@@ -57,7 +57,7 @@ function hook() {
     }, { env: { NEXT_PUBLIC_WS_URL: 'wss://example.test' } });
     return exports;
   };
-  return load(path.join(root, 'hooks/useDriverLocationWS.ts')).useDriverLocationWS;
+  return {useLive: load(path.join(root, 'hooks/useDriverLocationWS.ts')).useDriverLocationWS, safety: load(path.join(root, 'lib/supervisor-state.ts'))};
 }
 
 test.beforeEach(() => {
@@ -72,12 +72,13 @@ test.after(() => dom.window.close());
 
 async function mount(identity = account('account-a'), driver = 'driver-a') {
   let output;
-  const useLive = hook();
+  const {useLive, safety} = hook();
   function Probe({ driverId }) { output = useLive(driverId); return React.createElement('output', null, output.connected ? 'connected' : 'disconnected'); }
   let view;
   await act(async () => { view = render(React.createElement(Auth.Provider, { value: identity }, React.createElement(Probe, { driverId: driver }))); });
   return {
     current: () => output,
+    safety,
     update: async (next, driverId = driver) => act(async () => view.rerender(React.createElement(Auth.Provider, { value: next }, React.createElement(Probe, { driverId })))),
   };
 }
@@ -172,4 +173,32 @@ test('a silent stream withdraws after three missed five-second full snapshots', 
   assert.equal(socket.closed, true);
   assert.equal(view.current().connected, false);
   assert.equal(view.current().data, null);
+});
+
+
+test('current fault publishes immediately without a telemetry append and reconnect snapshots retain the fence', async () => {
+  const view = await mount();
+  const seen = [];
+  const unsubscribe = view.safety.subscribeOperationalWithdrawals((reason, fault, vehicle, revision) => {
+    if (revision !== undefined) seen.push({reason, fault, vehicle, revision});
+  });
+  const event = {version: 1, vehicle_id: 'vehicle-a', driver_id: 'driver-a', safety_revision: 4,
+    reason: 'battery_fault_requires_review', invalidate: true};
+  await act(async () => {
+    sockets[0].open();
+    sockets[0].frame('operational_invalidation', event);
+  });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].fault.mode, 'fault');
+  assert.equal(view.safety.operationalRevision('vehicle-a'), 4);
+  await act(async () => {
+    sockets[0].frame('live_map', {...fullSnapshot, operational_invalidations: [event]});
+    sockets[0].frame('operational_invalidation', {...event, safety_revision: 5, driver_id: 'foreign-driver'});
+  });
+  assert.equal(seen.length, 1);
+  await act(async () => sockets[0].frame('live_map', {...fullSnapshot,
+    operational_invalidations: [{...event, safety_revision: 5, reason: 'current_status_required'}]}));
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1].fault, undefined);
+  unsubscribe();
 });

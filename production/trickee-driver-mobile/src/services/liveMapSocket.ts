@@ -1,5 +1,6 @@
 import {WS_LIVE_MAP_URL} from '../config';
 import {api} from './api';
+import {acceptOperationalInvalidation, resetOperationalRevisions} from './supervisorState';
 import type {LiveMapSnapshot} from './types';
 
 type Options = {
@@ -135,10 +136,16 @@ async function connect() {
         current?.onError?.(new Error('Invalid live-map frame.'));
         return;
       }
+      if (message.type === 'operational_invalidation') {
+        acceptOperationalInvalidation(message.data, options.driverId, options.vehicleId);
+      }
       if (
         message.type === 'live_map' &&
         Array.isArray(message.data?.vehicle_points)
       ) {
+        for (const update of Array.isArray(message.data.operational_invalidations) ? message.data.operational_invalidations : []) {
+          acceptOperationalInvalidation(update, options.driverId, options.vehicleId);
+        }
         expectSnapshot();
         current?.onSnapshot(message.data as LiveMapSnapshot);
       }
@@ -178,6 +185,7 @@ export function startLiveMapSocket(options: Options) {
     return;
   }
   retire();
+  resetOperationalRevisions();
   current = options;
   stopped = false;
   failures = 0;

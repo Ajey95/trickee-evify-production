@@ -1,4 +1,4 @@
-import { createSupervisorState, type SupervisorStatus } from './supervisor-state';
+import { operationalRevision, createSupervisorState, type SupervisorStatus } from './supervisor-state';
 
 const record = (value: unknown): Record<string, any> | null =>
   value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, any> : null;
@@ -40,7 +40,7 @@ export function checkedDecisionEvidence(value: unknown, startedWall: number, sta
   const evidence = decisionEvidence(value, subject);
   let wall = startedWall, mono = startedMono;
   const machine = createSupervisorState({ wallNow: () => wall, monotonicNow: () => mono, onChange: () => {} });
-  machine.activate('decision-response', evidence.vehicle || '');
+  machine.activate('decision-response', evidence.vehicle || '', operationalRevision(evidence.vehicle));
   const request = machine.begin();
   wall = Date.now(); mono = operationalMono();
   machine.receive(request, evidence.supervision);

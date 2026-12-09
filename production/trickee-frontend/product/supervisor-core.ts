@@ -54,6 +54,33 @@ export function normalizeKnownSupervisorFault(value: unknown): KnownSupervisorFa
   };
 }
 
+export function createOperationalInvalidations() {
+  const revisions = new Map<string, number>();
+  return {
+    clear: () => revisions.clear(),
+    revision: (vehicle?: string | null) => vehicle ? revisions.get(vehicle) ?? -1 : -1,
+    accept(value: unknown, driver?: string | null, vehicle?: string | null) {
+      const data = object(value);
+      if (!data || data.version !== 1 || data.invalidate !== true ||
+          typeof data.vehicle_id !== 'string' || !vehicleId(data.vehicle_id) ||
+          typeof data.driver_id !== 'string' || !vehicleId(data.driver_id) ||
+          typeof data.safety_revision !== 'number' || !Number.isSafeInteger(data.safety_revision) || data.safety_revision < 0 ||
+          !['battery_fault_requires_review', 'current_status_required'].includes(String(data.reason)) ||
+          (driver && data.driver_id !== driver) || (vehicle && data.vehicle_id !== vehicle)) return null;
+      if (data.safety_revision <= (revisions.get(data.vehicle_id) ?? -1)) return null;
+      revisions.set(data.vehicle_id, data.safety_revision);
+      return {
+        vehicle: data.vehicle_id, revision: data.safety_revision,
+        fault: data.reason === 'battery_fault_requires_review' ? {
+          mode: 'fault' as const, vehicle_id: data.vehicle_id, can_authorize: false as const,
+          decision_authorized: false as const, reason_codes: ['battery_fault_requires_review'],
+          instruction: FAULT_INSTRUCTION,
+        } : undefined,
+      };
+    },
+  };
+}
+
 type RequestGeneration = {
   generation: number;
   scope: string;
@@ -115,13 +142,19 @@ export function createSupervisorState({
     return status;
   };
   return {
-    activate(nextScope: string, nextVehicle: string) {
+    activate(nextScope: string, nextVehicle: string, minimumRevision = -1) {
       generation++;
       scope = nextScope;
       vehicle = nextVehicle;
       latest = null;
-      maxRevision = -1;
+      maxRevision = minimumRevision;
       publish(unavailable('awaiting_current_supervision'));
+    },
+    invalidate(revision: number, fault?: KnownSupervisorFault) {
+      if (!Number.isSafeInteger(revision) || revision <= maxRevision) return;
+      maxRevision = revision;
+      withdraw('safety_state_changed', fault);
+      publish({ ...status, safety_revision: revision });
     },
     begin(): RequestGeneration {
       latest = { generation, scope, vehicle, startedWall: wallNow(), startedMono: monotonicNow() };
@@ -134,7 +167,7 @@ export function createSupervisorState({
       if (!data || data.vehicle_id !== vehicle) return withdraw('vehicle_context_changed');
       const revision = typeof data.safety_revision === 'number' && Number.isSafeInteger(data.safety_revision)
         ? data.safety_revision : null;
-      if (revision !== null && revision < maxRevision) return withdraw('safety_state_changed');
+      if (maxRevision >= 0 && (revision === null || revision < maxRevision)) return withdraw('safety_state_changed');
       if (revision !== null) maxRevision = Math.max(maxRevision, revision);
       if (data.mode === 'fault' && data.can_authorize === false) {
         return withdraw('battery_fault_requires_review', {

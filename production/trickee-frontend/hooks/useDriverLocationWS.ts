@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
 import { AUTH_SESSION_EVENT, isAuthSessionEvent, readAuthSessionVersion } from '@/lib/auth-storage';
-import { notifyOperationalSnapshot, withdrawOperationalGuidance } from '@/lib/supervisor-state';
+import { acceptOperationalInvalidation, resetOperationalRevisions, notifyOperationalSnapshot, withdrawOperationalGuidance } from '@/lib/supervisor-state';
 
 export type LiveMapData = {
   generated_at?: string;
@@ -55,6 +55,7 @@ export function useDriverLocationWS(driverId?: string): {
   }, []);
 
   useEffect(() => {
+    resetOperationalRevisions();
     let active = true;
     let generation = 0;
     let socket: WebSocket | null = null;
@@ -133,10 +134,14 @@ export function useDriverLocationWS(driverId?: string): {
           try { message = JSON.parse(String(event.data)); }
           catch { return; }
           if (message.type === 'live_map' && Array.isArray(message.data?.vehicle_points)) {
+            for (const update of Array.isArray(message.data.operational_invalidations) ? message.data.operational_invalidations : [])
+              acceptOperationalInvalidation(update, driverId || user?.driver_id);
             snapshot = message.data;
             expectSnapshot();
             publish(true, snapshot);
             notifyOperationalSnapshot();
+          } else if (message.type === 'operational_invalidation') {
+            acceptOperationalInvalidation(message.data, driverId || user?.driver_id);
           } else if (message.type === 'vehicle_point' && snapshot && message.data && typeof message.data === 'object') {
             snapshot = mergeVehiclePoint(snapshot, message.data);
             publish(true, snapshot);

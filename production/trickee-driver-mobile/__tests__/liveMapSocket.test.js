@@ -1,3 +1,4 @@
+import {subscribeOperationalWithdrawals, operationalRevision} from '../src/services/supervisorState';
 import {api} from '../src/services/api';
 import {
   startLiveMapSocket,
@@ -191,4 +192,23 @@ test('a silent native stream withdraws after three missed full snapshots', async
   await flush();
   expect(sockets[0].close).toHaveBeenCalled();
   expect(receiver.onConnectionChange).toHaveBeenCalledWith(false);
+});
+
+
+test('native fault publication and snapshot replay retire guidance exactly once per current revision', async () => {
+  const seen = jest.fn();
+  const unsubscribe = subscribeOperationalWithdrawals(seen);
+  startLiveMapSocket(options({vehicleId: 'vehicle-a'}));
+  await flush();
+  sockets[0].onopen?.();
+  const event = {version: 1, vehicle_id: 'vehicle-a', driver_id: 'driver-a', safety_revision: 4,
+    reason: 'battery_fault_requires_review', invalidate: true};
+  sockets[0].onmessage({data: JSON.stringify({type: 'operational_invalidation', data: event})});
+  expect(seen).toHaveBeenCalledWith('safety_state_changed', expect.objectContaining({mode: 'fault'}), 'vehicle-a', 4);
+  sockets[0].frame({...snapshot, operational_invalidations: [event]});
+  expect(seen).toHaveBeenCalledTimes(1);
+  expect(operationalRevision('vehicle-a')).toBe(4);
+  sockets[0].onmessage({data: JSON.stringify({type: 'operational_invalidation', data: {...event, driver_id: 'foreign-driver', safety_revision: 5}})});
+  expect(seen).toHaveBeenCalledTimes(1);
+  unsubscribe();
 });
