@@ -606,3 +606,166 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                 ):
                     c.exec_driver_sql(f"DROP OWNED BY {name}")
                     c.exec_driver_sql(f"DROP ROLE {name}")
+
+
+@pytest.mark.parametrize("origin_problem", ["expired", "rejected"])
+def test_changed_destination_retires_ready_route_before_gps_rejection(
+    migration_db, monkeypatch, origin_problem
+):
+    from contextlib import contextmanager
+    from dataclasses import replace
+    from types import SimpleNamespace
+    from fastapi import HTTPException
+    from app.models import User, Vehicle
+    from app.models.road import RoadJourney
+    from app.services import road_authority as road
+    from app.services.road_queue import complete
+    from app.services.serving_access import bind_actor
+    from road_engine_tests.test_engine import network, prepare
+    from scripts.provision_serving import provision as provision_api
+    from scripts.provision_road_worker import provision as provision_native
+
+    owner = migration_db
+    command.upgrade(Config("alembic.ini"), "head")
+    schema = owner.url.query["options"].split("=", 1)[1]
+    names = ["changeapi_" + uuid4().hex[:20], "changeworker_" + uuid4().hex[:20]]
+    password = token_urlsafe(32)
+    engines = [
+        create_engine(
+            owner.url.set(username=name, password=password), hide_parameters=True
+        )
+        for name in names
+    ]
+    clock = [datetime.now(timezone.utc)]
+    n = network()
+    n.dataset = replace(
+        n.dataset,
+        source_at=clock[0] - timedelta(days=1),
+        built_at=clock[0] - timedelta(seconds=1),
+    )
+    monkeypatch.setattr(
+        road, "runtime", SimpleNamespace(network=n, release_id="fixture-v1")
+    )
+    monkeypatch.setattr(road, "utcnow", lambda: clock[0])
+
+    @contextmanager
+    def api_session(purpose):
+        with Session(engines[0]) as db:
+            bind_actor(db, "u", purpose)
+            yield db
+
+    def capture(sequence, lon, accuracy=3):
+        with api_session("POST:/api/v1/routes/position") as db:
+            return road.accept_fix(
+                db,
+                db.get(User, "u"),
+                "v",
+                "d",
+                road.Fix(
+                    "changed-gps-" + str(sequence),
+                    sequence,
+                    clock[0],
+                    road.Point(lon, 21.18),
+                    accuracy,
+                ),
+            )
+
+    destination = {"lat": 21.18, "lng": 72.822}
+    try:
+        with owner.begin() as c:
+            _seed_operational(c, nullable=False)
+            c.exec_driver_sql("UPDATE vehicles SET routing_profile='motor_scooter'")
+            for name in names:
+                c.exec_driver_sql(
+                    f"CREATE ROLE {name} LOGIN NOINHERIT PASSWORD %s", (password,)
+                )
+            for provision, name in (
+                (provision_api, names[0]),
+                (provision_native, names[1]),
+            ):
+                provision(
+                    c,
+                    name,
+                    expected_database=owner.url.database,
+                    expected_schema=schema,
+                    expected_head="0027_road_authority",
+                    apply=True,
+                )
+        assert capture(0, 72.82)["accepted"]
+        with api_session("POST:/api/v1/routes/journeys") as db:
+            identifier = road.request_journey(
+                db, db.get(User, "u"), "v", "d", [destination], preview=True
+            ).id
+        with engines[1].begin() as c:
+            assert (
+                c.scalar(text("SELECT road_claim('change-lease')"))["id"] == identifier
+            )
+        with Session(engines[1]) as db:
+            assert complete(
+                db,
+                identifier,
+                "change-lease",
+                [prepare(n, calculated_at=clock[0])],
+                None,
+                now=clock[0],
+            )
+        for sequence, lon in enumerate((72.82020, 72.82027, 72.82034), 1):
+            clock[0] += timedelta(seconds=1)
+            assert capture(sequence, lon)["accepted"]
+        with api_session("POST:/api/v1/routes/score") as db:
+            db.execute(text("SET TRANSACTION READ ONLY"))
+            assert road.decision_context(db, db.get(Vehicle, "v"), destination)
+        if origin_problem == "expired":
+            clock[0] += timedelta(seconds=6)
+        else:
+            clock[0] += timedelta(seconds=1)
+            assert not capture(4, 72.82035, None)["accepted"]
+        with api_session("POST:/api/v1/routes/journeys") as db:
+            with pytest.raises(HTTPException) as identical:
+                road.request_journey(
+                    db, db.get(User, "u"), "v", "d", [destination], preview=True
+                )
+            assert identical.value.detail == "gps_fix_required"
+            assert db.get(RoadJourney, identifier).state == "ready"
+        with api_session("POST:/api/v1/routes/journeys") as db:
+            with pytest.raises(HTTPException) as changed:
+                road.request_journey(
+                    db,
+                    db.get(User, "u"),
+                    "v",
+                    "d",
+                    [{"lat": 21.18, "lng": 72.823}],
+                    preview=True,
+                )
+            assert changed.value.status_code == 409
+            assert changed.value.detail == "gps_fix_required"
+        for sequence, lon in enumerate((72.82041, 72.82048, 72.82055), 5):
+            clock[0] += timedelta(seconds=1)
+            assert capture(sequence, lon)["accepted"]
+        with api_session("GET:/api/v1/routes/journeys/" + identifier) as db:
+            db.execute(text("SET TRANSACTION READ ONLY"))
+            status = road.journey_status(db, db.get(User, "u"), identifier)
+        with api_session("POST:/api/v1/routes/score") as db:
+            db.execute(text("SET TRANSACTION READ ONLY"))
+            context = road.decision_context(db, db.get(Vehicle, "v"), destination)
+        assert (status["state"], bool(status["distance_evidence"]), bool(context)) == (
+            "superseded",
+            False,
+            False,
+        )
+        with api_session("POST:/api/v1/routes/journeys") as db:
+            replacement = road.request_journey(
+                db, db.get(User, "u"), "v", "d", [destination], preview=True
+            )
+            assert replacement.id != identifier and replacement.state == "pending"
+    finally:
+        for engine in engines:
+            engine.dispose()
+        with owner.begin() as c:
+            for name in names:
+                if c.scalar(
+                    text("SELECT EXISTS(SELECT FROM pg_roles WHERE rolname=:role)"),
+                    {"role": name},
+                ):
+                    c.exec_driver_sql(f"DROP OWNED BY {name}")
+                    c.exec_driver_sql(f"DROP ROLE {name}")

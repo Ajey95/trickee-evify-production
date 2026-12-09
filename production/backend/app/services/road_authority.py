@@ -234,6 +234,9 @@ def request_journey(
         or not 0 <= (now - aware(p.captured_at)).total_seconds() < 5
         or not 0 < p.accuracy_m <= 20
     ):
+        # GPS recovery must not restore a destination the actor has replaced.
+        if old and old.binding["waypoints"] != points:
+            reject_changed(409, "gps_fix_required")
         raise HTTPException(409, "gps_fix_required")
     binding = dict(
         policy=POLICY,

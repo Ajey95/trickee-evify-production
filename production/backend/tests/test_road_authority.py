@@ -165,6 +165,116 @@ def test_expired_ready_route_and_fix_cannot_regain_authority(db_session, journey
     assert road.journey_status(db_session, u, j.id)["distance_evidence"] is None
 
 
+@pytest.mark.parametrize("origin_problem", ["expired", "rejected"])
+def test_changed_destination_with_unusable_origin_cannot_revive_old_route(
+    db_session, journey, origin_problem
+):
+    from fastapi import HTTPException
+    from app.models import Trip, User
+    from app.services import road_queue
+    from app.services.serving_access import ServingScope
+
+    road, j, v, d, u, clock, route = journey
+    destination = {"lat": 21.18, "lng": 72.822}
+    road_queue.claim(db_session, "change-lease", now=clock[0])
+    assert road_queue.complete(
+        db_session, j.id, "change-lease", [route], None, now=clock[0]
+    )
+    db_session.info["serving_scope"] = ServingScope(actor=u.id)
+    for sequence, lon in enumerate((72.82020, 72.82027, 72.82034), 1):
+        clock[0] += timedelta(seconds=1)
+        assert road.accept_fix(
+            db_session,
+            u,
+            v.id,
+            d.id,
+            road.Fix(
+                "before-change-" + str(sequence),
+                sequence,
+                clock[0],
+                road.Point(lon, 21.18),
+                3,
+            ),
+        )["accepted"]
+    assert road.decision_context(db_session, v, destination)
+    other_user = User(
+        email="other-changed-route@example.test",
+        full_name="Other operator",
+        role="fleet_operator",
+        fleet_id=v.fleet_id,
+    )
+    trip = Trip(
+        vehicle_id=v.id,
+        driver_id=d.id,
+        started_at=clock[0].replace(tzinfo=None),
+        dest_lat=21.18,
+        dest_lng=72.822,
+    )
+    db_session.add_all([other_user, trip])
+    db_session.commit()
+    other = road.request_journey(
+        db_session, other_user, v.id, d.id, [destination], trip_id=trip.id
+    )
+    assert road.decision_context(db_session, v, destination)
+    if origin_problem == "expired":
+        clock[0] += timedelta(seconds=6)
+    else:
+        clock[0] += timedelta(seconds=1)
+        assert not road.accept_fix(
+            db_session,
+            u,
+            v.id,
+            d.id,
+            road.Fix("rejected-change", 4, clock[0], road.Point(72.82035, 21.18), None),
+        )["accepted"]
+
+    # An identical request has not changed intent and must not retire A.
+    with pytest.raises(HTTPException) as identical:
+        road.request_journey(db_session, u, v.id, d.id, [destination], preview=True)
+    assert identical.value.detail == "gps_fix_required"
+    assert j.state == "ready"
+    with pytest.raises(HTTPException) as changed:
+        road.request_journey(
+            db_session,
+            u,
+            v.id,
+            d.id,
+            [{"lat": 21.18, "lng": 72.823}],
+            preview=True,
+        )
+    assert changed.value.status_code == 409
+    assert changed.value.detail == "gps_fix_required"
+    for sequence, lon in enumerate((72.82041, 72.82048, 72.82055), 5):
+        clock[0] += timedelta(seconds=1)
+        assert road.accept_fix(
+            db_session,
+            u,
+            v.id,
+            d.id,
+            road.Fix(
+                "after-change-" + str(sequence),
+                sequence,
+                clock[0],
+                road.Point(lon, 21.18),
+                3,
+            ),
+        )["accepted"]
+
+    status = road.journey_status(db_session, u, j.id)
+    assert (
+        status["state"],
+        bool(status["distance_evidence"]),
+        bool(road.decision_context(db_session, v, destination)),
+    ) == ("superseded", False, False)
+    assert other.state == "pending" and road.current(db_session, other) is None
+    replacement = road.request_journey(
+        db_session, u, v.id, d.id, [destination], preview=True
+    )
+    assert replacement.id != j.id and replacement.state == "pending"
+    assert road.journey_status(db_session, u, j.id)["state"] == "superseded"
+    assert other.state == "pending"
+
+
 def test_fault_and_durable_replay_withdraw_existing_positive(db_session, journey):
     road, j, v, d, u, clock, r = journey
     from app.services import road_queue
