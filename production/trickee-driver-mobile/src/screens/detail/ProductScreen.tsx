@@ -1,11 +1,4 @@
-import React, {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import React, {memo, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AppState,
   ScrollView,
@@ -25,8 +18,10 @@ import {
 } from '../../components/EarningsControls';
 import {useAuth} from '../../context/AuthContext';
 import {API_BASE_URL} from '../../config';
-import {CommandBook} from '@trickee/driver-product/model';
-import {privateClient} from '@trickee/driver-product/session';
+import {
+  usePrivateWorkspace,
+  workspaceIdentity,
+} from '@trickee/driver-product/usePrivateWorkspace';
 import {UIContext, ClientContext, type UI} from '@trickee/driver-product/ui';
 import {DriverProduct, type Destination} from '@trickee/driver-product/Driver';
 
@@ -95,77 +90,204 @@ const controls: UI = {
   ),
   Button: EarningsButton,
 };
+const RetainedTree = memo(function RetainedTree({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return <>{children}</>;
+});
 function OwnerScreen({destination}: {destination: Destination}) {
-  const {user, token, sessionKey, isCurrentSession} = useAuth();
+  const {user, token, loading, sessionKey, isCurrentSession} = useAuth();
   const focused = useIsFocused();
-  const [online, connect] = useState<boolean | null>(null),
-    [foreground, setForeground] = useState(AppState.currentState === 'active');
-  const [commands] = useState(() => new CommandBook());
+  const [online, connect] = useState<boolean | null>(null);
+  const [foreground, setForeground] = useState(
+    AppState.currentState === 'active',
+  );
   useEffect(() => {
     const off = NetInfo.addEventListener(state =>
       connect(
         state.isConnected === true && state.isInternetReachable !== false,
       ),
     );
-    const app = AppState.addEventListener('change', v =>
-      setForeground(v === 'active'),
+    const app = AppState.addEventListener('change', state =>
+      setForeground(state === 'active'),
     );
     return () => {
       off();
       app.remove();
-      commands.clear();
     };
-  }, [commands]);
-  const live = useRef(false);
-  useLayoutEffect(() => {
-    live.current = focused && online === true && foreground;
-    return () => {
-      live.current = false;
-    };
-  }, [focused, online, foreground]);
-  const active = useCallback(
-    () => live.current && isCurrentSession(sessionKey),
-    [sessionKey, isCurrentSession],
+  }, []);
+  // Parent identity key guarantees a signed-in driver for this mounted owner.
+  const workspace = usePrivateWorkspace({
+    user: user!,
+    base: API_BASE_URL,
+    token: token || '',
+    reauthorizing: loading,
+    readOnly: user?.access_mode === 'read_only',
+    available: focused && online === true && foreground,
+    generation: sessionKey,
+    credentialCurrent: () => isCurrentSession(sessionKey),
+    exportCsv: async text => {
+      await Share.share({title: 'Monthly carbon CSV', message: text});
+    },
+  });
+  const {
+    client,
+    phase,
+    retained,
+    commands,
+    held,
+    activeLabel,
+    everReady,
+    treeVersion,
+    current,
+    discard,
+  } = workspace;
+  const display = useRef({retained});
+  display.current.retained = retained;
+  const adapted = useMemo<UI>(
+    () => ({
+      ...controls,
+      Text: props =>
+        display.current.retained ? null : <controls.Text {...props} />,
+      Status: ({children}) => (
+        <controls.Status>
+          {display.current.retained && children === 'Loading�'
+            ? 'Awaiting record refresh.'
+            : display.current.retained && children === 'Recorded by server.'
+            ? 'Request receipt retained; awaiting record reconciliation.'
+            : children}
+        </controls.Status>
+      ),
+      Field: props => (
+        <View
+          pointerEvents={
+            held.current && commands.entries.size ? 'none' : 'auto'
+          }>
+          <controls.Field
+            {...props}
+            onChange={value => {
+              if (!held.current || !commands.entries.size)
+                props.onChange(value);
+            }}
+          />
+        </View>
+      ),
+      Choose: props => (
+        <View
+          pointerEvents={
+            held.current && commands.entries.size ? 'none' : 'auto'
+          }>
+          <controls.Choose
+            {...props}
+            onChange={value => {
+              if (!held.current || !commands.entries.size)
+                props.onChange(value);
+            }}
+          />
+        </View>
+      ),
+      Check: props => (
+        <View
+          pointerEvents={
+            held.current && commands.entries.size ? 'none' : 'auto'
+          }>
+          <controls.Check
+            {...props}
+            onChange={value => {
+              if (!held.current || !commands.entries.size)
+                props.onChange(value);
+            }}
+          />
+        </View>
+      ),
+      Button: props => {
+        const pinned = held.current && commands.entries.size > 0;
+        const matches = [...commands.entries.values()].filter(
+          entry => entry.label === props.label,
+        );
+        const retryReady =
+          matches.some(entry => !entry.busy) &&
+          !matches.some(entry => entry.busy);
+        return (
+          <controls.Button
+            {...props}
+            disabled={pinned ? !retryReady : props.disabled}
+            onPress={() => {
+              activeLabel.current = props.label;
+              props.onPress();
+            }}
+          />
+        );
+      },
+    }),
+    [commands, held, activeLabel],
   );
-  const client = useMemo(
-    () =>
-      privateClient({
-        base: API_BASE_URL,
-        account: user?.id ?? '',
-        token: token ?? '',
-        active,
-        commands,
-        exportCsv: async text => {
-          if (active()) {
-            await Share.share({title: 'Monthly carbon CSV', message: text});
-          }
-        },
-      }),
-    [active, token, user?.id, commands],
-  );
+  const children = <DriverProduct destination={destination} />;
+  const frozen = useRef({children, controls: adapted});
+  const visible = phase === 'ready' && current();
+  if (visible) frozen.current = {children, controls: {...adapted}};
   return (
     <View style={s.page}>
       <DetailHeader title={destination} subtitle="Private driver records" />
-      {!token || !user || user.role !== 'driver' ? (
+      {phase === 'blocked' ? (
         <Text accessibilityRole="alert" style={s.error}>
-          Sign in with a driver account.
-        </Text>
-      ) : !online || !foreground || !focused ? (
-        <Text accessibilityLiveRegion="polite" style={s.text}>
-          {online === false
-            ? 'Offline. Reconnect to load private records.'
-            : 'Checking connection…'}
+          Account, assignment or permission changed. Reopen the workspace.
         </Text>
       ) : (
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={s.content}>
-          <UIContext.Provider value={controls}>
-            <ClientContext.Provider value={client}>
-              <DriverProduct destination={destination} />
-            </ClientContext.Provider>
-          </UIContext.Provider>
-        </ScrollView>
+        <>
+          {!visible && (
+            <Text accessibilityLiveRegion="polite" style={s.text}>
+              {online === false
+                ? 'Offline. Reconnect to reauthorize the retained draft.'
+                : 'Reauthorizing private workspace. Facts and controls withheld.'}
+            </Text>
+          )}
+          {retained && visible && (
+            <View style={s.card}>
+              <Text accessibilityLiveRegion="polite" style={s.text}>
+                Retained draft from{' '}
+                {workspace.savedAt.current
+                  ? new Date(workspace.savedAt.current).toLocaleString()
+                  : 'the earlier view'}
+                . Awaiting record refresh/reconciliation. Read-only facts and
+                handles are withheld.
+                {commands.entries.size > 0
+                  ? ' Retry the same pending change or discard its draft. Discarding does not cancel a request already recorded by the server.'
+                  : ''}
+              </Text>
+              <EarningsButton
+                label="Discard retained draft and refresh records"
+                disabled={[...commands.entries.values()].some(
+                  entry => entry.busy,
+                )}
+                onPress={discard}
+              />
+            </View>
+          )}
+          {everReady.current && (
+            <View
+              style={visible ? {flex: 1} : {display: 'none'}}
+              pointerEvents={visible ? 'auto' : 'none'}
+              accessibilityElementsHidden={!visible}
+              importantForAccessibility={
+                visible ? 'auto' : 'no-hide-descendants'
+              }>
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={s.content}>
+                <UIContext.Provider value={frozen.current.controls}>
+                  <ClientContext.Provider value={client}>
+                    <RetainedTree key={treeVersion}>
+                      {frozen.current.children}
+                    </RetainedTree>
+                  </ClientContext.Provider>
+                </UIContext.Provider>
+              </ScrollView>
+            </View>
+          )}
+        </>
       )}
     </View>
   );
@@ -176,9 +298,15 @@ export default function ProductScreen({
   route: {name: 'WorkPlan' | 'Programmes'};
 }) {
   const {user, token} = useAuth();
+  if (!token || !user || user.role !== 'driver')
+    return (
+      <Text accessibilityRole="alert" style={s.error}>
+        Sign in with a driver account.
+      </Text>
+    );
   return (
     <OwnerScreen
-      key={JSON.stringify([user?.id, user?.driver_id, token])}
+      key={JSON.stringify([API_BASE_URL, workspaceIdentity(user)])}
       destination={route.name === 'WorkPlan' ? 'Work plan' : 'Programmes'}
     />
   );

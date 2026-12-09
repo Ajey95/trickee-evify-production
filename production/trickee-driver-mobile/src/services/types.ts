@@ -28,6 +28,8 @@ export type User = {
   fleet_id?: string | null;
   driver_id?: string | null;
   is_active?: boolean;
+  access_mode?: 'full' | 'read_only';
+  capabilities?: string[];
 };
 
 export type Driver = {

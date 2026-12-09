@@ -144,6 +144,8 @@ const HeaderBar: React.FC<{
       </View>
       <View style={headerStyles.actions}>
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Open monitoring and alerts"
           style={headerStyles.iconButton}
           onPress={() => tabNav.navigate('Monitoring')}>
           <Icon name="bell-outline" size={22} color={Colors.white} />
@@ -156,6 +158,8 @@ const HeaderBar: React.FC<{
           )}
         </TouchableOpacity>
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel="Open profile and tools"
           style={headerStyles.iconButton}
           onPress={() => tabNav.navigate('More')}>
           <Icon name="account-circle" size={26} color={Colors.trickeeYellow} />
@@ -190,8 +194,8 @@ const headerStyles = StyleSheet.create({
   },
   actions: {flexDirection: 'row', gap: 8},
   iconButton: {
-    width: 44,
-    height: 44,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 22,

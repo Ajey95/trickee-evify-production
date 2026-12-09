@@ -72,12 +72,20 @@ beforeEach(() => {
     isCurrentSession: key => key === mockSession.sessionKey,
   };
   originalFetch = global.fetch;
-  global.fetch = jest.fn(async () => ({
-    ok: true,
-    status: 200,
-    headers: {get: name => (name === 'content-type' ? 'text/csv' : null)},
-    text: async () => csv,
-  }));
+  global.fetch = jest.fn(async url =>
+    url.endsWith('/auth/me')
+      ? {
+          ok: true,
+          status: 200,
+          json: async () => ({success: true, data: mockSession.user}),
+        }
+      : {
+          ok: true,
+          status: 200,
+          headers: {get: name => (name === 'content-type' ? 'text/csv' : null)},
+          text: async () => csv,
+        },
+  );
   sharing = jest.spyOn(Share, 'share');
 });
 afterEach(() => {
@@ -139,7 +147,10 @@ test.each([Share.sharedAction, Share.dismissedAction])(
 
 test('an old account CSV response cannot open the next account share sheet', async () => {
   const response = deferred();
-  global.fetch.mockReturnValue(response.promise);
+  const normalFetch = global.fetch.getMockImplementation();
+  global.fetch.mockImplementation(url =>
+    url.endsWith('/auth/me') ? normalFetch(url) : response.promise,
+  );
   sharing.mockResolvedValue({action: Share.sharedAction});
   await mount();
   await press();
