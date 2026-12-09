@@ -377,18 +377,13 @@ def get_current_user(
     credentials_error = _credentials_error()
 
     trickee_payload = _decode_trickee_token(token, settings)
+    actor_id = None
     if trickee_payload:
         if not _provider_allowed(trickee_payload, settings):
             raise credentials_error
-        bind_bootstrap(db, "id", str(trickee_payload["sub"]))
-        user = db.get(User, str(trickee_payload["sub"]))
-        if not user or not user.is_active or user.deleted_at is not None:
-            raise credentials_error
-        current_user = user
-    else:
-        current_user = None
+        actor_id = str(trickee_payload["sub"])
 
-    if current_user is None and (settings.auth_required_provider or "").lower() != "google":
+    if actor_id is None and (settings.auth_required_provider or "").lower() != "google":
         supabase_payload = _decode_supabase_token(token, settings)
         if supabase_payload:
             bind_bootstrap(db, "email", str(supabase_payload.get("email") or ""), provider="supabase", subject=str(supabase_payload["sub"]))
@@ -397,19 +392,19 @@ def get_current_user(
                 if not user:
                     record_supabase_access_request(db, supabase_payload)
                 raise _workspace_access_error()
-            current_user = user
+            actor_id = user.id
 
-    if current_user is None:
-        if not settings.legacy_auth_enabled:
-            raise credentials_error
+    if not actor_id or len(actor_id) > 128:
         raise credentials_error
 
-    # Snapshot the verified database identity before ending bootstrap's read
-    # transaction. Access authority is then resolved afresh under actor RLS.
-    actor_id = current_user.id
+    # Local subjects are already signature-verified. Read current permissions
+    # directly under actor RLS; external subjects still need bootstrap mapping.
     bind_actor(db, actor_id, request_intent(request), bootstrap_transition=True,
                partner=str(request.query_params.get("partner_id", "")) if request else "",
                asset=str(request.path_params.get("asset_id", request.query_params.get("asset_id", ""))) if request else "")
+    current_user = db.get(User, actor_id, populate_existing=True)
+    if not current_user or not current_user.is_active or current_user.deleted_at is not None:
+        raise credentials_error
 
     if current_user.role == 'finance_partner':
         google_session = bool(trickee_payload and trickee_payload.get('auth_provider') == 'google')
