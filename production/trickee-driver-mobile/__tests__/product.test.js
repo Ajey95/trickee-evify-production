@@ -348,7 +348,7 @@ test('signed monthly emissions and coverage survive native rendering and export 
   const screen = JSON.stringify(tree.toJSON());
   expect(screen).toContain('-3.00');
   expect(screen).toContain('Unknown');
-  expect(screen).toContain('posting_history_only');
+  expect(screen).toContain('Posting history only');
   await press('Export monthly carbon CSV');
-  expect(c.exportCsv).toHaveBeenCalledWith('month,kgCO2\n2026-06-01,-3');
+  expect(c.exportCsv).toHaveBeenCalledWith('month,kgCO2\n2026-06-01,-3','trickee-monthly-carbon.csv',expect.any(Function),expect.any(Function));
 });

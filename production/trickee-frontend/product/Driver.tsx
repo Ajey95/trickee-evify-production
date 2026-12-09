@@ -1,4 +1,5 @@
 import React, {
+  useEffect,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -12,11 +13,13 @@ import {
   type Asset,
   type Client,
   type Method,
+  type Data,
 } from "./model";
 import { ClientContext, useUI, useClient, useRead, Notice } from "./ui";
 import { Planning } from "./Planning";
 import { Programmes } from "./Programmes";
-export type Destination = "Work plan" | "Programmes";
+import { VehicleHistory } from "./VehicleHistory";
+export type Destination = "Work plan" | "Programmes" | "Vehicle history";
 export function DriverProduct({ destination }: { destination: Destination }) {
   const { Section, Text, Button } = useUI(),
     [version, bump] = useState(0),
@@ -29,6 +32,11 @@ export function DriverProduct({ destination }: { destination: Destination }) {
   const asset =
     assets.find((a) => a.id === chosen) ||
     (assets.length === 1 ? assets[0] : null);
+  const client=useClient(),[tick,clockTick]=useState(0);
+  const clock=useRead<Data>(asset?.history?query('/mobile/finance/history',{asset_id:asset.id,clock_only:true}):null,tick);
+  useEffect(()=>{if(!asset?.history)return;const timer=setInterval(()=>{if(client.current())clockTick(v=>v+1);},(clock.data?.replay as Data|undefined)?.state==='playing'?5000:30000);return()=>clearInterval(timer);},[client,asset?.id,clock.data?.replay]);
+  const replay=clock.data?.replay as Data|undefined;
+  const asOf=typeof clock.data?.cutoff==='string'?clock.data.cutoff:undefined;
   return (
     <Section title={destination}>
       <Notice read={read} />
@@ -47,16 +55,17 @@ export function DriverProduct({ destination }: { destination: Destination }) {
           onPress={() => select(a.id)}
         />
       ))}
-      {asset && (
+      {asset && (destination==="Vehicle history"?<VehicleHistory key={asset.id} asset={asset}/>:
         <PeriodSelector
           key={JSON.stringify([
             asset.id,
             asset.partner_id,
             asset.timezone,
             destination,
-            version,
+            version,asOf,replay?.generation,
           ])}
           asset={asset}
+          asOf={asOf}
           destination={destination}
         />
       )}
@@ -64,14 +73,15 @@ export function DriverProduct({ destination }: { destination: Destination }) {
   );
 }
 function PeriodSelector({
-  asset,
+  asset,asOf,
   destination,
 }: {
   asset: Asset;
+  asOf?:string;
   destination: Destination;
 }) {
   const { Field, Choose, Button, Text, Section } = useUI();
-  const today = localDay(asset.timezone),
+  const today = asOf?.slice(0,10)||asset.history?.end_date||localDay(asset.timezone),
     initial = today.slice(0, 7) + "-01";
   const [month, setMonth] = useState(initial),
     [draft, setDraft] = useState(initial),
@@ -110,6 +120,7 @@ function PeriodSelector({
           month={month}
           currency={currency}
           today={today}
+          asOf={asOf}
           destination={destination}
         />
       )}
@@ -120,13 +131,13 @@ function BoundOwner({
   asset,
   month,
   currency,
-  today,
+  today,asOf,
   destination,
 }: {
   asset: Asset;
   month: string;
   currency: string;
-  today: string;
+  today: string;asOf?:string;
   destination: Destination;
 }) {
   const client = useClient(),
@@ -219,7 +230,7 @@ function BoundOwner({
     path,
     revoked,
   ]);
-  const period = { asset, month, currency, today, version };
+  const period = { asset, month, currency, today, version, asOf };
   return (
     <>
       <Notice read={scope} />

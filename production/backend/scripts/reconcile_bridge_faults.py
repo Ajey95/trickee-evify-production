@@ -11,7 +11,7 @@ def reconcile(c, *, database, schema, batch=1000):
     if not 1 <= batch <= 5000 or c.scalar(text("SELECT current_database()")) != database or c.scalar(text("SELECT current_schema()")) != schema:
         raise ValueError("Unexpected reconciliation target/batch")
     s = identifier(schema)
-    if c.exec_driver_sql(f"SELECT version_num FROM {s}.alembic_version").scalars().all() not in (["0026_programme_statement_clock"],["0027_road_authority"]):
+    if c.exec_driver_sql(f"SELECT version_num FROM {s}.alembic_version").scalars().all() not in (["0026_programme_statement_clock"],["0027_road_authority"],["0028_finance_reports"]):
         raise ValueError("Current migration head required")
     pending = f"""FROM {s}.security_events e JOIN {s}.vehicles v ON v.id=e.metadata->>'vehicle_id'
       WHERE e.event_type='bridge_vehicle_fault_v1' AND NOT EXISTS(SELECT FROM {s}.vehicle_safety_fault_events f

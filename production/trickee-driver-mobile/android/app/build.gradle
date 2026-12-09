@@ -43,8 +43,8 @@ android {
         applicationId requestedApplicationId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 14
-        versionName "1.0.13"
+        versionCode 15
+        versionName "1.0.14"
         manifestPlaceholders = [appLabel: requestedAppLabel]
         // Transitive AARs can contain extra ABIs without Reanimated's runtime.
         // Package only the architectures selected for the native compilation.

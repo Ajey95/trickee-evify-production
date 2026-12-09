@@ -115,10 +115,12 @@ def get_sharing(asset_id: str, db: DB, user: Actor):
 
 
 @driver.get("/summary", response_model=ApiResponse[Summary])
-def get_summary(asset_id: str, month: date, db: DB, user: Actor):
+def get_summary(asset_id: str, month: date, db: DB, user: Actor, as_of: datetime | None = None):
     with planner_session(db) as private:
         sc = owner(private, user, asset_id)
-        result = summary(private, sc, month, instant(None), local_today(sc))
+        at=instant(as_of)
+        today=at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(sc.timezone)).date()
+        result = summary(private, sc, month, at, today)
     with planner_session(db) as private:
         current = owner(private, user, asset_id)
         recheck_maintenance(private, sc, current, result)
@@ -126,10 +128,12 @@ def get_summary(asset_id: str, month: date, db: DB, user: Actor):
 
 
 @partner.get("/{handle}/summary", response_model=ApiResponse[SharedSummary])
-def get_shared(handle: str, partner_id: str, month: date, db: DB, user: Actor):
+def get_shared(handle: str, partner_id: str, month: date, db: DB, user: Actor, as_of: datetime | None = None):
     with planner_session(db) as private:
         sc = shared(private, user, partner_id, handle)
-        data = summary(private, sc, month, instant(None), local_today(sc), shared=True)
+        at=instant(as_of)
+        today=at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(sc.timezone)).date()
+        data = summary(private, sc, month, at, today, shared=True)
     with planner_session(db) as private:
         current = shared(private, user, partner_id, handle)
         recheck_maintenance(private, sc, current, data)

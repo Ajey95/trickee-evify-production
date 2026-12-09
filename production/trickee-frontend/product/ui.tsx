@@ -17,7 +17,9 @@ import {
 } from "./model";
 
 type Children = { children: React.ReactNode };
+export type BarsProps = {title:string;unit:string;points:{label:string;value:number|null}[]};
 export type UI = {
+  Bars?: React.ComponentType<BarsProps>;
   Section: React.ComponentType<Children & { title?: string }>;
   Text: React.ComponentType<Children>;
   Status: React.ComponentType<Children>;

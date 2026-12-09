@@ -23,6 +23,7 @@ export type RootStackParamList = {
   Earnings: undefined;
   WorkPlan: undefined;
   Programmes: undefined;
+  VehicleHistory: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -48,6 +49,7 @@ const AppNavigator: React.FC = () => {
         <Stack.Screen name="DailyImpact" component={DailyImpactScreen} />
         <Stack.Screen name="WorkPlan" component={ProductScreen} />
         <Stack.Screen name="Programmes" component={ProductScreen} />
+        <Stack.Screen name="VehicleHistory" component={ProductScreen} />
         <Stack.Screen name="Earnings" component={EarningsScreen} />
       </Stack.Group>
     </Stack.Navigator>

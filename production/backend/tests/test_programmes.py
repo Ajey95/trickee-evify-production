@@ -207,3 +207,13 @@ def test_worker_corrects_ledger_and_spent_award(env):
         ).status_code
         == 409
     )
+
+
+def test_programme_summary_rejects_unqualified_replay_clocks(env):
+    e=env
+    e.current[0]=e.user
+    params={"asset_id":e.asset.id,"month":"2026-12-01"}
+    for cutoff in ("2026-12-01T00:00:00","2099-01-01T00:00:00Z"):
+        response=e.client.get(PREFIX+"/summary",params={**params,"as_of":cutoff})
+        assert response.status_code==422
+    assert e.client.get(PREFIX+"/summary",params={**params,"as_of":"2026-12-01T00:00:00Z"}).status_code==200

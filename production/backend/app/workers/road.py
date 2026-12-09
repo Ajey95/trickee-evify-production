@@ -199,7 +199,7 @@ def worker_db():
             if (
                 not all(expected.values())
                 or any(state.get(k) != v for k, v in expected.items())
-                or state.get("head") != "0027_road_authority"
+                or state.get("head") not in {"0027_road_authority", "0028_finance_reports"}
                 or state.get("restricted") is not True
                 or not db.scalar(text("SELECT current_user=session_user"))
             ):

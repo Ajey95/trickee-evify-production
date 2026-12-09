@@ -76,6 +76,7 @@ type RequestOptions = {
   query?: Record<string, string | number | boolean | undefined | null>;
   signal?: AbortSignal;
   noStore?: boolean;
+  responseKind?: 'csv';
 };
 
 export type MobileLocationPayload = {
@@ -154,6 +155,9 @@ async function request<T>(
   }
 
   let envelope: ApiResponse<T> | null = null;
+  if (options.responseKind === 'csv' && response.ok && response.headers.get('content-type')?.includes('text/csv')) {
+    return (await response.text()) as T;
+  }
   try {
     envelope = (await response.json()) as ApiResponse<T>;
   } catch {
@@ -249,6 +253,12 @@ async function requestForm<T>(
 // ---- API surface ------------------------------------------------------------
 
 export const api = {
+  exportEarnings(token: string, assetId: string, start: string, end: string) {
+    return request<string>('/mobile/finance/economics/export.csv', {
+      token, responseKind: 'csv', noStore: true,
+      query: {asset_id: assetId, start_date: start, end_date: end},
+    });
+  },
   // -- Auth --
   login(email: string, password: string) {
     return request<LoginResponse>('/auth/login', {

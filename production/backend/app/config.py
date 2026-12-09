@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     allowed_origins: str = "http://localhost:3000"
     model_dir: str = "models_ml"
     demo_seed: bool = False
+    oem_showcase_enabled: bool = False
     demo_admin_password: str | None = None
     demo_fleet_password: str | None = None
     demo_driver_password: str | None = None

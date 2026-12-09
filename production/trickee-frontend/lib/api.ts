@@ -506,7 +506,7 @@ export const api = {
 
   // 6.6 Alerts
   alerts: {
-    list: () => fetcher<Alert[]>("/alerts"),
+    list: (unresolvedOnly=false,signal?:AbortSignal) => fetcher<Alert[]>(unresolvedOnly?"/alerts?unresolved_only=true&limit=100":"/alerts",unresolvedOnly?{signal,cacheTtlMs:0,cache:"no-store"}:{}),
     resolve: (id: string) =>
       fetcher<any>(`/alerts/${id}/resolve`, {
         method: "POST",
@@ -701,9 +701,15 @@ export const api = {
   },
 };
 
-export async function downloadAuthenticated(endpoint: string, filename: string) {
+export async function downloadAuthenticated(endpoint: string, filename: string, current:()=>boolean=()=>true) {
+  const version=readAuthSessionVersion();
   const token=await getAccessToken();
+  if(!current())throw new Error('Finance selection changed. Request this export again.');
+  if(version!==readAuthSessionVersion())throw new Error('Your account changed. Request this export again.');
   const response=await fetch(`${BASE_URL}${endpoint}`,{cache:'no-store',headers:token?{Authorization:`Bearer ${token}`}:{}});
   if(!response.ok)throw new Error('Export unavailable. Check your finance company access.');
-  const url=URL.createObjectURL(await response.blob());const link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const blob=await response.blob();
+  if(!current())throw new Error('Finance selection changed. Request this export again.');
+  if(version!==readAuthSessionVersion())throw new Error('Your account changed. Request this export again.');
+  const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }

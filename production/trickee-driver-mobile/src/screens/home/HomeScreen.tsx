@@ -42,6 +42,7 @@ const HomeScreen: React.FC = () => {
     supervision,
   } = useLiveData();
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
 
   if (loading && !me) {
     return <LoadingState label="Loading your fleet…" />;
@@ -240,15 +241,15 @@ const HomeScreen: React.FC = () => {
           <View style={styles.sectionContent}>
             <View style={styles.sectionHeader}>
               <View style={styles.sectionHeaderLeft}>
-                <Icon name="shield" size={13} color="rgba(255,255,255,0.6)" />
-                <Text style={styles.sectionLabel}>RISK ALERTS</Text>
+                <Text style={styles.sectionLabel}>NOTIFICATIONS</Text>
               </View>
-              {unresolved.length > 0 && (
-                <Text style={styles.alertCount}>{unresolved.length}</Text>
-              )}
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Notifications, ${unresolved.length} unresolved`} accessibilityState={{expanded: alertsOpen}} onPress={() => setAlertsOpen(v => !v)} style={{minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center'}}>
+                <Icon name={alertsOpen ? 'bell-ring-outline' : 'bell-outline'} size={22} color={Colors.trickeeYellow}/>
+                {unresolved.length > 0 && <Text style={styles.alertCount}>{unresolved.length}</Text>}
+              </TouchableOpacity>
             </View>
 
-            {unresolved.length === 0 ? (
+            {alertsOpen && (unresolved.length === 0 ? (
               <View style={styles.allClearBlock}>
                 <View style={styles.greenCircle}>
                   <Icon
@@ -264,7 +265,7 @@ const HomeScreen: React.FC = () => {
               </View>
             ) : (
               <View style={styles.alertsList}>
-                {unresolved.slice(0, 4).map(alert => (
+                {unresolved.map(alert => (
                   <AlertRow
                     key={alert.id}
                     alert={alert}
@@ -272,7 +273,7 @@ const HomeScreen: React.FC = () => {
                   />
                 ))}
               </View>
-            )}
+            ))}
           </View>
         </GlassCard>
 

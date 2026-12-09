@@ -86,6 +86,23 @@ def test_finance_viewer_cannot_import(setup):
     assert response.status_code == 403
 
 
+def test_oem_reports_and_subscriptions_remain_in_current_member_scope(setup):
+    client, db, user, admin, partner, other, own, foreign, member, app = setup
+    params={"partner_id":partner.id,"start":"2026-11-01","end":"2026-11-30"}
+    summary=client.get("/api/v1/finance/oems",params=params)
+    assert summary.status_code==200
+    assert summary.json()["data"]["total_assets"]==1
+    for format in ("csv","json"):
+        report=client.get(f"/api/v1/finance/reports/showcase.{format}",params=params)
+        assert report.status_code==200 and report.headers["cache-control"]=="no-store"
+        if format=="json":
+            assert [row["id"] for row in report.json()["assets"]]==[own.id]
+    preference={"partner_id":partner.id,"enabled":True,"cadence":"daily"}
+    assert client.put("/api/v1/finance/reports/subscription",json={**preference,"recipient":"outside@example.test"}).status_code==422
+    assert client.put("/api/v1/finance/reports/subscription",json=preference).status_code==200
+    member.is_active=False;db.commit()
+    assert client.get("/api/v1/finance/reports/showcase.csv",params=params).status_code==403
+    assert client.put("/api/v1/finance/reports/subscription",json=preference).status_code==403
 def test_admin_can_approve_google_identity_and_assign_partner(setup):
     client, db, user, admin, p, q, a, b, member, app = setup
     app.dependency_overrides[get_current_user] = lambda: admin

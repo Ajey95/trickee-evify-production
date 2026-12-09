@@ -14,6 +14,7 @@ import {
 import { useUI, useRead, useCommands, Notice, Facts } from "./ui";
 import { Export, Sharing } from "./Sharing";
 import type { Period } from "./Planning";
+import { ProgrammeOverview } from "./ProgrammeOverview";
 
 type FormField = [
   string,
@@ -455,13 +456,14 @@ export function Programmes({ period }: { period: Period }) {
   const asset = period.asset.id,
     params = { asset_id: asset, month: period.month },
     updated = () => bump((v) => v + 1);
-  const summary = useRead<Data>(query(G + "/summary", params), version);
+  const summary = useRead<Data>(query(G + "/summary", {...params,...(period.asOf?{as_of:period.asOf}:{})}), version);
   const insurance = useRead<Data>(
     tab === "Evidence" ? query(G + "/insurance", params) : null,
     version
   );
   return (
     <Section title="Programmes">
+      {period.asOf&&<Text>Historical accounting cutoff: {period.asOf}. Current safety holds are still rechecked and remain in force. Record administration shows currently known revisions.</Text>}
       <Text>
         Programme estimates and rewards cannot authorize driving or clear a
         vehicle hold.
@@ -480,7 +482,7 @@ export function Programmes({ period }: { period: Period }) {
             <>
               <Section title="Driving evidence and quality">
                 {summary.data && (
-                  <Facts
+                  <ProgrammeOverview kind="safety"
                     data={{
                       pending_trips: summary.data.pending_trips,
                       source_through: summary.data.source_through,
@@ -491,7 +493,7 @@ export function Programmes({ period }: { period: Period }) {
               </Section>
               <Section title="Insurance evidence">
                 <Notice read={insurance} />
-                {insurance.data && <Facts data={insurance.data} />}
+                {insurance.data && <ProgrammeOverview kind="insurance" data={insurance.data} />}
               </Section>
               <HistoryView asset={asset} version={version} domain="trips" />
             </>
@@ -508,7 +510,7 @@ export function Programmes({ period }: { period: Period }) {
             <>
               <Section title="Service due and vehicle condition">
                 {summary.data && (
-                  <Facts data={summary.data.maintenance as Data} />
+                  <ProgrammeOverview kind="maintenance" data={summary.data.maintenance as Data} />
                 )}
               </Section>
               <Services asset={asset} updated={updated} version={version} />
@@ -517,9 +519,9 @@ export function Programmes({ period }: { period: Period }) {
           {tab === "Carbon" && (
             <>
               <Section title="Monthly carbon comparison">
-                {summary.data && <Facts data={summary.data.carbon as Data} />}
+                {summary.data && <ProgrammeOverview kind="carbon" data={summary.data.carbon as Data} />}
               </Section>
-              <Export path={query(G + "/carbon/export", params)} />
+              <Export path={query(G + "/carbon/export", {...params,...(period.asOf?{as_of:period.asOf}:{})})} />
               <Text>
                 A dedicated meter declaration allocates the entire reading
                 exclusively to this trip.

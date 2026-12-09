@@ -26,6 +26,7 @@ const MoreMenuScreen: React.FC<MoreMenuScreenProps> = ({
   const menuItems = [
     ...(user?.role === 'driver'
       ? [
+          {id:'vehicleHistory',icon:'chart-timeline-variant',label:'Vehicle history',color:Colors.neonBlue},
           {
             id: 'workPlan',
             icon: 'calendar-month-outline',

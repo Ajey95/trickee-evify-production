@@ -131,7 +131,7 @@ function Review({
     </Section>
   );
 }
-function Controls({ partner, month }: { partner: string; month: string }) {
+function Controls({ partner, month,asOf }: { partner: string; month: string;asOf?:string }) {
   const { user } = useAuth(),
     { Section, Field, Choose } = useUI();
   const [currency, setCurrency] = useState("INR"),
@@ -169,6 +169,7 @@ function Controls({ partner, month }: { partner: string; month: string }) {
           <PartnerSummary
             key={currency}
             partner={partner}
+            asOf={asOf}
             month={month}
             currency={currency}
             programme={false}
@@ -180,6 +181,7 @@ function Controls({ partner, month }: { partner: string; month: string }) {
         <>
           <PartnerSummary
             partner={partner}
+            asOf={asOf}
             month={month}
             currency={currency}
             programme
@@ -237,9 +239,9 @@ function Controls({ partner, month }: { partner: string; month: string }) {
   );
 }
 function SharedWorkspace() {
-  const { partnerId, partner } = useFinance(),
+  const { partnerId, partner,asOf } = useFinance(),
     { Section, Field, Button } = useUI();
-  const initial = localDay(partner?.timezone || "UTC").slice(0, 7) + "-01";
+  const initial = (asOf||partner?.history?.start||localDay(partner?.timezone || "UTC")).slice(0, 7) + "-01";
   const [month, setMonth] = useState(initial),
     [entry, setEntry] = useState(initial);
   return (
@@ -256,7 +258,7 @@ function SharedWorkspace() {
         onPress={() => setMonth(entry)}
       />
       {entry === month && (
-        <Controls key={partnerId + month} partner={partnerId} month={month} />
+        <Controls key={partnerId + month} partner={partnerId} month={month} asOf={asOf}/>
       )}
     </Section>
   );

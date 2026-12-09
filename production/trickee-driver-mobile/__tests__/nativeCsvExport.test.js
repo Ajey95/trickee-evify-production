@@ -1,5 +1,5 @@
 import React from 'react';
-import {Share, TouchableOpacity} from 'react-native';
+import {NativeModules, TouchableOpacity} from 'react-native';
 import {act, create} from 'react-test-renderer';
 import ProductScreen from '../src/screens/detail/ProductScreen';
 
@@ -86,14 +86,14 @@ beforeEach(() => {
           text: async () => csv,
         },
   );
-  sharing = jest.spyOn(Share, 'share');
+  NativeModules.TrickeeReportModule = {chooseCsv: jest.fn(), writeCsv: jest.fn(async () => true)};
+  sharing = NativeModules.TrickeeReportModule.chooseCsv;
 });
 afterEach(() => {
   if (view) {
     act(() => view.unmount());
   }
   view = null;
-  sharing.mockRestore();
   global.fetch = originalFetch;
 });
 const mount = async () => {
@@ -102,20 +102,18 @@ const mount = async () => {
   });
 };
 
-test('native export remains busy until the platform sharing promise settles', async () => {
+test('native export remains busy until the document picker settles', async () => {
   const result = deferred();
   sharing.mockReturnValue(result.promise);
   await mount();
   await press();
   expect(exportButton().props.disabled).toBe(true);
   await act(async () => {
-    result.resolve({action: Share.sharedAction});
+    result.resolve('content://chosen');
   });
   expect(exportButton().props.disabled).toBe(false);
-  expect(sharing).toHaveBeenCalledWith({
-    title: 'Monthly carbon CSV',
-    message: csv,
-  });
+  expect(sharing).toHaveBeenCalledWith('trickee-monthly-carbon.csv');
+  expect(NativeModules.TrickeeReportModule.writeCsv).toHaveBeenCalledWith('content://chosen', csv);
 });
 
 test('an asynchronous native share rejection appears in the existing export status', async () => {
@@ -133,10 +131,10 @@ test('an asynchronous native share rejection appears in the existing export stat
   expect(exportButton().props.disabled).toBe(false);
 });
 
-test.each([Share.sharedAction, Share.dismissedAction])(
+test.each(['content://chosen', null])(
   'successful or dismissed share action %s leaves no export error',
   async action => {
-    sharing.mockResolvedValue({action});
+    sharing.mockResolvedValue(action);
     await mount();
     await press();
     expect(sharing).toHaveBeenCalledTimes(1);
@@ -151,7 +149,7 @@ test('an old account CSV response cannot open the next account share sheet', asy
   global.fetch.mockImplementation(url =>
     url.endsWith('/auth/me') ? normalFetch(url) : response.promise,
   );
-  sharing.mockResolvedValue({action: Share.sharedAction});
+  sharing.mockResolvedValue('content://chosen');
   await mount();
   await press();
   mockSession = {

@@ -1,4 +1,19 @@
-# Voice pilot integration - current handoff
+# Website complete locally; mobile paused - 9 December 2026
+
+Current handover: `docs/analysis/2026-12-09-website-handover.md`. Canonical worktree remains `.worktrees/finance-partner`, branch `codex/voice-pilot-integration`, baseline 92e797c. Website http://127.0.0.1:18897/finance; backend 18896 uses local showcase SQLite. Source is prepared as a local review checkpoint; no production promotion or real email.
+
+User's latest instruction: finish the website and stop mobile builds. Do not resume native builds/emulator work without a later request. Existing native source/artifacts are preserved; functional mobile acceptance is incomplete.
+
+Website delivered: six-OEM/20-asset history, qualified charts and source explanations; repayment priorities first on home; immutable statement CSV preview/import/correction with due dates, source/formula and owner/follow-up; account/tenant-safe driver and finance reports; expandable bell; historical replay with exit; opt-in self-email implementation. Real lender data is absent, so actual provider financial status stays unknown. Three explicit examples are isolated from provider data. Email provider/scheduling remain unconfigured.
+
+Current proof: backend619passed/100skipped, web165passed, Next16.5.1 build/types passed, focused changed finance-component lint passed, restricted PostgreSQL4passed, two real-local-API browser walkthroughs9+7checks without page errors and inspected axe violations, source controls and20-read local analytics probe. Counts overlap. Actual finance Google SSO and hosted100vehicle qualification are not proven. Final repair reviewer approved finance scope. See execution ledger checkpoint C and handover for artifacts, exact limitations and retry/operator steps.
+
+Source archive984459raw/501506snapshots/482953redeliveries/4178681signalversions; final20-asset publication oem-v1:786d29b2cd0e80b39291bf9b, oem-analytics-v6. File hashes/monotonic packet order verified. Raw data remains outside Git. Exact historical knowledge timing is unverified. Piaggio units and other source semantics remain explicit blockers, not invented values.
+
+Production release gates remain held: org log-sink IAM inventory unavailable (user already said no admin/export); failed preceding hosted load; final hosted security/dependency/CI/served-version checks. Do not merge/push/deploy as a consequence of local website acceptance. The original dirty checkout is untouched.
+
+# Prior voice-pilot release record (historical; not refreshed by this website phase)
+
 
 Updated9 December2026. Scope: complete the seven internal release tasks; exclude partner onboarding,provider agreements and physical vehicle access. User prioritizes outcome per credit: one agent,focused checks,reuse qualified inputs,no unnecessary confirmation.
 

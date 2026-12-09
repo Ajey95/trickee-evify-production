@@ -35,6 +35,17 @@ function client(handler, initial = { refresh_token: 'refresh-old' }) {
 }
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status });
 
+test('an export response arriving after account change never creates a download', async () => {
+  let finish;
+  const c = client(async () => new Promise(resolve => { finish = resolve; }), { access_token: 'account-a-access' });
+  const pending = c.downloadAuthenticated('/finance/export.csv', 'report.csv');
+  await Promise.resolve();
+  await Promise.resolve();
+  c.replaceSession({ access_token: 'account-b-access' });
+  finish(new Response('private,csv', { status: 200, headers: { 'Content-Type': 'text/csv' } }));
+  await assert.rejects(pending, /account changed/);
+});
+
 test('journey lifecycle is uncached and reroute retains the selected actor, vehicle and destination', async () => {
   const requests = [];
   const c = client(async (url, options) => {

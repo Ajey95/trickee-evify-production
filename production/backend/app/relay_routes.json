@@ -1056,6 +1056,126 @@
   {
     "decision": false,
     "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/replay",
+    "regex": "^/api/v1/finance/replay$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/oems",
+    "regex": "^/api/v1/finance/oems$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/oems/{oem_key}",
+    "regex": "^/api/v1/finance/oems/(?P<oem_key>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/assets/{asset_id}/history",
+    "regex": "^/api/v1/finance/assets/(?P<asset_id>[^/]+)/history$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/attention",
+    "regex": "^/api/v1/finance/attention$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/reports/showcase.{format}",
+    "regex": "^/api/v1/finance/reports/showcase\\.(?P<format>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/reports/subscription",
+    "regex": "^/api/v1/finance/reports/subscription$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "PUT"
+    ],
+    "path": "/api/v1/finance/reports/subscription",
+    "regex": "^/api/v1/finance/reports/subscription$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/emi/attention",
+    "regex": "^/api/v1/finance/emi/attention$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/emi/export.csv",
+    "regex": "^/api/v1/finance/emi/export\\.csv$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/emi/template.csv",
+    "regex": "^/api/v1/finance/emi/template\\.csv$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/replay",
+    "regex": "^/api/v1/admin/finance/replay$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
       "OPTIONS",
       "POST"
     ],
@@ -1181,6 +1301,36 @@
     ],
     "path": "/api/v1/admin/finance/collection/{job_id}/retry",
     "regex": "^/api/v1/admin/finance/collection/(?P<job_id>[^/]+)/retry$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/emi/preview",
+    "regex": "^/api/v1/admin/finance/emi/preview$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/emi/import",
+    "regex": "^/api/v1/admin/finance/emi/import$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/history",
+    "regex": "^/api/v1/mobile/finance/history$",
     "type": "http"
   },
   {
@@ -1371,6 +1521,16 @@
     ],
     "path": "/api/v1/admin/finance/economics/trips/{job_id}/amount",
     "regex": "^/api/v1/admin/finance/economics/trips/(?P<job_id>[^/]+)/amount$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/export.csv",
+    "regex": "^/api/v1/mobile/finance/economics/export\\.csv$",
     "type": "http"
   },
   {

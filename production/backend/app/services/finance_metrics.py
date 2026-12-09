@@ -6,6 +6,7 @@ from app.models.finance import FinanceTelemetryEvent, FinancePartner
 from app.services.finance_access import assert_finance_asset
 from app.services.finance_ingest import digest
 from app.services.geo import haversine_km
+from app.services.finance_quality import odometer_issues
 from app.services.profile_calculations import battery_operating_risk
 from app.services.live_driver_profile import (
     classify_driver_archetype,
@@ -151,6 +152,7 @@ def asset_metrics(db, scope, asset_id, start, end):
     max_gap = asset.mapping.get("max_gap_seconds", 600)
     max_speed = asset.mapping.get("max_speed_kmph", 120)
     skipped = 0
+    distance_issues = odometer_issues([r for r in all_rows if r.event_at < end], max_gap=max_gap)
     for prev, cur in zip(all_rows, all_rows[1:]):
         if cur.event_at <= calculation_start or prev.event_at >= end:
             continue
@@ -161,6 +163,9 @@ def asset_metrics(db, scope, asset_id, start, end):
         a, b = prev.values, cur.values
         distance, method = None, None
         if a.get("odometer_km") is not None and b.get("odometer_km") is not None:
+            if any(issue["start"] <= prev.event_at and cur.event_at <= issue["end"] for issue in distance_issues):
+                skipped += 1
+                continue
             delta = b["odometer_km"] - a["odometer_km"]
             if 0 <= delta <= max_speed * seconds / 3600:
                 distance, method = delta, "odometer"
@@ -366,6 +371,7 @@ def asset_metrics(db, scope, asset_id, start, end):
             "last_reading": last_at.isoformat() + "Z" if last_at else None,
             "stale": not last_at or (datetime.utcnow() - last_at).total_seconds() > 900,
             "skipped_intervals": skipped,
+            "issues": [{**issue, **{key: issue[key].isoformat()+"Z" for key in ("start", "end", "detected_at")}} for issue in distance_issues if issue["end"] >= start],
             "driver_verified": asset.driver_verified,
             "attribution": "driver" if asset.driver_verified else "asset_profile",
         },

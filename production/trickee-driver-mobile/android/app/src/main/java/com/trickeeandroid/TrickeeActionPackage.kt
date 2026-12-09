@@ -7,7 +7,7 @@ import com.facebook.react.uimanager.ViewManager
 
 class TrickeeActionPackage : ReactPackage {
     override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> =
-        listOf(TrickeeActionModule(reactContext))
+        listOf(TrickeeActionModule(reactContext), TrickeeReportModule(reactContext))
 
     override fun createViewManagers(
         reactContext: ReactApplicationContext,

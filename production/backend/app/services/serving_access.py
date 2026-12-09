@@ -117,7 +117,7 @@ def verify_runtime(allowed_heads=None, *, require_fault_ready=True):
         raise ValueError("Pinned runtime database/schema/login manifest is required")
     with engine.connect() as c:
         row = c.scalar(text("SELECT serving_runtime_state()"))
-        if not row or any(row.get(k) != v for k, v in expected.items()) or row.get("restricted") is not True or row.get("head") not in (allowed_heads or {"0027_road_authority"}):
+        if not row or any(row.get(k) != v for k, v in expected.items()) or row.get("restricted") is not True or row.get("head") not in (allowed_heads or {"0027_road_authority", "0028_finance_reports"}):
             raise ValueError("Serving runtime identity/schema is unavailable")
         if require_fault_ready and (row.get("acl_head")!=row.get("head") or row.get("bridge_faults_ready") is not True):
             raise ValueError("Bridge fault reconciliation/current capability is unavailable")

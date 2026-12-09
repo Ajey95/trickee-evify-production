@@ -1,5 +1,6 @@
 import React from 'react';
 import {act, create} from 'react-test-renderer';
+import {TouchableOpacity} from 'react-native';
 import HomeScreen from '../src/screens/home/HomeScreen';
 import LiveMapScreen from '../src/screens/home/LiveMapScreen';
 
@@ -85,6 +86,19 @@ test.each([
     expect(rendered).not.toMatch(/120\.0|0\.0%|All Clear|Safe Route/);
   },
 );
+
+test('notification bell expands and shrinks without hiding the supervisor warning', async () => {
+  mockLive.alerts = [{id: 'notice', alert_type: 'driver_risk', is_resolved: false, message: 'Reading needs review'}];
+  await render(HomeScreen);
+  const button = view.root.findAllByType(TouchableOpacity).find(n => n.props.accessibilityLabel === 'Notifications, 1 unresolved');
+  expect(button.props.accessibilityState.expanded).toBe(false);
+  expect(text(view.toJSON())).not.toContain('Reading needs review');
+  act(() => button.props.onPress());
+  expect(text(view.toJSON())).toContain('Reading needs review');
+  expect(text(view.toJSON())).toMatch(/guidance unavailable/i);
+  act(() => button.props.onPress());
+  expect(text(view.toJSON())).not.toContain('Reading needs review');
+});
 
 test.each([
   ['home', HomeScreen],

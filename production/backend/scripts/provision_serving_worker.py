@@ -6,7 +6,7 @@ from sqlalchemy import create_engine, text, inspect
 from scripts.provision_planner import identifier
 from scripts.provision_serving import verify_login, _strict_schema
 
-SUPPORTED_HEADS = {"0018_finance_charging_costs", "0026_programme_statement_clock", "0027_road_authority"}
+SUPPORTED_HEADS = {"0018_finance_charging_costs", "0026_programme_statement_clock", "0027_road_authority", "0028_finance_reports"}
 
 
 def _provision_worker(c, login, kind, *, expected_database, expected_schema, expected_head, apply=False):

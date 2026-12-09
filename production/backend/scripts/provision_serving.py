@@ -7,12 +7,15 @@ import hashlib
 from sqlalchemy import create_engine, inspect, text
 from scripts.provision_planner import identifier
 
-SUPPORTED_HEADS = {"0014_prediction_supervisor", "0018_finance_charging_costs", "0026_programme_statement_clock", "0027_road_authority"}
+SUPPORTED_HEADS = {"0014_prediction_supervisor", "0018_finance_charging_costs", "0026_programme_statement_clock", "0027_road_authority", "0028_finance_reports"}
+ROAD_HEADS = {"0027_road_authority", "0028_finance_reports"}
 PRIVATE_PREFIXES = ("programme_", "finance_plann")
 ORDINARY_TABLES = set("access_requests ai_interaction_logs alerts assistant_messages charging_decision_records device_push_tokens driver_behavior_snapshots driver_coaching_events driver_profile_snapshots drivers finance_assessments finance_assets finance_charging_costs finance_charging_tariffs finance_daily_metrics finance_day_coverage finance_earnings_outbox finance_expenses finance_ingest_batches finance_insurance_decisions finance_insurance_plans finance_partner_memberships finance_partners finance_rate_cards finance_ride_earnings finance_telemetry_events finance_trip_statements fleet_summary_logs fleets mobile_charging_sessions mobile_issue_events mobile_location_points mobile_trip_sessions mobile_wait_events notification_personalization_logs nudge_events order_assignment_decisions predictions refresh_sessions security_events telemetry tool_call_logs trips users vehicles wait_events vehicle_safety_fault_events notification_dispatch_windows".split())
 PROTECTED = {"users": {"id", "email", "google_sub", "firebase_uid", "supabase_user_id", "auth_provider", "password_hash", "role", "access_mode", "capabilities", "fleet_id", "driver_id", "is_active", "deleted_at"}}
+ORDINARY_TABLES.add("finance_report_subscriptions")
 SUBJECTS = {"user_id", "driver_id", "vehicle_id", "partner_id", "asset_id", "beneficiary_id", "created_by", "owner_key", "data_tag", "fleet_id", "assigned_driver_id"}
 OWNED_ROUTINES = {
+    ("serving_replay_state", "text"),
     ("serving_actor", ""), ("serving_runtime_state", ""), ("serving_guard", ""),
     ("serving_asset", "text, text"), ("serving_row", "text, jsonb, boolean"),
     ("serving_signup_options", ""), ("serving_push_scopes", "text[], text, text, text"),
@@ -112,8 +115,8 @@ def _provision(c, login, *, expected_database, expected_schema, expected_head, a
     _strict_schema(c, expected_schema)
     tables = {t: {col["name"] for col in inspect(c).get_columns(t, schema=expected_schema)} for t in inspect(c).get_table_names(schema=expected_schema)}
     from scripts.road_acl import API_TABLES, verify_schema
-    if expected_head == "0027_road_authority": verify_schema(c, expected_schema)
-    allowed = set(tables) & (ORDINARY_TABLES | (API_TABLES if expected_head=="0027_road_authority" else set()))
+    if expected_head in ROAD_HEADS: verify_schema(c, expected_schema)
+    allowed = set(tables) & (ORDINARY_TABLES | (API_TABLES if expected_head in ROAD_HEADS else set()))
     denied = set(tables) - allowed
     applicable = c.execute(text("""SELECT c.relname,p.polname FROM pg_policy p JOIN pg_class c ON c.oid=p.polrelid
       WHERE c.relnamespace=to_regnamespace(:s) AND (0=ANY(p.polroles) OR (SELECT oid FROM pg_roles WHERE rolname=:r)=ANY(p.polroles))

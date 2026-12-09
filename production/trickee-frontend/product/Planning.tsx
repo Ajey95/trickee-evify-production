@@ -28,8 +28,10 @@ import {
   readEmpty,
 } from "./ui";
 import { Sharing } from "./Sharing";
+import { ForecastOverview } from "./ForecastOverview";
 
 export type Period = {
+  asOf?:string;
   asset: Asset;
   month: string;
   currency: string;
@@ -541,7 +543,7 @@ export function Planning({ period }: { period: Period }) {
     version,
     true
   );
-  const forecast = useRead<Data>(query(P + "/forecast", params), version, true);
+  const forecast = useRead<Data>(query(P + "/forecast", {...params,...(period.asOf?{as_of:period.asOf}:{})}), version, true);
   const issues = (forecast.data?.calibration as Data | undefined)
     ?.issues_by_date as Data | undefined;
   return (
@@ -556,32 +558,7 @@ export function Planning({ period }: { period: Period }) {
       {tab === "Forecast" && (
         <>
           <Notice read={forecast} />
-          {forecast.data && (
-            <Facts
-              data={Object.fromEntries(
-                [
-                  "state",
-                  "capacity",
-                  "data_through",
-                  "finance_data_through",
-                  "provenance",
-                  "remaining_gap",
-                  "required_km",
-                  "unallocated_km",
-                  "first_shortage",
-                  "reasons",
-                  "daily",
-                  "weekly",
-                  "obligations",
-                  "calibration",
-                  "achieved_since_close",
-                  "snapshot",
-                  "assumptions",
-                  "settlements",
-                ].map((k) => [k, forecast.data![k]])
-              )}
-            />
-          )}
+          {forecast.data && <ForecastOverview data={forecast.data} currency={period.currency}/>}
         </>
       )}
       {tab === "Goal" && (

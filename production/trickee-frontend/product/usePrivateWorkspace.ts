@@ -196,9 +196,9 @@ export function usePrivateWorkspace({
       current: () => operations.current.current(),
       retainReadDraft: () => held.current && alive.current,
       readEpoch: () => requestEpoch.current,
-      exportCsv: (text: string) => {
+      exportCsv: (text: string, filename?:string, current?:()=>boolean, refresh?:()=>Promise<string>) => {
         if (operations.current.current())
-          return environment.current.exportCsv(text);
+          return environment.current.exportCsv(text, filename, current, refresh);
       },
       request: async <T>(
         path: string,
@@ -370,7 +370,7 @@ export function usePrivateWorkspace({
       account,
       token,
       active,
-      exportCsv: (text) => environment.current.exportCsv(text),
+      exportCsv: (text, filename) => environment.current.exportCsv(text, filename),
       commands,
       readOnly,
     });

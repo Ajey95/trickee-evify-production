@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
@@ -24,17 +24,23 @@ class TestPushRequest(BaseModel):
 
 @router.get("")
 def list_alerts(
+    response: Response,
     unresolved_only: bool = False,
-    limit: int = 100,
+    limit: int = Query(100, ge=1, le=300),
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    response.headers["Cache-Control"] = "no-store"
     query = db.query(Alert)
     if current_user.role == "fleet_operator":
         vehicle_ids = [v.id for v in db.query(Vehicle).filter(Vehicle.fleet_id == current_user.fleet_id).all()]
         query = query.filter(Alert.vehicle_id.in_(vehicle_ids))
     elif current_user.role == "driver":
+        if not current_user.driver_id:
+            raise HTTPException(403, "A driver assignment is required")
         query = query.filter(Alert.driver_id == current_user.driver_id)
+    elif current_user.role != "trickee_admin":
+        raise HTTPException(403, "Operational alerts are not available for this role")
     if unresolved_only:
         query = query.filter(Alert.is_resolved.is_(False))
     rows = query.order_by(desc(Alert.created_at)).limit(min(limit, 300)).all()

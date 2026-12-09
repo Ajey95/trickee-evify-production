@@ -3,6 +3,16 @@ import test from "node:test";
 import { existsSync } from "node:fs";
 const url = new URL("../product/model.ts", import.meta.url);
 const m = existsSync(url) ? await import(url) : {};
+const presentation = await import('../product/presentation.ts');
+test('financial display preserves unknown, zero and signed amounts without nonfinite coordinates',()=>{
+  assert.equal(presentation.quantity(null),null);
+  assert.equal(presentation.quantity(''),null);
+  assert.equal(presentation.quantity('  '),null);
+  assert.equal(presentation.quantity('0'),0);
+  assert.equal(presentation.quantity('-2.50'),-2.5);
+  assert.equal(presentation.quantity('Infinity'),null);
+  assert.deepEqual(presentation.points([{day:'2026-12-01',required_km:null},{day:'2026-12-02',required_km:'0'}],'required_km'),[{label:'2026-12-01',value:null},{label:'2026-12-02',value:0}]);
+});
 test("command retries retain identity only for an unchanged uncertain write", () => {
   assert.equal(typeof m.CommandBook, "function");
   let i = 0;

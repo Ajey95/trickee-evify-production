@@ -102,10 +102,10 @@ export const Sidebar = () => {
         <div className="border border-white/10 bg-white/[0.025] p-3">
           <div className="flex items-center gap-2 mb-2">
             <ShieldCheck className="h-4 w-4 text-accent-ink" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-accent-ink">System live</span>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-accent-ink">{pathname.startsWith("/finance")?"Finance workspace":"System live"}</span>
           </div>
           <p className="text-[10px] text-text-dim leading-relaxed">
-            Connected fleet workspace · secure telemetry
+            {pathname.startsWith("/finance")?"Historical evidence and permitted summaries":"Connected fleet workspace · secure telemetry"}
           </p>
         </div>
       </div>

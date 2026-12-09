@@ -14,7 +14,7 @@ OVERLAY = (
     "app/routers/auth.py", "app/routers/mobile.py", "app/routers/ws.py",
     "app/services/ws_manager.py", "app/services/live_state.py", "app/services/evify_adapter.py",
     "app/services/serving_workers.py", "app/services/charging_evidence.py",
-    "app/services/finance_metrics.py", "app/services/finance_economics.py",
+    "app/services/finance_metrics.py", "app/services/finance_quality.py", "app/services/finance_economics.py",
     "app/services/finance_access.py",
     "app/services/rate_limit.py", "app/services/redis_clients.py",
     "app/workers/charging_costs.py", "app/workers/finance_earnings.py",

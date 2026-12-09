@@ -1,12 +1,13 @@
 """Explicit ordinary-serving policies. All privileged relation names are qualified."""
 from sqlalchemy import text
 from scripts.provision_planner import identifier
-from scripts.provision_serving import SUBJECTS
+from scripts.provision_serving import SUBJECTS, ROAD_HEADS
 
 MUTABLE = {"users", "access_requests", "refresh_sessions", "device_push_tokens", "fleets", "vehicles", "drivers", "alerts", "trips", "wait_events", "mobile_trip_sessions", "mobile_charging_sessions", "mobile_wait_events", "mobile_issue_events", "finance_partners", "finance_partner_memberships", "finance_assets", "finance_assessments", "finance_insurance_plans", "finance_earnings_outbox", "finance_rate_cards", "finance_charging_tariffs", "predictions", "order_assignment_decisions", "charging_decision_records", "notification_personalization_logs", "notification_dispatch_windows"}
 
 
 def install(c, login, schema_name, tables, allowed):
+    MUTABLE.add("finance_report_subscriptions")
     s, role = identifier(schema_name), identifier(login)
     head=c.scalar(text(f"SELECT version_num FROM {s}.alembic_version"))
     ready = f"NOT EXISTS(SELECT FROM {s}.security_events e JOIN {s}.vehicles v ON v.id=e.metadata->>'vehicle_id' WHERE e.event_type='bridge_vehicle_fault_v1' AND NOT EXISTS(SELECT FROM {s}.vehicle_safety_fault_events f WHERE f.vehicle_id=v.id AND f.observation_key=e.metadata->>'observation_key'))" if "vehicle_safety_fault_events" in tables else "true"
@@ -21,7 +22,7 @@ def install(c, login, schema_name, tables, allowed):
         run(f"GRANT EXECUTE ON FUNCTION {full}({signature}) TO {role}")
     function("serving_actor", "", "", "jsonb", f"SELECT to_jsonb(u) FROM {s}.users u WHERE u.id=nullif(current_setting('serving.actor',true),'') AND u.is_active AND u.deleted_at IS NULL AND coalesce(current_setting('serving.intent',true),'')<>''")
     from scripts.road_acl import schema_predicate, COLUMN_SPEC
-    road_shape = schema_predicate(schema_name) if head=="0027_road_authority" else "true"
+    road_shape = schema_predicate(schema_name) if head in ROAD_HEADS else "true"
     function("serving_runtime_state", "", "", "jsonb", f"""SELECT jsonb_build_object('database',current_database(),'schema','{schema_name}','login',session_user,
       'head',(SELECT version_num FROM {s}.alembic_version),'acl_head','{head}','bridge_faults_ready',({ready}),'restricted',({road_shape}) AND EXISTS(SELECT FROM pg_roles r WHERE r.rolname=session_user
        AND NOT (r.rolsuper OR r.rolbypassrls OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication)
@@ -44,6 +45,7 @@ def install(c, login, schema_name, tables, allowed):
     # membership → users). It returns booleans only, never raw source rows.
     finance_asset = f"{s}.serving_asset(r->>'partner_id',CASE WHEN tab='finance_assets' THEN r->>'id' ELSE r->>'asset_id' END)"
     finance = f"""
+      IF tab='finance_report_subscriptions' THEN RETURN role_name='finance_partner' AND r->>'user_id'=u->>'id' AND EXISTS(SELECT FROM {s}.finance_partner_memberships m JOIN {s}.finance_partners p ON p.id=m.partner_id WHERE m.partner_id=r->>'partner_id' AND m.user_id=u->>'id' AND m.is_active AND p.is_active) AND (NOT writing OR op='PUT:/api/v1/finance/reports/subscription'); END IF;
       IF tab='finance_partner_memberships' THEN RETURN NOT writing AND role_name='finance_partner' AND r->>'user_id'=u->>'id'; END IF;
       IF tab='finance_partners' THEN RETURN NOT writing AND ((role_name='finance_partner' AND EXISTS(SELECT FROM {s}.finance_partner_memberships m WHERE m.partner_id=r->>'id' AND m.user_id=u->>'id' AND m.is_active)) OR EXISTS(SELECT FROM {s}.finance_assets a WHERE a.partner_id=r->>'id' AND {s}.serving_asset(a.partner_id,a.id))); END IF;
       IF tab IN ('finance_rate_cards','finance_charging_tariffs') AND r->>'asset_id' IS NULL THEN RETURN NOT writing AND ((role_name='finance_partner' AND EXISTS(SELECT FROM {s}.finance_partner_memberships m WHERE m.partner_id=r->>'partner_id' AND m.user_id=u->>'id' AND m.is_active)) OR EXISTS(SELECT FROM {s}.finance_assets a WHERE a.partner_id=r->>'partner_id' AND {s}.serving_asset(a.partner_id,a.id))); END IF;
@@ -52,6 +54,7 @@ def install(c, login, schema_name, tables, allowed):
       IF role_name='driver' THEN
         IF writing AND NOT EXISTS(SELECT FROM {s}.finance_assets own WHERE own.id=r->>'asset_id' AND own.partner_id=r->>'partner_id' AND own.enrollment_active AND own.operational_driver_id=u->>'driver_id') THEN RETURN false; END IF;
         IF tab='finance_assets' THEN RETURN NOT writing; END IF;
+        IF tab='finance_daily_metrics' THEN RETURN NOT writing AND EXISTS(SELECT FROM {s}.finance_assets own WHERE own.id=r->>'asset_id' AND own.partner_id=r->>'partner_id' AND own.enrollment_active AND own.operational_driver_id=u->>'driver_id' AND own.mapping->'oem_history'->>'simulated_driver_id'=u->>'driver_id'); END IF;
         IF tab='finance_charging_costs' THEN RETURN r->>'user_id'=u->>'id' AND EXISTS(SELECT FROM {s}.mobile_charging_sessions t WHERE t.id=r->>'session_id' AND t.user_id=u->>'id' AND t.driver_id=r->>'driver_id'); END IF;
         IF r ? 'user_id' THEN RETURN r->>'user_id'=u->>'id'; END IF;
         IF r ? 'owner_key' THEN RETURN (NOT writing AND r->>'owner_key' IN (u->>'driver_id','asset')) OR (writing AND r->>'owner_key'=u->>'driver_id' AND r->>'created_by'=u->>'id'); END IF;
@@ -143,6 +146,16 @@ def install(c, login, schema_name, tables, allowed):
     # Trigger functions have no callable runtime API.
     run(f"REVOKE ALL ON FUNCTION {s}.serving_guard() FROM {role}")
     function("serving_signup_options", "", "", "jsonb", f"SELECT coalesce(jsonb_agg(x),'[]'::jsonb) FROM (SELECT v.id,v.vehicle_code,v.fleet_id,f.name fleet_name FROM {s}.vehicles v JOIN {s}.fleets f ON f.id=v.fleet_id WHERE v.deleted_at IS NULL ORDER BY v.vehicle_code LIMIT 500) x")
+    if head=="0028_finance_reports":
+        function("serving_replay_state","p text","text","jsonb",f"""
+          SELECT b.summary FROM {s}.finance_ingest_batches b JOIN {s}.finance_partners ptn ON ptn.id=b.partner_id
+          WHERE b.partner_id=p AND b.source='oem-history-replay' AND ptn.is_active
+          AND (coalesce(current_setting('serving.partner',true),'')='' OR p=current_setting('serving.partner',true))
+          AND (({actor}->>'role')='trickee_admin' OR
+            (({actor}->>'role')='finance_partner' AND EXISTS(SELECT FROM {s}.finance_partner_memberships m WHERE m.partner_id=p AND m.user_id=({actor}->>'id') AND m.is_active)) OR
+            (({actor}->>'role')='driver' AND EXISTS(SELECT FROM {s}.finance_assets a WHERE a.partner_id=p AND a.enrollment_active AND a.operational_driver_id=({actor}->>'driver_id') AND a.mapping->'oem_history'->>'simulated_driver_id'=({actor}->>'driver_id'))))
+          ORDER BY (b.summary->>'sequence')::integer DESC LIMIT 1
+        """)
     function("serving_push_scopes", "ids text[],driver text,fleet text,vehicle text", "text[],text,text,text", "TABLE(id varchar,role varchar,fleet_id varchar,driver_id varchar)", f"""
       SELECT u.id,u.role,u.fleet_id,u.driver_id FROM {s}.users u
       WHERE cardinality(ids) BETWEEN 1 AND 1000 AND u.id=ANY(ids) AND u.is_active AND u.deleted_at IS NULL
@@ -164,7 +177,7 @@ def install(c, login, schema_name, tables, allowed):
        AND EXISTS(SELECT FROM {s}.drivers d WHERE d.id=t.driver_id AND d.fleet_id=v.fleet_id AND d.deleted_at IS NULL)
        AND (({actor}->>'role')='trickee_admin' OR (({actor}->>'role')='fleet_operator' AND v.fleet_id=({actor}->>'fleet_id')) OR (({actor}->>'role')='driver' AND t.driver_id=({actor}->>'driver_id')))
        ORDER BY v.id LIMIT 1000) x
-    """ if head in {'0026_programme_statement_clock','0027_road_authority'} else "SELECT '[]'::jsonb")
+    """ if head in {'0026_programme_statement_clock','0027_road_authority','0028_finance_reports'} else "SELECT '[]'::jsonb")
     if "finance_assets" in tables:
         function("serving_trip_events", "partner text,asset text,trip text", "text,text,text", 'TABLE(id varchar,event_key varchar,event_at timestamp,revision integer,received_at timestamp,"values" jsonb)', f"""
           WITH target AS (SELECT t.started_at,t.ended_at FROM {s}.mobile_trip_sessions t JOIN {s}.finance_assets a ON a.id=asset AND a.partner_id=partner
@@ -185,19 +198,19 @@ def install(c, login, schema_name, tables, allowed):
     run(f"GRANT USAGE ON SCHEMA {s} TO {role}")
     run(f"GRANT CONNECT ON DATABASE {identifier(c.engine.url.database)} TO {role}")
     from scripts.road_acl import API_TABLES, install_api
-    if head=="0027_road_authority": install_api(c,login,schema_name)
+    if head in ROAD_HEADS: install_api(c,login,schema_name)
     for tab in sorted(allowed-API_TABLES):
         relation = f"{s}.{identifier(tab)}"
         run(f"ALTER TABLE {relation} ENABLE ROW LEVEL SECURITY")
         ops = ["SELECT", "INSERT"] + (["UPDATE"] if tab in MUTABLE else [])
-        if tab=="vehicles" and head=="0027_road_authority":
+        if tab=="vehicles" and head in ROAD_HEADS:
             fields=','.join(identifier(name) for name in sorted(COLUMN_SPEC[tab]))
             run(f"GRANT SELECT ({fields}),INSERT ({fields}) ON {relation} TO {role}")
         else:
             run(f"GRANT SELECT,INSERT ON {relation} TO {role}")
         if "UPDATE" in ops:
             columns = " (superseded)" if tab == "finance_assessments" else " (revoked_at,rotated_at,replaced_by_session_id)" if tab == "refresh_sessions" else ""
-            if tab=="vehicles" and head=="0027_road_authority":
+            if tab=="vehicles" and head in ROAD_HEADS:
                 columns=" ("+','.join(identifier(name) for name in sorted(set(COLUMN_SPEC[tab])-{'routing_profile'}))+")"
             run(f"GRANT UPDATE{columns} ON {relation} TO {role}")
         for op in ops:

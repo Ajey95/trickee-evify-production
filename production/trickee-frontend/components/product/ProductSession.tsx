@@ -11,10 +11,12 @@ import {
 import { UIContext, ClientContext, type UI } from "@/product/ui";
 import { DriverProduct, type Destination } from "@/product/Driver";
 import type { User } from "@/types";
+import { FinancialBars } from "./FinancialBars";
 
 const classes =
   "rounded-lg border border-bg-border bg-bg-primary px-3 py-2 text-sm text-text-primary focus-visible:outline-accent-teal";
 const controls: UI = {
+  Bars: FinancialBars,
   Section: ({ title, children }) => (
     <section className="min-w-0 space-y-3 rounded-xl border border-bg-border bg-bg-card p-4">
       {title && (
@@ -98,13 +100,13 @@ const controls: UI = {
     </button>
   ),
 };
-function saveCsv(text: string) {
+function saveCsv(text: string, filename="trickee-monthly-carbon.csv") {
   const url = URL.createObjectURL(
     new Blob([text], { type: "text/csv;charset=utf-8" })
   );
   const a = document.createElement("a");
   a.href = url;
-  a.download = "programme-carbon.csv";
+  a.download = filename;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
+import {ProgrammeOverview} from "./ProgrammeOverview";
+import {formatted,quantity,stateLabels} from "./presentation";
 import {
   G,
   P,
@@ -100,12 +102,13 @@ export function Sharing({
     </Section>
   );
 }
-export function Export({ path }: { path: string }) {
+export function Export({ path, label="Export monthly carbon CSV", filename="trickee-monthly-carbon.csv" }: { path: string; label?:string; filename?:string }) {
   const client = useClient(),
     { Button, Status } = useUI(),
     [message, set] = useState(""),
     [busy, working] = useState(false);
-  const live = useRef(true);
+  const live = useRef(true),scope=JSON.stringify([client.scope,path]),activeScope=useRef(scope);
+  activeScope.current=scope;
   useEffect(() => {
     live.current = true;
     return () => {
@@ -123,40 +126,43 @@ export function Export({ path }: { path: string }) {
         undefined,
         true
       );
-      if (live.current && client.current()) await client.exportCsv(csv);
+      if (live.current && client.current()) {
+        const saved=await client.exportCsv(csv, filename, () => live.current && activeScope.current===scope && client.current(), () => client.request<string>(path,"GET",undefined,undefined,true));
+        if(live.current&&activeScope.current===scope&&client.current())set(saved===false?"Report was not saved. Save was cancelled or access changed.":"Report ready.");
+      }
     } catch (e) {
       if (live.current && client.current()) set((e as Error).message);
     } finally {
-      if (live.current && client.current()) working(false);
+      if (live.current) working(false);
     }
   };
   return (
     <>
-      <Button label="Export monthly carbon CSV" disabled={busy} onPress={run} />
+      <Button label={label} disabled={busy} onPress={run} />
       <Status>{message}</Status>
     </>
   );
 }
 export function PartnerSummary({
-  partner,
+  partner,asOf,
   month,
   currency,
   programme,
   onGrant,
 }: {
-  partner: string;
+  partner: string;asOf?:string;
   month: string;
   currency: string;
   programme: boolean;
   admin: boolean;
   onGrant?: (handle: string, ready: boolean) => void;
 }) {
-  const { Section, Field, Button, Text, Status } = useUI(),
+  const { Section, Field, Button, Text, Status, Bars } = useUI(),
     client = useClient();
   const [entry, setEntry] = useState(""),
     [handle, setHandle] = useState(""),
     [version, refresh] = useState(0),
-    [err, error] = useState("");
+    [err, error] = useState(""),[evidence,showEvidence]=useState(false);
   const base = programme ? "/finance/programmes" : "/finance/planning";
   const params = programme
     ? { partner_id: partner, month }
@@ -167,7 +173,7 @@ export function PartnerSummary({
           "/" +
           keySegment(handle) +
           (programme ? "/summary" : "/forecast"),
-        params as Record<string, string>
+        {...params,...(asOf?{as_of:asOf}:{})} as Record<string, string>
       )
     : null;
   const read = useRead<Data>(path, version);
@@ -230,18 +236,20 @@ export function PartnerSummary({
       <Status>{err}</Status>
       {client.current() && read.data && (
         <>
-          <Facts
-            data={sharedProjection(
-              read.data,
-              programme ? programmeFields : budgetFields
-            )}
-          />
+          {programme?(["safety","maintenance","carbon"] as const).map(kind=><Section key={kind} title={kind[0].toUpperCase()+kind.slice(1)}><ProgrammeOverview kind={kind} data={(sharedProjection(read.data!,programmeFields)[kind]||{}) as Data}/></Section>):<Section title="Permitted financial summary">
+            <Text>As of {String(read.data.as_of||"Unknown")} · {stateLabels[String(read.data.state)]||String(read.data.state||"Unknown").replace(/_/g,' ')}</Text>
+            <Text>Additional work: {formatted(read.data.required_km,"km")} · Capacity: {stateLabels[String(read.data.capacity)]||String(read.data.capacity||"Not established").replace(/_/g,' ')}</Text>
+            <Text>Shared EMI coverage: {Array.isArray(read.data.emi_colours)&&read.data.emi_colours.length?read.data.emi_colours.map(String).join(', '):"No dated EMI coverage supplied"}. Private cash, obligation amounts and household goals are not included.</Text>
+            {Bars&&<Bars title="Shared additional work requirement" unit="km" points={[{label:String(read.data.month||month),value:quantity(read.data.required_km)}]}/>}
+          </Section>}
+          <Button label={evidence?"Hide shared evidence":"Show shared evidence"} onPress={()=>showEvidence(v=>!v)}/>
+          {evidence&&<Facts data={sharedProjection(read.data,programme?programmeFields:budgetFields)}/>}
           {programme && (
             <Export
               key={path}
               path={query(base + "/" + keySegment(handle) + "/carbon/export", {
                 partner_id: partner,
-                month,
+                month,...(asOf?{as_of:asOf}:{}),
               })}
             />
           )}

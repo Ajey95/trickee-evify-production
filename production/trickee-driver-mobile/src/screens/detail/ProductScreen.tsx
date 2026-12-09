@@ -2,7 +2,6 @@ import React, {memo, useEffect, useMemo, useRef, useState} from 'react';
 import {
   AppState,
   ScrollView,
-  Share,
   Switch,
   Text,
   TextInput,
@@ -11,6 +10,8 @@ import {
 import {useIsFocused} from '@react-navigation/native';
 import NetInfo from '@react-native-community/netinfo';
 import DetailHeader from '../../components/DetailHeader';
+import {saveReport} from '../../services/saveReport';
+import {FinancialBars} from '../../components/FinancialBars';
 import {
   EarningsButton,
   EarningsChoice,
@@ -26,6 +27,7 @@ import {UIContext, ClientContext, type UI} from '@trickee/driver-product/ui';
 import {DriverProduct, type Destination} from '@trickee/driver-product/Driver';
 
 const controls: UI = {
+  Bars: FinancialBars,
   Section: ({title, children}) => (
     <View style={s.card}>
       {title && (
@@ -128,8 +130,8 @@ function OwnerScreen({destination}: {destination: Destination}) {
     available: focused && online === true && foreground,
     generation: sessionKey,
     credentialCurrent: () => isCurrentSession(sessionKey),
-    exportCsv: async text => {
-      await Share.share({title: 'Monthly carbon CSV', message: text});
+    exportCsv: async (text, filename='trickee-monthly-carbon.csv', current, refresh) => {
+      return saveReport(text, filename, () => isCurrentSession(sessionKey) && Boolean(current?.()), refresh);
     },
   });
   const {
@@ -295,7 +297,7 @@ function OwnerScreen({destination}: {destination: Destination}) {
 export default function ProductScreen({
   route,
 }: {
-  route: {name: 'WorkPlan' | 'Programmes'};
+  route: {name: 'WorkPlan' | 'Programmes' | 'VehicleHistory'};
 }) {
   const {user, token} = useAuth();
   if (!token || !user || user.role !== 'driver')
@@ -307,7 +309,7 @@ export default function ProductScreen({
   return (
     <OwnerScreen
       key={JSON.stringify([API_BASE_URL, workspaceIdentity(user)])}
-      destination={route.name === 'WorkPlan' ? 'Work plan' : 'Programmes'}
+      destination={route.name === 'WorkPlan' ? 'Work plan' : route.name==='VehicleHistory'?'Vehicle history':'Programmes'}
     />
   );
 }

@@ -6,6 +6,7 @@ import { ResponsiveContainer,LineChart,Line,BarChart,Bar,XAxis,YAxis,CartesianGr
 import { useFinance,panelClass,inputClass,EmptyChart } from "@/components/finance/FinanceWorkspace";
 import { financeApi,financeRead } from "@/lib/finance-api";
 import type { FinanceDetail,MetricValue,Assessment } from "@/types/finance";
+import { OemWorkspace } from "@/components/finance/OemWorkspace";
 
 function valueText(m:MetricValue){if(m.value===null)return 'Unavailable';if(typeof m.value==='object')return `${m.value.lat.toFixed(4)}, ${m.value.lng.toFixed(4)}`;return typeof m.value==='number'?m.value.toLocaleString(undefined,{maximumFractionDigits:2}):m.value;}
 const money=(n:number|null,c='INR')=>n===null?'Unavailable':`${c} ${n.toLocaleString(undefined,{maximumFractionDigits:2})}`;
@@ -20,6 +21,7 @@ export default function AssetPage(){
   useEffect(()=>{const c=new AbortController();setData(null);setHistory([]);setPremiumHistory([]);setError('');Promise.all([financeApi.detail(assetId,partnerId,start,end,c.signal),financeRead<Assessment[]>(`/finance/assets/${encodeURIComponent(assetId)}/assessments?partner_id=${encodeURIComponent(partnerId)}`,c.signal),financeRead<{plans:{current_premium:number|null;effective_at:string}[];decisions:{approved_premium:number;effective_at:string}[]}>(`/finance/assets/${encodeURIComponent(assetId)}/insurance?partner_id=${encodeURIComponent(partnerId)}`,c.signal)]).then(([d,h,policy])=>{setData(d);setHistory(h);setPremiumHistory([...policy.plans.map(p=>({date:p.effective_at.slice(0,10),current:p.current_premium,approved:null})),...policy.decisions.map(p=>({date:p.effective_at.slice(0,10),current:null,approved:p.approved_premium}))].sort((a,b)=>a.date.localeCompare(b.date)));setEarningGroup(g=>g||`${d.earnings.totals[0]?.currency||'INR'}:${d.earnings.totals[0]?.evidence_level||'documented'}`);}).catch(e=>{if(!c.signal.aborted){setData(null);setHistory([]);setError(e.message);}});return()=>c.abort();},[assetId,partnerId,start,end,revision]);
   if(error)return <div role="alert" className={panelClass}>{error}</div>;
   if(!data)return <div className={panelClass+' animate-pulse text-text-dim'}>Loading asset evidence…</div>;
+  if(data.has_history)return <OemWorkspace assetId={assetId} finance={data}/>;
   const a=data.analytics;
   const series=(a as typeof a&{series:{time:string;soc:number|null;speed:number|null;current:number|null;temp_max:number|null}[]}).series||[];
   const [currency,level]=earningGroup.split(':');

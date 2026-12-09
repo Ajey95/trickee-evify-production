@@ -1,3 +1,7 @@
+# Website qualification checkpoint - 2026-12-09
+
+Website local implementation and walkthrough complete. See `docs/analysis/2026-12-09-website-handover.md` and execution ledger checkpoint C. Backend619passed/100skipped, web165passed, Next16.5.1 build/types and finance-component lint passed, actual restricted PostgreSQL4passed, browser9+7checks and source reconciliation passed (overlapping counts). Repayment glassbox priorities/dates, immutable CSV intake, scoped downloads, bells and opt-in digest implementation delivered. Provider tenant has no lender statements; isolated examples are explicitly declared. Email provider/schedule and production release gates remain held. Mobile builds/emulator work paused by the user; native functional acceptance is incomplete. No production deployment or real email.
+
 # Trickee Implementation Status And Remaining Work
 **Last reconciled:** 2026-06-02
 **Codebase checked:** `production/backend`, `production/trickee-frontend`, Alembic migrations, Evify Data 7.0 shape

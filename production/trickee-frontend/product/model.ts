@@ -11,6 +11,7 @@ export type Request = <T>(
   csv?: boolean
 ) => Promise<T>;
 export type Asset = {
+  history?: {start_date:string;end_date:string;dataset_version:string}|null;
   id: string;
   label: string;
   partner_id: string;
@@ -20,7 +21,7 @@ export type Asset = {
 export type Client = {
   request: Request;
   current: () => boolean;
-  exportCsv: (csv: string) => void | Promise<void>;
+  exportCsv: (csv: string, filename?:string, current?:()=>boolean, refresh?:()=>Promise<string>) => void | boolean | Promise<void|boolean>;
   scope: string;
   commands: CommandBook;
 };
