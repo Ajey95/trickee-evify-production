@@ -161,6 +161,10 @@ def test_server_role_readback_pool_reset_and_revision_races(migration_db, monkey
 
             monkeypatch.setenv("FINANCE_ENABLED", "true")
             get_settings.cache_clear()
+            # This RLS test uses a valid Google session under both legacy and
+            # Google-only runner policy; provider rejection has separate tests.
+            with engine.begin() as c:
+                c.execute(text("UPDATE users SET auth_provider='google' WHERE id IN ('u','viewer')"))
 
             def auth_session():
                 with Session(auth_engine) as session:
@@ -171,7 +175,7 @@ def test_server_role_readback_pool_reset_and_revision_races(migration_db, monkey
 
             def signed_in(subject):
                 return {
-                    "Authorization": "Bearer " + create_access_token({"sub": subject})
+                    "Authorization": "Bearer " + create_access_token({"sub": subject, "auth_provider": "google"})
                 }
 
             path = "/api/v1/mobile/finance/planning/forecast"

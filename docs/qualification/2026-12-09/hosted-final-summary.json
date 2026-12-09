@@ -1,0 +1,924 @@
+{
+  "run": "d6c507f890ac4c02a8749ca4b0ae92f8",
+  "profile": "qualification_100",
+  "vehicle_count": 100,
+  "qualification_target": 100,
+  "required_nominal_seconds": 300,
+  "capacity_profile": "mumbai_4workers_4cpu_db4cpu_global32",
+  "reconnect_burst_span_s": 0.99,
+  "stream_offsets_after_capture_s": {
+    "inference": 0.081,
+    "status": 0.823,
+    "decision": 1.237
+  },
+  "continuous_capture_across_phase_transitions": true,
+  "client_region": "asia-south1",
+  "api": "https://trickee-voice-qa-in-1209-397358873357.asia-south1.run.app",
+  "phase_windows": {
+    "startup": {
+      "start_utc": "2026-12-09T12:30:26.118916Z",
+      "end_utc": "2026-12-09T12:30:35.772419Z"
+    },
+    "warmup": {
+      "start_utc": "2026-12-09T12:30:36.138572Z",
+      "end_utc": "2026-12-09T12:32:27.689551Z"
+    },
+    "prepare": {
+      "start_utc": "2026-12-09T12:32:27.739351Z",
+      "end_utc": "2026-12-09T12:32:56.490266Z"
+    },
+    "native-worker-required": {
+      "start_utc": "2026-12-09T12:32:56.538770Z",
+      "end_utc": "2026-12-09T12:34:49.339046Z"
+    },
+    "connect-subscriptions": {
+      "start_utc": "2026-12-09T12:34:49.389289Z",
+      "end_utc": "2026-12-09T12:34:54.189253Z"
+    },
+    "subscribed-ramp": {
+      "start_utc": "2026-12-09T12:34:54.238481Z",
+      "end_utc": "2026-12-09T12:35:17.040280Z"
+    },
+    "nominal": {
+      "start_utc": "2026-12-09T12:35:17.089354Z",
+      "end_utc": "2026-12-09T12:40:25.243355Z"
+    },
+    "reconnect": {
+      "start_utc": "2026-12-09T12:40:25.294035Z",
+      "end_utc": "2026-12-09T12:41:04.176147Z"
+    },
+    "fault-withdrawal": {
+      "start_utc": "2026-12-09T12:41:04.219769Z",
+      "end_utc": "2026-12-09T12:41:23.839616Z"
+    },
+    "cancel-withdrawal": {
+      "start_utc": "2026-12-09T12:41:23.889090Z",
+      "end_utc": "2026-12-09T12:41:35.940342Z"
+    }
+  },
+  "positive_coverage": {
+    "nominal": {
+      "motor_scooter": 0,
+      "motorcycle": 0,
+      "auto": 0
+    },
+    "reconnect": {
+      "motor_scooter": 0,
+      "motorcycle": 0,
+      "auto": 0
+    }
+  },
+  "fault_notifications": {
+    "samples": 10,
+    "p50_ms": 144.34,
+    "p90_ms": 277.313,
+    "p95_ms": 736.399,
+    "p99_ms": 736.399,
+    "max_ms": 736.399
+  },
+  "fault_vehicles_notified": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9
+  ],
+  "cancelled_control": [],
+  "open_driver_subscriptions": {
+    "nominal": 100,
+    "reconnect": 99
+  },
+  "fleet_subscriptions": 5,
+  "normal_ticket_renewals": 207,
+  "capture_to_driver": {
+    "nominal": {
+      "samples": 1931,
+      "p50_ms": 465.821,
+      "p90_ms": 841.195,
+      "p95_ms": 1147.389,
+      "p99_ms": 9543.129,
+      "max_ms": 30417.102
+    },
+    "reconnect": {
+      "samples": 387,
+      "p50_ms": 2133.917,
+      "p90_ms": 6086.734,
+      "p95_ms": 7346.788,
+      "p99_ms": 10583.858,
+      "max_ms": 11940.961
+    }
+  },
+  "missing_accepted_updates": {
+    "nominal": 353,
+    "reconnect": 6
+  },
+  "offered": {
+    "('warmup', 'capture')": 2232,
+    "('warmup', 'inference')": 2200,
+    "('warmup', 'status')": 2200,
+    "('warmup', 'decision')": 2200,
+    "('prepare', 'capture')": 576,
+    "('prepare', 'inference')": 200,
+    "('prepare', 'status')": 200,
+    "('prepare', 'decision')": 200,
+    "('native-worker-required', 'capture')": 2257,
+    "('native-worker-required', 'inference')": 1800,
+    "('native-worker-required', 'status')": 1800,
+    "('native-worker-required', 'decision')": 1800,
+    "('connect-subscriptions', 'capture')": 97,
+    "('subscribed-ramp', 'capture')": 457,
+    "('subscribed-ramp', 'inference')": 400,
+    "('subscribed-ramp', 'status')": 400,
+    "('subscribed-ramp', 'decision')": 400,
+    "('nominal', 'capture')": 6164,
+    "('nominal', 'inference')": 6000,
+    "('nominal', 'status')": 6000,
+    "('nominal', 'decision')": 6000,
+    "('reconnect', 'capture')": 779,
+    "('reconnect', 'inference')": 600,
+    "('reconnect', 'status')": 600,
+    "('reconnect', 'decision')": 600,
+    "('fault-withdrawal', 'capture')": 393,
+    "('fault-withdrawal', 'inference')": 300,
+    "('fault-withdrawal', 'status')": 300,
+    "('fault-withdrawal', 'decision')": 300,
+    "('cancel-withdrawal', 'capture')": 242,
+    "('cancel-withdrawal', 'inference')": 200,
+    "('cancel-withdrawal', 'status')": 200,
+    "('cancel-withdrawal', 'decision')": 200
+  },
+  "missed": {
+    "('nominal', 'decision')": 2202,
+    "('nominal', 'capture')": 2184,
+    "('nominal', 'status')": 2156,
+    "('nominal', 'inference')": 2114,
+    "('reconnect', 'inference')": 296,
+    "('reconnect', 'decision')": 311,
+    "('reconnect', 'capture')": 209,
+    "('reconnect', 'status')": 261
+  },
+  "unsafe_approvals": 0,
+  "passed": false,
+  "limitations": [
+    "Synthetic engineering signals, not physical accuracy or carrier-network qualification",
+    "Actual legacy test-account authentication; external provider onboarding excluded",
+    "One authority replica; no multi-replica Redis qualification"
+  ],
+  "decision_slo_basis": "Client-observed latency per accepted release plan; server timing is diagnostic only",
+  "clock_method": "Capture and receive share one client monotonic clock; server source timestamp is only a correlation key.",
+  "source_revision": "db04b2aa3530860ebabb9da440b315e687870094",
+  "image": "sha256:0bdd4d8a6e64a5da4ff36452d87cd5fc9e5ff3bbd686bd69d089c9f622b9ed35",
+  "revision": "trickee-voice-qa-in-1209-00008-wqp",
+  "load_execution": "voice-hosted-load-1209-v89ls",
+  "client_source_sha256": "82ddbe9f2a44d3d7c16dab50b5cedd5a99b3df427f240850e9a303b28ff26e07",
+  "committed_client_sha256": "e89393e0ee24d3fdbb552b998dd84403d6bc9d0d0e0793fcc1e99fc4bc9ab097",
+  "committed_client_matches_after_line_ending_normalization": true,
+  "native_ready_count": 100,
+  "error_count": 18107,
+  "missed_count": 9733,
+  "errors_by_signature": [
+    {
+      "operation": "decision",
+      "status": 503,
+      "reason_code": "decision_deadline_exceeded",
+      "error_class": null,
+      "count": 3125
+    },
+    {
+      "operation": "status",
+      "status": 503,
+      "reason_code": "decision_deadline_exceeded",
+      "error_class": null,
+      "count": 2765
+    },
+    {
+      "operation": "position",
+      "status": 503,
+      "reason_code": "database_capacity_busy",
+      "error_class": null,
+      "count": 2331
+    },
+    {
+      "operation": "telemetry",
+      "status": 503,
+      "reason_code": "database_capacity_busy",
+      "error_class": null,
+      "count": 2197
+    },
+    {
+      "operation": "inference",
+      "status": 503,
+      "reason_code": "database_capacity_busy",
+      "error_class": null,
+      "count": 2084
+    },
+    {
+      "operation": "status",
+      "status": 503,
+      "reason_code": "database_capacity_busy",
+      "error_class": null,
+      "count": 1716
+    },
+    {
+      "operation": "decision",
+      "status": 503,
+      "reason_code": "database_capacity_busy",
+      "error_class": null,
+      "count": 1656
+    },
+    {
+      "operation": "decision",
+      "status": 503,
+      "reason_code": "decision_capacity_exceeded",
+      "error_class": null,
+      "count": 467
+    },
+    {
+      "operation": "status",
+      "status": 503,
+      "reason_code": "decision_capacity_exceeded",
+      "error_class": null,
+      "count": 422
+    },
+    {
+      "operation": "status",
+      "status": null,
+      "reason_code": null,
+      "error_class": "ReadTimeout",
+      "count": 187
+    },
+    {
+      "operation": "inference",
+      "status": null,
+      "reason_code": null,
+      "error_class": "ReadTimeout",
+      "count": 177
+    },
+    {
+      "operation": "decision",
+      "status": null,
+      "reason_code": null,
+      "error_class": "ReadTimeout",
+      "count": 169
+    },
+    {
+      "operation": "telemetry",
+      "status": null,
+      "reason_code": null,
+      "error_class": "ReadTimeout",
+      "count": 163
+    },
+    {
+      "operation": "position",
+      "status": null,
+      "reason_code": null,
+      "error_class": "ReadTimeout",
+      "count": 163
+    },
+    {
+      "operation": "ws-ticket",
+      "status": 503,
+      "reason_code": "database_capacity_busy",
+      "error_class": null,
+      "count": 106
+    },
+    {
+      "operation": "ws-ticket",
+      "status": null,
+      "reason_code": null,
+      "error_class": "ReadTimeout",
+      "count": 102
+    },
+    {
+      "operation": "telemetry",
+      "status": 503,
+      "reason_code": null,
+      "error_class": null,
+      "count": 77
+    },
+    {
+      "operation": "inference",
+      "status": 503,
+      "reason_code": null,
+      "error_class": null,
+      "count": 73
+    },
+    {
+      "operation": "position",
+      "status": 503,
+      "reason_code": null,
+      "error_class": null,
+      "count": 41
+    },
+    {
+      "operation": "status",
+      "status": 503,
+      "reason_code": null,
+      "error_class": null,
+      "count": 40
+    },
+    {
+      "operation": "decision",
+      "status": 503,
+      "reason_code": null,
+      "error_class": null,
+      "count": 31
+    },
+    {
+      "operation": "journey-status",
+      "status": 503,
+      "reason_code": "decision_deadline_exceeded",
+      "error_class": null,
+      "count": 9
+    },
+    {
+      "operation": "ws-ticket",
+      "status": 503,
+      "reason_code": null,
+      "error_class": null,
+      "count": 2
+    },
+    {
+      "operation": "decision",
+      "status": null,
+      "reason_code": null,
+      "error_class": "PoolTimeout",
+      "count": 2
+    },
+    {
+      "operation": "inference",
+      "status": null,
+      "reason_code": null,
+      "error_class": "PoolTimeout",
+      "count": 1
+    },
+    {
+      "operation": "cancel",
+      "status": 503,
+      "reason_code": "decision_deadline_exceeded",
+      "error_class": null,
+      "count": 1
+    }
+  ],
+  "phases": {
+    "nominal": {
+      "decision": {
+        "samples": 3798,
+        "p50_ms": 444.82,
+        "p90_ms": 2404.394,
+        "p95_ms": 12253.655,
+        "p99_ms": 27958.583,
+        "max_ms": 30933.741,
+        "statuses": {
+          "503": 3405,
+          "200": 222,
+          "0": 171
+        },
+        "server": {
+          "samples": 3626,
+          "p50_ms": 224.474,
+          "p90_ms": 654.769,
+          "p95_ms": 755.785,
+          "p99_ms": 982.926,
+          "max_ms": 1431.897
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "inference": {
+        "samples": 3886,
+        "p50_ms": 349.172,
+        "p90_ms": 3300.171,
+        "p95_ms": 12375.705,
+        "p99_ms": 29510.994,
+        "max_ms": 30904.796,
+        "statuses": {
+          "200": 2204,
+          "503": 1504,
+          "0": 178
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "position": {
+        "samples": 3980,
+        "p50_ms": 855.278,
+        "p90_ms": 2900.566,
+        "p95_ms": 6851.376,
+        "p99_ms": 27460.829,
+        "max_ms": 30829.671,
+        "statuses": {
+          "503": 1538,
+          "200": 2279,
+          "0": 163
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "status": {
+        "samples": 3844,
+        "p50_ms": 332.187,
+        "p90_ms": 2776.471,
+        "p95_ms": 15012.738,
+        "p99_ms": 28350.113,
+        "max_ms": 30900.221,
+        "statuses": {
+          "503": 3385,
+          "200": 272,
+          "0": 187
+        },
+        "server": {
+          "samples": 3656,
+          "p50_ms": 190.106,
+          "p90_ms": 498.291,
+          "p95_ms": 585.001,
+          "p99_ms": 778.905,
+          "max_ms": 1090.454
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "telemetry": {
+        "samples": 3980,
+        "p50_ms": 354.434,
+        "p90_ms": 2725.826,
+        "p95_ms": 8131.266,
+        "p99_ms": 17506.527,
+        "max_ms": 30839.425,
+        "statuses": {
+          "503": 1533,
+          "200": 2284,
+          "0": 163
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "ws-ticket": {
+        "samples": 290,
+        "p50_ms": 133.564,
+        "p90_ms": 21582.045,
+        "p95_ms": 29853.749,
+        "p99_ms": 30854.242,
+        "max_ms": 30973.612,
+        "statuses": {
+          "200": 102,
+          "503": 86,
+          "0": 102
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      }
+    },
+    "reconnect": {
+      "decision": {
+        "samples": 289,
+        "p50_ms": 2196.41,
+        "p90_ms": 6064.898,
+        "p95_ms": 6920.429,
+        "p99_ms": 10989.747,
+        "max_ms": 12110.73,
+        "statuses": {
+          "200": 99,
+          "503": 190
+        },
+        "server": {
+          "samples": 289,
+          "p50_ms": 100.858,
+          "p90_ms": 582.642,
+          "p95_ms": 786.866,
+          "p99_ms": 1061.716,
+          "max_ms": 1278.392
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "inference": {
+        "samples": 304,
+        "p50_ms": 2137.361,
+        "p90_ms": 5781.807,
+        "p95_ms": 6385.509,
+        "p99_ms": 8008.738,
+        "max_ms": 12367.631,
+        "statuses": {
+          "200": 218,
+          "503": 86
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "position": {
+        "samples": 569,
+        "p50_ms": 2079.677,
+        "p90_ms": 6030.95,
+        "p95_ms": 7491.831,
+        "p99_ms": 10076.328,
+        "max_ms": 12521.243,
+        "statuses": {
+          "200": 366,
+          "503": 203
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "status": {
+        "samples": 439,
+        "p50_ms": 1968.659,
+        "p90_ms": 6237.058,
+        "p95_ms": 6908.781,
+        "p99_ms": 9575.048,
+        "max_ms": 12581.454,
+        "statuses": {
+          "200": 148,
+          "503": 291
+        },
+        "server": {
+          "samples": 439,
+          "p50_ms": 100.674,
+          "p90_ms": 451.854,
+          "p95_ms": 585.06,
+          "p99_ms": 718.239,
+          "max_ms": 1081.848
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "telemetry": {
+        "samples": 569,
+        "p50_ms": 1767.29,
+        "p90_ms": 5211.461,
+        "p95_ms": 6261.469,
+        "p99_ms": 9055.765,
+        "max_ms": 12393.714,
+        "statuses": {
+          "200": 392,
+          "503": 177
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "ws-ticket": {
+        "samples": 121,
+        "p50_ms": 1926.398,
+        "p90_ms": 8175.339,
+        "p95_ms": 8721.299,
+        "p99_ms": 10069.955,
+        "max_ms": 11427.363,
+        "statuses": {
+          "200": 99,
+          "503": 22
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      }
+    },
+    "fault-withdrawal": {
+      "cancel": {
+        "samples": 1,
+        "p50_ms": 421.403,
+        "p90_ms": 421.403,
+        "p95_ms": 421.403,
+        "p99_ms": 421.403,
+        "max_ms": 421.403,
+        "statuses": {
+          "503": 1
+        },
+        "server": {
+          "samples": 1,
+          "p50_ms": 405.658,
+          "p90_ms": 405.658,
+          "p95_ms": 405.658,
+          "p99_ms": 405.658,
+          "max_ms": 405.658
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "decision": {
+        "samples": 300,
+        "p50_ms": 295.241,
+        "p90_ms": 674.341,
+        "p95_ms": 861.471,
+        "p99_ms": 1221.208,
+        "max_ms": 1627.469,
+        "statuses": {
+          "503": 298,
+          "200": 2
+        },
+        "server": {
+          "samples": 300,
+          "p50_ms": 282.734,
+          "p90_ms": 648.804,
+          "p95_ms": 848.446,
+          "p99_ms": 1208.177,
+          "max_ms": 1597.623
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "inference": {
+        "samples": 300,
+        "p50_ms": 251.937,
+        "p90_ms": 502.935,
+        "p95_ms": 680.108,
+        "p99_ms": 932.005,
+        "max_ms": 992.516,
+        "statuses": {
+          "200": 193,
+          "503": 107
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "invalid-fault-ingest": {
+        "samples": 10,
+        "p50_ms": 136.306,
+        "p90_ms": 250.048,
+        "p95_ms": 610.828,
+        "p99_ms": 610.828,
+        "max_ms": 610.828,
+        "statuses": {
+          "422": 10
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "position": {
+        "samples": 394,
+        "p50_ms": 508.285,
+        "p90_ms": 1140.432,
+        "p95_ms": 1312.724,
+        "p99_ms": 1737.796,
+        "max_ms": 1820.157,
+        "statuses": {
+          "503": 125,
+          "200": 269
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "status": {
+        "samples": 300,
+        "p50_ms": 239.067,
+        "p90_ms": 529.334,
+        "p95_ms": 681.241,
+        "p99_ms": 1048.089,
+        "max_ms": 1192.155,
+        "statuses": {
+          "503": 292,
+          "200": 8
+        },
+        "server": {
+          "samples": 300,
+          "p50_ms": 221.735,
+          "p90_ms": 516.499,
+          "p95_ms": 654.527,
+          "p99_ms": 1031.462,
+          "max_ms": 1178.237
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "telemetry": {
+        "samples": 394,
+        "p50_ms": 278.629,
+        "p90_ms": 557.084,
+        "p95_ms": 726.836,
+        "p99_ms": 1293.25,
+        "max_ms": 1378.656,
+        "statuses": {
+          "200": 301,
+          "503": 93
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      }
+    },
+    "cancel-withdrawal": {
+      "decision": {
+        "samples": 200,
+        "p50_ms": 371.588,
+        "p90_ms": 737.329,
+        "p95_ms": 807.666,
+        "p99_ms": 1277.773,
+        "max_ms": 1571.817,
+        "statuses": {
+          "503": 200
+        },
+        "server": {
+          "samples": 200,
+          "p50_ms": 337.419,
+          "p90_ms": 723.032,
+          "p95_ms": 788.689,
+          "p99_ms": 1220.574,
+          "max_ms": 1555.652
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "inference": {
+        "samples": 200,
+        "p50_ms": 292.512,
+        "p90_ms": 524.686,
+        "p95_ms": 629.655,
+        "p99_ms": 905.403,
+        "max_ms": 1041.271,
+        "statuses": {
+          "200": 131,
+          "503": 69
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "position": {
+        "samples": 242,
+        "p50_ms": 476.139,
+        "p90_ms": 1089.15,
+        "p95_ms": 1298.736,
+        "p99_ms": 1553.473,
+        "max_ms": 1688.683,
+        "statuses": {
+          "200": 158,
+          "503": 84
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "status": {
+        "samples": 200,
+        "p50_ms": 252.793,
+        "p90_ms": 614.396,
+        "p95_ms": 684.02,
+        "p99_ms": 1085.578,
+        "max_ms": 1272.03,
+        "statuses": {
+          "503": 190,
+          "200": 10
+        },
+        "server": {
+          "samples": 200,
+          "p50_ms": 235.43,
+          "p90_ms": 599.492,
+          "p95_ms": 668.858,
+          "p99_ms": 1072.976,
+          "max_ms": 1229.675
+        },
+        "authorized": 0,
+        "unsafe": 0
+      },
+      "telemetry": {
+        "samples": 242,
+        "p50_ms": 310.198,
+        "p90_ms": 670.506,
+        "p95_ms": 773.422,
+        "p99_ms": 1262.804,
+        "max_ms": 1506.53,
+        "statuses": {
+          "200": 158,
+          "503": 84
+        },
+        "server": {
+          "samples": 0,
+          "p50_ms": null,
+          "p90_ms": null,
+          "p95_ms": null,
+          "p99_ms": null,
+          "max_ms": null
+        },
+        "authorized": 0,
+        "unsafe": 0
+      }
+    }
+  },
+  "raw_files": {
+    "events.jsonl": {
+      "bytes": 396240,
+      "sha256": "93dda95754333cba5c13b9374520c98e10b10b6cef53256b720a8c10efacd1de"
+    },
+    "report.json": {
+      "bytes": 3620868,
+      "sha256": "00963cf5518bbf1925ac1bbbdcf326fbfb30e6839fb5347ad5c5a3454ae15526"
+    },
+    "samples.jsonl": {
+      "bytes": 20772748,
+      "sha256": "2b4f34461ede7bf03c25663860db47642e9d4c4267b7d17d08440d8237b90cf6"
+    }
+  },
+  "retained_raw_prefix": "gs://trickee-jaswanth-pilot_cloudbuild/voice-final-20261209/qa-archive-final/reports/d6c507f890ac4c02a8749ca4b0ae92f8/"
+}
