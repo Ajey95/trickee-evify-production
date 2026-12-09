@@ -110,6 +110,9 @@ def latest_plan(db, scope, asset_id):
 @router.get("/partners")
 def partners(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     query = db.query(FinancePartner)
+    if user.auth_provider == "demo":
+        from app.services.finance_demo import DEMO_PARTNERS
+        query = query.filter(FinancePartner.id.in_(DEMO_PARTNERS))
     if user.role != "trickee_admin":
         query = query.join(
             FinanceMembership, FinanceMembership.partner_id == FinancePartner.id

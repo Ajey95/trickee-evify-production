@@ -1,0 +1,13 @@
+# Working EMI demo login - 10 December 2026
+
+The actual finance app now has an email/password demonstration entry at http://localhost:3000/emi-demo, linked from the normal login page. Successful login opens `/finance?partner_id=isolated-programme-demo`. It uses the real finance routes and session handling, not the screenshot tour or a signed Google impersonation token.
+
+The dedicated Finance account can view only `showcase-isolated` and `isolated-programme-demo`. A third-company membership cannot expand its demo scope. It cannot become an administrator or operate vehicles. The requested Google email was separately provisioned as a normal Finance user with memberships in those same two local companies; it still uses real Google sign-in. Passwords and Google identity data remain outside Git.
+
+Backend activation requires all of: `FINANCE_DEMO_LOGIN_ENABLED=true`, `FINANCE_ENABLED=true`, `ENVIRONMENT=demo`, and a local SQLite database. Login and existing demo tokens fail closed in production, PostgreSQL or when disabled. Only the exact dedicated identity is eligible, checked against current database fields on authenticated requests. Ordinary Finance accounts continue to require Google. A password login no longer inherits a Google provider marker merely because its database account previously used Google.
+
+The frontend form/link requires development mode and `NEXT_PUBLIC_FINANCE_DEMO_LOGIN=true`; it is unavailable in production builds. The demo session uses the existing access-token lifetime and requires signing in again after expiry. It clears any previous account's stored refresh session when switching into the demo. The app/proxy remain loopback only, with no production deployment.
+
+Verification: `demo-login-tests.log`18passed covers correct/wrong passwords, real session lookup, tenant list/scope limits, membership revocation, production/disabled/PostgreSQL rejection, changed role rejection, password-versus-Google identity, actor snapshots and existing Finance API tests. Focused frontend ESLint and TypeScript passed in `demo-login-web-check.log`. Live UI sign-in succeeded; header showed EMI Demo / FINANCE PARTNER, allowed company list contained the two showcase companies, calculation evidence expanded, genuine member email controls rendered and a repayment CSV downloaded. No email subscription was enabled and no email was sent. No mobile work ran.
+
+Credentials are held in the private artifact directory and were delivered directly to the user; they are intentionally omitted from repository documentation. Sender/provider and scheduled-worker setup remain necessary for actual email delivery. Demo repayment examples remain labelled, separate from actual imported vehicle data. Existing hosted release gates remain held.

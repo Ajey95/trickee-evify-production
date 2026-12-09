@@ -1,3 +1,7 @@
+## EMI demo login - 10 December 2026
+
+Actual app email/password login is available at http://localhost:3000/emi-demo and linked from Login. The dedicated Finance demo account opens the real dashboard with payment examples; it is limited to the two showcase companies, blocked outside explicit local SQLite demo mode, and has no admin/operational authority. Requested Google Finance account also provisioned locally. Browser verified real demo sign-in, member email controls, expanded calculation and CSV download. Backend18focused tests and frontend lint/types passed. See docs/analysis/2026-12-10-emi-demo-login.md. Credentials are outside Git. No live email, production deployment or mobile work.
+
 # Live finance walkthrough - 10 December 2026
 
 Real user Google sign-in now verified through http://localhost:3000/finance (loopback alias to18897, API18896). Use localhost:3000 for real sign-in;127.0.0.1:18897 is not a registered Google origin. Existing public client audience configured locally; auth validation unchanged. User opened real admin Finance, bell, expanded EMI calculation and live CSV downloads. Admin email panel now shows read-only delivery readiness; finance members retain personal opt-in. Provider/scheduler not configured; no email sent. Mobile remains paused. See the dated follow-up in the website handover for exact source, operator and verification details.

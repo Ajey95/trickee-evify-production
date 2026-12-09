@@ -69,6 +69,16 @@
       "OPTIONS",
       "POST"
     ],
+    "path": "/api/v1/auth/demo-finance-login",
+    "regex": "^/api/v1/auth/demo\\-finance\\-login$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
     "path": "/api/v1/auth/firebase-login",
     "regex": "^/api/v1/auth/firebase\\-login$",
     "type": "http"

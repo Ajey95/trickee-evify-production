@@ -74,6 +74,9 @@ def _decode_trickee_token(token: str, settings) -> dict[str, Any] | None:
 
 
 def _provider_allowed(payload: dict[str, Any], settings) -> bool:
+    if payload.get("auth_provider") == "demo":
+        from app.services.finance_demo import enabled
+        return enabled(settings)
     required = (settings.auth_required_provider or "legacy").lower()
     if required in {"", "legacy", "any"}:
         return settings.legacy_auth_enabled or payload.get("auth_provider") in {"google", "firebase", "supabase"}
@@ -406,11 +409,17 @@ def get_current_user(
     if not current_user or not current_user.is_active or current_user.deleted_at is not None:
         raise credentials_error
 
+    demo_session = bool(trickee_payload and trickee_payload.get("auth_provider") == "demo")
+    if demo_session:
+        from app.services.finance_demo import is_demo_user
+        if not is_demo_user(current_user):
+            raise credentials_error
+
     if current_user.role == 'finance_partner':
         google_session = bool(trickee_payload and trickee_payload.get('auth_provider') == 'google')
         if not google_session and 'supabase_payload' in locals() and supabase_payload:
             google_session = (supabase_payload.get('app_metadata') or {}).get('provider') == 'google' and any(m.get('method') == 'oauth' for m in supabase_payload.get('amr',[]))
-        if not google_session:
+        if not google_session and not demo_session:
             raise HTTPException(403,'Finance access requires Google sign-in')
         if request is not None:
             path=request.url.path

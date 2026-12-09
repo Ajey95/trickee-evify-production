@@ -184,6 +184,7 @@ export default function LoginPage() {
             </p>
 
             <div className="mt-7">
+              {process.env.NODE_ENV!=="production"&&process.env.NEXT_PUBLIC_FINANCE_DEMO_LOGIN==="true"&&<Link href="/emi-demo" className="mb-4 block rounded-lg border border-accent-teal p-3 text-center text-sm text-accent-teal">Sign in to EMI demo</Link>}
               <GoogleSignInButton
                 disabled={googleLoading}
                 onCredential={handleGoogleSignIn}
