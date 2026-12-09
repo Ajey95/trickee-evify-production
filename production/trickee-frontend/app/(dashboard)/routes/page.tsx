@@ -257,14 +257,14 @@ export default function RouteIntelligencePage() {
       <Card className="border-bg-border/40">
         <CardContent className="p-4 grid grid-cols-1 md:grid-cols-6 gap-4">
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-text-dim uppercase tracking-widest ml-1">Driver</label>
-            <select value={selectedDriverId} onChange={(e) => setSelectedDriverId(e.target.value)} className="w-full bg-bg-primary border border-bg-border rounded-lg p-2.5 text-sm focus:border-accent-teal outline-none">
+            <label htmlFor="route-driver" className="text-[10px] font-bold text-text-dim uppercase tracking-widest ml-1">Driver</label>
+            <select id="route-driver" value={selectedDriverId} onChange={(e) => setSelectedDriverId(e.target.value)} className="w-full bg-bg-primary border border-bg-border rounded-lg p-2.5 text-sm focus:border-accent-teal outline-none">
               {drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.full_name}</option>)}
             </select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-text-dim uppercase tracking-widest ml-1">Vehicle</label>
-            <select value={selectedVehicleId} onChange={(e) => {
+            <label htmlFor="route-vehicle" className="text-[10px] font-bold text-text-dim uppercase tracking-widest ml-1">Vehicle</label>
+            <select id="route-vehicle" value={selectedVehicleId} onChange={(e) => {
               const vehicle = vehicles.find((row) => row.id === e.target.value);
               setSelectedVehicleId(e.target.value);
               setSocStart(Math.round((vehicle?.latest_telemetry || vehicle?.latest)?.soc || 0));
@@ -273,15 +273,15 @@ export default function RouteIntelligencePage() {
             </select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-text-dim uppercase tracking-widest ml-1">Day Type</label>
-            <select value={dayType} onChange={(e) => setDayType(e.target.value)} className="w-full bg-bg-primary border border-bg-border rounded-lg p-2.5 text-sm focus:border-accent-teal outline-none">
+            <label htmlFor="route-day" className="text-[10px] font-bold text-text-dim uppercase tracking-widest ml-1">Day Type</label>
+            <select id="route-day" value={dayType} onChange={(e) => setDayType(e.target.value)} className="w-full bg-bg-primary border border-bg-border rounded-lg p-2.5 text-sm focus:border-accent-teal outline-none">
               <option value="weekday">Weekday</option>
               <option value="weekend">Weekend</option>
             </select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-text-dim uppercase tracking-widest ml-1">Time Slot</label>
-            <select value={slot} onChange={(e) => setSlot(e.target.value)} className="w-full bg-bg-primary border border-bg-border rounded-lg p-2.5 text-sm focus:border-accent-teal outline-none">
+            <label htmlFor="route-slot" className="text-[10px] font-bold text-text-dim uppercase tracking-widest ml-1">Time Slot</label>
+            <select id="route-slot" value={slot} onChange={(e) => setSlot(e.target.value)} className="w-full bg-bg-primary border border-bg-border rounded-lg p-2.5 text-sm focus:border-accent-teal outline-none">
               <option value="morning">Morning</option>
               <option value="evening">Evening</option>
               <option value="brunch">Brunch</option>
@@ -289,8 +289,8 @@ export default function RouteIntelligencePage() {
             </select>
           </div>
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-text-dim uppercase tracking-widest ml-1">SOC Start (%)</label>
-            <input type="number" min="0" max="100" value={socStart} onChange={(e) => setSocStart(Number(e.target.value))} className="w-full bg-bg-primary border border-bg-border rounded-lg p-2.5 text-sm focus:border-accent-teal outline-none" />
+            <label htmlFor="route-soc" className="text-[10px] font-bold text-text-dim uppercase tracking-widest ml-1">SOC Start (%)</label>
+            <input id="route-soc" type="number" min="0" max="100" value={socStart} onChange={(e) => setSocStart(Number(e.target.value))} className="w-full bg-bg-primary border border-bg-border rounded-lg p-2.5 text-sm focus:border-accent-teal outline-none" />
           </div>
           <div className="flex items-end">
             <Button className="w-full h-[42px] gap-2" onClick={handleCalculate} isLoading={isCalculating || isLoading} disabled={!operational}>

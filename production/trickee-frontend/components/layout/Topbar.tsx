@@ -48,7 +48,7 @@ export const Topbar = () => {
   return (
     <header className="fixed left-0 right-0 top-0 z-40 flex h-[68px] items-center justify-between border-b border-white/10 bg-[#050b10]/82 px-4 backdrop-blur-2xl md:left-[240px] md:px-7">
       <div className="min-w-0">
-        <div className="mb-1 hidden items-center gap-2 text-[8px] font-bold uppercase tracking-[0.18em] text-[#ffe000] sm:flex"><Radio className="h-3 w-3" /> Operations live</div>
+        <div className="mb-1 hidden items-center gap-2 text-[8px] font-bold uppercase tracking-[0.18em] text-accent-ink sm:flex"><Radio className="h-3 w-3" /> Operations live</div>
         <h2 className="truncate text-[15px] font-semibold tracking-tight text-text-primary">{getPageTitle(pathname)}</h2>
       </div>
 
