@@ -10,7 +10,10 @@ RUN apt-get update && apt-get upgrade -y \
     && mkdir /wheelhouse /build-receipts \
     && dpkg-query -W > /build-receipts/builder-packages.txt
 COPY --from=tools /tools /tools
-ENV PYTHONPATH=/tools/pip-26.3-py3-none-any.whl:/tools/setuptools-84.2.1-py3-none-any.whl
+ENV PYTHONPATH=/tools/pip-26.3-py3-none-any.whl
+# Setuptools' vendored namespace packages require a real directory, not zipimport.
+RUN python3 -m pip install --no-deps --target /build-tools /tools/setuptools-84.2.1-py3-none-any.whl
+ENV PYTHONPATH=/tools/pip-26.3-py3-none-any.whl:/build-tools
 RUN python3 -m pip wheel --no-cache-dir --no-deps --no-build-isolation --wheel-dir /wheelhouse \
     'https://files.pythonhosted.org/packages/ed/76/7b4383014be0fcc6c1c0e24292845a14e1672cf17fca62ca0a2bd5f4563d/psycopg2_binary-2.9.13.tar.gz#sha256=e324ecf60f952d21dd11413b8bbed0951bbd99579a06fd06f28bfc37737cd373' \
     && sha256sum /wheelhouse/* > /build-receipts/wheel-sha256.txt
