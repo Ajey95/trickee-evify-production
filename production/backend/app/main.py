@@ -15,6 +15,7 @@ from app.routers.finance import router as finance_router, admin_router as financ
 from app.routers.finance_economics import router as economics_router, admin_router as economics_admin_router, driver_router as economics_driver_router
 
 from app.services.decision_latency import DecisionLatencyMiddleware
+from app.services.database_admission import DatabaseAdmissionMiddleware
 
 settings = get_settings()
 logging.basicConfig(
@@ -25,6 +26,8 @@ logging.basicConfig(
 app = FastAPI(title=settings.app_name, version="1.0.0")
 
 app.add_middleware(SecurityMiddleware)
+app.add_middleware(DatabaseAdmissionMiddleware)
+# Include database admission queue time in the existing decision deadline.
 app.add_middleware(DecisionLatencyMiddleware)
 app.add_middleware(
     CORSMiddleware,

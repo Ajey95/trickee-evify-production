@@ -41,7 +41,7 @@ def test_dry_run_preserves_configuration_and_refuses_owner_or_bridge_private_sec
     assert '--clear-secrets' in command['arguments'] and '--clear-cloudsql-instances' in command['arguments']
 
 
-@pytest.mark.parametrize('kind',['worker','ddl','worker_acl_preview','worker_acl_apply'])
+@pytest.mark.parametrize('kind',['worker','road','ddl','worker_acl_preview','worker_acl_apply'])
 def test_job_render_uses_exact_role_database_alias_and_independent_settings_key(tmp_path,kind):
     shell=shutil.which('pwsh')
     if not shell:pytest.skip('PowerShell 7 required')
@@ -49,6 +49,9 @@ def test_job_render_uses_exact_role_database_alias_and_independent_settings_key(
     proof={'path':str(evidence),'sha256':hashlib.sha256(evidence.read_bytes()).hexdigest()}
     secrets={'CHARGING_WORKER_DATABASE_URL':'charge-db:4','SECRET_KEY':'job-settings:2'} if kind=='worker' else {'SERVING_DDL_DATABASE_URL':'owner-db:2','SECRET_KEY':'job-settings:2'}
     job=dict(name='fault-job',kind=kind,region='asia-southeast1',image='image@sha256:'+'a'*64,service_account=('worker' if kind=='worker' else 'ddl')+'@synthetic.iam.gserviceaccount.com',args='-m,app.workers.charging_costs' if kind=='worker' else '-m,scripts.reconcile_bridge_faults,--database,synthetic,--schema,public',secrets=secrets,database='synthetic',schema='public',login='charge_login',cloudsql_instance='synthetic:asia-southeast1:db')
+    if kind=='road':
+        secrets.clear();secrets.update(ROAD_WORKER_DATABASE_URL='road-db:4',SECRET_KEY='job-settings:2')
+        job.update(kind='worker',service_account='road@synthetic.iam.gserviceaccount.com',args='-m,app.workers.road,--limit,100',login='road_login')
     if kind.startswith('worker_acl_'):
         job['kind']='ddl'
         job['args']='-m,scripts.provision_serving_worker,--login,charge_login,--kind,charging,--database,synthetic,--schema,public,--head,0018_finance_charging_costs'+(',--apply' if kind.endswith('_apply') else '')
@@ -64,7 +67,16 @@ def test_job_render_uses_exact_role_database_alias_and_independent_settings_key(
         assert '--args='+job['args'] in commands[0]['arguments']
         assert (',--apply' in job['args']) is kind.endswith('_apply')
     rendered=next(a for a in commands[0]['arguments'] if a.startswith('--set-secrets='))
-    assert 'DATABASE_URL='+('charge-db:4' if kind=='worker' else 'owner-db:2') in rendered.removeprefix('--set-secrets=').split(',')
+    expected_database='road-db:4' if kind=='road' else ('charge-db:4' if kind=='worker' else 'owner-db:2')
+    assert 'DATABASE_URL='+expected_database in rendered.removeprefix('--set-secrets=').split(',')
+    if kind=='road':
+        arguments=commands[0]['arguments']
+        assert all(value in arguments for value in ['--command=python3','--tasks=2','--parallelism=2','--memory=2Gi','--cpu=1','--task-timeout=240s'])
+        environment=next(a for a in arguments if a.startswith('--set-env-vars='))
+        assert 'ROAD_WORKER_EXPECTED_LOGIN=road_login' in environment and 'ROAD_RELEASE_DIRECTORY=/app/road-release' in environment
+        job['args']='-m,app.workers.road,--limit,101'
+        assert run().returncode!=0
+        job['args']='-m,app.workers.road,--limit,100'
     secrets['SECRET_KEY']='api-signer:99'
     assert run().returncode!=0
     secrets['SECRET_KEY']='job-settings:2'
@@ -76,6 +88,12 @@ def test_job_render_uses_exact_role_database_alias_and_independent_settings_key(
         assert run().returncode!=0
         secrets['CHARGING_WORKER_DATABASE_URL']=secrets.pop('EARNINGS_WORKER_DATABASE_URL')
         manifest['jobs'].append(dict(job,name='other-job',login='different_login',args='-m,app.workers.finance_earnings',secrets={'EARNINGS_WORKER_DATABASE_URL':'charge-db:99','SECRET_KEY':'other-settings:1'}))
+        assert run().returncode!=0
+    elif kind=='road':
+        secrets['ROAD_WORKER_DATABASE_URL']='api-db:99'
+        assert run().returncode!=0
+        secrets['ROAD_WORKER_DATABASE_URL']='road-db:4'
+        secrets['SECRET_KEY']='owner-db:99'
         assert run().returncode!=0
     else:
         secrets['SERVING_DDL_DATABASE_URL']='charge-db:4'

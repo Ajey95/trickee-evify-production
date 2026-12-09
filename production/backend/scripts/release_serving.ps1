@@ -93,7 +93,8 @@ if ($Phase -eq 'job') {
     if ($job.service_account -eq $release.ddl_service_account -or $job.service_account -in @($release.services.service_account)) { throw 'Separate worker workload identity required' }
     if (@($job.secrets.PSObject.Properties | Where-Object Name -match '_WORKER_DATABASE_URL$').Count -ne 1) { throw 'Exactly one dedicated worker credential required' }
     $workerCredential=@($job.secrets.PSObject.Properties | Where-Object Name -match '_WORKER_DATABASE_URL$')[0]
-    $requiredKey=switch($job.args.Split(',')[1]) { 'app.workers.charging_costs' {'CHARGING_WORKER_DATABASE_URL'} 'app.workers.finance_earnings' {'EARNINGS_WORKER_DATABASE_URL'} 'scripts.reconcile_programmes' {'PROGRAMME_WORKER_DATABASE_URL'} default { throw 'Finite matching worker entrypoint required' } }
+    $requiredKey=switch($job.args.Split(',')[1]) { 'app.workers.charging_costs' {'CHARGING_WORKER_DATABASE_URL'} 'app.workers.finance_earnings' {'EARNINGS_WORKER_DATABASE_URL'} 'scripts.reconcile_programmes' {'PROGRAMME_WORKER_DATABASE_URL'} 'app.workers.road' {'ROAD_WORKER_DATABASE_URL'} default { throw 'Finite matching worker entrypoint required' } }
+    if ($requiredKey -eq 'ROAD_WORKER_DATABASE_URL' -and $job.args -notmatch '^-m,app\.workers\.road,--limit,([1-9]|[1-9][0-9]|100)$') { throw 'Native worker requires an explicit finite batch of1 to100' }
     if ($workerCredential.Name -ne $requiredKey) { throw 'Worker entrypoint and role credential differ' }
     $apiDatabaseNames=@($release.services | ForEach-Object { $_.secrets.PSObject.Properties | Where-Object Name -match 'DATABASE_URL$' | ForEach-Object { $_.Value.Split(':')[0] } })
     if ($workerCredential.Value.Split(':')[0] -in $apiDatabaseNames) { throw 'Worker cannot reuse an API/private-request database credential' }
@@ -104,18 +105,23 @@ if ($Phase -eq 'job') {
     }
     $jobDatabaseReference=$workerCredential.Value
     foreach($secret in $job.secrets.PSObject.Properties) {
-      if ($secret.Name -notin @('CHARGING_WORKER_DATABASE_URL','EARNINGS_WORKER_DATABASE_URL','PROGRAMME_WORKER_DATABASE_URL','SECRET_KEY') -or $secret.Value.Split(':')[0] -eq $release.owner_secret.Split(':')[0]) { throw 'Worker must receive only its bounded credential/settings references' }
+      if ($secret.Name -notin @('CHARGING_WORKER_DATABASE_URL','EARNINGS_WORKER_DATABASE_URL','PROGRAMME_WORKER_DATABASE_URL','ROAD_WORKER_DATABASE_URL','SECRET_KEY') -or $secret.Value.Split(':')[0] -eq $release.owner_secret.Split(':')[0]) { throw 'Worker must receive only its bounded credential/settings references' }
     }
   } else { throw 'Named DDL/worker job kind required' }
   foreach ($secret in $job.secrets.PSObject.Properties) { if ($secret.Value -notmatch '^[A-Za-z0-9_-]+:[0-9]+$') { throw 'Versioned secret references required' } }
   $pairs=(@($job.secrets.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) + @("DATABASE_URL=$jobDatabaseReference")) -join ','
-  if ($job.args -notmatch '^-m,(scripts\.(release_migrate|reconcile_bridge_faults|prepare_serving_credentials|provision_serving|provision_serving_worker|provision_planner|provision_programmes|reconcile_programmes)|app\.workers\.(charging_costs|finance_earnings))(,|$)') { throw 'Only reviewed finite release/worker entrypoints allowed' }
+  if ($job.args -notmatch '^-m,(scripts\.(release_migrate|reconcile_bridge_faults|prepare_serving_credentials|provision_serving|provision_serving_worker|provision_planner|provision_programmes|reconcile_programmes)|app\.workers\.(charging_costs|finance_earnings|road))(,|$)') { throw 'Only reviewed finite release/worker entrypoints allowed' }
   $jobEnvironment='ENVIRONMENT=production,FINANCE_ENABLED=true,OMP_NUM_THREADS=1,MKL_NUM_THREADS=1'
+  $nativeRoadWorker=$job.kind -eq 'worker' -and $requiredKey -eq 'ROAD_WORKER_DATABASE_URL'
   if ($job.kind -eq 'worker') {
     if (!$job.database -or !$job.schema -or !$job.login) { throw 'Pinned worker database/schema/login required' }
-    $jobEnvironment+=",WORKER_EXPECTED_DATABASE=$($job.database),WORKER_EXPECTED_SCHEMA=$($job.schema),WORKER_EXPECTED_LOGIN=$($job.login)"
+    $identityPrefix=if($nativeRoadWorker){'ROAD_WORKER_EXPECTED_'}else{'WORKER_EXPECTED_'}
+    $jobEnvironment+=",$($identityPrefix)DATABASE=$($job.database),$($identityPrefix)SCHEMA=$($job.schema),$($identityPrefix)LOGIN=$($job.login)"
+    if ($nativeRoadWorker) { $jobEnvironment+=',ROAD_RELEASE_DIRECTORY=/app/road-release' }
   }
-  $jobArguments=@('run','jobs','deploy',$Name,"--project=$($release.project)","--region=$($job.region)","--image=$($job.image)","--service-account=$($job.service_account)",'--command=python',"--args=$($job.args)","--set-secrets=$pairs","--set-env-vars=$jobEnvironment",'--tasks=1','--parallelism=1','--max-retries=0','--task-timeout=600s',"--add-cloudsql-instances=$($job.cloudsql_instance)")
+  $jobCommand=if($nativeRoadWorker){'python3'}else{'python'}
+  $jobCapacity=if($nativeRoadWorker){@('--tasks=2','--parallelism=2','--cpu=1','--memory=2Gi','--task-timeout=240s')}else{@('--tasks=1','--parallelism=1','--task-timeout=600s')}
+  $jobArguments=@('run','jobs','deploy',$Name,"--project=$($release.project)","--region=$($job.region)","--image=$($job.image)","--service-account=$($job.service_account)","--command=$jobCommand","--args=$($job.args)","--set-secrets=$pairs","--set-env-vars=$jobEnvironment",'--max-retries=0',"--set-cloudsql-instances=$($job.cloudsql_instance)") + $jobCapacity
   if ($job.vpc_connector) { $jobArguments+=@("--vpc-connector=$($job.vpc_connector)",'--vpc-egress=private-ranges-only') }
   Invoke-Gcloud $jobArguments
   Invoke-Gcloud @('run','jobs','execute',$Name,"--project=$($release.project)","--region=$($job.region)",'--wait')
