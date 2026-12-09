@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
-import ts from 'typescript';
+import { supervisorModuleLoader } from './supervisor-module-loader.mjs';
 
 const origin = Date.parse('2026-12-09T09:00:00Z');
 const verified = {
@@ -22,20 +20,14 @@ const fault = {
 
 function runtime() {
   let wall = origin, mono = 0, serial = 0;
-  const timers = new Map(), changes = [], exports = {};
-  const file = new URL('../lib/supervisor-state.ts', import.meta.url);
-  if (existsSync(file)) {
-    const source = ts.transpileModule(readFileSync(file, 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
-    vm.runInNewContext(source, {
-      exports, console, Number, Math,
+  const timers = new Map(), changes = [];
+  const load = supervisorModuleLoader({
       Date: class extends Date { static now() { return wall; } },
       performance: { now: () => mono },
       setTimeout: (run, delay) => { const id = ++serial; timers.set(id, { run, at: mono + delay }); return id; },
       clearTimeout: id => timers.delete(id),
-    });
-  }
+  });
+  const exports = load(new URL('../lib/supervisor-state.ts', import.meta.url));
   assert.equal(typeof exports.createSupervisorState, 'function');
   const state = exports.createSupervisorState({
     wallNow: () => wall, monotonicNow: () => mono, onChange: value => changes.push(value),
@@ -56,6 +48,27 @@ function runtime() {
   };
   return { state, changes, advance, wall: value => { wall = value; } };
 }
+
+test('both platform adapters share the exact core factory and decoder while withdrawal buses stay local', () => {
+  const load = supervisorModuleLoader();
+  const browser = load(new URL('../lib/supervisor-state.ts', import.meta.url));
+  const native = load(new URL('../../trickee-driver-mobile/src/services/supervisorState.ts', import.meta.url));
+  assert.equal(browser.createSupervisorState, native.createSupervisorState);
+  assert.equal(browser.normalizeKnownSupervisorFault, native.normalizeKnownSupervisorFault);
+  const shared = load(new URL('../product/supervisor-core.ts', import.meta.url));
+  assert.equal(browser.createSupervisorState, shared.createSupervisorState);
+  assert.equal(browser.normalizeKnownSupervisorFault, shared.normalizeKnownSupervisorFault);
+  let browserCalls = 0, nativeCalls = 0;
+  const stopBrowser = browser.subscribeOperationalWithdrawals(() => browserCalls++);
+  const stopNative = native.subscribeOperationalWithdrawals(() => nativeCalls++);
+  browser.withdrawOperationalGuidance('disconnected');
+  assert.equal(browserCalls, 1);
+  assert.equal(nativeCalls, 0);
+  native.notifyOperationalSnapshot();
+  assert.equal(browserCalls, 1);
+  assert.equal(nativeCalls, 1);
+  stopBrowser(); stopNative();
+});
 
 test('selected vehicle reserve expires on a timer without another frame', () => {
   const { state, changes, advance } = runtime();
