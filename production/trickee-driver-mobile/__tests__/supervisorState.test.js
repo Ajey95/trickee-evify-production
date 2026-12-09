@@ -60,6 +60,14 @@ function create() {
   return state;
 }
 
+test('native adapter exposes the packaged shared factory and fault decoder', () => {
+  const shared = require('@trickee/driver-product/supervisor-core');
+  expect(stateModule.createSupervisorState).toBe(shared.createSupervisorState);
+  expect(stateModule.normalizeKnownSupervisorFault).toBe(
+    shared.normalizeKnownSupervisorFault,
+  );
+});
+
 test('positive reserve expires without another response or frame', () => {
   create();
   const request = state.begin();

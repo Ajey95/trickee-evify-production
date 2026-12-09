@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { resolveBrowserBackendUrl } from '../lib/backend-url.mjs';
+import { supervisorModuleLoader } from './supervisor-module-loader.mjs';
 
 function client(handler, initial = { refresh_token: 'refresh-old' }) {
   let session = initial;
@@ -15,11 +16,7 @@ function client(handler, initial = { refresh_token: 'refresh-old' }) {
     writeAuthSession: (value) => { session = value; authVersion++; },
   };
   const exports = {};
-  const supervisor = {};
-  const supervisorSource = ts.transpileModule(readFileSync(new URL('../lib/supervisor-state.ts', import.meta.url), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText;
-  vm.runInNewContext(supervisorSource, { exports: supervisor, setTimeout, clearTimeout, performance });
+  const supervisor = supervisorModuleLoader()(new URL('../lib/supervisor-state.ts', import.meta.url));
   const source = ts.transpileModule(readFileSync(new URL('../lib/api.ts', import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
