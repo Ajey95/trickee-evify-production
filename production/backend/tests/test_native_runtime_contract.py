@@ -11,6 +11,7 @@ def qualified_inventory():
         "driver_distributions": {"psycopg2-binary": "2.9.13"}, "libpq": 170012,
         "openssl": "OpenSSL 3.5.10 1 Dec 2026", "pip": "26.3",
         "packages": {
+            "libc6": "2.41-12+deb13u6", "libc-bin": "2.41-12+deb13u6",
             "gcc-14-base": "14.2.0-19",
             "libpq5": "17.12-0+deb13u1", "libssl3t64": "3.5.10-1~deb13u1",
             "openssl": "3.5.10-1~deb13u1", "openssl-provider-legacy": "3.5.10-1~deb13u1",
@@ -66,6 +67,11 @@ class NativeRuntimeContract(unittest.TestCase):
         errors = validate(copy.deepcopy(report))
         for fragment in ("libssl3t64", "ensurepip", "CA"):
             self.assertTrue(any(fragment in error for error in errors), errors)
+
+    def test_rejects_the_superseded_glibc_security_revision(self):
+        report = qualified_inventory()
+        report["packages"]["libc6"] = "2.41-12+deb13u5"
+        self.assertTrue(any("libc6" in error for error in validate(report)))
 
 
 if __name__ == "__main__":

@@ -3,7 +3,8 @@ FROM --platform=linux/amd64 python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359d
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-       gcc=4:14.2.0-1 libc6-dev=2.41-12+deb13u5 libc-dev-bin=2.41-12+deb13u5 \
+       gcc=4:14.2.0-1 libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 \
+       libc6-dev=2.41-12+deb13u6 libc-dev-bin=2.41-12+deb13u6 \
        libpq-dev=17.12-0+deb13u1 libssl-dev=3.5.10-1~deb13u1 \
     && mkdir -p /native-build /wheelhouse \
     && dpkg-query -W > /native-build/builder-packages.txt \
@@ -24,6 +25,7 @@ WORKDIR /app
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
+       libc6=2.41-12+deb13u6 libc-bin=2.41-12+deb13u6 \
        passwd=1:4.17.4-2+deb13u1 login.defs=1:4.17.4-2+deb13u1 \
        libzstd1=1.5.7+dfsg-1+deb13u1 libpq5=17.12-0+deb13u1 \
        libssl3t64=3.5.10-1~deb13u1 openssl=3.5.10-1~deb13u1 \

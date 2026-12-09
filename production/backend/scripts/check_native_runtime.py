@@ -12,6 +12,7 @@ import subprocess
 
 
 SECURITY_PACKAGES = {
+    "libc6": "2.41-12+deb13u6", "libc-bin": "2.41-12+deb13u6",
     "libpq5": "17.12-0+deb13u1", "libssl3t64": "3.5.10-1~deb13u1",
     "openssl": "3.5.10-1~deb13u1", "openssl-provider-legacy": "3.5.10-1~deb13u1",
     "login.defs": "1:4.17.4-2+deb13u1", "passwd": "1:4.17.4-2+deb13u1",
