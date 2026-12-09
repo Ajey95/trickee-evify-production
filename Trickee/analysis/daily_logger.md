@@ -642,3 +642,4 @@ Guarded release CLI now supports the exact dedicated native worker key, finite1.
 
 9 December: Explicit trip inference ownership regression fixed (74 focused backend tests); independent native session withdrawal guard fixed (152 native tests). Real QA emulator account switching, reconnect/draft recovery and CSV chooser passed; current release APK rebuild and hosted100 qualification remain pending. Evidence under D:/codex-build/voice-pilot-final-20261209; production unchanged.
 
+9 December release packaging: latest internal Android version1.0.13/code14 rebuild uses restored canonical production transport. The release CLI now pins one authority replica (main4CPU/4GiB, relay/bridge2CPU/2GiB; concurrency256), matching the isolated hosted topology;6 command qualification tests passed62.38s. Client-observed latency remains the accepted SLO gate; server timings are diagnostic only. No public Android/16KB qualification or hosted100 pass is claimed.

@@ -66,7 +66,10 @@ if ($Phase -eq 'deploy' -or $Phase -eq 'traffic') {
   }
   $environmentPath=$Manifest+'.'+$Name+'.environment.json'
   $values | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $environmentPath -Encoding utf8NoBOM
-  $deployArguments=@('run','deploy',$Name,"--project=$($release.project)","--region=$($service.region)","--image=$($service.image)","--service-account=$($service.service_account)",'--command=python',"--args=$entry","--env-vars-file=$environmentPath",'--no-traffic',"--tag=$($service.tag)",'--cpu=2','--memory=2Gi','--concurrency=64','--max-instances=4','--timeout=600s') + $secrets
+  # Live subscriptions, rate budgets and caches currently have one authority.
+  # Multiple replicas require a separately qualified shared-state deployment.
+  $capacity=if($service.mode -eq 'main'){@('--cpu=4','--memory=4Gi')}else{@('--cpu=2','--memory=2Gi')}
+  $deployArguments=@('run','deploy',$Name,"--project=$($release.project)","--region=$($service.region)","--image=$($service.image)","--service-account=$($service.service_account)",'--command=python',"--args=$entry","--env-vars-file=$environmentPath",'--no-traffic',"--tag=$($service.tag)",'--concurrency=256','--max-instances=1','--timeout=600s') + $capacity + $secrets
   if ($service.vpc_connector) { $deployArguments+=@("--vpc-connector=$($service.vpc_connector)",'--vpc-egress=private-ranges-only') }
   Invoke-Gcloud $deployArguments
   return
