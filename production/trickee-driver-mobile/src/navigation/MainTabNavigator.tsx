@@ -13,6 +13,7 @@ import MoreMenuScreen from '../screens/home/MoreMenuScreen';
 import LiquidGlassTabBar from '../components/LiquidGlassTabBar';
 import {useAuth} from '../context/AuthContext';
 import {useLiveData} from '../context/LiveDataContext';
+import {useAuthenticatedScreen} from './useAuthenticatedScreen';
 
 const Tab = createBottomTabNavigator();
 
@@ -21,11 +22,11 @@ type MainTabNavigatorProps = {
 };
 
 const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({navigation}) => {
-  const {logout} = useAuth();
+  const {logout, token} = useAuth();
+  const authenticated = useAuthenticatedScreen(token, navigation);
 
   const handleLogout = async () => {
     await logout();
-    navigation.replace('Auth');
   };
 
   // Map MoreMenu item ids → root-stack detail routes.
@@ -45,6 +46,7 @@ const MainTabNavigator: React.FC<MainTabNavigatorProps> = ({navigation}) => {
     }
   };
 
+  if (!authenticated) return null;
   return (
     <View style={styles.container}>
       <Tab.Navigator
