@@ -33,8 +33,8 @@ describe('VRTrickee Android release identity', () => {
   });
 
   test('gives the earnings update a newer installable Android version', () => {
-    expect(appGradle).toContain('versionCode 13');
-    expect(appGradle).toContain('versionName "1.0.12"');
+    expect(appGradle).toContain('versionCode 14');
+    expect(appGradle).toContain('versionName "1.0.13"');
     expect(rootGradle).toContain('compileSdkVersion = 36');
     expect(rootGradle).toContain('targetSdkVersion = 36');
   });

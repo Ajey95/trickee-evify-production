@@ -10,7 +10,7 @@ function Screen({token, navigation}) {
   return useAuthenticatedScreen(token, navigation) ? <privateRecords /> : null;
 }
 test('credential rotation keeps a signed-in screen available', () => {
-  const navigation = {replace: jest.fn()};
+  const navigation = {reset: jest.fn()};
   act(() => {
     tree = create(<Screen token="before" navigation={navigation} />);
   });
@@ -18,10 +18,10 @@ test('credential rotation keeps a signed-in screen available', () => {
     tree.update(<Screen token="after" navigation={navigation} />);
   });
   expect(tree.toJSON().type).toBe('privateRecords');
-  expect(navigation.replace).not.toHaveBeenCalled();
+  expect(navigation.reset).not.toHaveBeenCalled();
 });
 test('session withdrawal immediately hides the private tab tree and returns to sign-in', () => {
-  const navigation = {replace: jest.fn()};
+  const navigation = {reset: jest.fn()};
   act(() => {
     tree = create(<Screen token="before" navigation={navigation} />);
   });
@@ -29,13 +29,13 @@ test('session withdrawal immediately hides the private tab tree and returns to s
     tree.update(<Screen token={null} navigation={navigation} />);
   });
   expect(tree.toJSON()).toBeNull();
-  expect(navigation.replace).toHaveBeenCalledWith('Auth');
+  expect(navigation.reset).toHaveBeenCalledWith({index: 0, routes: [{name: 'Auth'}]});
 });
 test('an unauthenticated main screen never renders private tabs', () => {
-  const navigation = {replace: jest.fn()};
+  const navigation = {reset: jest.fn()};
   act(() => {
     tree = create(<Screen token={null} navigation={navigation} />);
   });
   expect(tree.toJSON()).toBeNull();
-  expect(navigation.replace).toHaveBeenCalledTimes(1);
+  expect(navigation.reset).toHaveBeenCalledTimes(1);
 });

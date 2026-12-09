@@ -4,7 +4,7 @@ This is a digest-specific engineering disposition, not a scan-clean claim or a p
 
 | Image | Immutable digest | Actual scanner result |
 | --- | --- | --- |
-| API | `sha256:d0ed343f7086c92cf653b79efbfdffd884a56232033afdb50d5d1cc305b0818c` | 87 occurrences: 5 HIGH, 3 MEDIUM, 45 LOW, 34 MINIMAL; none reported fixable |
+| API | `sha256:23a508b9621b134e2062d7438225278eead7ac4de5ab5e240f12d9473b9b3f8f` | 87 occurrences: 5 HIGH, 3 MEDIUM, 45 LOW, 34 MINIMAL; none reported fixable |
 | Bridge | `sha256:0aa13155775614bb08a65647ba6940d63dac4d3754466bef1a2526cee387b4f9` | Same counts; independently scanned |
 | Native road worker | `sha256:536541f1d77f0bd6cb3e3ed4a66787900daaa79ccabb4a5ca73247ff5e6baa24` | 158 occurrences: 0 CRITICAL/HIGH, 148 MEDIUM, 8 LOW, 2 MINIMAL |
 
@@ -14,7 +14,7 @@ Scans: `9de13575-3f33-4629-862e-90a06cef6427` for API/bridge/old worker; `90de27
 
 ## API and bridge HIGH findings
 
-Both exact images were executed separately with no network, read-only filesystem, dropped capabilities and no-new-privileges. Both reported UID10001, zero effective capabilities, and no `sudo`, compiler, ACL/attribute utilities, Perl Archive::Tar module or Cyrus DIGEST-MD5 plugin. These sandbox flags are qualification conditions; the deployed runtime and workload identity must preserve the reviewed restrictions.
+Both exact images were executed separately with no network, read-only filesystem, dropped capabilities and no-new-privileges. Both reported UID10001, zero effective capabilities, and no `sudo`, compiler, ACL/attribute utilities, Perl Archive::Tar module or Cyrus DIGEST-MD5 plugin. Those flags describe the isolated probe, not Cloud Run platform configuration. The restricted-runtime disposition relies on the image USER10001, absent affected utilities/plugins and absence of any application path to privileged ACL operations; dedicated non-owner workload identities and SQL grants are separately verified deployment gates. Do not claim that Cloud Run has a read-only root filesystem or these Docker flags from this probe.
 
 | Finding | Relevant code and reachability disposition |
 | --- | --- |
@@ -31,3 +31,5 @@ Debian's stable trackers still list these package versions; retain the findings 
 The single occurrence marked fixable is [CVE-2026-41990](https://ubuntu.com/security/CVE-2026-41990). The worker contains standard Noble `libgcrypt20 1.10.3-2ubuntu0.2`. Ubuntu identifies the affected Dilithium implementation as introduced in1.12.0 and lists the scanner's proposed1.12.0 FIPS update for the distinct Noble FIPS branch. The reviewed1.10.3 package does not contain that implementation. Do not cross-install a FIPS release-candidate branch to satisfy a version-only match.
 
 The other MEDIUM/LOW/MINIMAL occurrences remain explicitly tracked in the complete raw reports. The scanner offers no fixes for those occurrences in this image's repositories. Their presence remains a maintenance limitation; this report claims neither universal non-exploitability nor zero vulnerabilities. Keep the qualified image digest, private role checks, bounded worker leases, independent settings key, fixed public graph hashes and normal HTTP authentication as release constraints.
+
+Final API application image23a508b9621b134e2062d7438225278eead7ac4de5ab5e240f12d9473b9b3f8f, source9d75e4ff0b9b6210b65ba86ba80af4e1a0ff1f10, passed runtime/model/admission checks in buildab0e28b0-1002-44f0-bc54-665054f4978e. Fresh exact-digest scan/reachability builde85bea21-f87f-44a7-8e28-9c3ff564a975 succeeded with the same87 occurrences,5 HIGH/3 MEDIUM/45 LOW/34 MINIMAL,0 fixable. Reports: security-reports/api-tripfix and gs://trickee-jaswanth-pilot_cloudbuild/voice-final-20261209/api-security-tripfix/. These supersede the baseline API digest; bridge and worker digests above remain unchanged.
