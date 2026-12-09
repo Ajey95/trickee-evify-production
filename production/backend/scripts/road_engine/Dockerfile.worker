@@ -1,0 +1,44 @@
+# Ubuntu ABI stays with the immutable Valhalla engine. Never copy the API's
+# Debian-built libpq extension into this image.
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS tools
+RUN python -m pip download --only-binary=:all: --no-deps pip==26.3 setuptools==84.2.1 -d /tools
+
+FROM ghcr.io/valhalla/valhalla@sha256:09474155aa81dbda1b6bfa7bd32917040dcdf5c7a9a9a6322915fe4703ae19c2 AS builder
+USER root
+RUN apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends gcc python3-dev libpq-dev libssl-dev \
+    && mkdir /wheelhouse /build-receipts \
+    && dpkg-query -W > /build-receipts/builder-packages.txt
+COPY --from=tools /tools /tools
+ENV PYTHONPATH=/tools/pip-26.3-py3-none-any.whl:/tools/setuptools-84.2.1-py3-none-any.whl
+RUN python3 -m pip wheel --no-cache-dir --no-deps --no-build-isolation --wheel-dir /wheelhouse \
+    'https://files.pythonhosted.org/packages/ed/76/7b4383014be0fcc6c1c0e24292845a14e1672cf17fca62ca0a2bd5f4563d/psycopg2_binary-2.9.13.tar.gz#sha256=e324ecf60f952d21dd11413b8bbed0951bbd99579a06fd06f28bfc37737cd373' \
+    && sha256sum /wheelhouse/* > /build-receipts/wheel-sha256.txt
+
+FROM ghcr.io/valhalla/valhalla@sha256:09474155aa81dbda1b6bfa7bd32917040dcdf5c7a9a9a6322915fe4703ae19c2
+USER root
+RUN apt-get update && apt-get upgrade -y \
+    && apt-get install -y --no-install-recommends libpq5 ca-certificates \
+    && mkdir -p /opt/worker-runtime \
+    && dpkg-query -W > /opt/worker-runtime/runtime-packages.txt \
+    && cp -r /etc/apt/sources.list.d /opt/worker-runtime/apt-sources \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=tools /tools /tools
+COPY --from=builder /wheelhouse /wheelhouse
+COPY --from=builder /build-receipts /opt/worker-runtime
+WORKDIR /app
+COPY requirements-road-worker.txt constraints-runtime.txt ./
+RUN PYTHONPATH=/tools/pip-26.3-py3-none-any.whl python3 -m pip install --target /opt/worker-deps --only-binary=:all: --no-cache-dir \
+    /wheelhouse/psycopg2_binary-2.9.13-cp312-cp312-linux_x86_64.whl -r requirements-road-worker.txt pip==26.3 \
+    && rm -rf /tools /wheelhouse
+ENV PYTHONPATH=/opt/worker-deps OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 ROAD_RELEASE_DIRECTORY=/app/road-release
+COPY . .
+RUN python3 scripts/road_engine/materialize_release.py /app/road-release \
+    && rm /app/road-release/graph.tar.gz \
+    && useradd --no-log-init --create-home --uid 10001 roadworker \
+    && python3 -m pip check \
+    && python3 -m pip freeze --all > /opt/worker-runtime/python-packages.txt
+USER roadworker
+RUN python3 -m scripts.road_engine.check_worker_runtime
+ENTRYPOINT []
+CMD ["python3", "-m", "app.workers.road", "--limit", "100"]
