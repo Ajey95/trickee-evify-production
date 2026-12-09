@@ -17,10 +17,11 @@ def main():
     parser.add_argument("--revision", required=True, help="Full committed Git revision")
     parser.add_argument("--output-dir", required=True, type=Path)
     args = parser.parse_args()
-    revision = subprocess.check_output(["git", "rev-parse", "--verify", args.revision + "^{commit}"], text=True).strip()
+    repository = Path(__file__).resolve().parents[4]
+    revision = subprocess.check_output(["git", "rev-parse", "--verify", args.revision + "^{commit}"], cwd=repository, text=True).strip()
     if revision != args.revision:
         parser.error("Use the full 40-character commit SHA")
-    raw = subprocess.check_output(["git", "archive", "--format=tar", revision + ":production/backend"])
+    raw = subprocess.check_output(["git", "archive", "--format=tar", revision + ":production/backend"], cwd=repository)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     archive = args.output_dir / ("native-runtime-" + revision + ".tar.gz")
     if archive.exists():
@@ -42,6 +43,8 @@ def main():
             data = source.extractfile(member).read()
             files[member.name] = hashlib.sha256(data).hexdigest()
             members.append((member.name, data, member.mode))
+    if not {"Dockerfile", "requirements.txt", "app/main.py"} <= files.keys():
+        raise ValueError("Committed export is missing required backend inputs")
     manifest = {"revision": revision, "target": "linux/amd64 CPython 3.12", "file_sha256": files}
     encoded = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
     members.append(("native-source-manifest.json", encoded, 0o644))
