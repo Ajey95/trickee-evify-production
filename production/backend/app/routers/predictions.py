@@ -38,20 +38,24 @@ async def infer_vehicle(
         limit=get_settings().ai_rate_limit_per_minute,
         subject=f"user:{current_user.id}",
     )
-    vehicle = assert_vehicle_access(db, current_user, vehicle_id)
-    prediction = None
-    inference_status = "complete"
-    try:
-        result = await run_in_threadpool(ai_engine.infer_vehicle, db, vehicle)
-        prediction = prediction_dict(result.prediction)
-    except ValueError:
-        inference_status = "input_or_output_ineligible"
-    except RuntimeError:
-        inference_status = "model_unavailable"
-    supervision = supervise_vehicle(db, vehicle)
-    if not supervision["can_authorize"]:
+    def infer():
+        # SQL before and after the model also blocks. Keep the complete Session
+        # operation off the ASGI loop so ingestion and live pushes can progress.
+        vehicle = assert_vehicle_access(db, current_user, vehicle_id)
         prediction = None
-    return ok({"prediction": prediction, "supervision": supervision, "inference_status": inference_status})
+        inference_status = "complete"
+        try:
+            result = ai_engine.infer_vehicle(db, vehicle)
+            prediction = prediction_dict(result.prediction)
+        except ValueError:
+            inference_status = "input_or_output_ineligible"
+        except RuntimeError:
+            inference_status = "model_unavailable"
+        supervision = supervise_vehicle(db, vehicle)
+        if not supervision["can_authorize"]:
+            prediction = None
+        return ok({"prediction": prediction, "supervision": supervision, "inference_status": inference_status})
+    return await run_in_threadpool(infer)
 
 
 @router.get("/supervisor/metrics")
