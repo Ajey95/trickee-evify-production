@@ -19,6 +19,14 @@ jobs:
     name: Backend tests and migration sanity
     runs-on: ubuntu-latest
     services:
+      migration-postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: voice_pilot_qa_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55448:5432
+        options: --health-cmd "pg_isready -U postgres -d voice_pilot_qa_ci" --health-interval 5s --health-timeout 2s --health-retries 10
       shared-state-redis:
         image: redis:7-alpine
         ports:
@@ -37,6 +45,8 @@ jobs:
       LIVE_STATE_REDIS_ENABLED: "false"
       EXTERNAL_CONTEXT_REDIS_CACHE_ENABLED: "false"
       VOICE_TEST_REDIS_URL: redis://127.0.0.1:56389/0
+      # Disposable runner-local owner; enables the populated migration/RLS tests.
+      VOICE_PILOT_QA_DATABASE_URL: postgresql://postgres@127.0.0.1:55448/voice_pilot_qa_ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4

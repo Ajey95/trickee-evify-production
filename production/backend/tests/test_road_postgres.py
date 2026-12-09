@@ -348,6 +348,36 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
             c.exec_driver_sql(
                 "ALTER TABLE road_positions DROP COLUMN unexpected_private"
             )
+        # Ordinary API recovery must replace an unclaimable generation even
+        # when that generation occupies the final tenant admission slot.
+        with Session(engines[0]) as db:
+            bind_actor(db, "u", "POST:/api/v1/routes/journeys")
+            pending = road.request_journey(db, db.get(User, "u"), "v", "d",
+                [{"lat": 21.18, "lng": 72.823}], preview=True)
+            expired_id = pending.id
+        from app.models.road import RoadJourney
+        with Session(owner) as db:
+            expired = db.get(RoadJourney, expired_id)
+            expired.created_at = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=3)
+            for _ in range(99):
+                db.add(RoadJourney(id=str(uuid4()), actor_id=expired.actor_id,
+                    vehicle_id=expired.vehicle_id, driver_id=expired.driver_id, fleet_id=expired.fleet_id,
+                    binding=expired.binding, binding_hash=expired.binding_hash, state="pending",
+                    created_at=expired.created_at, expires_at=expired.expires_at, routes=[],
+                    match_state={}, attempts=0, leg=0, revision=0))
+            db.commit()
+        with Session(engines[0]) as db:
+            bind_actor(db, "u", "POST:/api/v1/routes/journeys")
+            recovered = road.request_journey(db, db.get(User, "u"), "v", "d",
+                [{"lat": 21.18, "lng": 72.823}], preview=True)
+            recovered_id = recovered.id
+            assert recovered_id != expired_id
+        with owner.connect() as c:
+            assert c.scalar(text("SELECT count(*) FROM road_journeys WHERE state='pending'")) == 100
+        with Session(engines[1]) as db:
+            from app.services.road_queue import claim as recovery_claim
+            assert recovery_claim(db, "reprepared")["id"] == recovered_id
+            assert complete(db, recovered_id, "reprepared", [], "native_solve_unavailable")
         queued = []
         for who, vehicle_id, driver_id, destination in [
             ("u", "v", "d", 72.823),

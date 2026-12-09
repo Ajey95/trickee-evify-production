@@ -260,6 +260,15 @@ def request_journey(
         == binding
         and current(db, old, now=now) is None
         and old.state in ("pending", "leased", "ready")
+        # A coalesced generation must remain inside the finite claim window.
+        # An in-window third attempt may still have an active worker lease.
+        and (
+            old.state == "ready"
+            or (
+                aware(old.created_at) > now - timedelta(minutes=2)
+                and (old.attempts < 3 or (old.state == "leased" and old.lease_until and aware(old.lease_until) > now))
+            )
+        )
         and old.reason
         in (
             None,
@@ -287,6 +296,13 @@ def request_journey(
             old.revision += 1
         db.commit()
         raise HTTPException(429, "generation_rate_limited")
+    if old:
+        old.state = "superseded"
+        old.distance = None
+        old.revision += 1
+        # Replacement releases its own pending slot inside this transaction.
+        # The vehicle lock and global admission lock retain the hard queue cap.
+        db.flush()
     # Serialize admission across replicas. The scoped projection is NOT the global count.
     if db.get_bind().dialect.name == "postgresql":
         counts = db.execute(
@@ -312,10 +328,6 @@ def request_journey(
             )
             >= 100
         )
-    if old:
-        old.state = "superseded"
-        old.distance = None
-        old.revision += 1
     if full:
         db.commit()
         raise HTTPException(429, "road_queue_full")

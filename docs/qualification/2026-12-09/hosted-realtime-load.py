@@ -224,15 +224,22 @@ class Load:
             # Refresh phone GPS only. An extra BMS sample here would violate
             # the model's independently required five-second source cadence.
             i=car['index'];self.fix_sequences[i]+=1;lat,lng=self.coords[i]
-            await self.request('position','POST','/routes/position',self.tokens[i],
-                {'vehicle_id':car['vehicle_id'],'driver_id':car['driver_id'],'lat':lat,'lng':lng,'accuracy_m':5.,
-                 'fix_identity':self.run+'-prepare-'+str(i),'fix_sequence':self.fix_sequences[i],
-                 'captured_at':iso(datetime.now(timezone.utc))},car)
-
-            await self.action('inference',car,time.perf_counter())
-            value,status=await self.request('prepare','POST','/routes/journeys',self.tokens[car['index']],
-                {'vehicle_id':car['vehicle_id'],'driver_id':car['driver_id'],'waypoints':[{'lat':21.2048969,'lng':72.84215635}],'preview':False,'trip_id':car['trip_id']},car,expected=202)
-            if status==202: self.generation[car['index']]=value.get('generation') or value.get('id')
+            for attempt in range(3):
+                if attempt:
+                    # Explicit recovery still records every failed request. It
+                    # collects later safety phases without turning overload into PASS.
+                    await asyncio.sleep(.2 * attempt)
+                    self.fix_sequences[i]+=1;lat,lng=self.coords[i]
+                await self.request('position','POST','/routes/position',self.tokens[i],
+                    {'vehicle_id':car['vehicle_id'],'driver_id':car['driver_id'],'lat':lat,'lng':lng,'accuracy_m':5.,
+                     'fix_identity':self.run+'-prepare-'+str(i)+'-'+str(attempt),'fix_sequence':self.fix_sequences[i],
+                     'captured_at':iso(datetime.now(timezone.utc))},car)
+                if not attempt: await self.action('inference',car,time.perf_counter())
+                value,status=await self.request('prepare','POST','/routes/journeys',self.tokens[car['index']],
+                    {'vehicle_id':car['vehicle_id'],'driver_id':car['driver_id'],'waypoints':[{'lat':21.2048969,'lng':72.84215635}],'preview':False,'trip_id':car['trip_id']},car,expected=202)
+                if status==202:
+                    self.generation[i]=value.get('generation') or value.get('id');break
+                if status!=503: break
         await asyncio.gather(*(prepare_car(car) for car in self.cars))
         assert len(self.generation)==self.vehicle_count,'journey_preparation_incomplete'
         # The controller invokes the same finite scheduled worker job; capture,

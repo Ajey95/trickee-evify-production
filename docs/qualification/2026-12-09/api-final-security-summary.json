@@ -1,0 +1,20 @@
+{
+  "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/voice-full@sha256:0ae70ef526c7040567a508cf5d6b852ebefe3857707df0f9ab0ecc64bd4680f4",
+  "occurrences": 87,
+  "severities": {
+    "LOW": 45,
+    "MINIMAL": 34,
+    "HIGH": 5,
+    "MEDIUM": 3
+  },
+  "fixable": 0,
+  "files": {
+    "api-image.txt": "d1736a8888787cd6d6a041f06e7436829bc3dc6e7ee001c44a9c55ea5fa96349",
+    "api-resource.txt": "7bc1db83772844e606b04de81493bd2d55890c35425f6066670e1831f6aa51ac",
+    "api-vulnerabilities.json": "7969e2e5146640f9e39f01b5cce3ce474f8c3c9c258be2f268e0b084ceadc77f",
+    "artifacts-9d0f50dc-5768-46b6-b9ee-3bb44831ba5d.json": "9cbd31ad92e6b65e4bf324ea9154e81d8372da712009bc67a4f81432b27c2e50",
+    "tool-versions.txt": "94a06b8ac947759109391085d5ac59663b14f6287e41f8cc4292ef71f401b4dc",
+    "voice-full-image.txt": "d1736a8888787cd6d6a041f06e7436829bc3dc6e7ee001c44a9c55ea5fa96349",
+    "voice-full.json": "4b9009f1b909e1a8f698c9fec185916ab18955f4a9e1b38d984482c36b69be5c"
+  }
+}

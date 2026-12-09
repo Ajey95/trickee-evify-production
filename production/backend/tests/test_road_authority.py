@@ -340,6 +340,50 @@ def test_queue_lease_recovery_and_global_two_slot_limit(db_session, journey):
     assert recovered and recovered["attempts"] == 2
 
 
+@pytest.mark.parametrize("state,age,attempts,lease_seconds", [
+    ("pending", 120, 0, None),
+    ("leased", 121, 1, -1),
+    ("leased", 121, 1, 10),
+    ("leased", 10, 3, -1),
+])
+def test_reprepare_replaces_jobs_the_worker_cannot_claim(db_session, journey, state, age, attempts, lease_seconds):
+    road, old, vehicle, driver, user, clock, _ = journey
+    from app.services.road_queue import claim
+    old.state, old.attempts = state, attempts
+    old.created_at = road.naive(clock[0] - timedelta(seconds=age))
+    old.lease_until = road.naive(clock[0] + timedelta(seconds=lease_seconds)) if lease_seconds else None
+    db_session.commit()
+    replacement = road.request_journey(db_session, user, vehicle.id, driver.id, old.binding["waypoints"], preview=True)
+    assert replacement.id != old.id
+    assert old.state == "superseded" and old.distance is None
+    assert claim(db_session, "recovered-generation", now=clock[0])["id"] == replacement.id
+
+
+def test_reprepare_preserves_an_active_worker_lease(db_session, journey):
+    road, old, vehicle, driver, user, clock, _ = journey
+    old.state, old.attempts = "leased", 3
+    old.created_at = road.naive(clock[0] - timedelta(seconds=10))
+    old.lease_until = road.naive(clock[0] + timedelta(seconds=10))
+    db_session.commit()
+    assert road.request_journey(db_session, user, vehicle.id, driver.id, old.binding["waypoints"], preview=True).id == old.id
+
+
+def test_replacement_reuses_its_own_slot_in_a_full_tenant_queue(db_session, journey):
+    road, old, vehicle, driver, user, clock, _ = journey
+    from app.models.road import RoadJourney
+    from uuid import uuid4
+    old.created_at = road.naive(clock[0] - timedelta(minutes=3))
+    for _ in range(99):
+        db_session.add(RoadJourney(id=str(uuid4()), actor_id=user.id, vehicle_id=vehicle.id,
+            driver_id=driver.id, fleet_id=vehicle.fleet_id, binding=old.binding,
+            binding_hash=old.binding_hash, state="pending", created_at=old.created_at,
+            expires_at=old.expires_at, routes=[], match_state={}, attempts=0, leg=0, revision=0))
+    db_session.commit()
+    replacement = road.request_journey(db_session, user, vehicle.id, driver.id, old.binding["waypoints"], preview=True)
+    assert replacement.id != old.id and old.state == "superseded"
+    assert db_session.query(RoadJourney).filter(RoadJourney.state == "pending").count() == 100
+
+
 def test_rejected_fault_frame_emits_durable_minimal_invalidation(
     db_session, monkeypatch
 ):
