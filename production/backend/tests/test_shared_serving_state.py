@@ -66,12 +66,13 @@ def test_real_redis_atomic_rolling_budget_and_expiry():
     url = isolated_redis_url()
     async def exercise():
         from redis.asyncio import Redis
-        from app.services.redis_clients import close_async_clients, warm_async_pool
+        from app.services.redis_clients import close_async_clients, warm_async_pool, warm_sync_pool, sync_client
         from uuid import uuid4
         key = "voice-qualification:" + uuid4().hex
         client = Redis.from_url(url)
         try:
             await warm_async_pool(url, 8)
+            await asyncio.to_thread(warm_sync_pool, url, 4)
             counts = await asyncio.gather(*(rate_limit._redis_increment(key, 1, url, 5) for _ in range(25)))
             assert sorted(counts) == [1, 2, 3, 4, 5] + [6] * 20
             # A busy caller cannot keep a fixed counter alive indefinitely.
@@ -84,6 +85,7 @@ def test_real_redis_atomic_rolling_budget_and_expiry():
             await client.delete(key)
             await client.aclose()
             await close_async_clients()
+            sync_client(url).close()
     asyncio.run(exercise())
 
 

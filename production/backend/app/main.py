@@ -87,8 +87,9 @@ async def startup_live_broadcast() -> None:
     prepare_memory()
     if settings.serving_worker_count > 1:
         import asyncio
-        from app.services.redis_clients import warm_async_pool
+        from app.services.redis_clients import warm_async_pool, warm_sync_pool
         await asyncio.wait_for(warm_async_pool(settings.redis_url, settings.database_request_concurrency + 4), 10)
+        await asyncio.wait_for(asyncio.to_thread(warm_sync_pool, settings.redis_url, 4), 10)
     await manager.start_redis_listener(settings.redis_url)
     if settings.serving_worker_count > 1 and not await manager.wait_for_redis_ready():
         raise RuntimeError("Shared serving state is unavailable")

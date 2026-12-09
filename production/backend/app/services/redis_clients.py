@@ -42,7 +42,21 @@ async def warm_async_pool(url, connections):
 def sync_client(url):
     from redis import Redis
     return Redis.from_url(url, decode_responses=True, max_connections=16,
-                          socket_connect_timeout=.05, socket_timeout=.05, retry_on_timeout=False)
+                          socket_connect_timeout=1, socket_timeout=.05, retry_on_timeout=False)
+
+
+def warm_sync_pool(url, connections):
+    pool = sync_client(url).connection_pool
+    borrowed = []
+    try:
+        for _ in range(min(16, connections)):
+            connection = pool.get_connection("PING")
+            borrowed.append(connection)
+            connection.send_command("PING")
+            connection.read_response()
+    finally:
+        for connection in borrowed:
+            pool.release(connection)
 
 
 async def close_async_clients():
