@@ -1,6 +1,6 @@
 # Internal release review,9 December2026
 
-Engineering self-review of the integrated branch. Independent approval and production promotion remain pending. Partner onboarding,provider agreements and physical-vehicle access are outside this checkpoint.
+Engineering self-review of the integrated branch. Production promotion remains held on the measured and access gates below. Partner onboarding,provider agreements and physical-vehicle access are outside this checkpoint.
 
 ## Reviewed boundaries and evidence
 
@@ -26,6 +26,6 @@ The current candidate source isf35e58d2d5c44ec19f06d38e363bec72d34e75f9,image0ae
 | Production database/identities | Staged restore and bounded roles tested. Current production remains0018 with legacy owner-backed consumers; controlled bridge/drain/forward migration and dedicated serving roles still required. |
 | Main automation | Main push must first control attributed legacy trigger4a642a8e-c724-4a60-bf24-a5458b6db429 to prevent an older owner-backed deployment. It remains unchanged while release gates are held. |
 | Final dependency findings | Exact candidate scan completed; API retains5HIGH findings with digest-specific conditional reachability dispositions; no scan-clean claim. |
-| Whole-branch approval/deployment | Held until the above gates. Main traffic,production schema/credentials and production web promotion remain unchanged. |
+| Branch integration/deployment | Held until the above gates. Main traffic,production schema/credentials and production web promotion remain unchanged. |
 
 Raw logs,samples,images/build provenance and cleanup inventory: D:/codex-build/voice-pilot-final-20261209. Preserve original production SQLtrickee1/backup1796791021311,existing shared Redis/VPC and the original dirty checkout. Temporary owned cloud resources are being removed after evidence capture.

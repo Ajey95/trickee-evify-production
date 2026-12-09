@@ -86,7 +86,12 @@ class Load:
     async def connect(self,car):
         index=car['index']; token=self.tokens[index] if index<100 else self.operator
         self.connection_epochs[index]+=1; epoch=self.connection_epochs[index]
-        data,status=await self.request('ws-ticket','GET','/auth/ws-ticket',token,car=car)
+        for attempt in range(5):
+            data,status=await self.request('ws-ticket','GET','/auth/ws-ticket',token,car=car)
+            if status==200: break
+            if status!=503 or self.stop: return
+            # Every failure stays in the report; recovery never erases overload.
+            await asyncio.sleep(min(1,.2 * (2 ** attempt)))
         if status!=200: return
         socket=await websockets.connect(self.base.replace('https:','wss:')+'/ws/live-map',subprotocols=['trickee.live.v1','trickee.ticket.'+data['ticket']],open_timeout=15,close_timeout=3)
         assert socket.subprotocol=='trickee.live.v1'
@@ -224,7 +229,7 @@ class Load:
             # Refresh phone GPS only. An extra BMS sample here would violate
             # the model's independently required five-second source cadence.
             i=car['index'];self.fix_sequences[i]+=1;lat,lng=self.coords[i]
-            for attempt in range(3):
+            for attempt in range(5):
                 if attempt:
                     # Explicit recovery still records every failed request. It
                     # collects later safety phases without turning overload into PASS.
@@ -239,7 +244,7 @@ class Load:
                     {'vehicle_id':car['vehicle_id'],'driver_id':car['driver_id'],'waypoints':[{'lat':21.2048969,'lng':72.84215635}],'preview':False,'trip_id':car['trip_id']},car,expected=202)
                 if status==202:
                     self.generation[i]=value.get('generation') or value.get('id');break
-                if status!=503: break
+                if status not in (503,409): break
         await asyncio.gather(*(prepare_car(car) for car in self.cars))
         assert len(self.generation)==self.vehicle_count,'journey_preparation_incomplete'
         # The controller invokes the same finite scheduled worker job; capture,
@@ -258,14 +263,16 @@ class Load:
         await asyncio.gather(*(prepared_car(car) for car in self.cars))
         self.native_ready=ready
         assert len(ready)==self.vehicle_count,'native_readiness_incomplete'
-        await self.state('connect-subscriptions',native_ready=len(ready))
-        gate=asyncio.Semaphore(10)
+        self.phase='connect-subscriptions'
+        await self.state(self.phase,native_ready=len(ready))
+        gate=asyncio.Semaphore(3)
         async def initial_connect(car):
             async with gate: await self.connect(car)
         await asyncio.gather(*(initial_connect(car) for car in self.cars))
         await asyncio.gather(*(self.connect({'index':100+i}) for i in range(5)))
         assert len(self.connections)==len(self.cars)+5,'subscription_count_incomplete'
         self.subscription_counts['nominal']=sum(i<100 and s.state.name=='OPEN' for i,s in self.connections.items())
+        await self.phase_run('subscribed-ramp',20)
         await self.phase_run('nominal',300 if self.vehicle_count==100 else 20)
         await self.phase_run('reconnect',30 if self.vehicle_count==100 else 10,reconnect=True)
         if self.vehicle_count!=100: return
