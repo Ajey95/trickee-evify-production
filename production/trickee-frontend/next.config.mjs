@@ -8,6 +8,7 @@ const backendUrl = isDevelopment
   : defaultBackendUrl;
 
 const nextConfig = {
+  devIndicators: false,
   // Keep builds reliable on shared developer machines and small CI runners.
   experimental: { cpus: 2 },
   env: {

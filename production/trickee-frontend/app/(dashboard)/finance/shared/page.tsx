@@ -1,1 +1,2 @@
-export {default} from "@/components/product/PartnerPage";
+"use client";
+export { DealerShared as default } from "@/components/finance/DealerLists";

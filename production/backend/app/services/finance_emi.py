@@ -79,7 +79,7 @@ def parse_statement(db,user,request,now=None):
     scope=require_finance_scope(db,user,request.partner_id)
     if not scope.is_admin or user.access_mode=="read_only":raise HTTPException(403,"A full administrator imports lender records")
     if request.source_as_of>now:raise HTTPException(422,"Statement as-of cannot be in the future")
-    if request.provenance=="declared_scenario" and (get_settings().environment.lower() not in {"demo","test","development"} or request.partner_id!="isolated-programme-demo"):
+    if request.provenance=="declared_scenario" and (get_settings().environment.lower() not in {"demo","test","development"} or request.partner_id not in {"isolated-programme-demo","dealer-finance-demo"}):
         raise HTTPException(422,"Demonstration payment records belong only in the isolated programme company")
     try:
         reader=csv.DictReader(io.StringIO(request.csv_text.lstrip("\ufeff")),strict=True)

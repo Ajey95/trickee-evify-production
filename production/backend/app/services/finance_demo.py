@@ -3,7 +3,8 @@ from app.config import get_settings
 
 DEMO_USER_ID = "showcase-emi-demo"
 DEMO_EMAIL = "emi.demo@showcase.example.com"
-DEMO_PARTNERS = frozenset({"showcase-isolated", "isolated-programme-demo"})
+DEALER_DEMO_PARTNER = "dealer-finance-demo"
+DEMO_PARTNERS = frozenset({"showcase-isolated", "isolated-programme-demo", DEALER_DEMO_PARTNER})
 
 
 def enabled(settings=None):

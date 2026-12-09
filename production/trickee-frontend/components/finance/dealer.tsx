@@ -1,0 +1,720 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Line,
+  LineChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { financeRead } from "@/lib/finance-api";
+import { downloadAuthenticated } from "@/lib/api";
+import { useFinance } from "./FinanceWorkspace";
+
+export type Scenario = {
+  charts: {
+    projection: { label: string; projected_net: string }[];
+    daily: {
+      label: string;
+      payout: string;
+      net: string | null;
+      km: number;
+      avoided_kg: number | null;
+    }[];
+    scenarios: {
+      label: string;
+      contribution: string | null;
+      required_km: number | null;
+      capacity_km: number | null;
+    }[];
+  };
+  distance_km: number;
+  payout: string;
+  costs: string | null;
+  net: string | null;
+  net_per_km: string | null;
+  required_km: number | null;
+  capacity_km: number | null;
+  funding: string;
+  remaining_days: number;
+  routes: {
+    name: string;
+    km: number;
+    wh_per_km: number;
+    range_km: number | null;
+    arrival_soc: number;
+    minutes: number;
+  }[];
+  usable_kwh: number | null;
+  soc: number | null;
+  reserve: number | null;
+  weekly: { label: string; km: number; net: number | null }[];
+  carbon: {
+    fuel_kg: number;
+    grid_kg: number | null;
+    avoided_kg: number | null;
+    energy_kwh: number | null;
+    fuel_factor: string;
+    grid_factor: string;
+    status: string;
+  };
+  insurance: {
+    discount_pct: string;
+    rule: {
+      min_trips: number;
+      max_braking: number;
+      max_acceleration: number;
+      discount_pct: string;
+      version: string;
+    };
+    current_premium: string;
+    illustrative_premium: string;
+    status: string;
+    basis: string;
+    eligible_trips: number;
+    braking_events: number;
+    acceleration_events: number;
+  };
+  maintenance: {
+    interval_days: number;
+    status: string;
+    next_date: string;
+    last_service: string;
+    service: string;
+    history: { date: string; work: string; status: string }[];
+  };
+  rewards: {
+    status: string;
+    eligible_trips: number;
+    benefit: string;
+    events: { date: string; action: string; reference: string }[];
+  };
+  sharing: string;
+  method: Record<string, string>;
+};
+export type Account = {
+  has_history: boolean;
+  asset_id: string;
+  vehicle: string;
+  vehicle_ref: string;
+  oem: string;
+  model: string | null;
+  customer: string | null;
+  account_ref: string | null;
+  owner: string | null;
+  status: string;
+  due_date: string | null;
+  follow_up_date: string | null;
+  balance: string | null;
+  instalment_balance: string | null;
+  overdue_balance: string | null;
+  scheduled: string | null;
+  paid: string | null;
+  source_as_of: string | null;
+  source_ref: string | null;
+  steps: string[];
+  suggestion: string | null;
+  days_past_due: number | null;
+  currency: string;
+  payments: {
+    instalment_ref: string;
+    due_date: string;
+    scheduled_amount: string;
+    confirmed_paid: string | null;
+    outstanding: string | null;
+    verification: string;
+    receipt_ref: string;
+    kind: string;
+  }[];
+  work: Scenario | null;
+  days: {
+    date: string;
+    km: string;
+    payout: string;
+    cost: string | null;
+    energy_kwh: string | null;
+    detail_available?: boolean;
+    summary?: {
+      trip_count: number;
+      gross: string;
+      payout: string;
+      operating_net: string;
+      fees: string;
+      charging_cash: string;
+      other_cost: string;
+      work_cash_surplus: string;
+    } | null;
+  }[];
+  demo: boolean;
+};
+export type Dealer = {
+  partner_id: string;
+  demo: boolean;
+  as_of: string;
+  month: string;
+  currency: string;
+  has_statement: boolean;
+  statement_revision: string | null;
+  source_as_of: string | null;
+  accounts: Account[];
+  summary_counts: Record<string, number>;
+  counts: Record<string, number>;
+  total_accounts: number;
+  summary: {
+    overdue: string | null;
+    due_today: string | null;
+    due_soon: string | null;
+    collected: string | null;
+    expected: string | null;
+  };
+  daily: { date: string; expected: string; received: string | null }[];
+  ageing: { label: string; count: number }[];
+};
+export function useDealer(assetId?: string, oem?: string) {
+  const { partnerId, revision } = useFinance();
+  const [data, setData] = useState<Dealer | null>(null),
+    [error, setError] = useState("");
+  useEffect(() => {
+    const c = new AbortController();
+    setData(null);
+    setError("");
+    financeRead<Dealer>(
+      `/finance/dealer?${new URLSearchParams({ partner_id: partnerId, ...(assetId ? { asset_id: assetId } : {}), ...(oem ? { oem } : {}) })}`,
+      c.signal,
+    )
+      .then((r) => {
+        if (!c.signal.aborted) setData(r);
+      })
+      .catch((e) => {
+        if (!c.signal.aborted) setError(e.message);
+      });
+    return () => c.abort();
+  }, [partnerId, revision, assetId, oem]);
+  return { data, error };
+}
+export const amount = (
+  value: string | number | null | undefined,
+  currency = "INR",
+) =>
+  value == null
+    ? "Not available"
+    : new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency,
+        maximumFractionDigits: 2,
+        minimumFractionDigits: 0,
+      }).format(Number(value));
+export const count = (value: number | null | undefined) =>
+  value == null
+    ? "Not available"
+    : value.toLocaleString("en-IN", { maximumFractionDigits: 1 });
+export const day = (value: string | null | undefined) =>
+  value
+    ? new Date(
+        value.includes("T") ? value : value + "T12:00:00",
+      ).toLocaleDateString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    : "Not recorded";
+export const companyName = (oem: string) =>
+  ({
+    bajaj: "Bajaj",
+    euler: "Euler",
+    jsa: "JSA",
+    mahindra: "Mahindra",
+    montra: "Montra",
+    piaggio: "Piaggio",
+    unmapped: "Other vehicles",
+  })[oem] || oem;
+const statuses: Record<string, string> = {
+  overdue: "Overdue",
+  due_today: "Due today",
+  due_soon: "Due soon",
+  verification: "Needs review",
+  no_balance: "Paid",
+  future: "Upcoming",
+  unknown: "Not available",
+  covered: "Covered",
+  tight: "Tight",
+  shortfall: "Shortfall",
+};
+export function Status({ value }: { value: string }) {
+  return (
+    <span className={`f-status f-status-${value}`}>
+      {statuses[value] || value.replaceAll("_", " ")}
+    </span>
+  );
+}
+export function Metric({
+  label,
+  value,
+  note,
+  tone,
+  href,
+}: {
+  label: string;
+  value: string;
+  note?: string;
+  tone?: string;
+  href?: string;
+}) {
+  const body = (
+    <>
+      <span className="f-metric-label">{label}</span>
+      <strong>{value}</strong>
+      {note && <small>{note}</small>}
+    </>
+  );
+  return href ? (
+    <Link className={`f-metric ${tone || ""}`} href={href}>
+      {body}
+    </Link>
+  ) : (
+    <div className={`f-metric ${tone || ""}`}>{body}</div>
+  );
+}
+export function Disclosure({
+  title = "How is this calculated?",
+  children,
+}: {
+  title?: string;
+  children: React.ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      className="f-disclosure"
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary>{title}</summary>
+      {open && <div className="f-disclosure-body">{children}</div>}
+    </details>
+  );
+}
+export function Pagination({
+  page,
+  total,
+  size = 8,
+  onChange,
+}: {
+  page: number;
+  total: number;
+  size?: number;
+  onChange: (page: number) => void;
+}) {
+  return (
+    <div className="f-pagination">
+      <span>
+        {total
+          ? `${(page - 1) * size + 1}–${Math.min(page * size, total)}`
+          : "0"}{" "}
+        of {total}
+      </span>
+      <div className="f-actions">
+        <button
+          className="f-button"
+          disabled={page <= 1}
+          onClick={() => onChange(page - 1)}
+        >
+          Previous
+        </button>
+        <span>Page {page}</span>
+        <button
+          className="f-button"
+          disabled={page * size >= total}
+          onClick={() => onChange(page + 1)}
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  );
+}
+export function ExportButton({
+  path,
+  label = "Download CSV",
+  filename = "trickee-finance.csv",
+}: {
+  path: string;
+  label?: string;
+  filename?: string;
+}) {
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const { partnerId, revision } = useFinance();
+  const live = useRef(true),
+    scope = JSON.stringify([path, partnerId, revision]),
+    active = useRef(scope);
+  active.current = scope;
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    setBusy(false);
+    setError("");
+  }, [scope]);
+  return (
+    <span className="f-export">
+      <button
+        className="f-button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError("");
+          try {
+            await downloadAuthenticated(
+              path,
+              filename,
+              () => live.current && active.current === scope,
+            );
+          } catch (e) {
+            if (live.current && active.current === scope)
+              setError((e as Error).message);
+          } finally {
+            if (live.current && active.current === scope) setBusy(false);
+          }
+        }}
+      >
+        {busy ? "Preparing…" : label}
+      </button>
+      {error && <span role="alert">{error}</span>}
+    </span>
+  );
+}
+type ChartRow = {
+  label: string;
+  time?: number;
+  evidence?: Record<string, unknown>;
+  [key: string]: string | number | null | undefined | Record<string, unknown>;
+};
+export function DataChart({
+  title,
+  data,
+  keys = [{ key: "value", name: "Value" }],
+  bar = false,
+  unit = "",
+  xDomain,
+  waterfall = false,
+}: {
+  title: string;
+  data: ChartRow[];
+  keys?: { key: string; name: string }[];
+  bar?: boolean;
+  unit?: string;
+  xDomain?: [number, number];
+  waterfall?: boolean;
+}) {
+  const { partner } = useFinance();
+  const [page, setPage] = useState(1);
+  const temporal = data.some((d) => typeof d.time === "number");
+  const colors = ["#07877b", "#94a3b8", "#df9c30"];
+  const valid = data.some((d) => keys.some((k) => d[k.key] != null));
+  return (
+    <section className="f-card f-chart">
+      <div className="f-section-head">
+        <h3>{title}</h3>
+        {unit && <small>{unit}</small>}
+      </div>
+      {keys.length > 1 && (
+        <div className="f-chart-legend">
+          {keys.map((k, i) => (
+            <span key={k.key}>
+              <i style={{ background: colors[i % 3] }} />
+              {k.name}
+            </span>
+          ))}
+        </div>
+      )}
+      {valid ? (
+        <>
+          <div
+            className="f-chart-plot"
+            role="img"
+            aria-label={`${title}; values available below`}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              {bar ? (
+                <BarChart data={data} accessibilityLayer>
+                  <CartesianGrid stroke="#edf1f5" vertical={false} />
+                  <XAxis
+                    dataKey={temporal ? "time" : "label"}
+                    type={temporal ? "number" : "category"}
+                    domain={
+                      temporal ? xDomain || ["dataMin", "dataMax"] : undefined
+                    }
+                    tickFormatter={
+                      temporal
+                        ? (v) =>
+                            new Date(v).toLocaleDateString("en-IN", {
+                              timeZone: partner?.timezone || "Asia/Kolkata",
+                              day: "numeric",
+                              month: "short",
+                            })
+                        : undefined
+                    }
+                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    minTickGap={30}
+                  />
+                  <YAxis
+                    tickFormatter={(v) =>
+                      new Intl.NumberFormat("en-IN", {
+                        notation: "compact",
+                        maximumFractionDigits: 1,
+                      }).format(Number(v))
+                    }
+                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={46}
+                  />
+                  <Tooltip
+                    labelFormatter={
+                      temporal
+                        ? (v) =>
+                            new Date(Number(v)).toLocaleString("en-IN", {
+                              timeZone: partner?.timezone || "Asia/Kolkata",
+                            })
+                        : undefined
+                    }
+                    contentStyle={{
+                      background: "#fff",
+                      color: "#172536",
+                      border: "1px solid #dce3ea",
+                      borderRadius: 10,
+                    }}
+                  />
+                  {waterfall && (
+                    <Bar
+                      dataKey="base"
+                      stackId="allocation"
+                      fill="transparent"
+                      tooltipType="none"
+                      isAnimationActive={false}
+                    />
+                  )}{" "}
+                  {keys.map((k, i) => (
+                    <Bar
+                      stackId={waterfall ? "allocation" : undefined}
+                      key={k.key}
+                      dataKey={k.key}
+                      name={k.name}
+                      fill={colors[i % 3]}
+                      radius={[3, 3, 0, 0]}
+                    />
+                  ))}
+                </BarChart>
+              ) : (
+                <LineChart data={data} accessibilityLayer>
+                  <CartesianGrid stroke="#edf1f5" vertical={false} />
+                  <XAxis
+                    dataKey={temporal ? "time" : "label"}
+                    type={temporal ? "number" : "category"}
+                    domain={
+                      temporal ? xDomain || ["dataMin", "dataMax"] : undefined
+                    }
+                    tickFormatter={
+                      temporal
+                        ? (v) =>
+                            new Date(v).toLocaleDateString("en-IN", {
+                              timeZone: partner?.timezone || "Asia/Kolkata",
+                              day: "numeric",
+                              month: "short",
+                            })
+                        : undefined
+                    }
+                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    minTickGap={35}
+                  />
+                  <YAxis
+                    tickFormatter={(v) =>
+                      new Intl.NumberFormat("en-IN", {
+                        notation: "compact",
+                        maximumFractionDigits: 1,
+                      }).format(Number(v))
+                    }
+                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    axisLine={false}
+                    tickLine={false}
+                    width={48}
+                  />
+                  <Tooltip
+                    labelFormatter={
+                      temporal
+                        ? (v) =>
+                            new Date(Number(v)).toLocaleString("en-IN", {
+                              timeZone: partner?.timezone || "Asia/Kolkata",
+                            })
+                        : undefined
+                    }
+                    contentStyle={{
+                      background: "#fff",
+                      color: "#172536",
+                      border: "1px solid #dce3ea",
+                      borderRadius: 10,
+                    }}
+                  />
+                  {keys.map((k, i) => (
+                    <Line
+                      key={k.key}
+                      type="stepAfter"
+                      dataKey={k.key}
+                      name={k.name}
+                      stroke={colors[i % 3]}
+                      strokeWidth={2.3}
+                      strokeDasharray={
+                        k.key === "projected_net" ? "6 4" : undefined
+                      }
+                      connectNulls={false}
+                      dot={
+                        data.filter((d) => d[k.key] != null).length === 1
+                          ? { r: 3 }
+                          : false
+                      }
+                      isAnimationActive={false}
+                    />
+                  ))}
+                </LineChart>
+              )}
+            </ResponsiveContainer>
+          </div>
+          <Disclosure title="View values">
+            <div className="f-table-scroll" tabIndex={0}>
+              <table className="f-table">
+                <thead>
+                  <tr>
+                    <th>Date / category</th>
+                    {keys.map((k) => (
+                      <th key={k.key}>{k.name}</th>
+                    ))}
+                    {data.some((d) => d.evidence) && <th>Source</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.slice((page - 1) * 20, page * 20).map((d, i) => (
+                    <tr key={i}>
+                      <td>{d.label}</td>
+                      {keys.map((k) => (
+                        <td key={k.key}>
+                          {d[k.key] == null
+                            ? "Not available"
+                            : String(d[k.key])}
+                        </td>
+                      ))}
+                      {data.some((row) => row.evidence) && (
+                        <td>
+                          {d.evidence && (
+                            <Disclosure title="Source reference">
+                              <dl>
+                                {Object.entries(d.evidence).map(
+                                  ([key, value]) => (
+                                    <div key={key}>
+                                      <dt>{key.replaceAll("_", " ")}</dt>
+                                      <dd className="break-all">
+                                        {value == null
+                                          ? "Not recorded"
+                                          : typeof value === "object"
+                                            ? JSON.stringify(value)
+                                            : String(value)}
+                                      </dd>
+                                    </div>
+                                  ),
+                                )}
+                              </dl>
+                            </Disclosure>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Pagination
+              page={page}
+              total={data.length}
+              size={20}
+              onChange={setPage}
+            />
+          </Disclosure>
+        </>
+      ) : (
+        <div className="f-empty">No readings for this period</div>
+      )}
+    </section>
+  );
+}
+export function AccountTable({
+  accounts,
+  compact = false,
+}: {
+  accounts: Account[];
+  compact?: boolean;
+}) {
+  const { query } = useFinance();
+  return (
+    <div className="f-table-scroll" tabIndex={0}>
+      <table className="f-table">
+        <thead>
+          <tr>
+            <th>Account / vehicle</th>
+            <th>Due date</th>
+            <th>Balance</th>
+            <th>Status</th>
+            {!compact && <th>Follow-up</th>}
+            <th>
+              <span className="sr-only">Open account</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {accounts.map((a) => (
+            <tr key={a.asset_id}>
+              <td>
+                <strong>{a.customer || a.vehicle_ref}</strong>
+                <small>
+                  {a.account_ref || companyName(a.oem)} ·{" "}
+                  {a.model || a.vehicle_ref}
+                </small>
+              </td>
+              <td>{day(a.due_date)}</td>
+              <td className="f-money">{amount(a.balance, a.currency)}</td>
+              <td>
+                <Status value={a.status} />
+              </td>
+              {!compact && (
+                <td>
+                  {a.owner || "Unassigned"}
+                  <small>{day(a.follow_up_date)}</small>
+                </td>
+              )}
+              <td>
+                <Link
+                  className="f-link"
+                  href={`/finance/assets/${a.asset_id}?${query}`}
+                >
+                  Review →
+                </Link>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {!accounts.length && <p className="f-empty">No matching accounts</p>}
+    </div>
+  );
+}

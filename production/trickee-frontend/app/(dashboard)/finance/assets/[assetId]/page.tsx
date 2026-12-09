@@ -1,52 +1,16 @@
 "use client";
-import { useEffect,useState } from "react";
-import Link from "next/link";
-import { useParams } from "next/navigation";
-import { ResponsiveContainer,LineChart,Line,BarChart,Bar,XAxis,YAxis,CartesianGrid,Tooltip } from "recharts";
-import { useFinance,panelClass,inputClass,EmptyChart } from "@/components/finance/FinanceWorkspace";
-import { financeApi,financeRead } from "@/lib/finance-api";
-import type { FinanceDetail,MetricValue,Assessment } from "@/types/finance";
-import { OemWorkspace } from "@/components/finance/OemWorkspace";
-
-function valueText(m:MetricValue){if(m.value===null)return 'Unavailable';if(typeof m.value==='object')return `${m.value.lat.toFixed(4)}, ${m.value.lng.toFixed(4)}`;return typeof m.value==='number'?m.value.toLocaleString(undefined,{maximumFractionDigits:2}):m.value;}
-const money=(n:number|null,c='INR')=>n===null?'Unavailable':`${c} ${n.toLocaleString(undefined,{maximumFractionDigits:2})}`;
-const tooltip={background:'#101820',borderColor:'#23303a',borderRadius:8};
-
-export default function AssetPage(){
-  const {assetId}=useParams<{assetId:string}>();
-  const {partnerId,start,end,revision}=useFinance();
-  const [data,setData]=useState<FinanceDetail|null>(null),[error,setError]=useState(''),[history,setHistory]=useState<Assessment[]>([]);
-  const [premiumHistory,setPremiumHistory]=useState<{date:string;current:number|null;approved:number|null}[]>([]);
-  const [earningGroup,setEarningGroup]=useState(''),[signal,setSignal]=useState('soc');
-  useEffect(()=>{const c=new AbortController();setData(null);setHistory([]);setPremiumHistory([]);setError('');Promise.all([financeApi.detail(assetId,partnerId,start,end,c.signal),financeRead<Assessment[]>(`/finance/assets/${encodeURIComponent(assetId)}/assessments?partner_id=${encodeURIComponent(partnerId)}`,c.signal),financeRead<{plans:{current_premium:number|null;effective_at:string}[];decisions:{approved_premium:number;effective_at:string}[]}>(`/finance/assets/${encodeURIComponent(assetId)}/insurance?partner_id=${encodeURIComponent(partnerId)}`,c.signal)]).then(([d,h,policy])=>{setData(d);setHistory(h);setPremiumHistory([...policy.plans.map(p=>({date:p.effective_at.slice(0,10),current:p.current_premium,approved:null})),...policy.decisions.map(p=>({date:p.effective_at.slice(0,10),current:null,approved:p.approved_premium}))].sort((a,b)=>a.date.localeCompare(b.date)));setEarningGroup(g=>g||`${d.earnings.totals[0]?.currency||'INR'}:${d.earnings.totals[0]?.evidence_level||'documented'}`);}).catch(e=>{if(!c.signal.aborted){setData(null);setHistory([]);setError(e.message);}});return()=>c.abort();},[assetId,partnerId,start,end,revision]);
-  if(error)return <div role="alert" className={panelClass}>{error}</div>;
-  if(!data)return <div className={panelClass+' animate-pulse text-text-dim'}>Loading asset evidence…</div>;
-  if(data.has_history)return <OemWorkspace assetId={assetId} finance={data}/>;
-  const a=data.analytics;
-  const series=(a as typeof a&{series:{time:string;soc:number|null;speed:number|null;current:number|null;temp_max:number|null}[]}).series||[];
-  const [currency,level]=earningGroup.split(':');
-  const earningMonths=(data.earnings.monthly||[]).filter(d=>d.currency===currency&&d.evidence_level===level);
-  const earningDays=data.earnings.daily.filter(d=>d.currency===currency&&d.evidence_level===level);
-  let cumulative=0;
-  const cumulativeData: Array<(typeof earningDays)[number] & {cumulative:number|null}>=[];
-  for(const day of earningDays){
-    if(day.payout!==null)cumulative+=day.payout;
-    cumulativeData.push({...day,cumulative:day.payout===null?null:cumulative});
-  }
-  return <div className="space-y-6">
-    <div className="flex flex-wrap justify-between gap-4"><div><Link href="/finance" className="text-xs text-accent-teal">← Portfolio</Link><h2 className="mt-2 text-2xl font-semibold">{data.label||data.external_asset_id}</h2><p className="mt-1 text-sm text-text-dim">{data.source} · {data.driver_verified?`Verified driver ${data.driver_reference}`:'Asset profile · driver identity unverified'}</p></div><div className="text-right text-xs leading-6 text-text-dim"><p>{a.quality.sample_count} observations · GPS coverage {a.quality.gps_coverage_pct}%</p><p>{a.quality.last_reading?`Last reading ${new Date(a.quality.last_reading).toLocaleString()}`:'No readings yet'}</p>{a.quality.stale&&<p className="text-accent-amber">Source data is stale</p>}</div></div>
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{Object.entries(a.metrics).map(([key,m])=><article className="rounded-xl border border-bg-border bg-bg-card p-4" key={key}><p className="text-xs text-text-dim">{m.label}</p><p className="mt-3 break-words text-lg font-semibold">{valueText(m)} <span className="text-xs font-normal text-text-dim">{m.value!==null?m.unit:''}</span></p><p className="mt-2 text-[11px] leading-4 text-text-dim">{m.reason||m.source.replaceAll('_',' ')}</p></article>)}</div>
-    <div className="grid gap-5 lg:grid-cols-2"><section className={panelClass}><h3 className="mb-5 font-semibold">Daily observed kilometres</h3>{a.daily.length?<ResponsiveContainer width="100%" height={240}><BarChart data={a.daily}><CartesianGrid stroke="#23303a" vertical={false}/><XAxis dataKey="date" tick={{fill:'#94a3b8',fontSize:10}}/><YAxis tick={{fill:'#94a3b8',fontSize:11}}/><Tooltip contentStyle={tooltip}/><Bar dataKey="km" fill="#56d4b1" radius={[4,4,0,0]}/></BarChart></ResponsiveContainer>:<EmptyChart/>}</section>
-      <section className={panelClass}><div className="mb-5 flex items-center justify-between gap-3"><h3 className="font-semibold">Observed behaviour</h3><select aria-label="Behaviour graph" className={inputClass+' max-w-44'} value={signal} onChange={e=>setSignal(e.target.value)}>{Object.entries({soc:'SOC (%)',speed:'Speed (km/h)',current:'Current (A)',temp_max:'Temperature (°C)'}).map(([k,v])=><option key={k} value={k}>{v}</option>)}</select></div>{series.some(r=>(r as Record<string,unknown>)[signal]!=null)?<ResponsiveContainer width="100%" height={240}><LineChart data={series}><CartesianGrid stroke="#23303a" vertical={false}/><XAxis dataKey="time" tickFormatter={v=>new Date(v).toLocaleDateString()} tick={{fill:'#94a3b8',fontSize:10}}/><YAxis tick={{fill:'#94a3b8',fontSize:11}}/><Tooltip contentStyle={tooltip}/><Line type="monotone" dataKey={signal} stroke="#7fa8ed" dot={false} connectNulls={false}/></LineChart></ResponsiveContainer>:<EmptyChart message="This source has no observations for the selected signal."/>}</section></div>
-    <section className={panelClass}><h3 className="font-semibold">Ride earnings</h3><p className="mt-2 text-sm text-accent-amber">{data.earnings.source_blocker}</p><p className="mt-1 text-xs text-text-dim">{data.earnings.projection_reason}</p><div className="mt-5 grid gap-3 sm:grid-cols-3">{data.earnings.totals.map(t=><div key={t.currency+t.evidence_level} className="rounded-xl bg-bg-primary p-4"><p className="text-xs text-text-dim">{t.evidence_level.replaceAll('_',' ')} · {t.ride_count} rides</p><p className="mt-2">Gross: {money(t.gross,t.currency)}</p><p className="mt-1 text-accent-teal">Recorded payout: {money(t.payout,t.currency)}</p></div>)}</div>
-      {data.earnings.projection&&<div className="mt-4 rounded-lg border border-accent-teal/30 p-4"><p className="text-xs text-text-dim">Estimated month-end payout</p><p className="mt-2 text-2xl text-accent-teal">{money(data.earnings.projection.value,data.earnings.projection.currency)}</p><p className="mt-2 text-xs text-text-dim">{data.earnings.projection.method} · estimate, not guaranteed income</p></div>}
-      {data.earnings.totals.length>1&&<select aria-label="Earnings evidence and currency" className={inputClass+' mt-4 max-w-xs'} value={earningGroup} onChange={e=>setEarningGroup(e.target.value)}>{data.earnings.totals.map(t=><option key={t.currency+t.evidence_level} value={`${t.currency}:${t.evidence_level}`}>{t.currency} · {t.evidence_level}</option>)}</select>}
-      <div className="mt-5 grid gap-5 lg:grid-cols-2"><div><h4 className="mb-4 text-sm text-text-dim">Daily ride amounts · {currency}</h4>{earningDays.length?<ResponsiveContainer width="100%" height={220}><BarChart data={earningDays}><CartesianGrid stroke="#23303a" vertical={false}/><XAxis dataKey="date" tick={{fill:'#94a3b8',fontSize:10}}/><YAxis tick={{fill:'#94a3b8',fontSize:10}}/><Tooltip contentStyle={tooltip}/><Bar dataKey="gross" fill="#7fa8ed"/><Bar dataKey="payout" fill="#56d4b1"/></BarChart></ResponsiveContainer>:<EmptyChart message="No ride amounts recorded for this period."/>}</div><div><h4 className="mb-4 text-sm text-text-dim">Cumulative recorded payout · {currency}</h4>{cumulativeData.length?<ResponsiveContainer width="100%" height={220}><LineChart data={cumulativeData}><XAxis dataKey="date" tick={{fill:'#94a3b8',fontSize:10}}/><YAxis tick={{fill:'#94a3b8',fontSize:10}}/><Tooltip contentStyle={tooltip}/><Line dataKey="cumulative" stroke="#56d4b1" dot={false} connectNulls={false}/></LineChart></ResponsiveContainer>:<EmptyChart message="A projection will appear only when verified payout coverage supports it."/>}</div></div>
-      <div className="mt-6"><h4 className="mb-4 text-sm text-text-dim">Monthly earnings comparison · {currency}</h4>{earningMonths.length?<ResponsiveContainer width="100%" height={220}><BarChart data={earningMonths}><XAxis dataKey="month" tick={{fill:'#94a3b8'}}/><YAxis tick={{fill:'#94a3b8'}}/><Tooltip contentStyle={tooltip}/><Bar dataKey="gross" fill="#7fa8ed"/><Bar dataKey="payout" fill="#56d4b1"/></BarChart></ResponsiveContainer>:<EmptyChart message="Monthly totals will appear when ride amounts are recorded."/>}</div>
-      {data.earnings.collection.length>0&&<div className="mt-5 overflow-auto"><h4 className="mb-3 text-sm font-medium">Trip bill collection</h4><table className="w-full text-left text-xs"><tbody>{data.earnings.collection.map(j=><tr key={j.id} className="border-t border-bg-border"><td className="py-3">{j.ride_id||'Ride reference pending'}</td><td>{j.status.replaceAll('_',' ')}</td><td className="text-text-dim">{j.reason?.replaceAll('_',' ')}</td></tr>)}</tbody></table></div>}
-    </section>
-    <div className="grid gap-5 lg:grid-cols-2"><section className={panelClass}><h3 className="font-semibold">Insurance recommendation</h3><p className="mt-4 text-lg text-accent-teal">{data.assessment.state.replaceAll('_',' ')}</p>{data.assessment.reasons.map(r=><p className="mt-2 text-sm text-text-dim" key={r}>{r}</p>)}<p className="mt-4 text-xs text-text-dim">Rule version: {data.assessment.rule_version} · Final terms are decided by the insurer.</p>{data.assessment.proposed_premium!==null&&<p className="mt-3">Proposed premium: {money(data.assessment.proposed_premium,data.assessment.currency||'INR')}</p>}</section><section className={panelClass}><h3 className="font-semibold">Policy and monthly obligation</h3>{data.insurance?<dl className="mt-4 space-y-3 text-sm">{[['Insurer',data.insurance.insurer],['Loan installment',money(data.insurance.loan_monthly,data.insurance.currency)],['Current premium',`${money(data.insurance.current_premium,data.insurance.currency)} / ${data.insurance.frequency}`],['Approved premium',money(data.insurance.approved_premium,data.insurance.currency)],['Applicable monthly total',money(data.insurance.monthly_total,data.insurance.currency)]].map(([label,value])=><div className="flex justify-between gap-4" key={label}><dt className="text-text-dim">{label}</dt><dd>{value}</dd></div>)}</dl>:<p className="mt-4 text-sm text-text-dim">No documented insurance plan or loan figures supplied.</p>}</section></div>
-    <section className={panelClass}><h3 className="mb-4 font-semibold">Insurance premium history</h3>{premiumHistory.length?<ResponsiveContainer width="100%" height={220}><LineChart data={premiumHistory}><XAxis dataKey="date" tick={{fill:'#94a3b8',fontSize:10}}/><YAxis tick={{fill:'#94a3b8'}}/><Tooltip contentStyle={tooltip}/><Line dataKey="current" name="Recorded premium" stroke="#7fa8ed" dot connectNulls/><Line dataKey="approved" name="Insurer-approved premium" stroke="#56d4b1" dot connectNulls/></LineChart></ResponsiveContainer>:<EmptyChart message="No documented premium history yet."/>}</section>
-    <section className={panelClass}><h3 className="mb-4 font-semibold">Archetype and assessment history</h3>{history.length?<ol className="space-y-4">{history.map(h=><li key={h.id} className="border-l-2 border-accent-teal/40 pl-4"><p className="text-sm">{h.archetype.display_name} · {h.state.replaceAll('_',' ')}</p><p className="mt-1 text-xs text-text-dim">{new Date(h.computed_at).toLocaleString()} · {h.superseded?'Superseded evidence':'Recorded assessment'}</p></li>)}</ol>:<p className="text-sm text-text-dim">No earlier assessment snapshots.</p>}</section>
-  </div>;
+import { Suspense } from "react";
+import { useParams, useSearchParams } from "next/navigation";
+import { DealerPage } from "@/components/finance/DealerPage";
+function AccountPage() {
+  const { assetId } = useParams<{ assetId: string }>();
+  const search = useSearchParams();
+  return <DealerPage key={`${assetId}:${search}`} assetId={assetId} />;
+}
+export default function AssetPage() {
+  return (
+    <Suspense fallback={<p role="status">Loading account…</p>}>
+      <AccountPage />
+    </Suspense>
+  );
 }

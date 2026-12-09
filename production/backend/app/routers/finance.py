@@ -545,7 +545,13 @@ def attention(partner_id: str, start: str | None = None, end: str | None = None,
               db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     data = history_view(db, user, partner_id, start, end)
     payments=servicing_view(db,user,partner_id)
-    payment_items=[dict(id="payment:"+row["id"],message=f"{row['account_ref']}: {row['reason']} · due {row['due_date']}",href=f"/finance/attention?partner_id={partner_id}",category="payment",basis=f"Statement as of {row['source_as_of']}; {row['suggestion']}") for row in payments["items"]]
+    titles={'overdue':'EMI overdue','due_today':'EMI due today','due_soon':'EMI due soon','verification':'Payment needs review'}
+    payment_items=[]
+    names={a.id:a.mapping.get('dealer_profile',{}).get('customer') for a in db.query(FinanceAsset).filter_by(partner_id=partner_id).all()} if partner_id=='dealer-finance-demo' else {}
+    for row in payments['items']:
+        due=date.fromisoformat(row['due_date']).strftime('%d %b %Y')
+        balance=f"{'₹' if row['currency']=='INR' else row['currency']+' '}{Decimal(row['outstanding']):,.2f} recorded unpaid" if row['outstanding'] is not None else 'Payment amount needs confirmation'
+        payment_items.append(dict(id='payment:'+row['id'],title=f"{names.get(row['asset_id']) or row['account_ref']} · {titles.get(row['kind'],'Payment update')}",message=f"{row['account_ref']} · {balance}. Due {due}.",detail=row['suggestion'],href=row['href'],category='payment',basis=f"Repayment statement as of {row['source_as_of']}"))
     return ok(dict(items=payment_items+data["attention"], scope_fingerprint=digest([data["scope_fingerprint"],payments["revision"]]), as_of=data["as_of"],financial_as_of=payments["as_of"], evidence_basis=data["evidence_basis"]))
 
 
@@ -1344,10 +1350,44 @@ def payment_attention(partner_id:str,db:Session=Depends(get_db),user:User=Depend
     return ok(servicing_view(db,user,partner_id))
 
 
+@router.get("/dealer")
+def dealer_workspace(partner_id:str,asset_id:str|None=None,oem:str|None=None,currency:Literal['INR','USD','EUR','GBP']='INR',db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_dealer import overview
+    from app.services.demo_replay import replay_view
+    scope=require_finance_scope(db,user,partner_id)
+    replay=replay_view(db,partner_id)
+    cutoff=datetime.fromisoformat(replay['cutoff']) if replay and replay.get('cutoff') else None
+    return ok(overview(db,scope,asset_id=asset_id,oem=oem,currency=currency,cutoff=cutoff))
+
+
+@router.get("/dealer/day")
+def dealer_day(partner_id:str,asset_id:str,local_date:date,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_dealer_daily import daily_details
+    from app.services.demo_replay import replay_view
+    scope=require_finance_scope(db,user,partner_id)
+    assert_finance_asset(db,scope,asset_id)
+    replay=replay_view(db,partner_id)
+    cutoff=datetime.fromisoformat(replay['cutoff']) if replay and replay.get('cutoff') else None
+    return ok(daily_details(db,scope,asset_id,local_date,cutoff))
+
+
+@router.get("/dealer/day.csv")
+def dealer_day_export(partner_id:str,asset_id:str,local_date:date,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_dealer_daily import daily_csv
+    data=dealer_day(partner_id,asset_id,local_date,db,user)
+    content=daily_csv(data['data'])
+    db.expire_all();require_finance_scope(db,user,partner_id)
+    record_security_event(db,event_type='finance_day_export',user=user,metadata={'partner_id':partner_id,'asset_id':asset_id,'date':str(local_date)});db.commit()
+    return Response(content,media_type='text/csv',headers={'Content-Disposition':'attachment; filename="trickee-day-breakdown.csv"','Cache-Control':'no-store'})
+
+
 @router.get("/emi/export.csv")
-def export_payment_attention(partner_id:str,statement:bool=False,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+def export_payment_attention(partner_id:str,statement:bool=False,asset_id:str|None=None,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
     from app.services.finance_emi import report_csv,statement_csv
     data=servicing_view(db,user,partner_id)
+    if asset_id:
+        assert_finance_asset(db,require_finance_scope(db,user,partner_id),asset_id)
+        data['records']=[r for r in data['records'] if r['asset_id']==asset_id]
     content=statement_csv(data) if statement else report_csv(data)
     db.expire_all();require_finance_scope(db,user,partner_id)
     record_security_event(db,event_type="finance_emi_export",user=user,metadata={"partner_id":partner_id,"revision":data["revision"]});db.commit()

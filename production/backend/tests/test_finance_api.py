@@ -86,6 +86,16 @@ def test_finance_viewer_cannot_import(setup):
     assert response.status_code == 403
 
 
+def test_dealer_summary_and_account_export_stay_in_tenant_scope(setup):
+    client,db,user,admin,p,q,a,b,member,app=setup
+    assert client.get('/api/v1/finance/dealer',params={'partner_id':p.id}).status_code==200
+    assert client.get('/api/v1/finance/dealer',params={'partner_id':q.id}).status_code==403
+    assert client.get('/api/v1/finance/dealer',params={'partner_id':p.id,'asset_id':b.id}).status_code==404
+    assert client.get('/api/v1/finance/emi/export.csv',params={'partner_id':p.id,'asset_id':b.id}).status_code==404
+    member.is_active=False;db.commit()
+    assert client.get('/api/v1/finance/dealer',params={'partner_id':p.id}).status_code==403
+
+
 def test_oem_reports_and_subscriptions_remain_in_current_member_scope(setup):
     client, db, user, admin, partner, other, own, foreign, member, app = setup
     params={"partner_id":partner.id,"start":"2026-11-01","end":"2026-11-30"}
@@ -183,3 +193,12 @@ def test_admin_read_commits_explicit_partner_audit(setup):
     )
     assert response.status_code == 200
     assert not db.in_transaction()
+
+
+def test_daily_breakdown_and_download_reject_foreign_asset_and_revocation(setup):
+    client,db,user,admin,p,q,a,b,member,app=setup
+    for path in ('/dealer/day','/dealer/day.csv'):
+        assert client.get('/api/v1/finance'+path,params={'partner_id':p.id,'asset_id':b.id,'local_date':'2026-12-09'}).status_code==404
+        assert client.get('/api/v1/finance'+path,params={'partner_id':q.id,'asset_id':b.id,'local_date':'2026-12-09'}).status_code==403
+    member.is_active=False;db.commit()
+    assert client.get('/api/v1/finance/dealer/day',params={'partner_id':p.id,'asset_id':a.id,'local_date':'2026-12-09'}).status_code==403

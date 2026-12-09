@@ -1,0 +1,464 @@
+"use client";
+import { useState } from "react";
+import Link from "next/link";
+import type { HistoryPortfolio, HistoryAsset } from "@/types/finance";
+import { useFinance } from "./FinanceWorkspace";
+import {
+  DataChart,
+  Disclosure,
+  Pagination,
+  count,
+  day,
+  amount,
+  type Account,
+} from "./dealer";
+
+export function InputNeeded({
+  title,
+  reason,
+  action,
+}: {
+  title: string;
+  reason: string;
+  action: string;
+}) {
+  return (
+    <section className="f-card f-prerequisite">
+      <h3>{title}</h3>
+      <span className="f-status">Inputs needed</span>
+      <p>{reason}</p>
+      <Disclosure title="Required inputs">
+        <p>{action}</p>
+      </Disclosure>
+    </section>
+  );
+}
+export function ActivityHeatmap({ history }: { history: HistoryPortfolio }) {
+  const { query } = useFinance();
+  const [page, setPage] = useState(1);
+  const dates = [
+      ...new Set(history.assets.flatMap((a) => a.daily.map((d) => d.date))),
+    ].sort(),
+    shown = dates.slice((page - 1) * 7, page * 7);
+  const peak = Math.max(
+    1,
+    ...history.assets.flatMap((a) => a.daily.map((d) => d.distance_km || 0)),
+  );
+  return (
+    <section className="f-card">
+      <div className="f-section-head">
+        <h3>Vehicle activity by day</h3>
+        <small>Observed km · {history.assets.length} vehicles</small>
+      </div>
+      <div
+        className="f-heatmap-scroll"
+        tabIndex={0}
+        role="region"
+        aria-label="Vehicle daily activity"
+      >
+        <table className="f-heatmap">
+          <thead>
+            <tr>
+              <th>Vehicle</th>
+              {shown.map((d) => (
+                <th key={d}>{day(d).split(" ").slice(0, 2).join(" ")}</th>
+              ))}
+              <th>Period km</th>
+            </tr>
+          </thead>
+          <tbody>
+            {history.assets.map((a) => (
+              <tr key={a.id}>
+                <th>
+                  <Link
+                    className="f-link"
+                    href={`/finance/assets/${a.id}?${query}&tab=usage`}
+                  >
+                    {a.external_asset_id}
+                  </Link>
+                </th>
+                {shown.map((date) => {
+                  const km = a.daily.find((d) => d.date === date)?.distance_km;
+                  const params = new URLSearchParams(query);
+                  params.set("start", date);
+                  params.set("end", date);
+                  return (
+                    <td key={date}>
+                      <Link
+                        className={
+                          km == null ? "f-heat-cell unknown" : "f-heat-cell"
+                        }
+                        style={
+                          km == null
+                            ? undefined
+                            : {
+                                background: `rgba(7,135,123,${0.08 + (km / peak) * 0.55})`,
+                              }
+                        }
+                        aria-label={`${a.external_asset_id}, ${date}: ${km == null ? "unknown" : count(km) + " km"}`}
+                        href={`/finance/assets/${a.id}?${params}&tab=usage`}
+                      >
+                        {km == null ? "—" : count(km)}
+                      </Link>
+                    </td>
+                  );
+                })}
+                <td>{count(a.distance_km)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="f-heat-legend">
+        <span>— No eligible distance</span>
+        <span>0 Observed zero</span>
+        <span>Darker = more km</span>
+      </div>
+      <Pagination
+        page={page}
+        total={dates.length}
+        size={7}
+        onChange={setPage}
+      />
+    </section>
+  );
+}
+export function ActivityCharts({ history }: { history: HistoryPortfolio }) {
+  const rows = history.assets
+    .flatMap((a) => a.daily)
+    .filter((d) => d.distance_km !== null);
+  return (
+    <>
+      <ActivityHeatmap history={history} />
+      <div className="f-chart-grid">
+        <DataChart
+          title="Daily-distance distribution"
+          unit="Eligible vehicle-days"
+          bar
+          data={Array.from({ length: 6 }, (_, i) => ({
+            label: i === 5 ? "100+ km" : `${i * 20}–${i * 20 + 20} km`,
+            value: rows.filter(
+              (d) => Math.min(5, Math.floor(d.distance_km! / 20)) === i,
+            ).length,
+          }))}
+        />
+        <DataChart
+          title="Observed distance by vehicle"
+          unit="km"
+          bar
+          data={history.assets.map((a) => ({
+            label: a.external_asset_id,
+            value: a.distance_km,
+          }))}
+        />
+      </div>
+      <Disclosure title="Activity coverage">
+        <p>
+          {rows.length} eligible partial vehicle-days across{" "}
+          {history.assets.length} vehicles. Missing days are excluded from the
+          distribution. These small, mixed-variant samples are not a
+          manufacturer ranking.
+        </p>
+      </Disclosure>
+    </>
+  );
+}
+export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
+  return (
+    <section className="f-card">
+      <div className="f-section-head">
+        <h3>Moving observation share by hour</h3>
+        <small>Moving / observed samples</small>
+      </div>
+      <div
+        className="f-heatmap-scroll"
+        tabIndex={0}
+        role="region"
+        aria-label="Hourly movement samples"
+      >
+        <table className="f-heatmap">
+          <thead>
+            <tr>
+              <th>Day</th>
+              {Array.from({ length: 24 }, (_, h) => (
+                <th key={h}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d, i) => (
+              <tr key={d}>
+                <th>{d}</th>
+                {Array.from({ length: 24 }, (_, h) => {
+                  const r =
+                    asset.moving_hours?.[`${i}-${String(h).padStart(2, "0")}`];
+                  return (
+                    <td key={h}>
+                      <span
+                        className={r ? "f-heat-cell" : "f-heat-cell unknown"}
+                        style={
+                          r
+                            ? {
+                                background: `rgba(7,135,123,${0.08 + (r.observed ? r.moving / r.observed : 0) * 0.55})`,
+                              }
+                            : undefined
+                        }
+                      >
+                        {r ? `${r.moving}/${r.observed}` : "—"}
+                      </span>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <Disclosure title="Exposure basis">
+        <p>
+          One vehicle, de-duplicated speed samples at or above 3 km/h divided by
+          observed samples, grouped by local weekday and hour. Sample share does
+          not establish hours worked or lost earnings.
+        </p>
+      </Disclosure>
+    </section>
+  );
+}
+export function QualityCharts({ history }: { history: HistoryPortfolio }) {
+  const fields = [
+    "soc",
+    "speed",
+    "odometer_km",
+    "temp_max",
+    "soh",
+    "cycles",
+    "current",
+    "battery_voltage",
+  ];
+  return (
+    <>
+      <section className="f-card">
+        <div className="f-section-head">
+          <h3>Signal availability & eligibility</h3>
+          <small>{history.assets.length} vehicles</small>
+        </div>
+        <div
+          className="f-heatmap-scroll"
+          tabIndex={0}
+          role="region"
+          aria-label="Signal availability matrix"
+        >
+          <table className="f-heatmap">
+            <thead>
+              <tr>
+                <th>Vehicle</th>
+                {fields.map((f) => (
+                  <th key={f}>{f.replaceAll("_", " ")}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {history.assets.map((a) => (
+                <tr key={a.id}>
+                  <th>{a.external_asset_id}</th>
+                  {fields.map((f) => {
+                    const v = a.fields[f],
+                      eligible = v?.eligible ?? v?.observed ?? 0,
+                      present = v?.present ?? v?.observed ?? 0;
+                    return (
+                      <td key={f}>
+                        <span
+                          className={`f-heat-cell ${!present ? "unknown" : eligible < present ? "review" : ""}`}
+                          title={v?.states.join(", ").replaceAll("_", " ")}
+                        >
+                          {eligible}/{present}
+                          <small>
+                            {v?.states.join(", ").replaceAll("_", " ") ||
+                              "Absent"}
+                          </small>
+                        </span>
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <Disclosure title="Read this matrix">
+          <p>
+            Eligible / present readings, with source states shown in each cell.
+            Present values can remain ineligible. Zero and false count as
+            present. Scope: {day(history.window_start)}–
+            {day(history.window_end)} · {history.timezone}.
+          </p>
+        </Disclosure>
+      </section>
+      {history.assets.length === 1 && (
+        <div className="f-chart-grid">
+          <DataChart
+            title="Largest within-day signal gap"
+            unit="minutes"
+            bar
+            data={Object.entries(history.assets[0].cadence || {}).map(
+              ([label, c]) => ({
+                label: label.replaceAll("_", " "),
+                value:
+                  c.max_gap_seconds == null ? null : c.max_gap_seconds / 60,
+              }),
+            )}
+          />
+          <DataChart
+            title="Gaps over ten minutes"
+            unit="Within-day gaps"
+            bar
+            data={Object.entries(history.assets[0].cadence || {}).map(
+              ([label, c]) => ({
+                label: label.replaceAll("_", " "),
+                value: c.gaps_over_10min,
+              }),
+            )}
+          />
+        </div>
+      )}
+      <Disclosure title="Signal clocks and age">
+        {history.assets.map((a) => (
+          <div key={a.id}>
+            <strong>{a.external_asset_id}</strong>
+            {Object.entries(a.cadence || {}).map(([f, c]) => (
+              <p key={f}>
+                {f.replaceAll("_", " ")}: {c.instants} instants · Last
+                measurement{" "}
+                {c.last
+                  ? new Date(c.last).toLocaleString("en-IN", {
+                      timeZone: history.timezone,
+                    })
+                  : "Not recorded"}
+              </p>
+            ))}
+          </div>
+        ))}
+        <p>
+          Gaps are measured within reporting days. Source age refers to the
+          selected historical cutoff.
+        </p>
+      </Disclosure>
+    </>
+  );
+}
+export function FinancialGraphs({ account }: { account: Account }) {
+  const w = account.work;
+  if (!w)
+    return (
+      <InputNeeded
+        title="Earnings & EMI graphs"
+        reason="Recorded work costs and payout evidence are needed for contribution and work targets."
+        action="Add reconciled company payout and work-cost records, or open a driver-permitted coverage summary."
+      />
+    );
+  const dates = [
+    ...new Set([
+      ...w.charts.daily.map((r) => r.label),
+      ...w.charts.projection.map((r) => r.label),
+    ]),
+  ].sort();
+  const cumulative = dates.map((date) => {
+    const r = w.charts.daily.find((r) => r.label === date),
+      p = w.charts.projection.find((r) => r.label === date);
+    return {
+      label: day(date).split(" ").slice(0, 2).join(" "),
+      payout: r ? Number(r.payout) : null,
+      net: r?.net == null ? null : Number(r.net),
+      projected_net: p ? Number(p.projected_net) : null,
+    };
+  });
+  return (
+    <>
+      <div className="f-chart-grid">
+        <DataChart
+          title="Payout allocation"
+          unit={account.currency}
+          bar
+          waterfall
+          data={[
+            { label: "Recorded payout", base: 0, value: Number(w.payout) },
+            {
+              label: "Work costs",
+              base: w.net == null ? 0 : Number(w.net),
+              value: w.costs == null ? null : Number(w.costs),
+            },
+            {
+              label: "Operating net",
+              base: 0,
+              value: w.net == null ? null : Number(w.net),
+            },
+          ]}
+        />
+        <DataChart
+          title="Earning progress & projection"
+          unit={account.currency}
+          data={cumulative}
+          keys={[
+            { key: "payout", name: "Payouts" },
+            { key: "net", name: "Recorded operating net" },
+            { key: "projected_net", name: "Projected operating net" },
+          ]}
+        />
+      </div>
+      <div className="f-chart-grid">
+        <DataChart
+          title="Required work vs available work"
+          unit="km before due date"
+          bar
+          data={[
+            { label: "Required km", value: w.required_km },
+            { label: "Available work", value: w.capacity_km },
+          ]}
+        />
+        <DataChart
+          title="Contribution sensitivity"
+          unit="Required km"
+          bar
+          data={w.charts.scenarios.map((s) => ({
+            label: s.label,
+            required: s.required_km,
+            capacity: s.capacity_km,
+          }))}
+          keys={[
+            { key: "required", name: "Required work" },
+            { key: "capacity", name: "Available work" },
+          ]}
+        />
+      </div>
+      <Disclosure title="Financial graph calculations">
+        <p>
+          Payout allocation: {amount(w.payout, account.currency)} −{" "}
+          {amount(w.costs, account.currency)} ={" "}
+          {amount(w.net, account.currency)}. Work costs are aggregated; no
+          duplicate charging deduction is applied.
+        </p>
+        <p>
+          Required work uses {amount(account.balance, account.currency)} total
+          due balance and {amount(w.net_per_km, account.currency)}{" "}
+          contribution/km. Available work uses recent recorded work and{" "}
+          {w.remaining_days} remaining days.
+        </p>
+        <p>
+          Downside/base/upside use 80% / 100% / 120% of recorded contribution
+          per km, with the same work capacity. These are declared scenarios, not
+          probabilities.
+        </p>
+        <p>
+          The dashed projection extends recent average work and contribution per
+          km to the due-date horizon, capped at 31 days. It estimates operating
+          earnings, not settled cash available.
+        </p>
+      </Disclosure>
+      <InputNeeded
+        title="Cash available by EMI due date"
+        reason="A funding target is available; a settled-cash forecast is not shared for this account."
+        action="Use the driver's consented coverage summary. A cash path requires authorised opening cash, settlement dates and preceding obligations; private household budgets stay with the driver."
+      />
+    </>
+  );
+}
