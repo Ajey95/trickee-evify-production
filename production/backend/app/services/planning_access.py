@@ -74,7 +74,9 @@ class PlannerScope:
 
 @lru_cache(maxsize=2)
 def planner_engine(url):
-    return create_engine(url, pool_pre_ping=True, hide_parameters=True)
+    from app.config import get_settings
+    options={} if url.startswith('sqlite') else {'pool_size':2,'max_overflow':0,'pool_timeout':get_settings().database_request_wait_ms/1000}
+    return create_engine(url, pool_pre_ping=True, hide_parameters=True,**options)
 
 
 def sqlite_busy(exc):
