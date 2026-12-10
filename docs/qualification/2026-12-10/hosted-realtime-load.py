@@ -78,6 +78,9 @@ class Load:
             negative_control=operation in ['decision','status'] and response.status_code==503 and (now in {'prepare','native-worker-required'} or bool(car and car['index'] in self.fault_ack and now in {'fault-withdrawal','cancel-withdrawal'}) or bool(operation=='decision' and car and car['index'] in self.cancelled))
             detail=payload.get('detail') or payload.get('error')
             code=detail if isinstance(detail,str) and re.fullmatch('[a-z][a-z0-9_]{0,99}',detail) else None
+            if code is None and isinstance(detail,str):
+                code={'Shared request budget temporarily unavailable.':'shared_request_budget_unavailable',
+                      'Identity verification is preparing. Retry shortly.':'identity_verification_preparing'}.get(detail)
             if response.status_code!=expected and not negative_control: self.errors.append({'operation':operation,'status':response.status_code,'phase':now,'vehicle':row['vehicle'],'reason_code':code,'content_type':row['content_type']})
             return data,response.status_code
         except Exception as exc:
@@ -85,9 +88,14 @@ class Load:
             self.errors.append({'operation':operation,'error_class':type(exc).__name__,'phase':now})
             return {},0
     async def login(self,email):
-        data,status=await self.request('login','POST','/auth/login',body={'email':email,'password':os.environ['QA_LOAD_PASSWORD']})
-        assert status==200 and data.get('access_token'),'normal_login_failed'
-        return data['access_token']
+        for attempt in range(3):
+            data,status=await self.request('login','POST','/auth/login',body={'email':email,'password':os.environ['QA_LOAD_PASSWORD']})
+            if status==200 and data.get('access_token'):return data['access_token']
+            if status not in {0,503} or attempt==2:break
+            # Collect later load/safety phases, while retaining each failed
+            # request in errors so recovered setup can never become a PASS.
+            await asyncio.sleep(.1*(attempt+1))
+        raise AssertionError('normal_login_failed')
     async def connect(self,car):
         index=car['index']; token=self.tokens[index] if index<100 else self.operator
         self.connection_epochs[index]+=1; epoch=self.connection_epochs[index]

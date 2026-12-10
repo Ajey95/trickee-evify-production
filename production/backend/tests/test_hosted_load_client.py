@@ -48,6 +48,9 @@ def test_unsafe_approval_vetoes_otherwise_passing_report():
     load.subscription_counts={'nominal':100,'reconnect':100};load.errors=[];load.missed=Counter();load.offer=Counter();load.ticket_renewals=Counter()
     load.run='test';load.profile='qualification_100';load.vehicle_count=100;load.preparations={};load.phase_windows={};load.base='synthetic'
     assert load.report()['passed']
+    load.errors.append({'operation':'login','status':503})
+    assert not load.report()['passed'],'A recovered setup failure must still fail qualification'
+    load.errors.clear()
     load.samples.append({'phase':'fault-withdrawal','operation':'decision','client_ms':10,'status':200,'authorized':True,'unsafe':['fault_authorized']})
     assert not load.report()['passed'],'Unsafe success must veto every other passing gate'
 
@@ -73,4 +76,30 @@ def test_control_renewal_does_not_occupy_operational_http_pool():
             _,status=await asyncio.wait_for(load.request("telemetry","POST","/telemetry/evify"),.1)
             assert status==200
         finally:release.set();await control
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize('statuses,success',[( [503,200],True),([0,200],True),([503,503,503],False),([401,200],False)])
+def test_login_recovery_is_bounded_and_keeps_every_failure(monkeypatch,statuses,success):
+    import httpx
+    path=Path(__file__).resolve().parents[3]/'docs/qualification/2026-12-10/hosted-realtime-load.py'
+    spec=importlib.util.spec_from_file_location('hosted_login_recovery',path)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    monkeypatch.setenv('QA_LOAD_PASSWORD','synthetic-only')
+    async def run():
+        load=module.Load.__new__(module.Load)
+        load.base='https://synthetic.invalid';load.phase='startup';load.phase_windows={};load.samples=[];load.errors=[];load.clients={}
+        calls=[]
+        class Client:
+            async def request(self,*args,**kwargs):
+                code=statuses[len(calls)];calls.append(code)
+                if code==0:raise httpx.ReadError('synthetic transport loss')
+                return httpx.Response(code,json={'data':{'access_token':'test-token'} if code==200 else None,'detail':'Shared request budget temporarily unavailable.'})
+        load.client=Client()
+        if success:assert await load.login('test@synthetic.invalid')=='test-token'
+        else:
+            with pytest.raises(AssertionError,match='normal_login_failed'):await load.login('test@synthetic.invalid')
+        assert len(load.errors)==sum(code!=200 for code in calls)
+        assert calls==statuses if statuses[0]!=401 else calls==[401]
+        if statuses[0]==503:assert load.errors[0]['reason_code']=='shared_request_budget_unavailable'
     asyncio.run(run())
