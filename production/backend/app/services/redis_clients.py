@@ -27,12 +27,23 @@ async def warm_async_pool(url, connections):
     client = async_client(url)
     pool = client.connection_pool
     borrowed = []
+    from redis.exceptions import ConnectionError, TimeoutError
     try:
         for _ in range(min(32, connections)):
-            connection = await pool.get_connection("PING")
-            borrowed.append(connection)
-            await connection.send_command("PING")
-            await connection.read_response()
+            for attempt in range(3):
+                connection=None
+                try:
+                    connection=await pool.get_connection('PING')
+                    await connection.send_command('PING')
+                    await connection.read_response()
+                except BaseException as exc:
+                    if connection is not None:
+                        try:await connection.disconnect()
+                        finally:await pool.release(connection)
+                    if not isinstance(exc,(ConnectionError,TimeoutError)) or attempt==2:raise
+                    await asyncio.sleep(.05*(attempt+1))
+                else:
+                    borrowed.append(connection);break
     finally:
         for connection in borrowed:
             await pool.release(connection)
@@ -48,12 +59,24 @@ def sync_client(url):
 def warm_sync_pool(url, connections):
     pool = sync_client(url).connection_pool
     borrowed = []
+    from redis.exceptions import ConnectionError, TimeoutError
+    import time
     try:
         for _ in range(min(16, connections)):
-            connection = pool.get_connection("PING")
-            borrowed.append(connection)
-            connection.send_command("PING")
-            connection.read_response()
+            for attempt in range(3):
+                connection=None
+                try:
+                    connection=pool.get_connection('PING')
+                    connection.send_command('PING')
+                    connection.read_response()
+                except BaseException as exc:
+                    if connection is not None:
+                        try:connection.disconnect()
+                        finally:pool.release(connection)
+                    if not isinstance(exc,(ConnectionError,TimeoutError)) or attempt==2:raise
+                    time.sleep(.05*(attempt+1))
+                else:
+                    borrowed.append(connection);break
     finally:
         for connection in borrowed:
             pool.release(connection)
