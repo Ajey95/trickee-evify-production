@@ -71,7 +71,9 @@ async def check_rate_limit(
     if settings.redis_url:
         try:
             count = await asyncio.wait_for(_redis_increment(key, window_seconds, settings.redis_url, limit),
-                                           timeout=min(.05, settings.decision_deadline_ms / 5000))
+                                           # Include pool acquisition/scheduling around the50ms socket read.
+                                           # The separate200ms delivery guard still withdraws late decisions.
+                                           timeout=min(.08, settings.decision_deadline_ms / 2500))
         except TimeoutError:
             count = None
         if count is not None:
