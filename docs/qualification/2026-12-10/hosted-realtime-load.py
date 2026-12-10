@@ -344,6 +344,8 @@ class Load:
                 'clock_method':'Capture and receive share one client monotonic clock; server source timestamp is only a correlation key.'}
     async def run_all(self):
         try: await self.execute()
+        except asyncio.CancelledError:
+            self.errors.append({'operation':'terminal','error_class':'CancelledError','reason':'qualification_cancelled_before_completion'})
         except Exception as exc: self.errors.append({'operation':'terminal','error_class':type(exc).__name__,'reason':str(exc)[:160]})
         finally:
             self.stop=True

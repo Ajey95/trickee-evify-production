@@ -36,7 +36,7 @@ def test_position_waits_for_first_telemetry_assignment():
     asyncio.run(run())
 
 
-def test_unsafe_approval_vetoes_otherwise_passing_report():
+def _passing_report_load():
     from collections import Counter
     path=Path(__file__).resolve().parents[3]/"docs/qualification/2026-12-10/hosted-realtime-load.py"
     spec=importlib.util.spec_from_file_location("hosted_load_report",path)
@@ -47,12 +47,31 @@ def test_unsafe_approval_vetoes_otherwise_passing_report():
     load.pending={};load.traces={'scooter':{}};load.native_ready=list(range(100));load.fault_notified=set(range(10));load.cancelled={10}
     load.subscription_counts={'nominal':100,'reconnect':100};load.errors=[];load.missed=Counter();load.offer=Counter();load.ticket_renewals=Counter()
     load.run='test';load.profile='qualification_100';load.vehicle_count=100;load.preparations={};load.phase_windows={};load.base='synthetic'
+    return load
+
+
+def test_unsafe_approval_vetoes_otherwise_passing_report():
+    load=_passing_report_load()
     assert load.report()['passed']
     load.errors.append({'operation':'login','status':503})
     assert not load.report()['passed'],'A recovered setup failure must still fail qualification'
     load.errors.clear()
     load.samples.append({'phase':'fault-withdrawal','operation':'decision','client_ms':10,'status':200,'authorized':True,'unsafe':['fault_authorized']})
     assert not load.report()['passed'],'Unsafe success must veto every other passing gate'
+
+
+def test_cancelled_run_cannot_pass_with_otherwise_passing_samples(monkeypatch):
+    from types import SimpleNamespace
+    load=_passing_report_load()
+    assert load.report()['passed']
+    async def cancelled():raise asyncio.CancelledError()
+    async def noop(*args,**kwargs):pass
+    load.execute=cancelled;load.state=noop;load.publisher=None;load.inflight=set();load.connections={};load.clients={}
+    load.client=SimpleNamespace(aclose=noop)
+    load.bucket=SimpleNamespace(blob=lambda name:SimpleNamespace(upload_from_string=lambda *args,**kwargs:None))
+    monkeypatch.setattr(asyncio,'sleep',noop)
+    assert asyncio.run(load.run_all()) is False,'Cancellation must veto previously collected passing samples'
+    assert any(e.get('operation')=='terminal' and e.get('error_class')=='CancelledError' for e in load.errors)
 
 
 def test_control_renewal_does_not_occupy_operational_http_pool():
