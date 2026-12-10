@@ -49,6 +49,7 @@ class ProductBrowser(unittest.TestCase):
                      if msg.type in {"error", "warning"} else None)
 
     def tearDown(self):
+        self.assertEqual(self.errors, [])
         self.assertIn("Trickee", self.page.title())
         self.assertEqual(self.page.locator("nextjs-portal").count(), 0)
         unexpected = [message for message in self.console if message["level"] == "error"
@@ -58,7 +59,6 @@ class ProductBrowser(unittest.TestCase):
         if evidence:
             (Path(evidence) / (self._testMethodName + "-console.json")).write_text(json.dumps(self.console))
         self.ctx.close()
-        self.assertEqual(self.errors, [])
 
     def route(self, route):
         req = route.request
@@ -121,6 +121,10 @@ class ProductBrowser(unittest.TestCase):
             result = [{"id": "p", "name": "Fixture fleet", "is_active": True, "timezone": "Asia/Kolkata"}]
         elif path == "/finance/dealer":
             result = {"demo": False, "accounts": []}
+        elif path == "/finance/attention":
+            result = {"items": []}
+        elif path == "/finance/replay":
+            result = None
         elif path.startswith("/finance/planning/"):
             status = 404 if self.revoked else 200
             result = {"state": "available", "emi_colours": ["amber"], "snapshot": {"cash": "PRIVATE SENTINEL"}}
@@ -140,6 +144,8 @@ class ProductBrowser(unittest.TestCase):
             result = {**data, "id": f"created-service-{len(self.writes)}", "revision": data["expected_revision"] + 1, "receipt_reference": "acknowledged-service-receipt"}
         elif path.endswith("/history"):
             result = {"entries": [], "next_offset": None}
+        elif path.startswith("/finance/"):
+            self.fail(f"Missing canonical finance fixture for {req.method} {path}")
         else:
             result = []
         route.fulfill(status=status, json={"success": True, "data": result} if status == 200 else {"detail": "Unavailable"})
@@ -246,6 +252,7 @@ class ProductBrowser(unittest.TestCase):
         p.get_by_label("Budget consent handle").fill("driver-handle")
         self.button("Open shared summary").click()
         expect(p.get_by_text("Shared EMI coverage: amber", exact=False)).to_be_visible()
+        self.button("Show shared evidence").click()
         self.assertNotIn("PRIVATE SENTINEL", p.locator("body").inner_text())
         self.revoked = True
         self.button("Open shared summary").click()
