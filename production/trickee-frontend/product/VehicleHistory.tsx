@@ -24,7 +24,7 @@ export function VehicleHistory({asset}:{asset:Asset}) {
   const series=(row?.series||{}) as Data;
   const fields=(row?.fields||{}) as Data;
   return <Section title="Historical vehicle evidence">
-    <Text>Provider history · simulated assignment. These are not this driver's verified trips and cannot authorise current driving.</Text>
+    <Text>Provider history · simulated assignment. These are not this driver&apos;s verified trips and cannot authorise current driving.</Text>
     {clock.data?.replay&&<Text>Historical replay: {String((clock.data.replay as Data).as_of||"Not started")} · {String((clock.data.replay as Data).state||"Unknown")}. Reporting-day close.</Text>}
     {!asset.history?<Text>No historical demonstration is assigned. Use Routes for current qualified journey guidance.</Text>:<>
       <Field label="History from date" value={start} onChange={setStart} kind="date"/>
