@@ -12,6 +12,9 @@ import {
   type Account,
 } from "./dealer";
 
+import { CostExplanation, EnergyExplanation } from "@/components/charging/CostExplanation";
+import type { CostSnapshot, EnergyBreakdown, BillPhoto } from "@/types/charging-costing";
+
 type DayDetail = {
   date: string;
   customer: string;
@@ -24,6 +27,12 @@ type DayDetail = {
     reference: string;
     time: string;
     route: string;
+    maps_url: string;
+    distance_basis: string;
+    energy: EnergyBreakdown;
+    starting_battery_kwh: string;
+    ending_battery_kwh: string;
+    unit_cost_per_battery_kwh: string;
     km: string;
     gross: string;
     fees: string;
@@ -37,6 +46,12 @@ type DayDetail = {
   charging: {
     reference: string;
     after_trip: number;
+    costing: CostSnapshot;
+    bill?: BillPhoto;
+    battery_delivered_kwh: string;
+    charging_loss_kwh: string;
+    starting_battery_kwh: string;
+    ending_battery_kwh: string;
     time: string;
     duration_minutes: number;
     kwh: string;
@@ -57,6 +72,7 @@ type DayDetail = {
     operating_net: string;
     work_cash_surplus: string;
   };
+  battery_ledger: { opening_kwh: string; closing_kwh: string; opening_energy_value: string; closing_energy_value: string; net_consumed_kwh: string; wall_purchased_kwh: string; method: string; opening_price_source: string; source_url: string };
   goal: {
     declared_goal: string;
     emi_daily_target: string | null;
@@ -317,6 +333,10 @@ export function DailyEarnings({ account }: { account: Account }) {
                           <Disclosure title="Trip receipt">
                             <p>{t.reference}</p>
                             <p>{t.source}</p>
+                            <a href={t.maps_url} target="_blank" rel="noopener noreferrer">{t.route} · Open route ↗</a>
+                            <p>{t.distance_basis}</p>
+                            <EnergyExplanation energy={t.energy} />
+                            <p>{Number(t.starting_battery_kwh).toFixed(3)} → {Number(t.ending_battery_kwh).toFixed(3)} kWh in the battery. {Number(t.energy.net_battery_kwh).toFixed(3)} kWh consumed × {amount(t.unit_cost_per_battery_kwh, data.currency)}/battery kWh = {amount(t.energy_cost, data.currency)}.</p>
                           </Disclosure>
                         </td>
                         <td>{t.km}</td>
@@ -348,6 +368,8 @@ export function DailyEarnings({ account }: { account: Account }) {
                       <Disclosure title="Charging receipt">
                         <p>{c.reference}</p>
                         <p>{c.source}</p>
+                        <CostExplanation cost={c.costing} bill={c.bill} assetId={account.asset_id} partnerId={partnerId} />
+                        <p>{Number(c.kwh).toFixed(3)} wall kWh − {Number(c.charging_loss_kwh).toFixed(3)} loss = {Number(c.battery_delivered_kwh).toFixed(3)} kWh stored. Battery: {Number(c.starting_battery_kwh).toFixed(3)} → {Number(c.ending_battery_kwh).toFixed(3)} kWh.</p>
                       </Disclosure>
                     </div>
                     <strong>{amount(c.cost, data.currency)}</strong>
@@ -383,7 +405,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                 </strong>
               </section>
               <section className="f-reconciliation">
-                <h3>Cash after work purchases</h3>
+                <h3>Cash scenario after work purchases</h3>
                 <p>
                   {amount(data.totals.payout, data.currency)} received −{" "}
                   {amount(data.totals.charging_cash, data.currency)} charging
@@ -397,11 +419,9 @@ export function DailyEarnings({ account }: { account: Account }) {
             </div>
             <Disclosure title="How the day reconciles">
               <p>{data.allocation}</p>
+              <p>{data.battery_ledger.opening_price_source}. <a href={data.battery_ledger.source_url} target="_blank" rel="noopener noreferrer">Opening-stock price reference ↗</a></p>
               <p>
-                Charging purchases include an additional 1 kWh of stored energy
-                in this declared scenario. That explains the difference between
-                cash spent and energy consumed. Neither figure proves a settled
-                closing account balance.
+                {data.battery_ledger.method}. Opening energy value {amount(data.battery_ledger.opening_energy_value, data.currency)} + charging purchases {amount(data.totals.charging_cash, data.currency)} − consumed energy {amount(data.totals.consumed_energy_cost, data.currency)} = closing energy value {amount(data.battery_ledger.closing_energy_value, data.currency)}. Battery: {Number(data.battery_ledger.opening_kwh).toFixed(3)} kWh opening, {Number(data.battery_ledger.closing_kwh).toFixed(3)} kWh closing. Purchases include charging losses; only delivered energy enters battery stock. Neither earnings nor the cash scenario confirms an available bank balance.
               </p>
               <p>
                 {data.earnings_source} · {day(data.as_of)}

@@ -1143,3 +1143,17 @@
 .f-heatmap-scroll {
   position: relative;
 }
+
+.f-cost-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: start; }
+.f-cost-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; padding: 14px 0; }
+.f-cost-fields label { display: grid; gap: 6px; font-size: 13px; }
+.f-cost-check { display: flex; gap: 10px; align-items: start; }
+.f-cost-check input { margin-top: 4px; }
+.f-cost-amount { white-space: nowrap; font-size: 25px; }
+.f-bill-image { width: 100%; height: auto; border: 1px solid #dce3ea; border-radius: 10px; }
+.f-cost-energy { display: grid; gap: 10px; padding: 14px; background: #eff6f5; border-radius: 12px; }
+.f-cost-energy > div { display: grid; grid-template-columns: 120px minmax(0, 1fr) 85px; align-items: center; gap: 10px; }
+.f-cost-energy i { min-height: 8px; background: #0b8073; border-radius: 4px; }
+.f-cost-energy b { font-size: 12px; text-align: right; }
+@media (max-width: 900px) { .f-cost-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 650px) { .f-cost-grid, .f-cost-fields { grid-template-columns: minmax(0, 1fr); } .f-cost-energy > div { grid-template-columns: 96px minmax(0, 1fr) 72px; gap: 6px; font-size: 12px; } }

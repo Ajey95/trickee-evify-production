@@ -123,6 +123,7 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
     ["/finance", "Portfolio"],
     ["/finance/attention", "Accounts"],
     ["/finance/earnings", "Earnings"],
+    ["/finance/costs", "Costs"],
     ["/finance/shared", "Shared plans"],
     ["/finance/recommendations", "Insurance"],
     ["/finance/reports", "Reports"],

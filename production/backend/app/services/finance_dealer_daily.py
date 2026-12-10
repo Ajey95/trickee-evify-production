@@ -13,20 +13,49 @@ def cash(value):
 
 
 def demo_workday(account,day,km):
-    """Declared receipts only; each cost is allocated once in operating net."""
+    """Complete declared trips and charging stops, using the shared energy/pricing engine."""
+    from app.services.charging_costing import EnergyInputs,energy_breakdown,CostInputs,cost_snapshot,estimate_price
+    from urllib.parse import urlencode
+    index=int(account.split('-')[-1])-1001 if account.startswith('TF-') else 0
     weights=[D('.16'),D('.22'),D('.19'),D('.25'),D('.18')]
+    places=[('Fort Kochi',9.9658,76.2421),('Ernakulam market',9.9833,76.2823),('Kaloor',9.9973,76.3005),('Kakkanad',10.0159,76.3419),('Edappally',10.0253,76.3076),('Ernakulam South',9.9686,76.2906)]
     trips=[];allocated=D(0)
     for i,weight in enumerate(weights):
         distance=(km*weight).quantize(D('.01')) if i<4 else km-allocated
         allocated+=distance;gross=distance*22;fees=distance*3;payout=gross-fees
-        energy=distance*3;other=distance*2
-        trips.append(dict(reference=f'DEMO-{account}-{day}-T{i+1}',time=f'{8+i*2:02}:00',route=['Depot to market','Market deliveries','Station pickup','Industrial route','Return deliveries'][i],km=str(distance),gross=cash(gross),fees=cash(fees),payout=cash(payout),consumed_energy_kwh=str(distance*D('.075')),energy_cost=cash(energy),other_cost=cash(other),operating_net=cash(payout-energy-other),payment_status='Received',source='Declared demo trip receipt'))
-    purchased=km*D('.075')+1;first=(purchased*D('.6')).quantize(D('.001'));second=purchased-first
-    charging=[dict(reference=f'DEMO-{account}-{day}-C{i+1}',after_trip=2 if i==0 else 4,time='11:15' if i==0 else '15:15',duration_minutes=25 if i==0 else 20,kwh=str(energy),tariff='40.00',cost=cash(energy*40),source='Declared demo charging receipt') for i,energy in enumerate([first,second])]
+        energy=energy_breakdown(EnergyInputs(distance_km=distance,baseline_wh_per_km=45,driving_style=['smooth','mixed','aggressive'][index%3],traffic='heavy' if day.weekday()==2 else 'mixed',load_fraction=str(D('.4')+D('.15')*(index%3)),terrain='rolling' if index%5==0 else 'flat',weather='wet' if day.day%6==0 else 'dry',tyres='low' if index%7==0 else 'normal',duration_minutes=(distance/22*60).quantize(D('.01')),regen_fraction=str(D('.08')+D('.02')*(index%4))))
+        origin=dict(name=places[i][0],latitude=places[i][1],longitude=places[i][2]);destination=dict(name=places[i+1][0],latitude=places[i+1][1],longitude=places[i+1][2])
+        maps='https://www.google.com/maps/dir/?'+urlencode(dict(api=1,origin=f"{origin['latitude']},{origin['longitude']}",destination=f"{destination['latitude']},{destination['longitude']}"))
+        trips.append(dict(reference=f'DEMO-{account}-{day}-T{i+1}',time=['08:00','10:00','12:00','15:00','18:00'][i],route=origin['name']+' → '+destination['name'],origin=origin,destination=destination,maps_url=maps,distance_basis='Declared multi-stop work distance; endpoint map is not a measured road route',km=str(distance),gross=cash(gross),fees=cash(fees),payout=cash(payout),energy=energy,consumed_energy_kwh=energy['wall_equivalent_kwh'],other_cost=cash(distance*2),payment_status='Driver reported',source='Declared demo trip report'))
+    net=sum((D(t['energy']['net_battery_kwh']) for t in trips),D(0))
+    wall=(net/D('.9')+1).quantize(D('.000001'));first=(wall/2).quantize(D('.000001'))
+    charging=[]
+    for i,quantity in enumerate([first,wall-first]):
+        source='driver_reported' if i==0 else 'location_estimate'
+        at=datetime.fromisoformat(f"{day}T{'11:15' if i==0 else '17:15'}:00+05:30")
+        loc=places[2 if i==0 else 4]
+        args=dict(source_kind=source,reported_amount=None if i else D(0),evidence_kind='manual_entry',latitude=loc[1],longitude=loc[2],station_name=loc[0]+' demo charging stop',operator='ANERT',charger_type='AC' if i==0 else 'DC',started_at=at,duration_minutes=25 if i==0 else 20,meter_kwh=quantity,energy=EnergyInputs.model_validate(trips[0]['energy']['inputs']).model_copy(update={'distance_km':km,'duration_minutes':sum(D(t['energy']['inputs']['duration_minutes']) for t in trips)}))
+        if i==0:
+            price=estimate_price(latitude=loc[1],longitude=loc[2],operator='ANERT',charger_type='AC',started_at=at,duration_minutes=25,kwh=quantity)
+            args['reported_amount']=D(price['energy_charge'])
+        snapshot=cost_snapshot(CostInputs(**args));snapshot['provenance']='declared_scenario'
+        charging.append(dict(reference=f'DEMO-{account}-{day}-C{i+1}',after_trip=2 if i==0 else 4,time='11:15' if i==0 else '17:15',duration_minutes=25 if i==0 else 20,kwh=str(quantity),tariff=snapshot['reference_estimate']['unit_price'],cost=snapshot['amount'],source='Driver-reported demo amount' if i==0 else 'Published tariff estimate',costing=snapshot,location=snapshot['location']))
+    stock=D('5.04');opening_price=D(13);stock_cost=D(cash(stock/D('.9')*opening_price));opening_cost=stock_cost;consumed=D(0)
+    for i,trip in enumerate(trips):
+        use=D(trip['energy']['net_battery_kwh']);price=stock_cost/stock
+        if use>stock:raise ValueError('Demo battery stock cannot cover this trip')
+        cost=D(cash(use*price));trip.update(starting_battery_kwh=str(stock),ending_battery_kwh=str(stock-use),unit_cost_per_battery_kwh=str(price.quantize(D('.000001'))),energy_cost=str(cost),operating_net=cash(D(trip['payout'])-cost-D(trip['other_cost'])))
+        stock-=use;stock_cost-=cost;consumed+=cost
+        for charge in charging:
+            if charge['after_trip']==i+1:
+                delivered=(D(charge['kwh'])*D('.9')).quantize(D('.000001'))
+                charge.update(battery_delivered_kwh=str(delivered),charging_loss_kwh=str(D(charge['kwh'])-delivered),starting_battery_kwh=str(stock),ending_battery_kwh=str(stock+delivered))
+                stock+=delivered;stock_cost+=D(charge['cost'])
+                if stock>D('8.4'):raise ValueError('Demo charge exceeds usable battery capacity')
     other_total=km*2
     expenses=[dict(reference=f'DEMO-{account}-{day}-E1',category='Parking',cost='30.00'),dict(reference=f'DEMO-{account}-{day}-E2',category='Tolls',cost='20.00'),dict(reference=f'DEMO-{account}-{day}-E3',category='Other work expenses',cost=cash(other_total-50))]
-    payout=km*19;consumption=km*3;charging_cash=sum((D(r['cost']) for r in charging),D(0))
-    return dict(version='dealer-receipts-v2',provenance='declared_scenario',date=str(day),trips=trips,charging=charging,expenses=expenses,totals=dict(trip_count=len(trips),km=str(km),gross=cash(km*22),fees=cash(km*3),payout=cash(payout),consumed_energy_cost=cash(consumption),charging_cash=cash(charging_cash),other_cost=cash(other_total),operating_net=cash(payout-consumption-other_total),work_cash_surplus=cash(payout-charging_cash-other_total)),allocation='Trip energy and other work costs are allocated by distance. Charging purchases are deducted only in the cash view; consumed energy is deducted only in operating net.')
+    payout=km*19;charging_cash=sum((D(r['cost']) for r in charging),D(0))
+    return dict(version='dealer-receipts-v3',provenance='declared_scenario',location_basis='Declared Kochi business examples, separate from masked provider vehicle history',date=str(day),trips=trips,charging=charging,expenses=expenses,battery_ledger=dict(usable_kwh='8.4',opening_kwh='5.04',opening_energy_value=cash(opening_cost),opening_unit_price='13',opening_price_source='Published ANERT AC non-solar reference used as a demo opening-stock assumption',source_url='https://www.anert.gov.in/assets/web_user/images/notices/291094.pdf',net_consumed_kwh=str(net),wall_purchased_kwh=str(wall),charging_efficiency='.9',closing_kwh=str(stock),closing_energy_value=cash(stock_cost),consumed_energy_value=cash(consumed),method='Moving weighted-average acquisition cost: each trip uses the energy stock price before it; each charging stop adds delivered battery energy and its reported or estimated purchase cost'),totals=dict(trip_count=len(trips),km=str(km),gross=cash(km*22),fees=cash(km*3),payout=cash(payout),consumed_energy_cost=cash(consumed),charging_cash=cash(charging_cash),other_cost=cash(other_total),operating_net=cash(payout-consumed-other_total),work_cash_surplus=cash(payout-charging_cash-other_total)),allocation='Trip energy is consumed from the chronological battery-cost ledger. Other work expenses are allocated by distance. Charging purchases appear once in cash; consumed energy appears once in operating earnings. Published tariffs are estimates, driver reports and demo bills are not verified provider payments.')
 
 
 def daily_details(db,scope,asset_id,local_date,cutoff=None):
@@ -72,10 +101,20 @@ def daily_csv(data):
     for trip in data['trips']:
         row('trip',trip['reference'],'Work distance',trip['km'],'km')
         for field in ['gross','fees','payout','energy_cost','other_cost','operating_net']:row('trip',trip['reference'],field.replace('_',' '),amount=trip[field])
-    for charge in data['charging']:row('charging',charge['reference'],f"After trip {charge['after_trip']}",charge['kwh'],'kWh',charge['cost'],charge['source'])
+        if trip.get('energy'):
+            for field in ['gross_traction_kwh','regen_kwh','auxiliary_kwh','net_battery_kwh','wall_equivalent_kwh']:row('trip energy',trip['reference'],field.replace('_',' '),trip['energy'][field],'kWh',source=trip['energy']['basis'])
+        if trip.get('origin'):row('trip location',trip['reference'],trip['route'],source=trip['maps_url'])
+    for charge in data['charging']:
+        row('charging',charge['reference'],f"After trip {charge['after_trip']}",charge['kwh'],'kWh',charge['cost'],charge['source'])
+        if charge.get('costing'):
+            row('charging source',charge['reference'],charge['costing']['evidence_kind'],source=charge['costing']['reference_estimate']['source_url'])
+            row('charging location',charge['reference'],charge['location']['station_name'],source=charge['location']['maps_url'])
     for expense in data['expenses']:row('expense',expense['reference'],expense['category'],amount=expense['cost'])
     for field,value in data['totals'].items():
         if field not in ['trip_count','km']:row('day total','',field.replace('_',' '),amount=value)
     for field in ['target','remaining_emi','gap']:row('current goal','',field.replace('_',' '),amount=data['goal'][field],source=data['goal']['basis'])
+    if data.get('battery_ledger'):
+        for field in ['opening_kwh','net_consumed_kwh','wall_purchased_kwh','closing_kwh']:row('battery ledger','',field.replace('_',' '),data['battery_ledger'][field],'kWh')
+        for field in ['opening_energy_value','closing_energy_value','consumed_energy_value']:row('battery value','',field.replace('_',' '),amount=data['battery_ledger'][field])
     row('calculation','','Cash / operating basis',source=data['allocation'])
     return out.getvalue()

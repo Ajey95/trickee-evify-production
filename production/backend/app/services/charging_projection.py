@@ -99,8 +99,8 @@ def purchase_snapshot(db, scope, asset, driver_id, start_date, end_date):
     return receipts, payments
 
 
-def consumption_quote(receipts, trip, currency, consumed):
-    if consumed is None or not trip:
+def consumption_details(receipts, trip, currency, consumed, distance_km=None):
+    if not trip:
         return None
     prior, linked = None, None
     for row, charge, view in receipts:
@@ -126,6 +126,16 @@ def consumption_quote(receipts, trip, currency, consumed):
     view = linked or prior
     if view is None:
         return None
+    energy_model=None
+    if consumed is None:
+        model=(view.get('costing') or {}).get('energy',{}).get('inputs')
+        if not model or distance_km is None:return None
+        from app.services.charging_costing import EnergyInputs,energy_breakdown
+        from pydantic import ValidationError
+        try:
+            inputs={**model,'distance_km':distance_km,'duration_minutes':max(0,(trip.ended_at-trip.started_at).total_seconds()/60),'measured_net_kwh':None,'measured_discharge_kwh':None,'measured_regen_kwh':None}
+            energy_model=energy_breakdown(EnergyInputs.model_validate(inputs));consumed=energy_model['net_battery_kwh']
+        except (ValidationError,ValueError,TypeError):return None
     # Manual payment JSON and older pricing bases can contain invalid numeric strings.
     try:
         energy = dec(view["energy_kwh"])
@@ -137,14 +147,17 @@ def consumption_quote(receipts, trip, currency, consumed):
         if energy <= 0 or efficiency <= 0 or amount < 0:
             return None
         cost = max(usage, 0) * amount / (energy * efficiency)
-        return cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), view[
-            "session_id"
-        ]
+        return dict(cost=cost.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),session_id=view["session_id"],energy_kwh=float(usage),energy_model=energy_model)
     except DecimalException:
         return None
 
 
+def consumption_quote(receipts, trip, currency, consumed):
+    detail=consumption_details(receipts,trip,currency,consumed)
+    return (detail['cost'],detail['session_id']) if detail else None
+
+
 def consumption_estimate(receipts, trip, currency, consumed):
-    """Preserve the numeric JSON representation used by the existing daily summary."""
-    quote = consumption_quote(receipts, trip, currency, consumed)
-    return (float(quote[0]), quote[1]) if quote is not None else None
+    """Preserve the numeric JSON representation used by existing consumers."""
+    quote=consumption_quote(receipts,trip,currency,consumed)
+    return (float(quote[0]),quote[1]) if quote is not None else None

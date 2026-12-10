@@ -47,7 +47,7 @@ def test_seed_is_idempotent_and_company_totals_reconcile(db_session,monkeypatch)
     first=data['accounts'][0]
     assert Decimal(first['scheduled'])-Decimal(first['paid'])==Decimal(first['instalment_balance'])
     assert Decimal(first['balance'])>Decimal(first['instalment_balance'])
-    assert first['work']['net_per_km']=='14.00' and first['demo'] and first['customer']
+    assert Decimal(first['work']['net_per_km'])>0 and first['demo'] and first['customer']
     assert all(a.mapping['oem_profile']['variant']=='Original' for a in db.query(FinanceAsset).filter_by(partner_id=source.id))
     source_data=overview(db,FinanceScope(admin.id,source.id))
     assert source_data['summary']['collected'] is None and all(a['work'] is None and a['customer'] is None for a in source_data['accounts'])
@@ -100,9 +100,12 @@ def test_trip_receipts_and_cash_reconcile_without_double_charging():
     assert sum(Decimal(t['operating_net']) for t in data['trips'])==Decimal(totals['operating_net'])
     assert sum(Decimal(t['cost']) for t in data['expenses'])==Decimal(totals['other_cost'])
     assert sum(Decimal(t['cost']) for t in data['charging'])==Decimal(totals['charging_cash'])
-    assert Decimal(totals['operating_net'])==Decimal('1358')
-    assert Decimal(totals['work_cash_surplus'])==Decimal('1318')
-    assert Decimal(totals['operating_net'])-Decimal(totals['work_cash_surplus'])==Decimal('40')
+    ledger=data['battery_ledger']
+    assert Decimal(totals['payout'])-Decimal(totals['consumed_energy_cost'])-Decimal(totals['other_cost'])==Decimal(totals['operating_net'])
+    assert Decimal(ledger['opening_energy_value'])+Decimal(totals['charging_cash'])-Decimal(totals['consumed_energy_cost'])==Decimal(ledger['closing_energy_value'])
+    assert abs(Decimal(ledger['opening_kwh'])+Decimal(ledger['wall_purchased_kwh'])*Decimal('.9')-Decimal(ledger['net_consumed_kwh'])-Decimal(ledger['closing_kwh']))<Decimal('.000002')
+    assert data['charging'][0]['costing']['source_kind']=='driver_reported' and data['charging'][1]['costing']['source_kind']=='location_estimate'
+    assert all(t['origin'] and t['destination'] and t['maps_url'] for t in data['trips'])
 
 
 def test_daily_goal_is_explainable_and_respects_scope(db_session,monkeypatch):

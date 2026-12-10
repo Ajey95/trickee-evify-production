@@ -1159,6 +1159,36 @@
       "GET",
       "OPTIONS"
     ],
+    "path": "/api/v1/finance/dealer",
+    "regex": "^/api/v1/finance/dealer$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/dealer/day",
+    "regex": "^/api/v1/finance/dealer/day$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/dealer/day.csv",
+    "regex": "^/api/v1/finance/dealer/day\\.csv$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
     "path": "/api/v1/finance/emi/export.csv",
     "regex": "^/api/v1/finance/emi/export\\.csv$",
     "type": "http"
@@ -1389,6 +1419,66 @@
       "OPTIONS",
       "POST"
     ],
+    "path": "/api/v1/mobile/finance/economics/cost-preview",
+    "regex": "^/api/v1/mobile/finance/economics/cost\\-preview$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/finance/economics/cost-reports",
+    "regex": "^/api/v1/mobile/finance/economics/cost\\-reports$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/finance/economics/bill-photos",
+    "regex": "^/api/v1/mobile/finance/economics/bill\\-photos$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/bill-photos/{bill_id}",
+    "regex": "^/api/v1/mobile/finance/economics/bill\\-photos/(?P<bill_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/cost-reports",
+    "regex": "^/api/v1/mobile/finance/economics/cost\\-reports$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/cost-reports.csv",
+    "regex": "^/api/v1/mobile/finance/economics/cost\\-reports\\.csv$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
     "path": "/api/v1/admin/finance/economics/charging/{session_id}",
     "regex": "^/api/v1/admin/finance/economics/charging/(?P<session_id>[^/]+)$",
     "type": "http"
@@ -1426,11 +1516,61 @@
   {
     "decision": false,
     "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/admin/finance/economics/bill-photos",
+    "regex": "^/api/v1/admin/finance/economics/bill\\-photos$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
       "GET",
       "OPTIONS"
     ],
     "path": "/api/v1/finance/economics/charging-tariffs",
     "regex": "^/api/v1/finance/economics/charging\\-tariffs$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/finance/economics/cost-preview",
+    "regex": "^/api/v1/finance/economics/cost\\-preview$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/economics/bill-photos/{bill_id}",
+    "regex": "^/api/v1/finance/economics/bill\\-photos/(?P<bill_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/economics/cost-reports",
+    "regex": "^/api/v1/finance/economics/cost\\-reports$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/economics/cost-reports.csv",
+    "regex": "^/api/v1/finance/economics/cost\\-reports\\.csv$",
     "type": "http"
   },
   {

@@ -10,6 +10,11 @@ export type ChargingLocation = {
 };
 
 export type ChargingCost = {
+  costing?: import("./charging-costing").CostSnapshot | null;
+  bill?: import("./charging-costing").BillPhoto | null;
+  duration_minutes?: number | null;
+  started_at?:string;
+  ended_at?:string;
   session_id: string;
   asset_id: string;
   owner_key: string;
@@ -21,7 +26,7 @@ export type ChargingCost = {
   estimated_currency?: string | null;
   currency: string;
   energy_kwh: number | null;
-  energy_source: "driver_reported" | "battery_capacity_soc" | "charging_telemetry" | null;
+  energy_source: "driver_reported" | "battery_capacity_soc" | "charging_telemetry" | "engineering_model" | null;
   unit_price_per_kwh: number | null;
   session_fee: number | null;
   charging_efficiency: number | null;

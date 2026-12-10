@@ -14,6 +14,7 @@ from app.services.finance_demo import DEMO_USER_ID,DEALER_DEMO_PARTNER
 from app.services.finance_emi import StatementCsv,import_statement,latest
 from app.services.finance_ingest import digest
 from app.services.finance_dealer_daily import demo_workday
+from app.services.finance_dealer_seed import seed_cost_records
 
 NAMES=['Asha R.','Ravi K.','Meena S.','Imran A.','Priya M.','Sandeep P.','Neha V.','Karthik R.','Lakshmi D.','Arjun N.','Divya S.','Rahul B.','Anita J.','Farhan K.','Kavya M.','Naveen R.','Pooja S.','Vijay T.','Rekha A.','Sanjay P.']
 def key(value):return str(uuid5(NAMESPACE_URL,'dealer-demo:'+value))
@@ -24,7 +25,7 @@ def shifted(day,months):
 
 def stage(db,today,admin):
     head=latest(db,DEALER_DEMO_PARTNER)
-    if head and head.summary.get('source_ref')==f'Dealer demo v2 statement {today}':return {'status':'already_present'}
+    if head and head.summary.get('source_ref')==f'Dealer demo v3 statement {today}':return {'status':'already_present'}
     sources=db.query(FinanceAsset).filter_by(partner_id='showcase-isolated',source='provider-oem-history').order_by(FinanceAsset.external_asset_id).all()
     if not sources:raise ValueError('Qualified provider history is required')
     company=db.get(FinancePartner,DEALER_DEMO_PARTNER)
@@ -67,16 +68,18 @@ def stage(db,today,admin):
         if not db.query(FinanceDailyMetric.id).filter_by(asset_id=identity).first():
             for row in old:db.add(FinanceDailyMetric(id=key(row.id),partner_id=DEALER_DEMO_PARTNER,asset_id=identity,local_date=row.local_date,version=row.version,input_hash=row.input_hash,payload=copy.deepcopy(row.payload),created_at=row.created_at))
         for n in range(60):
-            day=today-timedelta(days=60-n);record_id=key(f'{identity}:{day}:v2')
+            day=today-timedelta(days=60-n);record_id=key(f'{identity}:{day}:v3')
             if db.get(FinanceRideEarnings,record_id):continue
-            km=Decimal(65+(i*7+n*3)%60);gross=km*22;fees=km*3;payout=gross-fees;cost=km*5
-            db.add(FinanceRideEarnings(id=record_id,partner_id=DEALER_DEMO_PARTNER,asset_id=identity,source='dealer-demo-v1',ride_id=f'{account}:{day}',revision=2,payload_hash=digest([str(day),str(km),str(payout),'receipts-v2']),completed_at=datetime.combine(day,time(13)),currency='INR',gross=gross,payout=payout,fees=fees,evidence_level='demo_scenario',source_reference='Declared dealer demonstration',raw_payload=dict(work_km=str(km),work_cost=str(cost),energy_kwh=str(km*Decimal('.075')),breakdown=demo_workday(account,day,km),provenance='declared_scenario')))
+            km=Decimal(65+(i*7+n*3)%60);gross=km*22;fees=km*3;payout=gross-fees;breakdown=demo_workday(account,day,km);
+            if n==59:seed_cost_records(db,asset,breakdown,admin)
+            cost=Decimal(breakdown['totals']['consumed_energy_cost'])+Decimal(breakdown['totals']['other_cost'])
+            db.add(FinanceRideEarnings(id=record_id,partner_id=DEALER_DEMO_PARTNER,asset_id=identity,source='dealer-demo-v1',ride_id=f'{account}:{day}',revision=3,payload_hash=digest([str(day),str(km),str(payout),'receipts-v3']),completed_at=datetime.combine(day,time(13)),currency='INR',gross=gross,payout=payout,fees=fees,evidence_level='demo_scenario',source_reference='Declared dealer demonstration',raw_payload=dict(work_km=str(km),work_cost=str(cost),energy_kwh=str(sum(Decimal(t['consumed_energy_kwh']) for t in breakdown['trips'])),breakdown=breakdown,provenance='declared_scenario')))
     db.commit()
     users=db.query(User).filter((User.id==DEMO_USER_ID)|(User.email=='vabjashwanthreddy@gmail.com')).all()
     for user in users:
         if user.role=='finance_partner' and not db.query(FinanceMembership.id).filter_by(user_id=user.id,partner_id=DEALER_DEMO_PARTNER).first():db.add(FinanceMembership(user_id=user.id,partner_id=DEALER_DEMO_PARTNER,is_active=True,granted_by=admin.id))
     db.commit()
-    payload=StatementCsv(partner_id=DEALER_DEMO_PARTNER,source_ref=f'Dealer demo v2 statement {today}',source_as_of=datetime.now(timezone.utc),revision_note='Complete declared repayment examples with dated receipts; imported vehicle history remains separate',expected_revision=head.id if head else None,provenance='declared_scenario',csv_text=out.getvalue())
+    payload=StatementCsv(partner_id=DEALER_DEMO_PARTNER,source_ref=f'Dealer demo v3 statement {today}',source_as_of=datetime.now(timezone.utc),revision_note='Complete declared repayment examples with dated receipts; imported vehicle history remains separate',expected_revision=head.id if head else None,provenance='declared_scenario',csv_text=out.getvalue())
     result=import_statement(db,admin,payload,apply=True)
     return dict(status='seeded',vehicles=len(sources),instalments=result['rows'],workdays=len(sources)*60)
 

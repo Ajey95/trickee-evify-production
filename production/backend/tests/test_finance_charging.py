@@ -832,7 +832,7 @@ def test_openapi_publishes_charging_receipt_wire_contract(e):
     ]
     assert any(
         set(option.get("enum", []))
-        == {"driver_reported", "charging_telemetry", "battery_capacity_soc"}
+        == {"driver_reported", "charging_telemetry", "battery_capacity_soc", "engineering_model"}
         for option in energy_source["anyOf"]
     )
     for method in ("get", "post"):
