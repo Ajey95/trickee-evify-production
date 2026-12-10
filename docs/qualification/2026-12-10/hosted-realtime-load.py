@@ -1,5 +1,5 @@
 """Arrival-paced synthetic HTTP/WS qualification; no DB or API signing credential."""
-import asyncio,json,os,re,time,uuid
+import asyncio,json,os,re,ssl,time,uuid
 from collections import Counter,defaultdict
 from datetime import datetime,timedelta,timezone
 from math import ceil
@@ -45,11 +45,14 @@ class Load:
         self.phase='startup'; self.run=uuid.uuid4().hex; self.sequence=int(time.time()*1000)
         self.offer=Counter(); self.missed=Counter(); self.inflight=set(); self.stop=False
         self.telemetry_acks={}; self.assigned=set(); self.connection_epochs=defaultdict(int); self.ticket_renewals=Counter(); self.subscription_counts={}
+        # Reuse verified trust configuration across all100 fresh TLS sockets.
+        # Rebuilding it per renewal stalls the arrival-paced client event loop.
+        self.tls_context=ssl.create_default_context()
         # Keep renewal/control traffic out of operational queues. Each cohort's
         # bounded pool still contributes its waiting time to measured latency.
-        self.client=httpx.AsyncClient(timeout=15,limits=httpx.Limits(max_connections=16,max_keepalive_connections=16))
+        self.client=httpx.AsyncClient(timeout=15,verify=self.tls_context,limits=httpx.Limits(max_connections=16,max_keepalive_connections=16))
         # Reconnect adds100 immediate status reads; retain headroom for that burst.
-        self.clients={kind:httpx.AsyncClient(timeout=15,limits=httpx.Limits(max_connections=32 if kind=='status' else 8,max_keepalive_connections=32 if kind=='status' else 8))
+        self.clients={kind:httpx.AsyncClient(timeout=15,verify=self.tls_context,limits=httpx.Limits(max_connections=32 if kind=='status' else 8,max_keepalive_connections=32 if kind=='status' else 8))
                       for kind in ['telemetry','position','inference','status','decision']}
         self.publisher=None; self.capture_origin=None; self.preparations={}; self.phase_windows={}
     async def state(self,label,**extra):
@@ -106,7 +109,7 @@ class Load:
             # Every failure stays in the report; recovery never erases overload.
             await asyncio.sleep(min(1,.2 * (2 ** attempt)))
         if status!=200: return
-        socket=await websockets.connect(self.base.replace('https:','wss:')+'/ws/live-map',subprotocols=['trickee.live.v1','trickee.ticket.'+data['ticket']],open_timeout=15,close_timeout=3)
+        socket=await websockets.connect(self.base.replace('https:','wss:')+'/ws/live-map',ssl=self.tls_context,subprotocols=['trickee.live.v1','trickee.ticket.'+data['ticket']],open_timeout=15,close_timeout=3)
         assert socket.subprotocol=='trickee.live.v1'
         if epoch!=self.connection_epochs[index] or self.stop:
             await socket.close(); return

@@ -103,3 +103,34 @@ def test_login_recovery_is_bounded_and_keeps_every_failure(monkeypatch,statuses,
         assert calls==statuses if statuses[0]!=401 else calls==[401]
         if statuses[0]==503:assert load.errors[0]['reason_code']=='shared_request_budget_unavailable'
     asyncio.run(run())
+
+
+def test_all_reconnects_reuse_one_verified_tls_context(monkeypatch):
+    import json,ssl
+    from types import SimpleNamespace
+    path=Path(__file__).resolve().parents[3]/'docs/qualification/2026-12-10/hosted-realtime-load.py'
+    spec=importlib.util.spec_from_file_location('hosted_tls_reuse',path)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
+    manifest={'synthetic_only':True,'database':'ev_supervisor_demo','vehicles':[{'index':i} for i in range(100)]}
+    bucket=SimpleNamespace(blob=lambda name:SimpleNamespace(download_as_bytes=lambda:json.dumps(manifest if name.endswith('manifest.json') else {}).encode()))
+    monkeypatch.setattr(module.storage,'Client',lambda:SimpleNamespace(bucket=lambda name:bucket))
+    monkeypatch.setenv('QA_API_URL','https://trickee-load-1210-api-synthetic.run.app')
+    monkeypatch.setenv('QA_VEHICLE_COUNT','100')
+    http_options=[]
+    monkeypatch.setattr(module.httpx,'AsyncClient',lambda **kwargs:http_options.append(kwargs) or SimpleNamespace())
+    async def run():
+        load=module.Load();contexts=[]
+        async def connect(*args,**kwargs):
+            contexts.append(kwargs.get('ssl'))
+            return SimpleNamespace(subprotocol='trickee.live.v1')
+        monkeypatch.setattr(module.websockets,'connect',connect)
+        async def request(*args,**kwargs):return {'ticket':'synthetic'},200
+        async def receive(*args):pass
+        load.request=request;load.receive=receive;load.tokens={i:'synthetic' for i in range(100)}
+        await asyncio.gather(*(load.connect({'index':i}) for i in range(100)))
+        await asyncio.gather(*load.receivers.values())
+        assert len(contexts)==100 and isinstance(contexts[0],ssl.SSLContext)
+        assert len({id(context) for context in contexts})==1,'Trust-store setup must not block the load loop once per reconnect'
+        assert contexts[0].verify_mode==ssl.CERT_REQUIRED and contexts[0].check_hostname
+        assert all(options.get('verify') is contexts[0] for options in http_options)
+    asyncio.run(run())

@@ -230,6 +230,15 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                 assert resolve_vehicle(db,actor,vehicle_id='v',driver_id='d').id=='v'
                 assert len(reads)==1,'Explicit current subjects must share one restricted snapshot'
             finally:event.remove(engines[0],'before_cursor_execute',observe)
+            from app.models import Vehicle as ContextVehicle
+            vehicle=db.get(ContextVehicle,'v')
+            reads.clear();event.listen(engines[0],'before_cursor_execute',observe)
+            try:
+                context=road.decision_context(db,vehicle,{'lat':21.18,'lng':72.822})
+                assert context and context['generation']==identifier
+                assert len(reads)==1,'Position, journey and current authority must share one geometry-free read'
+                assert all('road_journeys.routes' not in sql for sql in reads)
+            finally:event.remove(engines[0],'before_cursor_execute',observe)
         # A rejected newer source capture fences delayed older captures across
         # fresh API LOGIN Sessions, and requires new continuity to recover.
         clock[0] += timedelta(seconds=1)

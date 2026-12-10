@@ -661,31 +661,32 @@ def decision_context(db, vehicle, destination, *, pickup=None):
     """Bounded read only: never solve, hydrate a graph or update matcher state."""
     if not vehicle or not destination or runtime is None:
         return None
-    p = db.get(RoadPosition, vehicle.id, populate_existing=True)
-    if not p or not p.usable:
-        return None
     expected = [pickup, destination] if pickup else [destination]
     scope = db.info.get("serving_scope")
     if not scope or not scope.actor:
         return None
-    candidates = db.scalars(
-        select(RoadJourney)
-        .join(RoadActive, RoadActive.generation == RoadJourney.id)
-        .where(
-            RoadActive.actor_id == scope.actor,
-            RoadActive.vehicle_id == vehicle.id,
-            RoadJourney.state == "ready",
-        )
-        .limit(9)
-    ).all()
-    candidates = [
-        j
-        for j in candidates
-        if j.binding["waypoints"] == expected and not current(db, j) and j.distance
-    ]
+    if db.get_bind().dialect.name=='postgresql':
+        j,p=RoadJourney,RoadPosition
+        rows=db.execute(select(j.id,j.vehicle_id,j.driver_id,j.binding,j.state,j.expires_at,
+            j.leg_lengths,j.distance,j.leg,j.revision,p.sequence.label('fix_sequence'),p.identity.label('fix_identity'),
+            func.road_current_snapshot(j.id).label('current_scope'))
+            .select_from(j).join(RoadActive,RoadActive.generation==j.id).join(p,p.vehicle_id==j.vehicle_id)
+            .where(RoadActive.actor_id==scope.actor,RoadActive.vehicle_id==vehicle.id,
+                   j.vehicle_id==vehicle.id,j.state=='ready',p.usable.is_(True)).limit(9)).all()
+        candidates=[]
+        for row in rows:
+            journey=SimpleNamespace(**{key:value for key,value in row._mapping.items() if key not in {'fix_sequence','fix_identity','current_scope'}})
+            if journey.binding['waypoints']==expected and journey.distance and not _journey_unavailable(journey,utcnow()) and not _snapshot_unavailable(journey,row.current_scope):
+                candidates.append((journey,SimpleNamespace(sequence=row.fix_sequence,identity=row.fix_identity)))
+    else:
+        p = db.get(RoadPosition, vehicle.id, populate_existing=True)
+        if not p or not p.usable:return None
+        journeys=db.scalars(select(RoadJourney).join(RoadActive,RoadActive.generation==RoadJourney.id)
+            .where(RoadActive.actor_id==scope.actor,RoadActive.vehicle_id==vehicle.id,RoadJourney.state=='ready').limit(9)).all()
+        candidates=[(j,p) for j in journeys if j.binding['waypoints']==expected and not current(db,j) and j.distance]
     if len(candidates) != 1:
         return None
-    j = candidates[0]
+    j,p = candidates[0]
     e = j.distance
     now = utcnow()
     if (
