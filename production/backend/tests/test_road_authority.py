@@ -1115,3 +1115,23 @@ def test_restarted_readiness_releases_retired_cycles():
         [sys.executable, "-c", program], capture_output=True, text=True, timeout=10
     )
     assert result.returncode == 0, result.stderr
+
+
+def test_subject_batches_fresh_identity_reads_with_assignment_and_revocation(db_session,journey):
+    from sqlalchemy import event,update
+    from app.models import User
+    from fastapi import HTTPException
+    road,j,v,d,u,clock,r=journey
+    vehicle_id,driver_id,user_id=v.id,d.id,u.id
+    reads=[]
+    def observe(c,cursor,sql,params,context,many):
+        if sql.lstrip().upper().startswith("SELECT"):reads.append(sql)
+    bind=db_session.get_bind();event.listen(bind,"before_cursor_execute",observe)
+    try:
+        subject=road.subject(db_session,u,vehicle_id,driver_id)
+        assert (subject[0].id,subject[1].id,subject[2].id)==(user_id,vehicle_id,driver_id)
+        assert len(reads)<=3,"Subject snapshot plus both assignment checks exceed the realtime SQL round-trip budget"
+        db_session.execute(update(User).where(User.id==user_id).values(is_active=False).execution_options(synchronize_session=False))
+        with pytest.raises(HTTPException) as error:road.subject(db_session,u,vehicle_id,driver_id)
+        assert error.value.status_code==403
+    finally:event.remove(bind,"before_cursor_execute",observe)

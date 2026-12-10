@@ -228,7 +228,12 @@ def install(c, login, schema_name, tables, allowed):
         for op in ops:
             pname = identifier("serving_" + op.lower() + "_" + login[:28])
             run(f"DROP POLICY IF EXISTS {pname} ON {relation}")
+            # An initplan reads current actor authority once per statement, never across statements.
             read = f"{s}.serving_row('{tab}',to_jsonb({identifier(tab)}),false)"
+            if tab=='telemetry':
+                read=f"""EXISTS(SELECT FROM jsonb_to_record((SELECT {actor})) AS u(role text,driver_id text,fleet_id text)
+                  WHERE u.role='trickee_admin' OR (u.role='driver' AND telemetry.driver_id=u.driver_id)
+                   OR (u.role='fleet_operator' AND EXISTS(SELECT FROM {s}.vehicles v WHERE v.id=telemetry.vehicle_id AND v.fleet_id=u.fleet_id)))"""
             write = f"{s}.serving_row('{tab}',to_jsonb({identifier(tab)}),true)"
             clause = f"WITH CHECK ({write})" if op == "INSERT" else f"USING ({read})" + (f" WITH CHECK ({write})" if op == "UPDATE" else "")
             run(f"CREATE POLICY {pname} ON {relation} FOR {op} TO {role} {clause}")

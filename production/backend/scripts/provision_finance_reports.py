@@ -43,7 +43,7 @@ def provision(c,login,tenant,*,expected_database,expected_schema,apply=False):
     existing=c.execute(text("SELECT x.relname,p.polname FROM pg_policy p JOIN pg_class x ON x.oid=p.polrelid WHERE x.relnamespace=to_regnamespace(:s) AND (0=ANY(p.polroles) OR (SELECT oid FROM pg_roles WHERE rolname=:r)=ANY(p.polroles))"),{"s":expected_schema,"r":login}).all()
     if any(table in READS and not name.startswith(policy_prefix) for table,name in existing):
         raise ValueError("Unexpected applicable mail worker policy")
-    plan=dict(database=expected_database,schema=expected_schema,login=login,tenant=tenant,head="0028_finance_reports",apply=apply,reads=sorted(READS),writes={"finance_report_deliveries":sorted(DELIVERY_UPDATES)},user_columns=sorted(USER_COLUMNS))
+    plan=dict(database=expected_database,schema=expected_schema,login=login,tenant=tenant,head="0028_finance_reports",apply=apply,reads=sorted(READS),writes={"finance_report_deliveries":sorted(DELIVERY_UPDATES)},inserts=["finance_ingest_batches","finance_report_deliveries"],user_columns=sorted(USER_COLUMNS))
     if not apply:return plan
     c.exec_driver_sql(f"GRANT USAGE ON SCHEMA {s} TO {role}")
     for table in sorted(READS):

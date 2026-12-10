@@ -58,7 +58,7 @@ if ($Phase -eq 'deploy' -or $Phase -eq 'traffic') {
     if (!$service.environment.AUTH_REQUIRED_PROVIDER -or !$service.environment.LEGACY_AUTH_ENABLED -or !$service.environment.ENVIRONMENT) { throw 'Complete reviewed auth/environment configuration required' }
     $workers=1
     if ($service.environment.SERVING_WORKER_COUNT) {
-      if ("$($service.environment.SERVING_WORKER_COUNT)" -notmatch '^[1-4]$') { throw 'Serving worker count must be1 to4' }
+      if ("$($service.environment.SERVING_WORKER_COUNT)" -notmatch '^[1-8]$') { throw 'Serving worker count must be1 to8' }
       $workers=[int]$service.environment.SERVING_WORKER_COUNT
     }
     if ($workers -gt 1) {
@@ -80,8 +80,9 @@ if ($Phase -eq 'deploy' -or $Phase -eq 'traffic') {
   $environmentPath=$Manifest+'.'+$Name+'.environment.json'
   $values | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $environmentPath -Encoding utf8NoBOM
   # Keep one replica; multiple processes require the separate shared-state proof.
-  $capacity=if($service.mode -eq 'main'){@('--cpu=4','--memory=4Gi')}else{@('--cpu=2','--memory=2Gi')}
-  $deployArguments=@('run','deploy',$Name,"--project=$($release.project)","--region=$($service.region)","--image=$($service.image)","--service-account=$($service.service_account)",'--command=python',"--args=$entry","--env-vars-file=$environmentPath",'--no-traffic',"--tag=$($service.tag)",'--concurrency=256','--max-instances=1','--min-instances=1','--timeout=600s') + $capacity + $secrets
+  $capacity=if($service.mode -eq 'main' -and $workers -gt 4){@('--cpu=8','--memory=8Gi')}elseif($service.mode -eq 'main'){@('--cpu=4','--memory=4Gi')}else{@('--cpu=2','--memory=2Gi')}
+  # Cloud Run counts open WebSockets too:105 subscriptions plus160 HTTP need headroom.
+  $deployArguments=@('run','deploy',$Name,"--project=$($release.project)","--region=$($service.region)","--image=$($service.image)","--service-account=$($service.service_account)",'--command=python',"--args=$entry","--env-vars-file=$environmentPath",'--no-traffic',"--tag=$($service.tag)",'--concurrency=512','--max-instances=1','--min-instances=1','--timeout=600s') + $capacity + $secrets
   if ($service.vpc_connector) { $deployArguments+=@("--vpc-connector=$($service.vpc_connector)",'--vpc-egress=private-ranges-only') }
   Invoke-Gcloud $deployArguments
   return

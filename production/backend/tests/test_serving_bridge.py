@@ -110,7 +110,7 @@ with TestClient(app) as client:
         from sqlalchemy import text
         state=safety.scalar(text('SELECT serving_runtime_state()'))
         assert safety.scalar(text("SELECT count(*) FROM security_events WHERE event_type='bridge_vehicle_fault_v1'"))==2
-        if state['head']=='0027_road_authority':
+        if state['head']=='0028_finance_reports':
             before=safety.scalar(text("SELECT safety_revision FROM vehicles WHERE id='v'"))
             safety.commit()
             assert client.post('/api/v1/telemetry/evify',headers=admin,json={'payload':{'RegNo':'EV','eventTime':'2026-12-01T02:00:03Z','bms_fault_active':True}}).status_code==422
@@ -127,7 +127,7 @@ with TestClient(app) as client:
         bind_actor(db,'u','GET:/api/v1/mobile/finance/charging')
         from sqlalchemy import text
         from sqlalchemy.exc import DBAPIError
-        if db.scalar(text('SELECT serving_runtime_state()'))['head']=='0027_road_authority':
+        if db.scalar(text('SELECT serving_runtime_state()'))['head']=='0028_finance_reports':
             for statement in ('SELECT * FROM finance_planning_revisions','SELECT planner_scope()'):
                 try:
                     db.execute(text(statement))
@@ -148,7 +148,7 @@ print('bridge_positive_and_withdrawn')
             from scripts.provision_serving import provision as provision_api
             from scripts.reconcile_bridge_faults import reconcile
             with owner.begin() as c:
-                provision_api(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0027_road_authority',apply=True)
+                provision_api(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0028_finance_reports',apply=True)
                 assert reconcile(c,database=owner.url.database,schema=owner.url.query['options'].split('=',1)[1],batch=100)=={'processed':2,'remaining':0}
                 assert c.scalar(text("SELECT safety_hold_reason FROM vehicles WHERE id='v'")) is not None
             with owner.begin() as c:

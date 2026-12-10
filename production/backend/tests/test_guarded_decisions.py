@@ -329,3 +329,20 @@ def test_unknown_assistant_intent_cannot_invoke_llm_during_fault(db_session, mon
     monkeypatch.setattr(llm_client, 'compose', no_external)
     result = assistant_answer(db_session, user, driver, vehicle, 'app', 'Should I accept another courier job?', None)
     assert result['supervision']['mode'] == 'fault'
+
+
+def test_current_assignment_uses_one_fresh_statement_and_observes_revocation(db_session):
+    from sqlalchemy import event,update
+    from app.models import Driver
+    now,v,rows,prediction,d,u=seed_window(db_session)
+    vehicle_id,driver_id=v.id,d.id
+    reads=[]
+    def observe(c,cursor,sql,params,context,many):
+        if sql.lstrip().upper().startswith(("SELECT","WITH")):reads.append(sql)
+    bind=db_session.get_bind();event.listen(bind,"before_cursor_execute",observe)
+    try:
+        assert decisions.current_vehicle_for_driver(db_session,driver_id,vehicle_id=vehicle_id)==vehicle_id
+        assert len(reads)==1,"Current two-way assignment must not require two network round trips"
+        db_session.execute(update(Driver).where(Driver.id==driver_id).values(deleted_at=now).execution_options(synchronize_session=False))
+        assert decisions.current_vehicle_for_driver(db_session,driver_id,vehicle_id=vehicle_id) is None
+    finally:event.remove(bind,"before_cursor_execute",observe)

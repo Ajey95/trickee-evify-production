@@ -46,6 +46,8 @@ def test_current_member_optin_and_tenant_only_mail_worker(serving,monkeypatch):
     try:
         with owner.begin() as c:
             c.exec_driver_sql(f"CREATE ROLE {worker} LOGIN NOINHERIT PASSWORD '{password}'")
+            preview=install_reports(c,worker,"mail-own",expected_database=owner.url.database,expected_schema=schema)
+            assert preview['inserts']==['finance_ingest_batches','finance_report_deliveries']
             install_reports(c,worker,"mail-own",expected_database=owner.url.database,expected_schema=schema,apply=True)
         sent=[]
         def sender(payload,key):

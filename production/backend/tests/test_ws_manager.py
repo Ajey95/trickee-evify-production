@@ -78,3 +78,48 @@ def test_live_vehicle_point_publish_writes_live_state_before_broadcast(monkeypat
         ]
 
     asyncio.run(run_case())
+def test_telemetry_worker_schedules_push_without_waiting_for_delivery():
+    import asyncio
+    import anyio
+    from app.services.ws_manager import ConnectionManager
+    async def run():
+        manager=ConnectionManager();manager._connections[object()]=object()
+        entered=asyncio.Event();release=asyncio.Event();finished=asyncio.Event()
+        async def publish(*args):
+            entered.set();await release.wait();finished.set()
+        manager.publish_vehicle_point=publish
+        worker=asyncio.create_task(anyio.to_thread.run_sync(lambda:manager.schedule_vehicle_point_publish({'vehicle_id':'test'})))
+        try:
+            await asyncio.wait_for(entered.wait(),1)
+            await asyncio.wait_for(asyncio.shield(worker),.2)
+        finally:
+            release.set();await worker;await asyncio.wait_for(finished.wait(),1)
+    asyncio.run(run())
+
+
+def test_point_publication_is_bounded_recovers_overflow_and_drains():
+    async def run():
+        manager=ConnectionManager();entered=0;maximum=0
+        release=asyncio.Event();closed=asyncio.Event();finished=[]
+        class Socket:
+            async def close(self,code):
+                assert code==1013;closed.set()
+        manager._connections[Socket()]=ConnectionScope('u','driver','f','d')
+        async def publish(point,*args):
+            nonlocal entered,maximum
+            entered+=1;maximum=max(maximum,entered)
+            try:await release.wait();finished.append(point['vehicle_id'])
+            finally:entered-=1
+        manager.publish_vehicle_point=publish
+        for i in range(600):manager.schedule_vehicle_point_publish({'vehicle_id':str(i)},'redis://fixture')
+        try:
+            await asyncio.sleep(0)
+            assert maximum<=32,'A bulk request must not create unbounded delivery work'
+            await asyncio.wait_for(closed.wait(),.2)
+            drain=asyncio.create_task(manager.drain_vehicle_points())
+            await asyncio.sleep(0);assert not drain.done()
+        finally:release.set()
+        await drain
+        assert len(finished)==544
+        assert not manager._point_tasks and not manager._point_pending
+    asyncio.run(run())

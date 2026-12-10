@@ -12,7 +12,7 @@ def main():
     p.add_argument("--factory", action="store_true")
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--port", type=int, default=int(os.getenv("PORT", "8000")))
-    p.add_argument("--workers", type=int, choices=range(1, 5), default=int(os.getenv("SERVING_WORKER_COUNT", "1")))
+    p.add_argument("--workers", type=int, choices=range(1, 9), default=int(os.getenv("SERVING_WORKER_COUNT", "1")))
     a = p.parse_args()
     os.environ["SERVING_WORKER_COUNT"] = str(a.workers)
     if a.workers > 1:

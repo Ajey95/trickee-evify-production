@@ -502,6 +502,31 @@ def install_core(c, schema):
 
 def install_api(c, login, schema):
     s, r = identifier(schema), identifier(login)
+    # Install on existing migration heads too; no historical migration replay.
+    c.execute(text(f"""CREATE OR REPLACE FUNCTION {s}.road_current_snapshot(p_generation text)
+      RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $snapshot$
+      SELECT jsonb_build_object(
+       'scope',jsonb_build_object('actor_role',u.role,'actor_fleet',u.fleet_id,'actor_driver',u.driver_id,
+         'fleet_id',v.fleet_id,'driver_fleet',d.fleet_id,'safety_revision',v.safety_revision,'profile',v.routing_profile,
+         'epochs',{s}.road_epoch_snapshot(u.id,v.id,d.id,coalesce(j.binding->>'trip_id',''))),
+       'fault',v.safety_hold_reason,
+       'position',CASE WHEN p.vehicle_id IS NOT NULL THEN jsonb_build_object('driver_id',p.driver_id,'usable',p.usable) END,
+       'active_generation',a.generation,
+       'trip_valid',j.binding->>'trip_id' IS NULL OR EXISTS(SELECT FROM {s}.trips t
+         WHERE t.id=j.binding->>'trip_id' AND t.vehicle_id=j.vehicle_id AND t.driver_id=j.driver_id AND t.ended_at IS NULL
+          AND t.dest_lat=(j.binding->'trip_destination'->>0)::double precision AND t.dest_lng=(j.binding->'trip_destination'->>1)::double precision),
+       'binding_current',{s}.road_current(jsonb_build_object('id',j.id,'actor_id',j.actor_id,'vehicle_id',j.vehicle_id,
+         'driver_id',j.driver_id,'fleet_id',j.fleet_id,'state',j.state,'expires_at',j.expires_at,'binding',j.binding)))
+      FROM {s}.road_journeys j JOIN {s}.users u ON u.id=j.actor_id
+      JOIN {s}.vehicles v ON v.id=j.vehicle_id JOIN {s}.drivers d ON d.id=j.driver_id
+      LEFT JOIN {s}.road_positions p ON p.vehicle_id=v.id
+      LEFT JOIN {s}.road_active a ON a.actor_id=u.id AND a.vehicle_id=v.id AND a.context=j.binding->>'context'
+      WHERE j.id=p_generation AND j.actor_id=current_setting('serving.actor',true)
+       AND {s}.road_subject(j.actor_id,j.vehicle_id,j.driver_id,j.fleet_id)
+      $snapshot$"""))
+    c.execute(text(f"REVOKE ALL ON FUNCTION {s}.road_current_snapshot(text) FROM PUBLIC"))
+    for other in c.exec_driver_sql(f"SELECT DISTINCT r.rolname FROM pg_proc p,LATERAL aclexplode(p.proacl) a JOIN pg_roles r ON r.oid=a.grantee WHERE p.oid='{s}.road_current_snapshot(text)'::regprocedure AND a.grantee<>p.proowner AND r.rolname<>'{login}'").scalars():
+        c.execute(text(f"REVOKE ALL ON FUNCTION {s}.road_current_snapshot(text) FROM {identifier(other)}"))
     c.execute(
         text(
             f"GRANT EXECUTE ON FUNCTION {s}.road_capture_subject(text,text,text) TO {r}"
@@ -522,6 +547,7 @@ def install_api(c, login, schema):
     c.execute(
         text(f"GRANT EXECUTE ON FUNCTION {s}.road_match_candidates(text,text) TO {r}")
     )
+    c.execute(text(f"GRANT EXECUTE ON FUNCTION {s}.road_current_snapshot(text) TO {r}"))
     c.execute(
         text(
             f"GRANT EXECUTE ON FUNCTION {s}.road_match_apply(text,integer,text,bigint,jsonb,jsonb,integer,text) TO {r}"

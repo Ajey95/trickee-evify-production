@@ -81,6 +81,13 @@ async def startup_live_broadcast() -> None:
     verify_runtime()
     from app.services.road_release import configure_serving
     configure_serving()
+    from app.database import engine
+    from app.services import road_authority
+    if engine.dialect.name == "postgresql" and road_authority.runtime is not None:
+        from sqlalchemy import text
+        with engine.connect() as connection:
+            ready=connection.scalar(text("SELECT coalesce(has_function_privilege(current_user,to_regprocedure('road_current_snapshot(text)'),'EXECUTE'),false)"))
+            if not ready:raise RuntimeError("Current road scope capability is unavailable")
     # Materialize the pinned FastAPI lazy route/dependency contexts before traffic.
     app.openapi()
     from app.services.decision_runtime import prepare_memory
@@ -88,8 +95,8 @@ async def startup_live_broadcast() -> None:
     if settings.serving_worker_count > 1:
         import asyncio
         from app.services.redis_clients import warm_async_pool, warm_sync_pool
-        await asyncio.wait_for(warm_async_pool(settings.redis_url, settings.database_request_concurrency + 4), 10)
-        await asyncio.wait_for(asyncio.to_thread(warm_sync_pool, settings.redis_url, 4), 10)
+        await asyncio.wait_for(warm_async_pool(settings.redis_url, 32), 10)
+        await asyncio.wait_for(asyncio.to_thread(warm_sync_pool, settings.redis_url, 16), 10)
     await manager.start_redis_listener(settings.redis_url)
     if settings.serving_worker_count > 1 and not await manager.wait_for_redis_ready():
         raise RuntimeError("Shared serving state is unavailable")
@@ -101,6 +108,7 @@ async def startup_live_broadcast() -> None:
 async def shutdown_identity_refresh():
     from app.services.auth import stop_identity_refresh
     await stop_identity_refresh(app)
+    await manager.drain_vehicle_points()
     await manager.stop_redis_listener()
     from app.services.redis_clients import close_async_clients
     await close_async_clients()

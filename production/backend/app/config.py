@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     report_to_emails: str | None = None
     redis_url: str | None = None
     redis_namespace: str = Field(default="trickee", min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9_-]+$")
-    serving_worker_count: int = Field(default=1, ge=1, le=4)
+    serving_worker_count: int = Field(default=1, ge=1, le=8)
     live_state_redis_enabled: bool = True
     live_state_ttl_seconds: int = 300
     environment: str = "development"

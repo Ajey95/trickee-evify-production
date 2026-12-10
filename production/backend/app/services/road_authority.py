@@ -58,17 +58,12 @@ def subject(db, user, vehicle_id, driver_id, *, lock=False):
             text("SELECT pg_advisory_xact_lock(hashtextextended(:key,0))"),
             {"key": "road-position:" + vehicle_id},
         )
-    actor_query = (
-        select(User).where(User.id == user.id).execution_options(populate_existing=True)
-    )
-    vehicle_query = (
-        select(Vehicle)
-        .where(Vehicle.id == vehicle_id)
-        .execution_options(populate_existing=True)
-    )
-    u = db.scalar(actor_query.with_for_update(read=True) if lock else actor_query)
-    v = db.scalar(vehicle_query.with_for_update(read=True) if lock else vehicle_query)
-    d = db.get(Driver, driver_id, populate_existing=True)
+    # One fresh statement avoids mixed identity snapshots and repeated DB round trips.
+    query = (select(User, Vehicle, Driver).select_from(User)
+             .join(Vehicle, Vehicle.id == vehicle_id).join(Driver, Driver.id == driver_id)
+             .where(User.id == user.id).execution_options(populate_existing=True))
+    row = db.execute(query.with_for_update(read=True, of=(User, Vehicle)) if lock else query).first()
+    u, v, d = row if row else (None, None, None)
     if (
         not u
         or not u.is_active
@@ -137,6 +132,18 @@ def current(db, j, *, now=None, require_fix=True):
     reason = runtime.network.dataset.unavailable(now)
     if reason:
         return reason
+    if db.get_bind().dialect.name == "postgresql":
+        # Re-read the full authority boundary atomically, without an ORM/cache snapshot.
+        snapshot=db.scalar(text("SELECT road_current_snapshot(:id)"),{"id":j.id})
+        if not snapshot:return "scope_changed"
+        if snapshot["fault"]:return "vehicle_fault_hold"
+        if snapshot["scope"] != j.binding["scope"]:return "scope_changed"
+        position=snapshot["position"]
+        if not position or snapshot["active_generation"] != j.id or position["driver_id"] != j.driver_id:
+            return "generation_superseded"
+        if require_fix and not position["usable"]:return "gps_fix_required"
+        if not snapshot["trip_valid"]:return "trip_changed"
+        return None if snapshot["binding_current"] else "scope_changed"
     try:
         u = db.get(User, j.actor_id, populate_existing=True)
         if u is None:

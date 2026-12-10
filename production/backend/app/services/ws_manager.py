@@ -4,6 +4,7 @@ import asyncio
 import json
 import logging
 import os
+from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
@@ -44,6 +45,10 @@ class ConnectionManager:
         self._instance_id = f"{os.getpid()}-{id(self)}"
         self._redis_listener_task: asyncio.Task | None = None
         self._redis_ready = asyncio.Event()
+        self._point_tasks: set[asyncio.Task] = set()
+        self._point_pending = deque()
+        self._point_recovery_task: asyncio.Task | None = None
+        self._point_stopping = False
 
     async def connect(self, ws: WebSocket, scope: ConnectionScope, *, subprotocol=None) -> None:
         if subprotocol:
@@ -175,9 +180,61 @@ class ConnectionManager:
         try:
             loop = asyncio.get_running_loop()
         except RuntimeError:
-            self.publish_vehicle_point_from_thread(point, redis_url)
+            # Hand off to the ASGI loop; waiting for delivery holds the ingest worker and DB connection.
+            try:
+                anyio.from_thread.run_sync(self.schedule_vehicle_point_publish, point, redis_url)
+            except RuntimeError as exc:
+                logger.warning("Skipped live vehicle scheduling outside ASGI worker thread: %s", exc)
             return
-        loop.create_task(self.publish_vehicle_point(point, redis_url))
+        if self._point_stopping:
+            return
+        if len(self._point_pending)>=512:
+            self._recover_point_connections()
+            return
+        self._point_pending.append((point,redis_url))
+        self._start_point_tasks()
+
+    def _recover_point_connections(self):
+        # Telemetry remains durable; reconnect obtains a current scoped snapshot.
+        if self._point_recovery_task and not self._point_recovery_task.done():return
+        logger.warning('Live point delivery overloaded; clients must reconnect for a snapshot')
+        async def recover():
+            async with self._lock:targets=list(self._connections)
+            async def close(ws):
+                try:await asyncio.wait_for(ws.close(code=1013),1)
+                except Exception:pass
+                finally:await self.disconnect(ws)
+            await asyncio.gather(*(close(ws) for ws in targets))
+        self._point_recovery_task=asyncio.create_task(recover())
+
+    def _start_point_tasks(self):
+        while self._point_pending and len(self._point_tasks)<32:
+            point,redis_url=self._point_pending.popleft()
+            async def publish(point=point,redis_url=redis_url):
+                try:
+                    async with asyncio.timeout(2):await self.publish_vehicle_point(point,redis_url)
+                except Exception:
+                    logger.warning('Live point delivery failed; recovering from durable telemetry')
+                    self._recover_point_connections()
+            task=asyncio.create_task(publish())
+            self._point_tasks.add(task)
+            def finished(task):
+                self._point_tasks.discard(task)
+                self._start_point_tasks()
+            task.add_done_callback(finished)
+
+    async def drain_vehicle_points(self):
+        self._point_stopping=True
+        async def drain():
+            while self._point_tasks:
+                await asyncio.wait(tuple(self._point_tasks))
+        try:await asyncio.wait_for(drain(),5)
+        except TimeoutError:
+            self._point_pending.clear()
+            for task in tuple(self._point_tasks):task.cancel()
+            await asyncio.gather(*tuple(self._point_tasks),return_exceptions=True)
+            self._recover_point_connections()
+        if self._point_recovery_task:await self._point_recovery_task
 
     async def broadcast_operational_invalidation(self,event):
         from app.services.operational_invalidation import wire
@@ -214,6 +271,7 @@ class ConnectionManager:
         loop.create_task(self.publish_operational_invalidation(event,redis_url))
 
     async def start_redis_listener(self, redis_url: str | None) -> None:
+        self._point_stopping=False
         if not redis_url or self._redis_listener_task:
             return
         from redis.asyncio import Redis

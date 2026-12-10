@@ -178,7 +178,7 @@ def test_immediate_api_resolver_keeps_actual_actor_in_fresh_nonowner_session(ser
     with owner.begin() as c:
         c.exec_driver_sql("UPDATE finance_charging_costs SET inputs=inputs::jsonb || '{\"currency\":\"INR\",\"latitude\":null,\"longitude\":null,\"station_place_id\":null,\"station_name\":null}'::jsonb,basis=basis::jsonb || '{\"currency\":\"INR\"}'::jsonb")
         c.exec_driver_sql("UPDATE finance_charging_costs SET status='pending' WHERE id='m'")
-        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0027_road_authority',apply=True)
+        provision(c,login,expected_database=owner.url.database,expected_schema=owner.url.query['options'].split('=',1)[1],expected_head='0028_finance_reports',apply=True)
     monkeypatch.setenv('FINANCE_ENABLED','true')
     monkeypatch.setenv('CHARGING_GOOGLE_SEARCH_ENABLED','false')
     monkeypatch.setattr('app.database.SessionLocal',sessionmaker(bind=runtime))

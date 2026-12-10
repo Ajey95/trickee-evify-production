@@ -20,29 +20,32 @@ def isolated_redis_url():
     return url
 
 
-def test_multiple_workers_require_shared_state():
+@pytest.mark.parametrize("workers",[2,8])
+def test_multiple_workers_require_shared_state(workers):
     with pytest.raises(ValueError, match="shared Redis"):
-        Settings(_env_file=None, serving_worker_count=2, redis_url=None)
+        Settings(_env_file=None, serving_worker_count=workers, redis_url=None)
     with pytest.raises(ValueError, match="shared Redis"):
-        Settings(_env_file=None, serving_worker_count=2, redis_url="redis://localhost", live_state_redis_enabled=False)
+        Settings(_env_file=None, serving_worker_count=workers, redis_url="redis://localhost", live_state_redis_enabled=False)
 
 
-def test_production_shared_state_rejects_unverified_tls_without_echoing_credentials():
+@pytest.mark.parametrize("workers",[2,8])
+def test_production_shared_state_rejects_unverified_tls_without_echoing_credentials(workers):
     url="rediss://:PRIVATE_TEST_VALUE@127.0.0.1:6378/0?ssl_cert_reqs=none"
     with pytest.raises(ValueError) as failure:
-        Settings(_env_file=None, serving_worker_count=2, redis_url=url, environment="production",
+        Settings(_env_file=None, serving_worker_count=workers, redis_url=url, environment="production",
                  live_state_redis_enabled=True, database_url="postgresql://localhost/test",
                  secret_key="independent-test-settings")
     assert "hostname verification" in str(failure.value)
     assert "PRIVATE_TEST_VALUE" not in str(failure.value)
 
 
-def test_launcher_rejects_unshared_workers_before_starting_children():
+@pytest.mark.parametrize("workers",[2,8])
+def test_launcher_rejects_unshared_workers_before_starting_children(workers):
     import subprocess
     import sys
     from pathlib import Path
     env = dict(os.environ, REDIS_URL="", SERVING_WORKER_COUNT="1")
-    result = subprocess.run([sys.executable, "-m", "scripts.serve", "--workers", "2"],
+    result = subprocess.run([sys.executable, "-m", "scripts.serve", "--workers", str(workers)],
                             cwd=Path(__file__).resolve().parents[1], env=env, capture_output=True, text=True)
     assert result.returncode != 0
     assert "shared Redis" in result.stderr
@@ -71,8 +74,8 @@ def test_real_redis_atomic_rolling_budget_and_expiry():
         key = "voice-qualification:" + uuid4().hex
         client = Redis.from_url(url)
         try:
-            await warm_async_pool(url, 8)
-            await asyncio.to_thread(warm_sync_pool, url, 4)
+            await warm_async_pool(url, 32)
+            await asyncio.to_thread(warm_sync_pool, url, 16)
             counts = await asyncio.gather(*(rate_limit._redis_increment(key, 1, url, 5) for _ in range(25)))
             assert sorted(counts) == [1, 2, 3, 4, 5] + [6] * 20
             # A busy caller cannot keep a fixed counter alive indefinitely.
@@ -86,6 +89,33 @@ def test_real_redis_atomic_rolling_budget_and_expiry():
             await client.aclose()
             await close_async_clients()
             sync_client(url).close()
+    asyncio.run(exercise())
+
+
+def test_startup_warms_a_reconnect_burst_without_new_handshakes(monkeypatch):
+    from types import SimpleNamespace
+    from app import main
+    from app.services.redis_clients import async_client,close_async_clients,sync_client
+    from unittest.mock import AsyncMock
+    url=isolated_redis_url()
+    monkeypatch.setattr(main,'settings',SimpleNamespace(serving_worker_count=2,redis_url=url,database_request_concurrency=8))
+    monkeypatch.setattr('app.services.serving_access.verify_runtime',lambda:None)
+    monkeypatch.setattr('app.services.road_release.configure_serving',lambda:None)
+    monkeypatch.setattr('app.services.decision_runtime.prepare_memory',lambda:None)
+    monkeypatch.setattr(main.app,'openapi',lambda:None)
+    monkeypatch.setattr(main.manager,'start_redis_listener',AsyncMock())
+    monkeypatch.setattr(main.manager,'wait_for_redis_ready',AsyncMock(return_value=True))
+    monkeypatch.setattr('app.services.auth.start_identity_refresh',lambda *args:None)
+    async def exercise():
+        try:
+            await main.startup_live_broadcast()
+            pool=async_client(url).connection_pool
+            def cold_connection():raise AssertionError('A supported burst required a cold handshake')
+            monkeypatch.setattr(pool,'make_connection',cold_connection)
+            from uuid import uuid4
+            counts=await asyncio.gather(*(rate_limit._redis_increment('voice-qualification:'+uuid4().hex,1,url,1) for _ in range(25)))
+            assert counts==[1]*25,'Warm startup must serve the entire burst without cold connections'
+        finally:await close_async_clients();sync_client(url).close()
     asyncio.run(exercise())
 
 

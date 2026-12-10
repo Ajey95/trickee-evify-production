@@ -47,7 +47,7 @@ def test_dry_run_preserves_configuration_and_refuses_owner_or_bridge_private_sec
     assert command['executable']=='gcloud'
     assert '--no-traffic' in command['arguments'] and '--command=python' in command['arguments']
     assert '--service-account=api-workload@synthetic.iam.gserviceaccount.com' in command['arguments']
-    assert {'--cpu=4', '--memory=4Gi', '--concurrency=256', '--max-instances=1', '--min-instances=1'} <= set(command['arguments'])
+    assert {'--cpu=4', '--memory=4Gi', '--concurrency=512', '--max-instances=1', '--min-instances=1'} <= set(command['arguments'])
     environment=json.loads(Path(str(target)+'.synthetic-api.environment.json').read_text(encoding='utf-8-sig'))
     assert environment['GOOGLE_OAUTH_CLIENT_IDS']=='one,two'
     assert 'DATABASE_URL' not in environment
@@ -63,7 +63,10 @@ def test_dry_run_preserves_configuration_and_refuses_owner_or_bridge_private_sec
     result=run();assert result.returncode==0,result.stderr
     environment=json.loads(Path(str(target)+'.synthetic-api.environment.json').read_text(encoding='utf-8-sig'))
     assert environment['SERVING_WORKER_COUNT']=='4'
-    service['environment']['SERVING_WORKER_COUNT']='5'
+    service['environment']['SERVING_WORKER_COUNT']='8'
+    result=run();assert result.returncode==0,result.stderr
+    assert {'--cpu=8','--memory=8Gi'} <= set(json.loads(result.stdout)['arguments'])
+    service['environment']['SERVING_WORKER_COUNT']='9'
     assert run().returncode!=0
     service['environment'].pop('SERVING_WORKER_COUNT')
     service['environment'].pop('DECISION_WORKER_COUNT')
@@ -82,7 +85,7 @@ def test_dry_run_preserves_configuration_and_refuses_owner_or_bridge_private_sec
     result=run();assert result.returncode==0,result.stderr
     command=json.loads(result.stdout)
     assert '--clear-secrets' in command['arguments'] and '--clear-cloudsql-instances' in command['arguments']
-    assert {'--cpu=2', '--memory=2Gi', '--concurrency=256', '--max-instances=1', '--min-instances=1'} <= set(command['arguments'])
+    assert {'--cpu=2', '--memory=2Gi', '--concurrency=512', '--max-instances=1', '--min-instances=1'} <= set(command['arguments'])
 
 
 @pytest.mark.parametrize('kind',['worker','road','ddl','worker_acl_preview','worker_acl_apply'])

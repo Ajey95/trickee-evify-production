@@ -43,14 +43,17 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                 c.exec_driver_sql(
                     f"CREATE ROLE {name} LOGIN NOINHERIT PASSWORD '{password}'"
                 )
+            # Model an already-upgraded database from the prior release.
+            c.exec_driver_sql('DROP FUNCTION IF EXISTS road_current_snapshot(text)')
             api(
                 c,
                 names[0],
                 expected_database=owner.url.database,
                 expected_schema=schema,
-                expected_head="0027_road_authority",
+                expected_head="0028_finance_reports",
                 apply=True,
             )
+            api(c,names[0],expected_database=owner.url.database,expected_schema=schema,expected_head='0028_finance_reports',apply=True)
             before = c.scalar(
                 text(
                     "SELECT count(*) FROM pg_policy WHERE polroles @> ARRAY[(SELECT oid FROM pg_roles WHERE rolname=:r)]"
@@ -62,9 +65,12 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                 names[1],
                 expected_database=owner.url.database,
                 expected_schema=schema,
-                expected_head="0027_road_authority",
+                expected_head="0028_finance_reports",
             )
             assert plan["objects"] == [] and plan["fleet_slots"] == 2
+            assert plan['head']=='0028_finance_reports'
+            with pytest.raises(ValueError,match='target/head'):
+                provision(c,names[1],expected_database=owner.url.database,expected_schema=schema,expected_head='0027_road_authority')
             assert (
                 c.scalar(
                     text(
@@ -79,7 +85,7 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                 names[1],
                 expected_database=owner.url.database,
                 expected_schema=schema,
-                expected_head="0027_road_authority",
+                expected_head="0028_finance_reports",
                 apply=True,
             )
         with engines[0].connect() as c:
@@ -92,7 +98,7 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
             assert c.scalar(text("SELECT road_worker_state()"))["restricted"] is True
             assert (
                 c.scalar(text("SELECT road_worker_state()"))["head"]
-                == "0027_road_authority"
+                == "0028_finance_reports"
             )
             assert c.scalar(text("SELECT road_claim('empty')")) is None
             assert not c.scalar(
@@ -194,6 +200,17 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                 result["safety_revision"] == 0
                 and result["decision_authorized"] is False
             )
+            from sqlalchemy import event
+            from app.models.road import RoadJourney
+            current_journey=db.get(RoadJourney,identifier)
+            _=current_journey.binding,current_journey.expires_at,current_journey.state
+            reads=[]
+            def observe(c,cursor,sql,params,context,many):reads.append(sql)
+            event.listen(engines[0],"before_cursor_execute",observe)
+            try:
+                assert road.current(db,current_journey) is None
+                assert len(reads)==1,"Current road scope requires one atomic snapshot, not repeated network reads"
+            finally:event.remove(engines[0],"before_cursor_execute",observe)
         # A rejected newer source capture fences delayed older captures across
         # fresh API LOGIN Sessions, and requires new continuity to recover.
         clock[0] += timedelta(seconds=1)
@@ -310,6 +327,7 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
             db.commit()
         with Session(engines[0]) as db:
             bind_actor(db, "op", "PATCH:/api/v1/vehicles/v")
+            assert db.scalar(text("SELECT road_current_snapshot(:id)"),{"id":identifier}) is None
             with pytest.raises(DBAPIError):
                 db.execute(
                     text("UPDATE vehicles SET routing_profile='auto' WHERE id='v'")
@@ -343,7 +361,7 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                     names[0],
                     expected_database=owner.url.database,
                     expected_schema=schema,
-                    expected_head="0027_road_authority",
+                    expected_head="0028_finance_reports",
                 )
             c.exec_driver_sql(
                 "ALTER TABLE road_positions DROP COLUMN unexpected_private"
@@ -611,7 +629,7 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                     names[0],
                     expected_database=owner.url.database,
                     expected_schema=schema,
-                    expected_head="0027_road_authority",
+                    expected_head="0028_finance_reports",
                 )
             c.exec_driver_sql("UPDATE alembic_version SET version_num='9999_unknown'")
             with pytest.raises(ValueError):
@@ -620,10 +638,10 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                     names[1],
                     expected_database=owner.url.database,
                     expected_schema=schema,
-                    expected_head="0027_road_authority",
+                    expected_head="0028_finance_reports",
                 )
             c.exec_driver_sql(
-                "UPDATE alembic_version SET version_num='0027_road_authority'"
+                "UPDATE alembic_version SET version_num='0028_finance_reports'"
             )
     finally:
         for e in engines:
@@ -718,7 +736,7 @@ def test_changed_destination_retires_ready_route_before_gps_rejection(
                     name,
                     expected_database=owner.url.database,
                     expected_schema=schema,
-                    expected_head="0027_road_authority",
+                    expected_head="0028_finance_reports",
                     apply=True,
                 )
         assert capture(0, 72.82)["accepted"]

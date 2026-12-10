@@ -20,13 +20,13 @@ def provision(
 ):
     s, r = identifier(expected_schema), identifier(login)
     if (
-        expected_head != HEAD
+        expected_head not in {HEAD, '0028_finance_reports'}
         or c.scalar(text("SELECT current_database()")) != expected_database
         or c.scalar(text("SELECT current_schema()")) != expected_schema
         or c.exec_driver_sql(f"SELECT version_num FROM {s}.alembic_version")
         .scalars()
         .all()
-        != [HEAD]
+        != [expected_head]
     ):
         raise ValueError("Unexpected native worker target/head")
     verify_schema(c, expected_schema)
@@ -61,7 +61,7 @@ def provision(
     plan = dict(
         database=expected_database,
         schema=expected_schema,
-        head=HEAD,
+        head=expected_head,
         login=login,
         apply=apply,
         objects=[],

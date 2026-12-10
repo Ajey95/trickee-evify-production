@@ -12,26 +12,25 @@ from app.services.prediction_supervisor import guard_decision, supervise_vehicle
 
 def current_vehicle_for_driver(db, driver_id, *, vehicle_id=None):
     """Require the latest observations on both sides of a driver assignment."""
-    recent = db.execute(
-        select(Telemetry.vehicle_id, Telemetry.recorded_at).where(Telemetry.driver_id == driver_id)
-        .order_by(Telemetry.recorded_at.desc(), Telemetry.id.desc()).limit(2)
-    ).all()
-    if not recent:
-        return None
-    latest = recent[0]
-    if len(recent) == 2 and recent[1].recorded_at == latest.recorded_at and recent[1].vehicle_id != latest.vehicle_id:
-        return None
-    if vehicle_id is not None and vehicle_id != latest.vehicle_id:
-        return None
-    current_driver = (
-        select(Telemetry.driver_id).where(Telemetry.vehicle_id == latest.vehicle_id)
-        .order_by(Telemetry.recorded_at.desc(), Telemetry.id.desc()).limit(1).scalar_subquery()
-    )
-    return db.scalar(
-        select(Vehicle.id).join(Driver, Driver.fleet_id == Vehicle.fleet_id)
-        .where(Vehicle.id == latest.vehicle_id, Vehicle.is_active.is_(True), Vehicle.deleted_at.is_(None),
-               Driver.id == driver_id, Driver.deleted_at.is_(None), current_driver == driver_id)
-    )
+    recent = (select(Telemetry.vehicle_id, Telemetry.recorded_at, Telemetry.id)
+              .where(Telemetry.driver_id == driver_id)
+              .order_by(Telemetry.recorded_at.desc(), Telemetry.id.desc()).limit(2).cte("recent_assignment"))
+    latest = (select(recent.c.vehicle_id, recent.c.recorded_at)
+              .order_by(recent.c.recorded_at.desc(), recent.c.id.desc()).limit(1).subquery())
+    ambiguous = (select(recent.c.id).where(recent.c.recorded_at == latest.c.recorded_at,
+                                         recent.c.vehicle_id != latest.c.vehicle_id).exists())
+    current_driver = (select(Telemetry.driver_id).where(Telemetry.vehicle_id == Vehicle.id)
+                      .order_by(Telemetry.recorded_at.desc(), Telemetry.id.desc()).limit(1)
+                      .correlate(Vehicle).scalar_subquery())
+    query = (select(Vehicle.id).join(Driver, Driver.fleet_id == Vehicle.fleet_id)
+             .join(latest, latest.c.vehicle_id == Vehicle.id)
+             .where(Vehicle.is_active.is_(True), Vehicle.deleted_at.is_(None),
+                    Driver.id == driver_id, Driver.deleted_at.is_(None),
+                    ~ambiguous, current_driver == driver_id))
+    if vehicle_id is not None:
+        query = query.where(Vehicle.id == vehicle_id)
+    return db.scalar(query)
+
 
 
 def resolve_vehicle(db, user, *, vehicle_id=None, driver_id=None):

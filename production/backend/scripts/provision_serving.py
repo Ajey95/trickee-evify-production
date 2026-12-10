@@ -15,7 +15,7 @@ PROTECTED = {"users": {"id", "email", "google_sub", "firebase_uid", "supabase_us
 ORDINARY_TABLES.add("finance_report_subscriptions")
 SUBJECTS = {"user_id", "driver_id", "vehicle_id", "partner_id", "asset_id", "beneficiary_id", "created_by", "owner_key", "data_tag", "fleet_id", "assigned_driver_id"}
 OWNED_ROUTINES = {
-    ("serving_replay_state", "text"),
+    ("serving_replay_state", "text"), ("road_current_snapshot", "text"),
     ("serving_actor", ""), ("serving_runtime_state", ""), ("serving_guard", ""),
     ("serving_asset", "text, text"), ("serving_row", "text, jsonb, boolean"),
     ("serving_signup_options", ""), ("serving_push_scopes", "text[], text, text, text"),
