@@ -150,7 +150,12 @@ def guard_decision(result, *, now=None, elapsed_ms=0):
 def recheck_vehicle_safety(db, result, *, now=None):
     if result.get("mode") not in {"verified", "estimated"} or not result.get("vehicle_id"):
         return result
-    current = db.execute(_SAFETY_SNAPSHOT, {"supervised_vehicle_id": result["vehicle_id"]}).first()
+    road_valid=None
+    if result.get('road_reference') and db.get_bind().dialect.name=='postgresql':
+        from app.services.road_authority import delivery_snapshot
+        current,road_valid=delivery_snapshot(db,result)
+    else:
+        current = db.execute(_SAFETY_SNAPSHOT, {"supervised_vehicle_id": result["vehicle_id"]}).first()
     reason = None
     if current is None or current.deleted_at is not None or not current.is_active:
         reason = "vehicle_unavailable"
@@ -162,7 +167,7 @@ def recheck_vehicle_safety(db, result, *, now=None):
         reason = "safety_review_changed"
     if not reason and result.get('road_reference'):
         from app.services.road_authority import verify_delivery
-        if not verify_delivery(db,result): reason='road_generation_or_fix_changed'
+        if not (road_valid if road_valid is not None else verify_delivery(db,result)): reason='road_generation_or_fix_changed'
     if reason:
         return {**result, "mode": "fault" if current and current.safety_hold_reason else "unavailable",
                 "can_authorize": False, "range_lower_km": None,

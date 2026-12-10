@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 from uuid import uuid4
+from types import SimpleNamespace
 from fastapi import HTTPException
 from sqlalchemy import func, select, text
 from app.models import User, Vehicle, Driver, Trip
@@ -117,8 +118,7 @@ def scope_snapshot(db, u, v, d, trip_id=None):
     )
 
 
-def current(db, j, *, now=None, require_fix=True):
-    now = now or utcnow()
+def _journey_unavailable(j, now):
     if j.state == "superseded":
         return "generation_superseded"
     if aware(j.expires_at) <= now:
@@ -130,20 +130,29 @@ def current(db, j, *, now=None, require_fix=True):
     ):
         return "release_unavailable"
     reason = runtime.network.dataset.unavailable(now)
-    if reason:
-        return reason
+    return reason
+
+
+def _snapshot_unavailable(j, snapshot, require_fix=True):
+    if not snapshot:return 'scope_changed'
+    if snapshot['fault']:return 'vehicle_fault_hold'
+    if snapshot['scope']!=j.binding['scope']:return 'scope_changed'
+    position=snapshot['position']
+    if not position or snapshot['active_generation']!=j.id or position['driver_id']!=j.driver_id:
+        return 'generation_superseded'
+    if require_fix and not position['usable']:return 'gps_fix_required'
+    if not snapshot['trip_valid']:return 'trip_changed'
+    return None if snapshot['binding_current'] else 'scope_changed'
+
+
+def current(db, j, *, now=None, require_fix=True):
+    now = now or utcnow()
+    reason=_journey_unavailable(j,now)
+    if reason:return reason
     if db.get_bind().dialect.name == "postgresql":
         # Re-read the full authority boundary atomically, without an ORM/cache snapshot.
         snapshot=db.scalar(text("SELECT road_current_snapshot(:id)"),{"id":j.id})
-        if not snapshot:return "scope_changed"
-        if snapshot["fault"]:return "vehicle_fault_hold"
-        if snapshot["scope"] != j.binding["scope"]:return "scope_changed"
-        position=snapshot["position"]
-        if not position or snapshot["active_generation"] != j.id or position["driver_id"] != j.driver_id:
-            return "generation_superseded"
-        if require_fix and not position["usable"]:return "gps_fix_required"
-        if not snapshot["trip_valid"]:return "trip_changed"
-        return None if snapshot["binding_current"] else "scope_changed"
+        return _snapshot_unavailable(j,snapshot,require_fix)
     try:
         u = db.get(User, j.actor_id, populate_existing=True)
         if u is None:
@@ -718,10 +727,30 @@ def decision_context(db, vehicle, destination, *, pickup=None):
     )
 
 
+def delivery_snapshot(db, supervision):
+    """One MVCC statement for current vehicle, journey, fix and actor authority."""
+    reference=supervision['road_reference']
+    j,p,v=RoadJourney,RoadPosition,Vehicle
+    row=db.execute(select(v.deleted_at,v.is_active,v.safety_hold_reason,v.safety_revision,v.safety_reviewed_at,
+        j.id.label('journey_id'),j.driver_id,j.binding,j.state,j.expires_at,j.revision,j.distance,
+        p.identity.label('fix_identity'),p.sequence.label('fix_sequence'),
+        func.road_current_snapshot(j.id).label('current_scope'))
+        .select_from(j).join(v,v.id==j.vehicle_id).join(p,p.vehicle_id==v.id)
+        .where(j.id==reference['generation'],v.id==supervision['vehicle_id'])).first()
+    if row is None:return None,False
+    journey=SimpleNamespace(id=row.journey_id,driver_id=row.driver_id,binding=row.binding,state=row.state,expires_at=row.expires_at)
+    valid=(row.revision==reference['revision'] and not _journey_unavailable(journey,utcnow())
+           and not _snapshot_unavailable(journey,row.current_scope) and bool(row.distance)
+           and row.fix_identity==row.distance['fix_identity'] and row.fix_sequence==row.distance['fix_sequence']
+           and datetime.fromisoformat(row.distance['expires_at'])>utcnow())
+    return row,valid
+
+
 def verify_delivery(db, supervision):
     reference = supervision.get("road_reference")
     if not reference:
         return True
+    if db.get_bind().dialect.name=='postgresql':return delivery_snapshot(db,supervision)[1]
     j = db.get(RoadJourney, reference["generation"], populate_existing=True)
     if not j or j.revision != reference["revision"] or current(db, j) or not j.distance:
         return False

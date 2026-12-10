@@ -21,6 +21,21 @@ def no_external(*args, **kwargs):
     raise AssertionError('realtime path attempted external I/O')
 
 
+def test_explicit_decision_subject_reads_one_current_snapshot(db_session):
+    from sqlalchemy import event
+    from app.models import User
+    _,vehicle,_,_,driver,user=seed_window(db_session)
+    vehicle_id,driver_id,user_id=vehicle.id,driver.id,user.id
+    db_session.expunge_all();user=db_session.get(User,user_id)
+    reads=[]
+    def observe(c,cursor,sql,params,context,many):reads.append(sql)
+    engine=db_session.get_bind();event.listen(engine,'before_cursor_execute',observe)
+    try:
+        assert decisions.resolve_vehicle(db_session,user,vehicle_id=vehicle_id,driver_id=driver_id).id==vehicle_id
+        assert len(reads)==1,'Explicit subject access and assignment require one current statement'
+    finally:event.remove(engine,'before_cursor_execute',observe)
+
+
 def test_route_fault_reason_survives_non_authorizing_expiry(db_session):
     _, vehicle, *_ = seed_window(db_session)
     vehicle.safety_hold_reason = 'reported_battery_fault'; db_session.commit()

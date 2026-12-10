@@ -5,7 +5,6 @@ import logging
 import os
 
 from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
-from starlette.concurrency import run_in_threadpool
 
 from app.config import get_settings
 from app.database import SessionLocal
@@ -94,7 +93,7 @@ async def ws_live_map(ws: WebSocket, ticket: str | None = Query(default=None), d
     messages are silently ignored.
     """
     ticket, protocol = _transport_ticket(ws, ticket)
-    user = await run_in_threadpool(_get_user_from_ticket, ticket) if ticket else None
+    user = await manager.run_scope_read(_get_user_from_ticket, ticket) if ticket else None
     if user is None:
         await ws.close(code=4001)
         return
@@ -106,7 +105,7 @@ async def ws_live_map(ws: WebSocket, ticket: str | None = Query(default=None), d
             if decode_local_token(ticket, get_settings(), purpose="ws_live_map") is None:
                 await ws.close(code=4001)
                 return
-            data = await run_in_threadpool(_live_snapshot, scope)
+            data = await manager.run_scope_read(_live_snapshot, scope)
             if data is None:
                 await ws.close(code=4001)
                 return

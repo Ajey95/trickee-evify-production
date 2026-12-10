@@ -49,6 +49,12 @@ class ConnectionManager:
         self._point_pending = deque()
         self._point_recovery_task: asyncio.Task | None = None
         self._point_stopping = False
+        self._scope_read_limit = asyncio.Semaphore(2)
+
+    async def run_scope_read(self, read, *args):
+        # HTTP admission and delivery audits retain the remaining DB slots.
+        async with self._scope_read_limit:
+            return await anyio.to_thread.run_sync(read,*args)
 
     async def connect(self, ws: WebSocket, scope: ConnectionScope, *, subprotocol=None) -> None:
         if subprotocol:
@@ -126,7 +132,7 @@ class ConnectionManager:
 
         # Scope can change while a connection remains open or a Redis event is queued.
         try:
-            current = await anyio.to_thread.run_sync(self._current_point_scopes, targets, point)
+            current = await self.run_scope_read(self._current_point_scopes, targets, point)
         except Exception:
             logger.warning("Live vehicle push skipped because access verification failed", exc_info=True)
             return
@@ -241,7 +247,7 @@ class ConnectionManager:
         async with self._lock:
             targets=[(ws,scope) for ws,scope in self._connections.items() if self._can_receive(scope,event)]
         if not targets: return
-        try: current=await anyio.to_thread.run_sync(self._current_point_scopes,targets,event)
+        try: current=await self.run_scope_read(self._current_point_scopes,targets,event)
         except Exception:
             logger.warning('Operational invalidation scope unavailable');return
         async def send(ws,scope):
@@ -272,6 +278,7 @@ class ConnectionManager:
 
     async def start_redis_listener(self, redis_url: str | None) -> None:
         self._point_stopping=False
+        if self._redis_listener_task is None:self._scope_read_limit=asyncio.Semaphore(2)
         if not redis_url or self._redis_listener_task:
             return
         from redis.asyncio import Redis

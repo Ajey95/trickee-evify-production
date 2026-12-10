@@ -4,13 +4,13 @@ from time import perf_counter
 from sqlalchemy import select
 
 from app.models import Driver, Telemetry, Vehicle
-from app.services.access import assert_driver_access, assert_vehicle_access
+from app.services.access import assert_driver_access, assert_vehicle_access,assert_driver_scope,assert_vehicle_scope
 from app.services.decision_latency import decision_latency
 from app.services import road_authority
 from app.services.prediction_supervisor import guard_decision, supervise_vehicle, timestamp, utcnow, recheck_vehicle_safety
 
 
-def current_vehicle_for_driver(db, driver_id, *, vehicle_id=None):
+def _vehicle_assignment_query(driver_id, vehicle_id=None):
     """Require the latest observations on both sides of a driver assignment."""
     recent = (select(Telemetry.vehicle_id, Telemetry.recorded_at, Telemetry.id)
               .where(Telemetry.driver_id == driver_id)
@@ -29,12 +29,29 @@ def current_vehicle_for_driver(db, driver_id, *, vehicle_id=None):
                     ~ambiguous, current_driver == driver_id))
     if vehicle_id is not None:
         query = query.where(Vehicle.id == vehicle_id)
-    return db.scalar(query)
+    return query
+
+
+def current_vehicle_for_driver(db, driver_id, *, vehicle_id=None):
+    return db.scalar(_vehicle_assignment_query(driver_id,vehicle_id))
 
 
 
 def resolve_vehicle(db, user, *, vehicle_id=None, driver_id=None):
     driver_id = driver_id or (user.driver_id if user.role == "driver" else None)
+    if vehicle_id and driver_id:
+        # Access checks and both assignment directions share one fresh statement.
+        request=select(1).subquery()
+        latest_driver=(select(Telemetry.driver_id).where(Telemetry.vehicle_id==Vehicle.id)
+                       .order_by(Telemetry.recorded_at.desc()).limit(1).correlate(Vehicle).scalar_subquery())
+        matched=_vehicle_assignment_query(driver_id,vehicle_id).correlate(None).scalar_subquery()
+        vehicle,driver,current_id,observed_driver=db.execute(
+            select(Vehicle,Driver,matched,latest_driver).select_from(request)
+            .outerjoin(Vehicle,Vehicle.id==vehicle_id).outerjoin(Driver,Driver.id==driver_id)
+            .execution_options(populate_existing=True)).one()
+        assert_vehicle_scope(user,vehicle,observed_driver)
+        assert_driver_scope(user,driver)
+        return vehicle if current_id is not None and vehicle.fleet_id==driver.fleet_id else None
     vehicle = assert_vehicle_access(db, user, vehicle_id) if vehicle_id else None
     if driver_id is None:
         return vehicle

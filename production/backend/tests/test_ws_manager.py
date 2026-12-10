@@ -123,3 +123,26 @@ def test_point_publication_is_bounded_recovers_overflow_and_drains():
         assert len(finished)==544
         assert not manager._point_tasks and not manager._point_pending
     asyncio.run(run())
+
+
+def test_background_scope_reads_leave_database_slots_for_http():
+    import threading
+    async def run():
+        manager=ConnectionManager();release=threading.Event();lock=threading.Lock();active=0;maximum=0
+        scope=ConnectionScope('u','driver','f','d')
+        class Socket:
+            async def send_json(self,*args):pass
+        manager._connections[Socket()]=scope
+        def read(*args):
+            nonlocal active,maximum
+            with lock:active+=1;maximum=max(maximum,active)
+            try:release.wait(2);return {'u':('driver','f','d')}
+            finally:
+                with lock:active-=1
+        manager._current_point_scopes=read
+        tasks=[asyncio.create_task(manager.broadcast_vehicle_point({'driver_id':'d','fleet_id':'f'})) for _ in range(8)]
+        try:
+            await asyncio.sleep(.1)
+            assert maximum<=2,'Background scope reads must not consume the HTTP and delivery-audit reserve'
+        finally:release.set();await asyncio.gather(*tasks)
+    asyncio.run(run())

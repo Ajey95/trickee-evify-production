@@ -211,6 +211,25 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                 assert road.current(db,current_journey) is None
                 assert len(reads)==1,"Current road scope requires one atomic snapshot, not repeated network reads"
             finally:event.remove(engines[0],"before_cursor_execute",observe)
+            from app.services.prediction_supervisor import recheck_vehicle_safety
+            state={'vehicle_id':'v','mode':'verified','can_authorize':True,'range_lower_km':20,
+                   'safety_revision':0,'safety_reviewed_at':None,'reason_codes':[],
+                   'expires_at':(datetime.now(timezone.utc)+timedelta(minutes=1)).isoformat(),
+                   'road_reference':{'generation':identifier,'revision':current_journey.revision}}
+            reads.clear();event.listen(engines[0],'before_cursor_execute',observe)
+            try:
+                assert recheck_vehicle_safety(db,state)['can_authorize']
+                assert len(reads)==1,'Delivery safety must be one atomic scoped read'
+                changed={**state,'road_reference':{**state['road_reference'],'revision':current_journey.revision+1}}
+                assert not recheck_vehicle_safety(db,changed)['can_authorize']
+            finally:event.remove(engines[0],'before_cursor_execute',observe)
+            from app.services.guarded_decisions import resolve_vehicle
+            actor=db.get(User,'u')
+            reads.clear();event.listen(engines[0],'before_cursor_execute',observe)
+            try:
+                assert resolve_vehicle(db,actor,vehicle_id='v',driver_id='d').id=='v'
+                assert len(reads)==1,'Explicit current subjects must share one restricted snapshot'
+            finally:event.remove(engines[0],'before_cursor_execute',observe)
         # A rejected newer source capture fences delayed older captures across
         # fresh API LOGIN Sessions, and requires new continuity to recover.
         clock[0] += timedelta(seconds=1)
@@ -483,6 +502,9 @@ def test_road_forward_head_and_distinct_function_only_worker(migration_db, monke
                 == "reported_bms_unverified"
             )
             assert not {"lat", "lng", "soc", "fleet_id"} & events[0].keys()
+            with Session(engines[0]) as delivery:
+                bind_actor(delivery,'u','GET:/api/v1/routes/journeys/'+identifier)
+                assert not recheck_vehicle_safety(delivery,state)['can_authorize'], 'A previously positive delivery must be withdrawn after a committed fault'
             bind_actor(db, "u", "DELETE:/api/v1/routes/journeys/" + identifier)
             road.cancel(db, db.get(User, "u"), identifier)
         with engines[1].begin() as c:

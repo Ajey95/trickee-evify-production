@@ -77,6 +77,7 @@ app.include_router(ws.router)
 
 @app.on_event("startup")
 async def startup_live_broadcast() -> None:
+    import asyncio
     from app.services.serving_access import verify_runtime
     verify_runtime()
     from app.services.road_release import configure_serving
@@ -92,8 +93,10 @@ async def startup_live_broadcast() -> None:
     app.openapi()
     from app.services.decision_runtime import prepare_memory
     prepare_memory()
+    if engine.dialect.name=='postgresql':
+        from app.database import warm_database_pool
+        await asyncio.wait_for(asyncio.to_thread(warm_database_pool),10)
     if settings.serving_worker_count > 1:
-        import asyncio
         from app.services.redis_clients import warm_async_pool, warm_sync_pool
         await asyncio.wait_for(warm_async_pool(settings.redis_url, 32), 10)
         await asyncio.wait_for(asyncio.to_thread(warm_sync_pool, settings.redis_url, 16), 10)
