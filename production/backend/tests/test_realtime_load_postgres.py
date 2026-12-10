@@ -104,6 +104,18 @@ def test_realtime_snapshot_with_recorded_history_uses_current_restricted_scope(s
             with owner.connect() as c:reads=c.exec_driver_sql(f'SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM {schema}.actor_reads').scalar()
             print('ACTOR_READS_PER_STATEMENT',reads)
             assert reads==1,'Current authority should be read once per SQL statement, not per telemetry row'
+            with owner.begin() as c:
+                c.exec_driver_sql("UPDATE users SET role='fleet_operator',driver_id=NULL WHERE id='u'")
+                c.exec_driver_sql(f"SELECT setval('{schema}.actor_reads',1,false)")
+            assert db.scalar(text("SELECT count(*) FROM telemetry WHERE driver_id='d'"))==2001
+            with owner.connect() as c:fleet_reads=c.exec_driver_sql(f'SELECT CASE WHEN is_called THEN last_value ELSE 0 END FROM {schema}.actor_reads').scalar()
+            print('FLEET_ACTOR_READS_PER_STATEMENT',fleet_reads)
+            assert fleet_reads<=4,'Fleet visibility must be derived per query, not per telemetry row'
+            with owner.begin() as c:
+                c.exec_driver_sql("INSERT INTO fleets(id,name,city,created_at) VALUES('moved-fleet','Moved','Fixture',now())")
+                c.exec_driver_sql("UPDATE vehicles SET fleet_id='moved-fleet' WHERE id='v'")
+            assert db.scalar(text("SELECT count(*) FROM telemetry WHERE driver_id='d'"))==0
+            with owner.begin() as c:c.exec_driver_sql("UPDATE vehicles SET fleet_id='f' WHERE id='v'")
             with owner.begin() as c:c.exec_driver_sql("UPDATE users SET is_active=false WHERE id='u'")
             assert db.scalar(text("SELECT count(*) FROM telemetry WHERE driver_id='d'"))==0
     finally:

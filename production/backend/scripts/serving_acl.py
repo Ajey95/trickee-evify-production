@@ -233,7 +233,8 @@ def install(c, login, schema_name, tables, allowed):
             if tab=='telemetry':
                 read=f"""EXISTS(SELECT FROM jsonb_to_record((SELECT {actor})) AS u(role text,driver_id text,fleet_id text)
                   WHERE u.role='trickee_admin' OR (u.role='driver' AND telemetry.driver_id=u.driver_id)
-                   OR (u.role='fleet_operator' AND EXISTS(SELECT FROM {s}.vehicles v WHERE v.id=telemetry.vehicle_id AND v.fleet_id=u.fleet_id)))"""
+                   OR (u.role='fleet_operator' AND telemetry.vehicle_id IN
+                     (SELECT v.id FROM {s}.vehicles v WHERE v.fleet_id=((SELECT {actor})->>'fleet_id'))))"""
             write = f"{s}.serving_row('{tab}',to_jsonb({identifier(tab)}),true)"
             clause = f"WITH CHECK ({write})" if op == "INSERT" else f"USING ({read})" + (f" WITH CHECK ({write})" if op == "UPDATE" else "")
             run(f"CREATE POLICY {pname} ON {relation} FOR {op} TO {role} {clause}")

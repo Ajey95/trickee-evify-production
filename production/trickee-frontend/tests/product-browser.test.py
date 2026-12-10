@@ -119,6 +119,8 @@ class ProductBrowser(unittest.TestCase):
             status = 200 if result else 404
         elif path == "/finance/partners":
             result = [{"id": "p", "name": "Fixture fleet", "is_active": True, "timezone": "Asia/Kolkata"}]
+        elif path == "/finance/dealer":
+            result = {"demo": False, "accounts": []}
         elif path.startswith("/finance/planning/"):
             status = 404 if self.revoked else 200
             result = {"state": "available", "emi_colours": ["amber"], "snapshot": {"cash": "PRIVATE SENTINEL"}}
@@ -171,6 +173,8 @@ class ProductBrowser(unittest.TestCase):
         self.assertEqual(self.goal["goal"]["snapshot"]["paid_at_close"], {"emi1": "0"})
         self.assertIsNone(self.goal["goal"]["obligations"][0]["paid"])
         self.button("Forecast").click()
+        expect(p.get_by_text("downside_shortfall", exact=True)).to_have_count(0)
+        self.button("Show calculation evidence").click()
         expect(p.get_by_text("downside_shortfall", exact=True)).to_be_visible()
         expect(p.get_by_text("Bank settlement · unverified")).to_be_visible()
         self.capture("work-plan-mobile.png")
@@ -193,7 +197,7 @@ class ProductBrowser(unittest.TestCase):
         self.button("Sharing").click()
         expect(self.button("Grant sharing")).to_be_visible()
         self.button("Carbon").click()
-        expect(p.get_by_text("Signed avoided emissions (kgCO₂) · -3.25")).to_be_visible()
+        expect(p.get_by_text("Signed avoided emissions: -3.25 kg CO₂")).to_be_visible()
         self.assertLessEqual(p.evaluate("document.documentElement.scrollWidth"), 390)
         self.capture("programmes-mobile.png")
 
@@ -238,17 +242,19 @@ class ProductBrowser(unittest.TestCase):
         p = self.page
         p.set_viewport_size({"width": 1280, "height": 900})
         p.goto(BASE + "/finance/shared")
+        p.get_by_text("Use a sharing reference", exact=True).click()
         p.get_by_label("Budget consent handle").fill("driver-handle")
         self.button("Open shared summary").click()
-        expect(p.get_by_text("amber", exact=True)).to_be_visible()
+        expect(p.get_by_text("Shared EMI coverage: amber", exact=False)).to_be_visible()
         self.assertNotIn("PRIVATE SENTINEL", p.locator("body").inner_text())
         self.revoked = True
         self.button("Open shared summary").click()
-        expect(p.get_by_text("amber", exact=True)).to_have_count(0)
+        expect(p.get_by_text("Shared EMI coverage: amber", exact=False)).to_have_count(0)
         expect(p.get_by_label("Budget consent handle")).to_have_value("")
         expect(p.get_by_role("option", name="Programme policy")).to_have_count(0)
         self.role = "trickee_admin"
         p.reload()
+        p.get_by_text("Use a sharing reference", exact=True).click()
         p.get_by_label("Reporting month (first date)").fill("2026-06-01")
         self.button("Open reporting month").click()
         p.get_by_label("View", exact=True).select_option("Shared programmes")
