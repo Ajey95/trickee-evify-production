@@ -43,6 +43,6 @@ test('an email preview resolving after a company switch cannot appear in the new
     partnerId='company-b';await act(async()=>view.rerender(React.createElement(ReportSettings)));
     await act(async()=>release({subject:'Company A private preview',text:'Private account',period_start:'2026-12-08',period_end:'2026-12-08',preview_only:true}));
     assert.equal(view.queryByText('Company A private preview'),null);
-    assert.match(view.container.textContent,/Sender readiness is checked by/);
+    assert.match(view.container.textContent,/Automatic sending status is not confirmed/);
   }finally{cleanup();dom.window.close();}
 });

@@ -27,7 +27,7 @@ Cash subtracts charging purchases and other work costs once. Operating earnings 
 - Website-proxy API: 20 accounts; cash states 10 shortfall / 6 covered / 4 needs review (all labelled scenarios); 31-row cash CSV; selected day five trips/two charges; exact signal histograms; preview-only email; zero delivery-row changes; foreign company rejected403.
 - Browser access initially failed, then recovered. Real demo sign-in, urgent cards, email preview with amounts/dates/actions, empty history, repayment and cash CSV downloads, clicked cash calculation, Usage energy charts and Data histogram verified. Bell expanded/collapsed. Keyboard focus reached the energy chart. At 390px, cash charts rendered with document width382px, without page overflow. Viewport reset and signed-in Portfolio left open. This was representative verification, not a complete WCAG audit.
 
-Local evidence: `D:/codex-build/oem-showcase-20261209/leftovers-*.log` and JSON summaries. Browser downloads: `E:/C-Drive-Relocated/Downloads/repayments (1).csv` and `cash-scenario.csv`. Credentials, private demo database/backup and source archive remain outside Git. Current API session54832 and web16575 serve this code through the existing localhost3000 proxy.
+Local evidence: `D:/codex-build/oem-showcase-20261209/leftovers-*.log` and JSON summaries. Browser downloads: `E:/C-Drive-Relocated/Downloads/repayments (1).csv` and `cash-scenario.csv`. Credentials, private demo database/backup and source archive remain outside Git. API127.0.0.1:18896 and web127.0.0.1:18897 serve this code through the existing localhost3000 proxy. A final plain-language email-status copy change also passed its two frontend regressions and a fresh production build.
 
 ## Activation and release gates
 

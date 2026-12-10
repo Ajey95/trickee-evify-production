@@ -41,3 +41,13 @@
 Current browser inventory fails with all native pipe instances busy. No email credentials are configured in the current process. Source reused; prior provider agreements and mobile work remain excluded. No new paid resources created.
 
 Final execution: all implementation/diagnosis tasks completed locally, one fresh review and one regression fix pass. Task5 is diagnosis only; hosted performance qualification remains FAILED/pending. Task4 mail activation remains externally blocked by mailbox OAuth. Task6 publish condition is unmet, so branch/worktree retained locally. Final evidence: docs/analysis/2026-12-10-website-leftovers.md.
+
+## Execution decisions and deferred polish
+
+- Use per-mailbox gmail.send OAuth with GCP rather than domain-wide delegation; no inbox access is needed. Cost if wrong: one-time authorised mailbox consent and credentials remain necessary.
+- Hold ambiguous/interrupted Gmail deliveries for review, since Gmail has no provider idempotency key. Cost if wrong: an unsent digest can wait for manual review.
+- Defer a new paid hosted stack while the known release privacy gate cannot close. Local query regression is not load qualification. Cost if wrong: hosted performance proof remains outstanding.
+- Require opening cash to match the date/currency and preserve unknown EMI; refreshed demo inputs remain declared. Cost if wrong: an old scenario needs a new declaration before display.
+- Hold pre-snapshot and changed-transport retries for review and hide mail payloads from ordinary finance serving access. Cost if wrong: legacy retry recovery requires manual resolution.
+
+Deferred minors: provisioning preview omits batch INSERT from its summary; catalogue may retain a recovered transient error; absent signal histogram wording may imply an older projection. See the evidence mapping for their impact.
