@@ -17,6 +17,13 @@ import { downloadAuthenticated } from "@/lib/api";
 import { useFinance } from "./FinanceWorkspace";
 
 export type Scenario = {
+  cash_scenario?: {
+    basis: string; state: string; opening_cash: string; settlement_delay_days: number;
+    daily_payout: string; daily_charging_purchases: string; daily_other_cost: string;
+    minimum_balance: string | null; method: string; source_note: string;
+    prior_obligations: {date:string;amount:string;label:string}[];
+    rows: {date:string;opening:string|null;receipts:string;charging_purchases:string;other_work_cost:string;prior_obligations:string;emi_due:string|null;closing:string|null}[];
+  } | null;
   charts: {
     projection: { label: string; projected_net: string }[];
     daily: {

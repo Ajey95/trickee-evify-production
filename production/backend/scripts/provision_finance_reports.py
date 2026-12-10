@@ -35,7 +35,7 @@ def provision(c,login,tenant,*,expected_database,expected_schema,apply=False):
             raise ValueError("Worker has destructive/unrelated grants")
         for column in names:
             for action in ("SELECT","INSERT","UPDATE"):
-                allowed=(action=="SELECT" and table in READS and (table!="users" or column in USER_COLUMNS)) or (table=="finance_report_deliveries" and (action=="INSERT" or action=="UPDATE" and column in DELIVERY_UPDATES))
+                allowed=(action=="SELECT" and table in READS and (table!="users" or column in USER_COLUMNS)) or (table=="finance_report_deliveries" and (action=="INSERT" or action=="UPDATE" and column in DELIVERY_UPDATES)) or (table=='finance_ingest_batches' and action=='INSERT')
                 if not allowed and c.scalar(text("SELECT has_column_privilege(:r,:t,:column,:action)"),{"r":login,"t":relation,"column":column,"action":action}):
                     raise ValueError("Worker has unrelated or sensitive column authority")
     suffix=hashlib.sha256(login.encode()).hexdigest()[:12]
@@ -52,8 +52,11 @@ def provision(c,login,tenant,*,expected_database,expected_schema,apply=False):
         c.exec_driver_sql(f"ALTER TABLE {relation} ENABLE ROW LEVEL SECURITY")
         c.exec_driver_sql(f"GRANT SELECT ({','.join(identifier(x) for x in sorted(selected))}) ON {relation} TO {role}")
         predicate=f"partner_id='{tenant}'" if table not in {"users","finance_partners"} else f"id='{tenant}'" if table=="finance_partners" else f"users.is_active AND users.deleted_at IS NULL AND users.role='finance_partner' AND EXISTS(SELECT FROM {s}.finance_report_subscriptions r JOIN {s}.finance_partner_memberships m ON m.partner_id=r.partner_id AND m.user_id=r.user_id JOIN {s}.finance_partners p ON p.id=r.partner_id WHERE r.partner_id='{tenant}' AND r.user_id=users.id AND r.enabled AND m.is_active AND p.is_active)"
-        if table=="finance_ingest_batches":predicate+=" AND source='finance-emi-statement'"
+        if table=="finance_ingest_batches":predicate+=f" AND (source='finance-emi-statement' OR (source='finance-report-payload' AND EXISTS(SELECT FROM {s}.finance_report_subscriptions r JOIN {s}.finance_partner_memberships m ON m.partner_id=r.partner_id AND m.user_id=r.user_id WHERE r.partner_id='{tenant}' AND r.user_id=imported_by AND r.enabled AND m.is_active)))"
         operations=["SELECT"]
+        if table=='finance_ingest_batches':
+            c.exec_driver_sql(f'GRANT INSERT ON {relation} TO {role}')
+            operations.append('INSERT')
         if table=="finance_report_deliveries":
             c.exec_driver_sql(f"GRANT INSERT ON {relation} TO {role}")
             c.exec_driver_sql(f"GRANT UPDATE ({','.join(identifier(x) for x in sorted(DELIVERY_UPDATES))}) ON {relation} TO {role}")
@@ -61,7 +64,8 @@ def provision(c,login,tenant,*,expected_database,expected_schema,apply=False):
         for operation in operations:
             name=identifier(policy_prefix+"_"+operation.lower())
             c.exec_driver_sql(f"DROP POLICY IF EXISTS {name} ON {relation}")
-            clause=f"WITH CHECK ({predicate})" if operation=="INSERT" else f"USING ({predicate})"+(f" WITH CHECK ({predicate})" if operation=="UPDATE" else "")
+            write_predicate=(f"partner_id='{tenant}' AND source='finance-report-payload' AND mapping_version='digest-v1' AND summary->>'recipient_user_id'=imported_by AND EXISTS(SELECT FROM {s}.finance_report_subscriptions r JOIN {s}.finance_partner_memberships m ON m.partner_id=r.partner_id AND m.user_id=r.user_id WHERE r.partner_id='{tenant}' AND r.user_id=imported_by AND r.enabled AND m.is_active)" if table=='finance_ingest_batches' else predicate)
+            clause=f"WITH CHECK ({write_predicate})" if operation=="INSERT" else f"USING ({predicate})"+(f" WITH CHECK ({predicate})" if operation=="UPDATE" else "")
             c.exec_driver_sql(f"CREATE POLICY {name} ON {relation} FOR {operation} TO {role} {clause}")
     return plan
 

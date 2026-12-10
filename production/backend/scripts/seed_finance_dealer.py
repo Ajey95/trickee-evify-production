@@ -14,7 +14,7 @@ from app.services.finance_demo import DEMO_USER_ID,DEALER_DEMO_PARTNER
 from app.services.finance_emi import StatementCsv,import_statement,latest
 from app.services.finance_ingest import digest
 from app.services.finance_dealer_daily import demo_workday
-from app.services.finance_dealer_seed import seed_cost_records
+from app.services.finance_dealer_seed import seed_cost_records,seed_chart_inputs
 
 NAMES=['Asha R.','Ravi K.','Meena S.','Imran A.','Priya M.','Sandeep P.','Neha V.','Karthik R.','Lakshmi D.','Arjun N.','Divya S.','Rahul B.','Anita J.','Farhan K.','Kavya M.','Naveen R.','Pooja S.','Vijay T.','Rekha A.','Sanjay P.']
 def key(value):return str(uuid5(NAMESPACE_URL,'dealer-demo:'+value))
@@ -25,7 +25,8 @@ def shifted(day,months):
 
 def stage(db,today,admin):
     head=latest(db,DEALER_DEMO_PARTNER)
-    if head and head.summary.get('source_ref')==f'Dealer demo v3 statement {today}':return {'status':'already_present'}
+    if head and head.summary.get('source_ref')==f'Dealer demo v3 statement {today}':
+        seed_chart_inputs(db,today);db.commit();return {'status':'already_present'}
     sources=db.query(FinanceAsset).filter_by(partner_id='showcase-isolated',source='provider-oem-history').order_by(FinanceAsset.external_asset_id).all()
     if not sources:raise ValueError('Qualified provider history is required')
     company=db.get(FinancePartner,DEALER_DEMO_PARTNER)
@@ -74,6 +75,7 @@ def stage(db,today,admin):
             if n==59:seed_cost_records(db,asset,breakdown,admin)
             cost=Decimal(breakdown['totals']['consumed_energy_cost'])+Decimal(breakdown['totals']['other_cost'])
             db.add(FinanceRideEarnings(id=record_id,partner_id=DEALER_DEMO_PARTNER,asset_id=identity,source='dealer-demo-v1',ride_id=f'{account}:{day}',revision=3,payload_hash=digest([str(day),str(km),str(payout),'receipts-v3']),completed_at=datetime.combine(day,time(13)),currency='INR',gross=gross,payout=payout,fees=fees,evidence_level='demo_scenario',source_reference='Declared dealer demonstration',raw_payload=dict(work_km=str(km),work_cost=str(cost),energy_kwh=str(sum(Decimal(t['consumed_energy_kwh']) for t in breakdown['trips'])),breakdown=breakdown,provenance='declared_scenario')))
+    seed_chart_inputs(db,today)
     db.commit()
     users=db.query(User).filter((User.id==DEMO_USER_ID)|(User.email=='vabjashwanthreddy@gmail.com')).all()
     for user in users:

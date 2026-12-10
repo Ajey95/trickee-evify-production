@@ -8,6 +8,7 @@ import {
   QualityCharts,
   InputNeeded,
 } from "./DealerAnalytics";
+import { AccountWorkdayCharts } from "./WorkdayCharts";
 import { DailyEarnings } from "./DailyEarnings";
 import { RecordedVehicle } from "./RecordedVehicle";
 import { RecordedInsurance } from "./RecordedInsurance";
@@ -1036,6 +1037,7 @@ function AssetRecord({
                 )}
               />
             </div>
+            {account.demo ? <AccountWorkdayCharts key={account.asset_id} account={account} /> : (
             <div className="f-chart-grid">
               <InputNeeded
                 title="SOC efficiency by discharge window"
@@ -1048,6 +1050,7 @@ function AssetRecord({
                 action="Provide documented mode semantics and continuous start/end observations. SOC rises or stationary samples alone do not establish a completed charging session."
               />
             </div>
+            )}
             <Disclosure title="Distance and coverage">
               <p>
                 Only accepted observed intervals contribute to distance. Missing

@@ -72,3 +72,8 @@ Browser verified actual sign-in, card flow, route recalculation, daily company â
 Artifacts are outside Git at D:/codex-build/oem-showcase-20261209: remake-build.log, remake-web-tests.log, remake-lint.log, dealer-backend-tests-final.log, dealer-receipts-seed.log and daily-api-proof.json. Credentials stay in private files outside Git. Current historical source and seed records are not proof of actual borrower payments, driving eligibility or forecast accuracy.
 
 Mobile builds remain paused. No merge, push, cloud deployment, real mail delivery or production load/security qualification happened here. Prior100-vehicle load failure, organisation-log-sink inventory denial and release/security gates remain held; do not ask again for currently unavailable organisation access.
+
+
+## 10 December follow-up
+
+The G05/G07/G08/G11 declared demo graphs and exact G20 signal-gap distributions are now implemented; the prior prerequisite states remain appropriate for unsupported real provider evidence. Email now has preview/history and a GCP/Gmail send-only worker path, still awaiting mailbox authorisation and qualified activation. Latest tests and browser evidence supersede the above counts: [website leftovers](2026-12-10-website-leftovers.md).

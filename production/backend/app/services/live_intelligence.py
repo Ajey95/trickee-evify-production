@@ -66,7 +66,7 @@ def _battery_risk_level_from_point(point: dict[str, Any]) -> str:
     return "low"
 
 
-def _cluster_map_zones(rows: list[Telemetry], max_zones: int = 20) -> list[dict[str, Any]]:
+def _cluster_map_zones(rows: list[Any], max_zones: int = 20) -> list[dict[str, Any]]:
     buckets: dict[tuple[float, float], dict[str, Any]] = {}
     for row in rows:
         if not _valid_gps(row):
@@ -494,11 +494,12 @@ def live_map_context(db: Session, user: User, driver_id: str | None = None) -> d
                 }
             )
 
-    recent_rows: list[Telemetry] = []
+    recent_rows: list[Any] = []
     if driver_ids:
         since = datetime.utcnow() - timedelta(hours=24)
         recent_rows = (
-            db.query(Telemetry)
+            # Periodic map zones need five values, not 1,000 full ORM telemetry objects per subscriber.
+            db.query(Telemetry.lat,Telemetry.lng,Telemetry.soc,Telemetry.speed,Telemetry.recorded_at)
             .filter(
                 Telemetry.driver_id.in_(driver_ids),
                 Telemetry.recorded_at >= since,

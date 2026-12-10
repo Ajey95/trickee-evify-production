@@ -13,7 +13,8 @@ from app.models.finance import FinanceAsset, FinanceDailyMetric, FinancePartner
 from app.services.finance_ingest import digest
 from app.services.finance_quality import odometer_issues, distance_interval, VERSION as QUALITY_VERSION
 
-VERSION = "oem-analytics-v6"
+VERSION = "oem-analytics-v7"
+GAP_BINS = ((10, "Up to 10 sec"), (60, "10 sec to 1 min"), (300, "1 to 5 min"), (600, "5 to 10 min"), (1800, "10 to 30 min"), (float('inf'), "Over 30 min"))
 FIELDS = {"odometer_km": "km", "soc": "%", "speed": "km/h", "temp_max": "degC",
           "soh": "%", "cycles": "count", "current": "A", "battery_voltage": "V"}
 
@@ -78,9 +79,13 @@ def project_history(observations, tz_name, as_of, dataset,*,available_fields=Non
                 present=sum(v.get("raw_value",v["value"]) is not None and not (isinstance(v.get("raw_value",v["value"]),str) and not v.get("raw_value",v["value"]).strip()) for v in values),eligible=len(valid),
                 min=min(valid) if valid else None, max=max(valid) if valid else None,
                 mean=sum(valid)/len(valid) if valid else None, reasons=reasons)
-            times=[at(v["at"]) for v in values]
+            times=sorted({at(v["at"]) for v in values})
             gaps=[(right-left).total_seconds() for left,right in zip(times,times[1:])]
-            b["cadence"][field]=dict(instants=len(values),first=values[0]["at"],last=values[-1]["at"],max_gap_seconds=max(gaps,default=None),gaps_over_10min=sum(g>600 for g in gaps))
+            bins={label:0 for _,label in GAP_BINS}
+            for gap in gaps:
+                label=next(label for upper,label in GAP_BINS if gap<=upper)
+                bins[label]+=1
+            b["cadence"][field]=dict(instants=len(times),first=times[0].isoformat(),last=times[-1].isoformat(),max_gap_seconds=max(gaps,default=None),gaps_over_10min=sum(g>600 for g in gaps),gap_bins=bins,interval_count=len(gaps))
             b["sample_count"] += len(values)
             through=max(v["at"] for v in values)
             b["data_through"]=max(b.get("data_through",through),through)
@@ -193,7 +198,7 @@ def portfolio_history(db, scope, start_date, end_date, *, oem=None, asset_id=Non
     heads={}
     for row in rows:
         key=(row.asset_id,row.local_date)
-        if row.payload.get("calculation_version")==VERSION and at(row.payload["as_of"])<=cutoff and (key not in heads or at(heads[key].payload["as_of"])<at(row.payload["as_of"])):heads[key]=row
+        if row.payload.get("calculation_version") in {VERSION,'oem-analytics-v6'} and at(row.payload["as_of"])<=cutoff and (key not in heads or at(heads[key].payload["as_of"])<at(row.payload["as_of"])):heads[key]=row
     grouped=defaultdict(list)
     for row in sorted(heads.values(),key=lambda r:r.local_date):grouped[row.asset_id].append(row)
     result, oems = [], {}
@@ -252,6 +257,8 @@ def portfolio_history(db, scope, start_date, end_date, *, oem=None, asset_id=Non
                 values=[r.payload.get("cadence",{}).get(field) for r in records]
                 values=[v for v in values if v]
                 item["cadence"][field]=dict(instants=sum(v["instants"] for v in values),max_gap_seconds=max((v["max_gap_seconds"] for v in values if v["max_gap_seconds"] is not None),default=None),gaps_over_10min=sum(v["gaps_over_10min"] for v in values),first=min((v["first"] for v in values),default=None),last=max((v["last"] for v in values),default=None),basis="Within reporting-day signal cadence; overnight gaps excluded")
+                distributions=[v for v in values if 'gap_bins' in v]
+                item['cadence'][field].update(gap_bins={label:sum(v['gap_bins'].get(label,0) for v in distributions) for _,label in GAP_BINS} if distributions else None,interval_count=sum(v.get('interval_count',0) for v in distributions),distribution_days=len(distributions),reporting_days=len(values),distribution_basis='Consecutive distinct original signal timestamps within local reporting days; all source states included, overnight intervals excluded')
             item["speed_bins"] = dict()
             item["moving_hours"] = dict()
             for row in records:

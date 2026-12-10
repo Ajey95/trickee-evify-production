@@ -52,3 +52,12 @@ def test_neighbouring_state_cannot_use_kerala_reference_but_manual_report_can():
     with pytest.raises(ValueError):cost_snapshot(CostInputs(**args))
     report=cost_snapshot(CostInputs(**args,source_kind='driver_reported',reported_amount='50'))
     assert report['amount']=='50.00' and report['reference_estimate'] is None
+
+
+def test_reviewed_price_catalogue_covers_both_supported_cities_without_cross_state_match():
+    from app.services.charging_costing import price_catalogue
+    catalogue=price_catalogue()
+    assert {a['key'] for a in catalogue['areas']}=={'kochi','thiruvananthapuram'}
+    result=estimate_price(latitude=8.5241,longitude=76.9366,operator='ANERT',charger_type='DC',started_at=datetime.fromisoformat('2026-12-09T17:15:00+05:30'),duration_minutes=30,kwh=Decimal(5))
+    assert result['energy_charge']=='90.00' and 'Thiruvananthapuram' in result['reference_area']
+    assert catalogue['rates']['AC']['solar']=='8' and 'lsgkerala.gov.in' in catalogue['areas'][1]['location_source_url']

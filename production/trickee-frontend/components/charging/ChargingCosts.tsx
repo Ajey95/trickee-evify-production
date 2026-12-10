@@ -8,6 +8,7 @@ import { amount, DataChart, ExportButton, Metric, Pagination, useDealer } from "
 import type { ChargingCost } from "@/types/finance-charging";
 import { CostCard } from "./CostExplanation";
 import { DriverCostEntry } from "./DriverCostEntry";
+import { PriceCatalogue } from "./PriceCatalogue";
 import "@/components/finance/finance-product.css";
 
 type Reports = { items: ChargingCost[]; total: number };
@@ -42,7 +43,7 @@ function FinanceCosts({ partnerId }: { partnerId: string }) {
     return () => c.abort();
   }, [query]);
   const items = reports?.items || [];
-  return <div className="f-page"><div className="f-section-head"><div><h1>Charging costs</h1><p className="f-caption">Driver reports, bill evidence and location-based estimates · Current month</p></div><ExportButton path={`/finance/economics/cost-reports.csv?${query}`} label="Download costs CSV" filename="charging-costs.csv" /></div><label>Vehicle<select className="f-input" value={asset} onChange={e => setAsset(e.target.value)}><option value="">All vehicles</option>{data?.accounts.map(a => <option key={a.asset_id} value={a.asset_id}>{a.oem} · {a.customer} · {a.vehicle_ref}</option>)}</select></label>{(error || dealerError) && <p role="alert" className="f-error">{error || dealerError}</p>}{!reports && !error ? <p role="status">Loading charging costs…</p> : <><Totals items={items} />{items.length ? <ReportList key={query} items={items} partnerId={partnerId} /> : <section className="f-card"><h3>No charging reports in this month</h3><p>Driver entries and applicable published-price estimates appear here after they are recorded.</p></section>}</>}</div>;
+  return <div className="f-page"><div className="f-section-head"><div><h1>Charging costs</h1><p className="f-caption">Driver reports, bill evidence and location-based estimates · Current month</p></div><ExportButton path={`/finance/economics/cost-reports.csv?${query}`} label="Download costs CSV" filename="charging-costs.csv" /></div><PriceCatalogue /><label>Vehicle<select className="f-input" value={asset} onChange={e => setAsset(e.target.value)}><option value="">All vehicles</option>{data?.accounts.map(a => <option key={a.asset_id} value={a.asset_id}>{a.oem} · {a.customer} · {a.vehicle_ref}</option>)}</select></label>{(error || dealerError) && <p role="alert" className="f-error">{error || dealerError}</p>}{!reports && !error ? <p role="status">Loading charging costs…</p> : <><Totals items={items} />{items.length ? <ReportList key={query} items={items} partnerId={partnerId} /> : <section className="f-card"><h3>No charging reports in this month</h3><p>Driver entries and applicable published-price estimates appear here after they are recorded.</p></section>}</>}</div>;
 }
 export function DriverChargingCosts() {
   const { user, reauthorizing } = useAuth();

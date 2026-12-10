@@ -84,3 +84,23 @@ def test_snapshot_rechecks_role_and_selected_driver_scope(db_session, live_conne
     user.role = "finance_partner"
     db_session.commit()
     assert ws._live_snapshot(scope) is None
+
+
+def test_live_snapshot_does_not_materialize_every_historical_telemetry_object(db_session,live_connections,monkeypatch):
+    from sqlalchemy import event
+    from datetime import timedelta
+    from app.models import Telemetry
+    from app.services.live_intelligence import live_map_context
+    _,_,_,point,user,driver=live_connections
+    now=datetime.utcnow()
+    db_session.bulk_insert_mappings(Telemetry,[dict(vehicle_id=point['vehicle_id'],driver_id=driver.id,recorded_at=now-timedelta(seconds=i),soc=10,current=1,battery_voltage=50,speed=0,temp_max=30,soh=90,lat=21.1,lng=72.8) for i in range(101)])
+    db_session.commit();loaded=[]
+    monkeypatch.setattr('app.services.live_intelligence.load_live_points_for_drivers',lambda ids:{})
+    def observe(session,instance):
+        if isinstance(instance,Telemetry):loaded.append(instance.id)
+    event.listen(db_session,'loaded_as_persistent',observe)
+    try:result=live_map_context(db_session,user,driver.id)
+    finally:event.remove(db_session,'loaded_as_persistent',observe)
+    assert len(result['vehicle_points'])==1 and result['low_soc_zones'][0]['sample_count']==101
+    assert result['frequent_stop_zones'][0]['sample_count']==101
+    assert len(loaded)<=1

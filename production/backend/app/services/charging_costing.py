@@ -12,6 +12,14 @@ Money = Annotated[Decimal, Field(ge=0, le=10000000, decimal_places=2, allow_inf_
 SOURCE_URL = 'https://www.anert.gov.in/assets/web_user/images/notices/291094.pdf'
 SOURCE_CHECKED = date(2026, 12, 10)
 ENERGY_SOURCE = 'https://fueleconomy.gov/FEG/atv-ev.shtml'
+REFERENCE_AREAS = (
+    dict(key='kochi',name='Central Kochi, Kerala',south=9.94,north=10.05,west=76.23,east=76.37,location_source_url=SOURCE_URL),
+    dict(key='thiruvananthapuram',name='Central Thiruvananthapuram, Kerala',south=8.48,north=8.56,west=76.91,east=76.97,location_source_url='https://tmc.lsgkerala.gov.in/index.php/en/page/anert-charging-station'),
+)
+
+
+def price_catalogue():
+    return dict(operator='ANERT',currency='INR',areas=list(REFERENCE_AREAS),source_url=SOURCE_URL,source_published_on='2025-05-28',source_checked_on=SOURCE_CHECKED.isoformat(),rates={'AC':{'solar':'8','non_solar':'13'},'DC':{'solar':'13','non_solar':'18'}},solar_hours='09:00–16:00 Asia/Kolkata',note='Published retail references only; duty/service already included. Location and operator matching does not verify station availability, access, connectors or a live quote. Other places/operators use a driver-reported total until an applicable reviewed source is added.')
 
 
 def quantity(value):
@@ -84,10 +92,10 @@ def energy_breakdown(inputs: EnergyInputs):
 
 
 def estimate_price(*, latitude, longitude, operator, charger_type, started_at, duration_minutes, kwh):
-    # Deliberately restrict the catalogue to the central Kochi reference area.
-    # A Kerala bounding rectangle also includes cities in neighbouring states.
-    if operator.strip().upper()!='ANERT' or not (9.94<=float(latitude)<=10.05 and 76.23<=float(longitude)<=76.37):
-        raise ValueError('The current published-price catalogue supports ANERT in the central Kochi reference area only; enter a driver-reported amount for another location or operator')
+    # Small named interior areas avoid matching neighbouring states via a Kerala rectangle.
+    area=next((a for a in REFERENCE_AREAS if a['south']<=float(latitude)<=a['north'] and a['west']<=float(longitude)<=a['east']),None)
+    if operator.strip().upper()!='ANERT' or not area:
+        raise ValueError('The published-price catalogue supports ANERT in the listed Kochi and Thiruvananthapuram reference areas; enter a driver-reported amount for another location or operator')
     if charger_type not in {'AC','DC'} or started_at.tzinfo is None or not 0<float(duration_minutes)<=1440 or not D(0)<=D(kwh)<=10000:
         raise ValueError('Check charging type, timestamp, duration and energy')
     tz=ZoneInfo('Asia/Kolkata');start=started_at.astimezone(tz)
@@ -105,7 +113,7 @@ def estimate_price(*, latitude, longitude, operator, charger_type, started_at, d
         parts.append(dict(start=cursor.isoformat(),end=finish.isoformat(),period='Solar hours' if solar else 'Non-solar hours',kwh=quantity(energy),unit_price=str(rate),amount=cash(energy*rate)))
         cursor=finish
     total=sum((D(p['amount']) for p in parts),D(0))
-    return dict(energy_charge=cash(total),unit_price=quantity(total/D(kwh)) if D(kwh)>0 else str(parts[0]['unit_price']),currency='INR',operator='ANERT',charger_type=charger_type,segments=parts,source_url=SOURCE_URL,source_title='ANERT published customer charging fee schedule',source_published_on='2025-05-28',source_checked_on=SOURCE_CHECKED.isoformat(),duty_service_included=True,match_level='operator_region_reference',reference_area='Central Kochi, Kerala',source_note='Published Kerala schedule used for an estimate in the supported central Kochi reference area; the physical station and live operator price are not verified. Energy is split uniformly over time when a session crosses a tariff boundary.')
+    return dict(energy_charge=cash(total),unit_price=quantity(total/D(kwh)) if D(kwh)>0 else str(parts[0]['unit_price']),currency='INR',operator='ANERT',charger_type=charger_type,segments=parts,source_url=SOURCE_URL,source_title='ANERT published customer charging fee schedule',source_published_on='2025-05-28',source_checked_on=SOURCE_CHECKED.isoformat(),duty_service_included=True,match_level='operator_region_reference',reference_area=area['name'],location_source_url=area['location_source_url'],source_note=f"Published Kerala schedule used for an estimate in {area['name']}; the physical station and live operator price are not verified. Energy is split uniformly over time when a session crosses a tariff boundary.")
 
 
 class CostInputs(BaseModel):

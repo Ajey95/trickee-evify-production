@@ -10,6 +10,29 @@ from app.services.finance_demo import DEALER_DEMO_PARTNER
 from app.services.finance_ingest import digest
 
 
+def seed_chart_inputs(db,today):
+    """Fill company-visible scenario assumptions only in the isolated demo."""
+    import copy
+    from datetime import timedelta
+    from app.models.finance import FinanceAsset,FinanceDailyMetric
+    for index,asset in enumerate(db.query(FinanceAsset).filter_by(partner_id=DEALER_DEMO_PARTNER).order_by(FinanceAsset.external_asset_id).all()):
+        mapping=copy.deepcopy(asset.mapping);profile=mapping.get('dealer_profile',{})
+        if profile.get('provenance')!='declared_scenario':continue
+        scenario=profile['scenario']
+        if not scenario.get('cash_scenario') or scenario['cash_scenario'].get('declared_on')!=str(today) or scenario['cash_scenario'].get('currency')!='INR':
+            scenario['cash_scenario']=dict(declared_on=str(today),currency='INR',opening_cash=str(900+index*75),settlement_delay_days=index%3,prior_obligations=[dict(date=str(today+timedelta(days=2)),amount='250.00',currency='INR',label='Declared supplies payment')])
+        source=db.query(FinanceAsset).filter_by(partner_id='showcase-isolated',source='provider-oem-history',external_asset_id=asset.external_asset_id).first()
+        history=(source.mapping.get('oem_history') or {}) if source else {}
+        if history.get('projection_version'):
+            known={r[0] for r in db.query(FinanceDailyMetric.id).filter_by(asset_id=asset.id)}
+            rows=db.query(FinanceDailyMetric).filter(FinanceDailyMetric.asset_id==source.id,FinanceDailyMetric.partner_id==source.partner_id,FinanceDailyMetric.version.like(history['projection_version']+':%')).all()
+            for row in rows:
+                identity=str(uuid5(NAMESPACE_URL,'dealer-demo:'+row.id))
+                if identity not in known:db.add(FinanceDailyMetric(id=identity,partner_id=DEALER_DEMO_PARTNER,asset_id=asset.id,local_date=row.local_date,version=row.version,input_hash=row.input_hash,payload=copy.deepcopy(row.payload),created_at=row.created_at))
+            mapping['oem_history']=copy.deepcopy(history);mapping['oem_history'].pop('simulated_driver_id',None)
+        asset.mapping=mapping
+
+
 def seed_cost_records(db,asset,breakdown,admin):
     if asset.partner_id!=DEALER_DEMO_PARTNER:raise ValueError('Demo receipt evidence belongs only to the isolated dealer company')
     index=int(breakdown['trips'][0]['reference'].split('-')[2])-1001

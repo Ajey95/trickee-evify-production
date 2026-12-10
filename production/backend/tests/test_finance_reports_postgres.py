@@ -59,6 +59,15 @@ def test_current_member_optin_and_tenant_only_mail_worker(serving,monkeypatch):
             assert deliver_due(db,now=now,sender=sender,partner_id="mail-own")==[{"status":"sent"}]
             assert sent[0][0]["to"]==["member@mail.invalid"]
             assert deliver_due(db,now=now,sender=sender,partner_id="mail-own")==[]
+            with pytest.raises(DBAPIError):
+                db.execute(text("INSERT INTO finance_ingest_batches(id,partner_id,source,mapping_version,payload_hash,imported_by,summary,created_at) VALUES ('bad-mail-source','mail-own','finance-emi-statement','x','x','mail-member','{}',CURRENT_TIMESTAMP)"))
+            db.rollback()
+        with Session(runtime) as db:
+            from app.services.finance_reports import delivery_history
+            bind_actor(db,'mail-member','GET:/api/v1/finance/reports/deliveries')
+            assert db.scalar(text("SELECT count(*) FROM finance_ingest_batches WHERE source='finance-report-payload'"))==0
+            assert len(delivery_history(db,db.get(User,'mail-member'),'mail-own'))==1
+            assert db.scalar(text("SELECT serving_report_deliveries('mail-other')"))==[]
         with owner.begin() as c:c.execute(text("UPDATE finance_partner_memberships SET is_active=false WHERE partner_id='mail-own'"))
         with Session(mail) as db:
             assert db.scalar(text("SELECT count(*) FROM users"))==0

@@ -5,6 +5,7 @@ import type { HistoryPortfolio, HistoryAsset } from "@/types/finance";
 import { useFinance } from "./FinanceWorkspace";
 import {
   DataChart,
+  ExportButton,
   Disclosure,
   Pagination,
   count,
@@ -321,6 +322,7 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
           />
         </div>
       )}
+      {history.assets.length === 1 && <SignalGapDistribution key={history.assets[0].id} asset={history.assets[0]} />}
       <Disclosure title="Signal clocks and age">
         {history.assets.map((a) => (
           <div key={a.id}>
@@ -346,7 +348,14 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
     </>
   );
 }
+function SignalGapDistribution({asset}:{asset:HistoryAsset}) {
+  const entries=Object.entries(asset.cadence || {});
+  const [field,setField]=useState(entries.some(([name]) => name === "speed") ? "speed" : entries[0]?.[0] || "");
+  const cadence=asset.cadence?.[field];
+  return <section className="f-card f-page"><div className="f-section-head"><h3>Signal-gap distribution</h3><label>Signal<select className="f-input" value={field} onChange={e => setField(e.target.value)}>{entries.map(([name]) => <option key={name} value={name}>{name.replaceAll("_"," ")}</option>)}</select></label></div>{cadence?.gap_bins ? <><DataChart title="Consecutive original signal intervals" unit="interval count" bar data={Object.entries(cadence.gap_bins).map(([label,value]) => ({label,value}))} /><p className="f-caption">{cadence.interval_count} intervals across {cadence.distribution_days}/{cadence.reporting_days} reporting days with a distribution. {cadence.distribution_basis}.</p></> : <p className="f-caption">This projection predates interval distributions. Reprocess the original signal timestamps to add this graph; a chart sample cannot reconstruct the missing intervals.</p>}</section>;
+}
 export function FinancialGraphs({ account }: { account: Account }) {
+  const {partnerId}=useFinance();
   const w = account.work;
   if (!w)
     return (
@@ -454,11 +463,22 @@ export function FinancialGraphs({ account }: { account: Account }) {
           earnings, not settled cash available.
         </p>
       </Disclosure>
-      <InputNeeded
+      {w.cash_scenario ? <section className="f-card f-page">
+        <div className="f-section-head"><h3>Cash to EMI due dates</h3><span className="f-seed-label">Declared cash scenario</span></div>
+        <DataChart title="Projected closing cash" unit={account.currency} data={w.cash_scenario.rows.map(r => ({label:day(r.date),value:r.closing == null ? null : Number(r.closing)}))} />
+        <p>{w.cash_scenario.state === "needs_review" ? "A repayment amount needs review. Closing cash after that date is unresolved." : w.cash_scenario.state === "shortfall" ? `This scenario falls short by ${amount(Math.abs(Number(w.cash_scenario.minimum_balance)),account.currency)} at its lowest point.` : "This scenario remains above zero; confirm actual available funds before repayment."}</p>
+        <Disclosure title="Cash assumptions & daily calculation">
+          <p>Opening cash {amount(w.cash_scenario.opening_cash,account.currency)}. Settlement delay {w.cash_scenario.settlement_delay_days} days. Daily payout {amount(w.cash_scenario.daily_payout,account.currency)}, charging purchases {amount(w.cash_scenario.daily_charging_purchases,account.currency)} and other work costs {amount(w.cash_scenario.daily_other_cost,account.currency)}.</p>
+          <p>{w.cash_scenario.method}</p><p>{w.cash_scenario.source_note}</p>
+          {w.cash_scenario.prior_obligations.map((o,i) => <p key={i}>{day(o.date)} · {o.label} · {amount(o.amount,account.currency)}</p>)}
+          <div className="f-table-scroll" tabIndex={0}><table className="f-table"><caption>Declared daily cash reconciliation · {account.currency}</caption><thead><tr><th>Date</th><th>Opening</th><th>Receipts</th><th>Charging purchases</th><th>Other work costs</th><th>Prior obligations</th><th>EMI due</th><th>Closing</th></tr></thead><tbody>{w.cash_scenario.rows.map(r => <tr key={r.date}><th scope="row">{day(r.date)}</th>{[r.opening,r.receipts,r.charging_purchases,r.other_work_cost,r.prior_obligations,r.emi_due,r.closing].map((v,i) => <td key={i}>{v == null ? "Needs review" : amount(v,account.currency)}</td>)}</tr>)}</tbody></table></div>
+        </Disclosure>
+        <ExportButton path={`/finance/dealer/cash.csv?${new URLSearchParams({partner_id:partnerId,asset_id:account.asset_id})}`} label="Cash scenario CSV" filename="cash-scenario.csv" />
+      </section> : <InputNeeded
         title="Cash available by EMI due date"
         reason="A funding target is available; a settled-cash forecast is not shared for this account."
         action="Use the driver's consented coverage summary. A cash path requires authorised opening cash, settlement dates and preceding obligations; private household budgets stay with the driver."
-      />
+      />}
     </>
   );
 }

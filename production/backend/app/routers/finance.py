@@ -632,6 +632,18 @@ def change_report_subscription(payload: ReportPreference, db: Session = Depends(
     return ok(subscription_view(db, user, payload.partner_id))
 
 
+@router.get('/reports/preview')
+def preview_report_email(partner_id:str,cadence:Literal['daily','weekly']='daily',db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_reports import preview_digest
+    return ok(preview_digest(db,user,partner_id,cadence))
+
+
+@router.get('/reports/deliveries')
+def report_email_deliveries(partner_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_reports import delivery_history
+    return ok(delivery_history(db,user,partner_id))
+
+
 class MembershipChange(Strict):
     partner_id: str
     user_id: str
@@ -1379,6 +1391,17 @@ def dealer_day_export(partner_id:str,asset_id:str,local_date:date,db:Session=Dep
     db.expire_all();require_finance_scope(db,user,partner_id)
     record_security_event(db,event_type='finance_day_export',user=user,metadata={'partner_id':partner_id,'asset_id':asset_id,'date':str(local_date)});db.commit()
     return Response(content,media_type='text/csv',headers={'Content-Disposition':'attachment; filename="trickee-day-breakdown.csv"','Cache-Control':'no-store'})
+
+
+@router.get('/dealer/cash.csv')
+def dealer_cash_export(partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_dealer_charts import cash_csv
+    data=dealer_workspace(partner_id,asset_id=asset_id,db=db,user=user)['data']
+    scenario=(data['accounts'][0].get('work') or {}).get('cash_scenario')
+    if not scenario:raise HTTPException(404,'A shared declared cash scenario has not been supplied')
+    content=cash_csv(scenario)
+    db.expire_all();scope=require_finance_scope(db,user,partner_id);assert_finance_asset(db,scope,asset_id)
+    return Response(content,media_type='text/csv',headers={'Content-Disposition':'attachment; filename="trickee-cash-scenario.csv"','Cache-Control':'no-store'})
 
 
 @router.get("/emi/export.csv")

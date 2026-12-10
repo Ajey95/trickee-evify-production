@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { WorkdayCharts } from "./WorkdayCharts";
 import { financeRead } from "@/lib/finance-api";
 import { useFinance } from "./FinanceWorkspace";
 import {
@@ -15,7 +16,7 @@ import {
 import { CostExplanation, EnergyExplanation } from "@/components/charging/CostExplanation";
 import type { CostSnapshot, EnergyBreakdown, BillPhoto } from "@/types/charging-costing";
 
-type DayDetail = {
+export type DayDetail = {
   date: string;
   customer: string;
   account_ref: string;
@@ -72,7 +73,7 @@ type DayDetail = {
     operating_net: string;
     work_cash_surplus: string;
   };
-  battery_ledger: { opening_kwh: string; closing_kwh: string; opening_energy_value: string; closing_energy_value: string; net_consumed_kwh: string; wall_purchased_kwh: string; method: string; opening_price_source: string; source_url: string };
+  battery_ledger: { usable_kwh: string; opening_kwh: string; closing_kwh: string; opening_energy_value: string; closing_energy_value: string; net_consumed_kwh: string; wall_purchased_kwh: string; method: string; opening_price_source: string; source_url: string };
   goal: {
     declared_goal: string;
     emi_daily_target: string | null;
@@ -301,6 +302,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                 </Disclosure>
               </section>
             </div>
+            <Disclosure title="Energy efficiency & charging graphs"><WorkdayCharts data={data} /></Disclosure>
             <div>
               <h3>Trip-by-trip charges</h3>
               <div className="f-table-scroll" tabIndex={0}>

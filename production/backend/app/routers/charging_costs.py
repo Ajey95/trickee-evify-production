@@ -149,6 +149,13 @@ from app.services.charging_reports import ReportCommand,record_report,list_repor
 from app.services.charging_bills import store_bill,read_bill
 from app.services.finance_access import assert_finance_asset
 
+
+@driver.get('/price-catalogue')
+@finance.get('/price-catalogue')
+def published_price_catalogue():
+    from app.services.charging_costing import price_catalogue
+    return ok(price_catalogue())
+
 class PreviewCommand(BaseModel):
     model_config=ConfigDict(extra='forbid')
     asset_id:str

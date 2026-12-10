@@ -1149,6 +1149,26 @@
       "GET",
       "OPTIONS"
     ],
+    "path": "/api/v1/finance/reports/preview",
+    "regex": "^/api/v1/finance/reports/preview$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/reports/deliveries",
+    "regex": "^/api/v1/finance/reports/deliveries$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
     "path": "/api/v1/finance/emi/attention",
     "regex": "^/api/v1/finance/emi/attention$",
     "type": "http"
@@ -1181,6 +1201,16 @@
     ],
     "path": "/api/v1/finance/dealer/day.csv",
     "regex": "^/api/v1/finance/dealer/day\\.csv$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/dealer/cash.csv",
+    "regex": "^/api/v1/finance/dealer/cash\\.csv$",
     "type": "http"
   },
   {
@@ -1416,6 +1446,16 @@
   {
     "decision": false,
     "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/price-catalogue",
+    "regex": "^/api/v1/mobile/finance/economics/price\\-catalogue$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
       "OPTIONS",
       "POST"
     ],
@@ -1531,6 +1571,16 @@
     ],
     "path": "/api/v1/finance/economics/charging-tariffs",
     "regex": "^/api/v1/finance/economics/charging\\-tariffs$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/economics/price-catalogue",
+    "regex": "^/api/v1/finance/economics/price\\-catalogue$",
     "type": "http"
   },
   {

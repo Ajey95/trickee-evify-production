@@ -117,6 +117,13 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None):
         profile=a.mapping.get('dealer_profile',{}) if demo else {}
         scenario_data=scenario(profile.get('scenario'),sorted(days_by_asset[a.id],key=lambda r:r['date']),balance,(date.fromisoformat(chosen['due_date'])-today).days if chosen else 0,planning_date=today) if demo else None
         accounts.append(dict(asset_id=a.id,has_history=bool(a.mapping.get('oem_history',{}).get('projection_version')),vehicle=a.label or a.external_asset_id,vehicle_ref=a.external_asset_id,oem=a.mapping.get('oem_profile',{}).get('oem','unmapped'),model=a.mapping.get('oem_profile',{}).get('variant'),customer=profile.get('customer'),account_ref=profile.get('account_ref') or (chosen['account_ref'] if chosen else None),owner=chosen['owner'] if chosen else None,status=chosen['kind'] if chosen else 'unknown',due_date=chosen['due_date'] if chosen else None,follow_up_date=chosen['follow_up_date'] if chosen else None,balance=money(balance),instalment_balance=chosen['outstanding'] if chosen else None,overdue_balance=money(sum((decimal(r['outstanding']) for r in bills if r['kind']=='overdue' and r['outstanding'] is not None),ZERO)) if bills else None,scheduled=chosen['scheduled_amount'] if chosen else None,paid=chosen['confirmed_paid'] if chosen else None,source_as_of=chosen['source_as_of'] if chosen else None,source_ref=chosen.get('source_ref') if chosen else None,steps=chosen['steps'] if chosen else [],suggestion=chosen['suggestion'] if chosen else None,days_past_due=chosen['days_past_due'] if chosen else None,currency=currency,payments=[{k:r.get(k) for k in ('instalment_ref','due_date','scheduled_amount','confirmed_paid','outstanding','verification','receipt_ref','kind')} for r in bills],work=scenario_data,days=days_by_asset[a.id],demo=demo))
+    from app.services.finance_dealer_charts import cash_scenario
+    by_id={a.id:a for a in assets}
+    for account in accounts:
+        if account['demo'] and account['work']:
+            assumptions=by_id[account['asset_id']].mapping['dealer_profile']['scenario'].get('cash_scenario')
+            obligations=[r for r in records['records'] if r['asset_id']==account['asset_id']]
+            account['work']['cash_scenario']=cash_scenario(account['days'],obligations,today,assumptions,horizon=31,currency=currency)
     accounts.sort(key=lambda a:({'overdue':0,'due_today':1,'verification':2,'due_soon':3}.get(a['status'],4),a['due_date'] or '9999',a['vehicle_ref']))
     running_expected=ZERO;running_received=ZERO;daily=[]
     for offset in range((last-month).days+1):

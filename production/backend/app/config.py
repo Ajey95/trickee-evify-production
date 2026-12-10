@@ -69,6 +69,10 @@ class Settings(BaseSettings):
     fleet_summary_rate_limit_per_hour: int = 20
     coaching_rate_limit_per_day: int = 10
     resend_api_key: str | None = None
+    report_email_provider: str = 'resend'
+    report_gmail_client_id: str | None = None
+    report_gmail_client_secret: str | None = None
+    report_gmail_refresh_token: str | None = None
     report_from_email: str | None = None
     report_to_emails: str | None = None
     redis_url: str | None = None

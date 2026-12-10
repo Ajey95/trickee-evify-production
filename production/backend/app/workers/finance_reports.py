@@ -5,9 +5,9 @@ explicit environment operation, not a web request or application startup task.
 """
 import json
 import os
+import secrets
 from sqlalchemy import create_engine,text
 from sqlalchemy.orm import Session
-from app.services.finance_reports import deliver_due
 
 
 def main():
@@ -15,6 +15,10 @@ def main():
     tenant=os.environ.get("REPORT_WORKER_TENANT")
     if not url or not tenant:
         raise ValueError("A dedicated report worker database and tenant are required")
+    # Import models only after selecting the restricted worker DSN; never reuse an API signer.
+    os.environ['DATABASE_URL']=url
+    os.environ['SECRET_KEY']=secrets.token_urlsafe(48)
+    from app.services.finance_reports import deliver_due
     engine=create_engine(url,hide_parameters=True,pool_pre_ping=True,pool_size=1,max_overflow=0)
     try:
         with Session(engine) as db:

@@ -49,7 +49,7 @@ def install(c, login, schema_name, tables, allowed):
       IF tab='finance_partner_memberships' THEN RETURN NOT writing AND role_name='finance_partner' AND r->>'user_id'=u->>'id'; END IF;
       IF tab='finance_partners' THEN RETURN NOT writing AND ((role_name='finance_partner' AND EXISTS(SELECT FROM {s}.finance_partner_memberships m WHERE m.partner_id=r->>'id' AND m.user_id=u->>'id' AND m.is_active)) OR EXISTS(SELECT FROM {s}.finance_assets a WHERE a.partner_id=r->>'id' AND {s}.serving_asset(a.partner_id,a.id))); END IF;
       IF tab IN ('finance_rate_cards','finance_charging_tariffs') AND r->>'asset_id' IS NULL THEN RETURN NOT writing AND ((role_name='finance_partner' AND EXISTS(SELECT FROM {s}.finance_partner_memberships m WHERE m.partner_id=r->>'partner_id' AND m.user_id=u->>'id' AND m.is_active)) OR EXISTS(SELECT FROM {s}.finance_assets a WHERE a.partner_id=r->>'partner_id' AND {s}.serving_asset(a.partner_id,a.id))); END IF;
-      IF tab='finance_ingest_batches' THEN RETURN NOT writing AND role_name='finance_partner' AND EXISTS(SELECT FROM {s}.finance_partner_memberships m WHERE m.partner_id=r->>'partner_id' AND m.user_id=u->>'id' AND m.is_active); END IF;
+      IF tab='finance_ingest_batches' THEN RETURN NOT writing AND role_name='finance_partner' AND coalesce(r->>'source','')<>'finance-report-payload' AND EXISTS(SELECT FROM {s}.finance_partner_memberships m WHERE m.partner_id=r->>'partner_id' AND m.user_id=u->>'id' AND m.is_active); END IF;
       IF NOT {finance_asset} THEN RETURN false; END IF;
       IF role_name='driver' THEN
         IF writing AND NOT EXISTS(SELECT FROM {s}.finance_assets own WHERE own.id=r->>'asset_id' AND own.partner_id=r->>'partner_id' AND own.enrollment_active AND own.operational_driver_id=u->>'driver_id') THEN RETURN false; END IF;
@@ -147,6 +147,18 @@ def install(c, login, schema_name, tables, allowed):
     run(f"REVOKE ALL ON FUNCTION {s}.serving_guard() FROM {role}")
     function("serving_signup_options", "", "", "jsonb", f"SELECT coalesce(jsonb_agg(x),'[]'::jsonb) FROM (SELECT v.id,v.vehicle_code,v.fleet_id,f.name fleet_name FROM {s}.vehicles v JOIN {s}.fleets f ON f.id=v.fleet_id WHERE v.deleted_at IS NULL ORDER BY v.vehicle_code LIMIT 500) x")
     if head=="0028_finance_reports":
+        function('serving_report_deliveries','p text','text','jsonb',f"""
+          SELECT coalesce(jsonb_agg(x),'[]'::jsonb) FROM (
+            SELECT r.period_key period,r.status,r.attempts,
+              to_char(r.first_attempt_at,'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') first_attempt_at,
+              CASE WHEN r.status='retry' THEN to_char(r.retry_after,'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') END retry_after
+            FROM {s}.finance_report_deliveries r JOIN {s}.finance_partners ptn ON ptn.id=r.partner_id
+            WHERE r.partner_id=p AND r.user_id=({actor}->>'id') AND ptn.is_active
+              AND ({actor}->>'role')='finance_partner'
+              AND EXISTS(SELECT FROM {s}.finance_partner_memberships m WHERE m.partner_id=p AND m.user_id=r.user_id AND m.is_active)
+            ORDER BY r.first_attempt_at DESC LIMIT 30
+          ) x
+        """)
         function("serving_replay_state","p text","text","jsonb",f"""
           SELECT b.summary FROM {s}.finance_ingest_batches b JOIN {s}.finance_partners ptn ON ptn.id=b.partner_id
           WHERE b.partner_id=p AND b.source='oem-history-replay' AND ptn.is_active
