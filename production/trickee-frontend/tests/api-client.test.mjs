@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { resolveBrowserBackendUrl } from '../lib/backend-url.mjs';
 
-function client(handler, initial = { refresh_token: 'refresh-old' }) {
+function client(handler, initial = { refresh_token: 'refresh-old' }, timers = {setTimeout,clearTimeout}) {
   let session = initial;
   const storage = {
     readCachedProfile:()=>null,
@@ -24,12 +24,26 @@ function client(handler, initial = { refresh_token: 'refresh-old' }) {
       ? { resolveBrowserBackendUrl }
       : storage,
     process: { env: {} },
-    window: { setTimeout, clearTimeout }, AbortController, Headers,
+    window: timers, AbortController, Headers, Error,
     fetch: handler, console,
   });
   return { ...exports, session: () => session };
 }
 const response = (data, status = 200) => new Response(JSON.stringify(data), { status });
+
+test('a body read interrupted by abort is a timeout, not an invalid server response', async () => {
+  const c=client(async()=>({ok:true,status:200,json:async()=>{throw Object.assign(new Error('Body stream aborted'),{name:'AbortError'});}}),{access_token:'access'});
+  assert.equal((await c.api.fleet.dataset('2026-10-26','2026-12-06')).error,'Request timed out');
+});
+
+test('the full fleet ledger has a longer transfer budget without changing ordinary reads', async () => {
+  const deadlines=[];
+  const c=client(async()=>response({success:true,data:[]}),{access_token:'access'},{setTimeout(callback,ms){deadlines.push(ms);return setTimeout(callback,ms);},clearTimeout});
+  await c.api.fleet.dataset('2026-10-26','2026-12-06');
+  await c.api.auth.me();
+  assert.equal(deadlines[0],60000);
+  assert.equal(deadlines[1],12000);
+});
 
 test('concurrent expired sessions rotate once and authenticate both reads', async () => {
   let refreshes = 0;

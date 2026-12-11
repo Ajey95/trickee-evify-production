@@ -14,7 +14,7 @@
     "test:contracts": "node --test tests/backend-config.test.mjs tests/frontend-brand-map-contract.test.mjs tests/google-button-controller.test.mjs tests/gps-pilot-contract.test.mjs",
     "test": "node --test tests/journey-motion.test.mjs tests/journey-navigation.test.mjs tests/theme-system.test.mjs tests/logo-motion.test.mjs tests/api-client.test.mjs tests/intro-sequence.test.mjs tests/operational-inputs.test.mjs tests/voice-intelligence.test.mjs tests/audio-lifecycle.test.mjs tests/google-identity.test.mjs tests/chat-lifecycle.test.mjs tests/decision-run-cache.test.mjs tests/finance-charging.test.mjs",
     "test:public-pages": "node --test tests/public-pages.test.mjs",
-    "test:fleet": "node --test tests/fleet-release.test.mjs"
+    "test:fleet": "node --test tests/fleet-release.test.mjs tests/fleet-loading.test.mjs"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.8",
