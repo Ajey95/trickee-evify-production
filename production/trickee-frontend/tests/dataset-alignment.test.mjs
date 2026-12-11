@@ -11,8 +11,8 @@ function load(name,mods={},extra=''){
  new Function('exports','require',code)(out,id=>Object.hasOwn(mods,id)?mods[id]:id==='react'||id.startsWith('react/')?require(id):new Proxy({},{get:()=>()=>null}));return out;
 }
 test('work API follows the exact selected dataset period',()=>{
- let path;const module=load('dealer',{'./FinanceWorkspace':{useFinance:()=>({partnerId:'dealer-finance-demo',start:'2026-10-26',end:'2026-12-06',revision:2})},'@/hooks/useFinanceRead':{useFinanceRead:p=>(path=p,{})}});
- module.useDealer('vehicle','montra');const parsed=new URL(path,'http://localhost');assert.equal(parsed.searchParams.get('start'),'2026-10-26');assert.equal(parsed.searchParams.get('end'),'2026-12-06');assert.equal(parsed.searchParams.get('asset_id'),'vehicle');
+ let path;const loadedDealer=load('dealer',{'./FinanceWorkspace':{useFinance:()=>({partnerId:'dealer-finance-demo',start:'2026-10-26',end:'2026-12-06',revision:2})},'@/hooks/useFinanceRead':{useFinanceRead:p=>(path=p,{})}});
+ loadedDealer.useDealer('vehicle','montra');const parsed=new URL(path,'http://localhost');assert.equal(parsed.searchParams.get('start'),'2026-10-26');assert.equal(parsed.searchParams.get('end'),'2026-12-06');assert.equal(parsed.searchParams.get('asset_id'),'vehicle');
 });
 test('work distance equation does not present missing dataset evidence as a known zero',()=>{
  const dealer=load('dealer');const page=load('DealerPage',{'./dealer':dealer,'@/hooks/useFinanceView':{useFinanceView:()=>['Daily earnings',()=>{}]},'./DailyEarnings':{DailyEarnings:()=>React.createElement('p',null,'Estimated trips')}},'\nexport {WorkDetails};');
