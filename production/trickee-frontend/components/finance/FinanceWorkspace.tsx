@@ -142,7 +142,7 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
       }}
     >
       <div className="finance-product">
-          <nav aria-label="Finance navigation">
+          <nav className="f-nav" aria-label="Finance navigation">
             {nav.map(([path, label]) => (
               <Link
                 key={path}

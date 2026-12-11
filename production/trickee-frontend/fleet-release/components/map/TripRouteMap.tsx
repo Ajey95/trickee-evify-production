@@ -53,7 +53,7 @@ export function TripRouteMap({trace,trip,large=false}:{trace:any;trip:any;large?
  },[trace,trip,retry]);
  return <div className="space-y-2" data-testid="trip-route-map" data-route-nodes={state.nodes}>
   <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-medium text-text-primary">{state.loading?'Drawing road route…':state.source}</span><button type="button" className="rounded border border-bg-border px-3 py-1" onClick={()=>setRetry(n=>n+1)}>Reload trip map</button></div>
-  <div ref={container} className="isolate z-0 w-full rounded-xl border border-bg-border" style={{height:large?520:320}} aria-label="Interactive trip route map"/>
+  <div style={{height:large?520:320}}><div ref={container} className="isolate z-0 h-full w-full rounded-xl border border-bg-border" aria-label="Interactive trip route map"/></div>
   {state.error?<p role="alert" className="text-xs text-accent-amber">{state.error}</p>:!state.loading&&<p className="text-xs text-text-dim">{state.source} · {state.nodes} map points{state.km?` · ${state.km.toFixed(1)} km road estimate`:''}{state.minutes?` · ${Math.round(state.minutes)} min routing estimate`:''}. Ledger distance: {Number(trip?.distance_km||0).toFixed(1)} km. {trip?.demo_only?'The road shape connects seeded endpoints; it is not a recorded driven trace.':'Recorded coordinates are preserved.'}</p>}
  </div>;
 }
