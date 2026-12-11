@@ -91,7 +91,7 @@ export const Sidebar = () => {
                     : "text-text-dim hover:bg-white/[0.035] hover:text-text-primary"
                 )}
               >
-                <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-[#ffe000]" : "text-text-dim group-hover:text-[#48dff4]")} />
+                <Icon className={cn("h-4 w-4 shrink-0", isActive ? "text-accent-ink" : "text-text-dim group-hover:text-[#48dff4]")} />
                 <span className="leading-tight">{item.label}</span>
               </Link>
             );
@@ -101,11 +101,11 @@ export const Sidebar = () => {
       <div className="hidden border-t border-bg-border p-4 md:block">
         <div className="border border-white/10 bg-white/[0.025] p-3">
           <div className="flex items-center gap-2 mb-2">
-            <ShieldCheck className="h-4 w-4 text-[#ffe000]" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-[#ffe000]">System live</span>
+            <ShieldCheck className="h-4 w-4 text-accent-ink" />
+            <span className="text-[10px] font-bold uppercase tracking-wider text-accent-ink">{pathname.startsWith("/finance")?"Finance workspace":"System live"}</span>
           </div>
           <p className="text-[10px] text-text-dim leading-relaxed">
-            Connected fleet workspace · secure telemetry
+            {pathname.startsWith("/finance")?"Historical evidence and permitted summaries":"Connected fleet workspace · secure telemetry"}
           </p>
         </div>
       </div>

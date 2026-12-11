@@ -16,6 +16,10 @@ class FinanceScope:
 
 
 def require_finance_scope(db: Session, user: User, partner_id: str) -> FinanceScope:
+    if user.auth_provider == "demo":
+        from app.services.finance_demo import is_demo_user, DEMO_PARTNERS
+        if not is_demo_user(user) or partner_id not in DEMO_PARTNERS:
+            raise HTTPException(403, "Demo access is limited to the showcase companies")
     if not get_settings().finance_enabled:
         raise HTTPException(404, "Finance workspace is not enabled")
     if (
@@ -42,6 +46,8 @@ def require_finance_scope(db: Session, user: User, partner_id: str) -> FinanceSc
             user=user,
             metadata={"partner_id": partner_id},
         )
+    from app.services.serving_access import narrow_scope
+    narrow_scope(db, partner=partner_id)
     return FinanceScope(user.id, partner_id, admin)
 
 

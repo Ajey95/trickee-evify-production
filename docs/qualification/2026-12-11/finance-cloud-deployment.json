@@ -1,0 +1,185 @@
+{
+  "verified_at_ist": "2026-12-11T16:33:42.813439+05:30",
+  "deployed_application_commit": "809c916bfd5d8102ad55aee372399f22a21a3b47",
+  "repository_application_head": "5102b8a1121b59a417e3ebd0eb90700a07f2602c",
+  "repository_branch": "codex/voice-pilot-integration",
+  "services": {
+    "api": {
+      "url": "https://trickee-founder-api-pylmkxap6a-el.a.run.app",
+      "revision": "trickee-founder-api-00006-tam",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-api@sha256:ff90016bf3c15793d16dc5033a306a1bf7e45003b5ff78d400ddfb95989ff796",
+      "traffic": [
+        {
+          "percent": 100,
+          "revisionName": "trickee-founder-api-00006-tam",
+          "tag": "aligned1211",
+          "url": "https://aligned1211---trickee-founder-api-pylmkxap6a-el.a.run.app"
+        }
+      ]
+    },
+    "web": {
+      "url": "https://trickee-founder-web-pylmkxap6a-el.a.run.app",
+      "revision": "trickee-founder-web-00006-rur",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-web@sha256:3be0227039781c2dff1eb624a905ed82ff23601c63ce2c2dd1f9d755f2ba60f8",
+      "traffic": [
+        {
+          "percent": 100,
+          "revisionName": "trickee-founder-web-00006-rur",
+          "tag": "aligned1211",
+          "url": "https://aligned1211---trickee-founder-web-pylmkxap6a-el.a.run.app"
+        }
+      ]
+    },
+    "soc5": {
+      "url": "https://trickee-founder-soc5-pylmkxap6a-el.a.run.app",
+      "revision": "trickee-founder-soc5-00002-qkf",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-soc5@sha256:b5f40ddc5268e79dd81ec314b847a32f791720ce85bc8f3f2a3bdfdf54bd4ff7",
+      "traffic": [
+        {
+          "latestRevision": true,
+          "percent": 100,
+          "revisionName": "trickee-founder-soc5-00002-qkf"
+        }
+      ]
+    },
+    "production": {
+      "url": "https://trickee-backend-pylmkxap6a-el.a.run.app",
+      "revision": "trickee-backend-charging1208b",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/trickee-backend@sha256:5f841bd11c29e1a849c87d42e37173b82788003c09dc7e69c1dc5acab6cec0f6",
+      "traffic": [
+        {
+          "percent": 100,
+          "revisionName": "trickee-backend-charging1208b",
+          "tag": "charging-release",
+          "url": "https://charging-release---trickee-backend-pylmkxap6a-el.a.run.app"
+        }
+      ]
+    }
+  },
+  "builds": {
+    "api": {
+      "id": "dcc508fd-6575-4023-b311-9243f5fb038f",
+      "status": "SUCCESS",
+      "createTime": "2026-12-11T10:56:44.010723460Z",
+      "startTime": "2026-12-11T10:56:46.824488857Z",
+      "finishTime": "2026-12-11T10:57:35.733886Z",
+      "images": [
+        {
+          "artifactRegistryPackage": "projects/trickee-jaswanth-pilot/locations/asia-south1/repositories/trickee/packages/founder-api/versions/sha256:ff90016bf3c15793d16dc5033a306a1bf7e45003b5ff78d400ddfb95989ff796",
+          "digest": "sha256:ff90016bf3c15793d16dc5033a306a1bf7e45003b5ff78d400ddfb95989ff796",
+          "name": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-api:1211-aligned-809c916",
+          "pushTiming": {
+            "endTime": "2026-12-11T10:57:35.528502786Z",
+            "startTime": "2026-12-11T10:57:32.228905968Z"
+          }
+        }
+      ]
+    },
+    "web": {
+      "id": "fe33f14c-10e9-42a9-9fa5-cfb251a7d7be",
+      "status": "SUCCESS",
+      "createTime": "2026-12-11T10:54:10.247060560Z",
+      "startTime": "2026-12-11T10:55:01.719243162Z",
+      "finishTime": "2026-12-11T10:56:53.777771Z",
+      "images": [
+        {
+          "artifactRegistryPackage": "projects/trickee-jaswanth-pilot/locations/asia-south1/repositories/trickee/packages/founder-web/versions/sha256:3be0227039781c2dff1eb624a905ed82ff23601c63ce2c2dd1f9d755f2ba60f8",
+          "digest": "sha256:3be0227039781c2dff1eb624a905ed82ff23601c63ce2c2dd1f9d755f2ba60f8",
+          "name": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-web:1211-aligned-809c916",
+          "pushTiming": {
+            "endTime": "2026-12-11T10:56:53.585855276Z",
+            "startTime": "2026-12-11T10:56:47.550303570Z"
+          }
+        }
+      ]
+    }
+  },
+  "hosted_checks": {
+    "web_origin": "https://trickee-founder-web-pylmkxap6a-el.a.run.app",
+    "accounts": 20,
+    "alignment": "dataset-demo-work-v1",
+    "statement_revision": "c5ad57f2-6eff-5341-bcb3-b5c00570d73c",
+    "work_window": {
+      "start": "2026-10-26",
+      "end": "2026-12-06"
+    },
+    "all_work_loans_payments_balances_policy_terms_and_premiums_match_local": true,
+    "all_emi_states_match_local": true,
+    "charge_entries": 656,
+    "charging_cash": "52837.73",
+    "cost_json_csv_daily_ledger_agree": true,
+    "karthik": {
+      "outlook": "tight",
+      "emi": "12789.69",
+      "funds_base": "14733.49"
+    }
+  },
+  "browser": {
+    "signed_in": true,
+    "before": {
+      "accounts": 15,
+      "contentHeight": 1069,
+      "height": 324,
+      "overflow": "auto",
+      "scrollTop": 0
+    },
+    "after": {
+      "contentHeight": 1069,
+      "height": 324,
+      "scrollTop": 282.9913024902344
+    }
+  },
+  "ci": {
+    "run": 48768355033,
+    "url": "https://github.com/Ajey95/trickee-evify-production/actions/runs/48768355033",
+    "status": "completed",
+    "conclusion": "success",
+    "head_sha": "5102b8a1121b59a417e3ebd0eb90700a07f2602c",
+    "jobs": [
+      {
+        "name": "Driver mobile types and tests",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Backend tests and migration sanity",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Secret and env safety",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Frontend lint and build",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "backend_passed": 838,
+    "backend_seconds": 317.37
+  },
+  "local_checks": {
+    "backend_passed": 70,
+    "frontend_passed": 12,
+    "lint_helper_recheck_passed": 3
+  },
+  "snapshot_sha256": "48d4c8a72c4587cce033b2d23cb267450c2d95815d858ff970ba7cb1ebcd02c0",
+  "preserved": {
+    "production_backend": true,
+    "soc_model_service": true,
+    "existing_service_identity_secrets_resources_and_timeouts": true,
+    "unrelated_android_work": true,
+    "vehicle_price_emi_insurance_inputs": true
+  },
+  "source_merged_to_main": false,
+  "mobile_build_performed": false,
+  "emails_sent": false,
+  "limits": [
+    "Isolated founder demonstration using a packaged disposable SQLite snapshot; not a production lending ledger.",
+    "Historical dataset source cutoffs and synthetic/estimated provenance remain explicit.",
+    "No production load, prospective model accuracy or organisation log-sink/security qualification is claimed."
+  ],
+  "documentation_only_followup": "Deployment receipt/context commit only; application checks are pinned to 5102b8a."
+}

@@ -23,9 +23,12 @@ V4.1 remains the production default until the V5-A candidate beats the V4.1 vali
 
 ```powershell
 cd production/backend
-py -3.11 -m venv .venv
+py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+python -m pip install --upgrade pip==26.3
+python -m pip install -r requirements-test.txt
+$env:OMP_NUM_THREADS = "1"
+$env:MKL_NUM_THREADS = "1"
 Copy-Item .env.example .env
 alembic upgrade head
 python -m app.utils.seed
@@ -323,3 +326,9 @@ alembic upgrade head && python -m app.utils.seed && uvicorn app.main:app --host 
 ```
 
 The seed script is guarded and will skip if users already exist, so deploy restarts will not wipe demo data.
+
+## Prediction supervision
+
+Live route/charging decisions now require the shared telemetry supervisor. Model cadence is intentionally unconfigured until verified; missing BMS observation time cannot be refreshed by GPS heartbeats. See [implementation and commissioning notes](../../docs/ev-supervisor.md) for the API contract, migration, fallback limits and latency benchmark.
+
+Cloud deployment and realistic synthetic mixed-load testing: see [the isolated demo runbook](../../docs/ev-cloud-demo.md).

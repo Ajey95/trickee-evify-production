@@ -60,6 +60,41 @@ driver_router = APIRouter(
     dependencies=[Depends(mobile_gate)],
 )
 
+from app.services.driver_insights import Preview as InsightsPreview
+
+
+@driver_router.get('/insights')
+def driver_insights(asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.driver_insights import dashboard
+    return ok(dashboard(db, user, asset_id))
+
+
+@driver_router.post('/insights/preview')
+def driver_insights_preview(asset_id: str, body: InsightsPreview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.driver_insights import preview_result
+    return ok(preview_result(db, user, asset_id, body))
+
+
+@driver_router.get('/insights/day')
+def driver_insights_day(asset_id: str, day: date, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.driver_insights import assigned
+    from app.services.finance_dealer_daily import daily_details
+    return ok(daily_details(db, assigned(db, user, asset_id), asset_id, day))
+
+
+@driver_router.get('/insights/battery')
+def driver_insights_battery(asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.driver_insights import assigned
+    from app.routers.soc5 import internal
+    scope = assigned(db, user, asset_id)
+    return ok(internal('/v1/vehicle', {'tenant': scope.partner_id, 'vehicle': asset_id, 'comparison': 'false'}))
+
+
+@driver_router.get('/insights/export.csv')
+def driver_insights_export(asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.driver_insights import dashboard, export_report
+    return Response(export_report(dashboard(db, user, asset_id)), media_type='text/csv', headers={'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="trickee-driver-insights.csv"'})
+
 
 def dates(db, partner_id, start_date, end_date):
     partner = db.get(FinancePartner, partner_id)
@@ -245,6 +280,12 @@ def export_daily(
     scope = require_finance_scope(db, user, partner_id)
     begin, finish = dates(db, partner_id, start_date, end_date)
     data = daily_summary(db, scope, asset_id, begin, finish)
+    record_security_event(db, event_type="finance_daily_export", user=user, metadata={"partner_id": scope.partner_id, "asset_id": asset_id})
+    db.commit()
+    return daily_csv(data)
+
+
+def daily_csv(data, *, driver=False):
     columns = [
         "date",
         "asset_label",
@@ -268,6 +309,8 @@ def export_daily(
         "estimated_cash_after_costs",
         "missing_charging_cost_count",
     ]
+    if driver:
+        columns.remove("driver_reference")
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(columns)
@@ -276,7 +319,7 @@ def export_daily(
         return (
             "'" + value
             if isinstance(value, str)
-            and value.startswith(("=", "+", "-", "@", "\t", "\r"))
+            and value.lstrip().startswith(("=", "+", "-", "@"))
             else value
         )
 
@@ -290,6 +333,22 @@ def export_daily(
             "Cache-Control": "no-store",
         },
     )
+
+
+@driver_router.get("/export.csv")
+def driver_export_daily(
+    asset_id: str,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    scope = driver_scope(db, user, asset_id)
+    begin, finish = dates(db, scope.partner_id, start_date, end_date)
+    data = daily_summary(db, scope, asset_id, begin, finish, user.driver_id)
+    record_security_event(db, event_type="driver_daily_export", user=user, metadata={"asset_id": asset_id})
+    db.commit()
+    return daily_csv(data, driver=True)
 
 
 @admin_router.post("/economics/expenses")
@@ -388,6 +447,7 @@ def driver_context(
                 label=asset.label or asset.external_asset_id,
                 timezone=partner.timezone,
                 can_write=mapped,
+                history=({k:asset.mapping["oem_history"].get(k) for k in ("start_date","end_date","dataset_version")} if get_settings().oem_showcase_enabled and get_settings().environment.lower() not in {"prod","production"} and asset.mapping.get("oem_history",{}).get("simulated_driver_id")==user.driver_id else None),
                 rates=[rate_dict(r) for r in cards],
             )
         )

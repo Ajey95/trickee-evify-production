@@ -1,0 +1,27 @@
+# syntax=docker/dockerfile:1
+# Build context: production/backend, after OFFLINE qualification and source hashing.
+# No route server, ports, shell startup hook, cloud credentials or runtime downloads.
+FROM python:3.12-slim-trixie@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0045ba6ec15016 AS piptool
+# Pure Python packaging tool only. No Debian compiled driver/library crosses
+# into the Ubuntu native runtime. It resolves its own actual Linux wheel.
+RUN python -m pip download --only-binary=:all: --no-deps pip==26.3 -d /piptool
+
+FROM ghcr.io/valhalla/valhalla@sha256:09474155aa81dbda1b6bfa7bd32917040dcdf5c7a9a9a6322915fe4703ae19c2
+WORKDIR /opt/road-worker
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+COPY --from=piptool /piptool/ /opt/piptool/
+COPY requirements-road-worker.txt constraints-runtime.txt ./
+RUN PYTHONPATH=/opt/piptool/pip-26.3-py3-none-any.whl python3 -m pip install \
+    --only-binary=:all: --no-cache-dir --target=/opt/road-worker/dependencies -r requirements-road-worker.txt
+ENV PYTHONPATH=/opt/road-worker/dependencies ROAD_RELEASE_DIRECTORY=/opt/road-worker/data OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+COPY app /opt/road-worker/app
+COPY scripts/road_engine/materialize_release.py /opt/road-worker/scripts/road_engine/materialize_release.py
+# The distributor supplies this immutable, reviewed qualification directory.
+# Task7 must validate manifest/source/config hashes and materialize config paths
+# before initializing NativeEngine in a killable, bounded worker process.
+COPY road-engine-release/ /opt/road-worker/data/
+COPY scripts/road_engine/ATTRIBUTION.txt /opt/road-worker/data/ATTRIBUTION.txt
+RUN python3 scripts/road_engine/materialize_release.py /opt/road-worker/data \
+    && PYTHONPATH=/opt/road-worker/dependencies:/opt/piptool/pip-26.3-py3-none-any.whl python3 -m pip check
+USER 65532:65532
+CMD ["python3","-m","app.workers.road","--limit","10"]

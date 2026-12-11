@@ -1,6 +1,7 @@
 """Charging receipt lifecycle. Every writer takes partner then asset locks."""
 
 from datetime import timezone
+from decimal import Decimal
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
@@ -267,7 +268,7 @@ def historical_pricing_basis(db, row, inputs):
         if meter is not None:
             return selected | {"energy_kwh": meter, "energy_source": "driver_reported"}
         if (
-            basis["energy_source"] in {"battery_capacity_soc", "charging_telemetry"}
+            basis["energy_source"] in {"battery_capacity_soc", "charging_telemetry", "engineering_model"}
             and basis["energy_kwh"] is not None
         ):
             return selected | {
@@ -317,11 +318,19 @@ def receipt_view(row, can_edit=False, can_estimate=False):
         }
     elif status == "excluded":
         basis = checked_basis(basis, row.inputs) | {"reason": row.correction_note}
+    if status=='manual' and payment.get('bill'):
+        basis={**basis,'bill':payment['bill']}
+    if basis.get('costing') and status=='manual':
+        snapshot=dict(basis['costing'])
+        snapshot['ledger_amount_differs']=Decimal(str(snapshot['amount']))!=Decimal(str(amount))
+        snapshot['original_reported_amount']=snapshot['amount']
+        snapshot['amount']=str(Decimal(str(amount)).quantize(Decimal('.01')))
+        basis={**basis,'costing':snapshot}
     original_amount, original_currency = original_estimate(row)
     public_basis = {
         key: value
         for key, value in basis.items()
-        if key not in {"original_estimated_amount", "original_estimated_currency"}
+        if key not in {"original_estimated_amount", "original_estimated_currency", "report_hash"}
     }
     return public_basis | dict(
         session_id=row.session_id,

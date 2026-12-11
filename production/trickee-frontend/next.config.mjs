@@ -3,11 +3,11 @@ const isDevelopment = process.env.NODE_ENV !== "production";
 const defaultBackendUrl = isDevelopment
   ? "http://127.0.0.1:8000"
   : "https://trickee-backend-397358873357.asia-south1.run.app";
-const backendUrl = isDevelopment
-  ? process.env.BACKEND_URL || defaultBackendUrl
-  : defaultBackendUrl;
+const backendUrl = process.env.BACKEND_URL || defaultBackendUrl;
 
 const nextConfig = {
+  output: "standalone",
+  devIndicators: false,
   // Keep builds reliable on shared developer machines and small CI runners.
   experimental: { cpus: 2 },
   env: {

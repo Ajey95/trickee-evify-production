@@ -7,6 +7,7 @@ import { LogOut, Radio, User as UserIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/components/AuthProvider";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { NotificationBell } from "./NotificationBell";
 import { canUseMockSos, isReadOnlyAccount } from "@/lib/account-access.mjs";
 
 const MockSosControl = dynamic(() => import("@/components/admin/MockSosControl"), {
@@ -14,7 +15,7 @@ const MockSosControl = dynamic(() => import("@/components/admin/MockSosControl")
 });
 
 export const Topbar = () => {
-  const { user, signOut } = useAuth();
+  const { user, signOut, reauthorizing } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
   const readOnly = isReadOnlyAccount(user);
@@ -48,12 +49,13 @@ export const Topbar = () => {
   return (
     <header className="fixed left-0 right-0 top-0 z-40 flex h-[68px] items-center justify-between border-b border-white/10 bg-[#050b10]/82 px-4 backdrop-blur-2xl md:left-[240px] md:px-7">
       <div className="min-w-0">
-        <div className="mb-1 hidden items-center gap-2 text-[8px] font-bold uppercase tracking-[0.18em] text-[#ffe000] sm:flex"><Radio className="h-3 w-3" /> Operations live</div>
+        <div className="mb-1 hidden items-center gap-2 text-[8px] font-bold uppercase tracking-[0.18em] text-accent-ink sm:flex"><Radio className="h-3 w-3" /> {pathname.startsWith('/finance')?'Finance workspace':'Operations live'}</div>
         <h2 className="truncate text-[15px] font-semibold tracking-tight text-text-primary">{getPageTitle(pathname)}</h2>
       </div>
 
       <div className="flex items-center gap-2 sm:gap-4 md:gap-6">
         {showMockSos ? <MockSosControl /> : null}
+        {user && !reauthorizing && !pathname.startsWith("/finance") && ["driver", "fleet_operator", "trickee_admin"].includes(user.role) && <NotificationBell key={`${user.id}:${user.role}:${user.fleet_id}:${user.driver_id}`}/>}
         <ThemeToggle />
         <div className="flex items-center gap-2 sm:gap-3">
           <div className="hidden flex-col items-end sm:flex">

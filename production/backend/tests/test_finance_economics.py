@@ -7,7 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app.database import Base, get_db
 from app.models import User, Fleet, Driver, Vehicle, MobileTripSession
-from app.models.finance import FinancePartner, FinanceAsset, FinanceRideEarnings
+from app.models.finance import FinancePartner, FinanceAsset, FinanceRideEarnings, FinanceEarningsOutbox
 from app.models.finance_economics import FinanceTripStatement, FinanceExpense
 from app.services.auth import get_current_user
 from app.services.finance_completion import enqueue_completion
@@ -321,6 +321,8 @@ def test_driver_scope_and_finance_membership_are_independent(env):
         ).status_code
         == 403
     )
+
+
     e.current[0] = User(
         id="finance-user",
         email="finance@eco.test",
@@ -335,6 +337,28 @@ def test_driver_scope_and_finance_membership_are_independent(env):
         ).status_code
         == 403
     )
+
+
+def test_driver_csv_rechecks_assignment_and_preserves_unknowns(env):
+    e = env
+    e.current[0] = e.user
+    params = dict(asset_id=e.asset.id, start_date="2026-12-01", end_date="2026-12-31")
+    result = e.client.get("/api/v1/mobile/finance/economics/export.csv", params=params)
+    assert result.status_code == 200
+    assert result.headers["cache-control"] == "no-store"
+    assert "cash_after_recorded_costs" in result.text
+    assert "driver_reference" not in result.text.splitlines()[0]
+    e.asset.enrollment_active = False
+    e.db.query(FinanceEarningsOutbox).delete()
+    e.db.commit()
+    assert e.client.get("/api/v1/mobile/finance/economics/export.csv", params=params).status_code == 403
+
+
+def test_finance_cannot_read_unscoped_operational_alerts(env):
+    e = env
+    e.user.role = "finance_partner"
+    e.current[0] = e.user
+    assert e.client.get("/api/v1/alerts").status_code == 403
 
 
 def test_no_grade_from_manual_energy_or_recharge_count(env):

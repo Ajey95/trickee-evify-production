@@ -12,6 +12,7 @@
   --bg-border-rgb: 32 48 57;
   --accent-teal-rgb: 72 223 244;
   --accent-gold-rgb: 255 224 0;
+  --accent-ink-rgb: 255 224 0;
   --accent-amber-rgb: 243 184 75;
   --accent-red-rgb: 255 112 102;
   --text-primary-rgb: 243 248 247;
@@ -40,7 +41,8 @@ html[data-theme="light"] {
   --bg-border-rgb: 219 207 128;
   --accent-teal-rgb: 16 111 126;
   --accent-gold-rgb: 255 224 0;
-  --accent-amber-rgb: 168 110 0;
+  --accent-ink-rgb: 128 104 0;
+  --accent-amber-rgb: 148 96 0;
   --accent-red-rgb: 190 52 45;
   --text-primary-rgb: 24 23 15;
   --text-dim-rgb: 102 96 65;
@@ -53,7 +55,7 @@ html[data-theme="light"] {
   --accent-gold: #ffe000;
   --accent-magenta: #ffe000;
   --accent-green: #ffe000;
-  --accent-amber: #a86e00;
+  --accent-amber: #946000;
   --accent-red: #be342d;
   --text-primary: #18170f;
   --text-dim: #666041;
@@ -227,6 +229,11 @@ html[data-theme="light"] {
 .trickee-vehicle-marker.risk-high .trickee-marker-core,
 .trickee-vehicle-marker.risk-high .trickee-marker-pulse {
   background: #df6d63;
+}
+
+.trickee-vehicle-marker.risk-unknown .trickee-marker-core,
+.trickee-vehicle-marker.risk-unknown .trickee-marker-pulse {
+  background: #7b828c;
 }
 
 .trickee-vehicle-marker:hover .trickee-marker-core,

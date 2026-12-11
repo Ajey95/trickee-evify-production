@@ -102,6 +102,8 @@ class ChargingLocation(Strict):
 
 
 class ChargingCostView(Strict):
+    costing: dict | None = None
+    bill: dict | None = None
     session_id: str
     asset_id: str
     owner_key: str
@@ -114,7 +116,7 @@ class ChargingCostView(Strict):
     currency: Currency
     energy_kwh: float | None
     energy_source: (
-        Literal["driver_reported", "charging_telemetry", "battery_capacity_soc"] | None
+        Literal["driver_reported", "charging_telemetry", "battery_capacity_soc", "engineering_model"] | None
     )
     unit_price_per_kwh: float | None
     session_fee: float | None

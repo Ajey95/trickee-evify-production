@@ -13,6 +13,8 @@ import {
 import NetInfo from '@react-native-community/netinfo';
 import {useFocusEffect} from '@react-navigation/native';
 import DetailHeader from '../../components/DetailHeader';
+import {api} from '../../services/api';
+import {saveReport} from '../../services/saveReport';
 import TripEarningsSheet from '../../components/TripEarningsSheet';
 import {
   ChargingReceipt,
@@ -62,7 +64,9 @@ function previousDay(day: string, count: number) {
   d.setUTCDate(d.getUTCDate() - count);
   return d.toISOString().slice(0, 10);
 }
-export default function EarningsScreen() {
+export default function EarningsScreen({
+  navigation,
+}: {navigation?: {navigate: (route: 'WorkPlan' | 'Programmes') => void}} = {}) {
   const {user, token, sessionKey, isCurrentSession, restore} = useAuth();
   const userId = user?.id;
   const [assets, setAssets] = useState<DriverFinanceAsset[]>([]),
@@ -110,7 +114,7 @@ export default function EarningsScreen() {
     };
   }, []);
   const asset = assets.find(a => a.id === assetId);
-  const start = day && period === 'week' ? previousDay(day, 6) : day;
+  const start = day && period === 'week' ? previousDay(day, 6) : day && period === 'month' ? day.slice(0, 7) + '-01' : day;
   useEffect(() => {
     if (!userId || !token || !isCurrentSession(sessionKey)) {
       return;
@@ -295,7 +299,7 @@ export default function EarningsScreen() {
   return (
     <View style={s.page}>
       <DetailHeader
-        title="Daily earnings"
+        title="Earnings and reports"
         subtitle="Work income, costs and energy efficiency"
       />
       <ScrollView
@@ -309,6 +313,18 @@ export default function EarningsScreen() {
             }}
           />
         }>
+        {user?.role === 'driver' && navigation && (
+          <View style={s.card}>
+            <EarningsButton
+              label="Work plan"
+              onPress={() => navigation.navigate('WorkPlan')}
+            />
+            <EarningsButton
+              label="Programmes"
+              onPress={() => navigation.navigate('Programmes')}
+            />
+          </View>
+        )}
         {error ? (
           <Text accessibilityRole="alert" style={s.error}>
             {error}
@@ -362,8 +378,16 @@ export default function EarningsScreen() {
               options={[
                 {value: 'day', label: 'Selected day'},
                 {value: 'week', label: 'Last 7 days'},
+                {value: 'month', label: 'Month to selected day'},
               ]}
             />
+            <EarningsButton label="Download earnings CSV report" disabled={offline || loading || !token} onPress={async () => {
+              if (!token || !isCurrent()) return;
+              try {
+                const csv = await api.exportEarnings(token, assetId, start, day);
+                if (isCurrent()) await saveReport(csv, `trickee-earnings-${day}.csv`, isCurrent, () => api.exportEarnings(token, assetId, start, day));
+              } catch (e) { if (isCurrent()) setError((e as Error).message); }
+            }}/>
           </>
         )}
         {valid && (

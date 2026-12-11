@@ -46,6 +46,29 @@ class FinanceMembership(Identity, Base):
     granted_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
 
 
+class FinanceReportSubscription(Base):
+    __tablename__ = "finance_report_subscriptions"
+    __table_args__ = (CheckConstraint("cadence IN ('daily','weekly')"),)
+    partner_id: Mapped[str] = mapped_column(ForeignKey("finance_partners.id"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    cadence: Mapped[str] = mapped_column(String(10), default="weekly")
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class FinanceReportDelivery(Base):
+    __tablename__ = "finance_report_deliveries"
+    __table_args__ = (ForeignKeyConstraint(["partner_id", "user_id"], ["finance_report_subscriptions.partner_id", "finance_report_subscriptions.user_id"]), CheckConstraint("attempts >= 0"), CheckConstraint("status IN ('pending','sent','retry','review_required')"))
+    partner_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    period_key: Mapped[str] = mapped_column(String(40), primary_key=True)
+    provider_key: Mapped[str] = mapped_column(String(64), unique=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    first_attempt_at: Mapped[datetime] = mapped_column(DateTime)
+    retry_after: Mapped[datetime] = mapped_column(DateTime)
+
+
 class Tagged:
     partner_id: Mapped[str] = mapped_column(
         ForeignKey("finance_partners.id"), index=True

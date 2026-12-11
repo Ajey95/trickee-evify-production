@@ -10,10 +10,6 @@ import {useLiveData} from '../../context/LiveDataContext';
 import {api} from '../../services/api';
 import type {Trip} from '../../services/types';
 
-// Estimated CO2 avoided vs. a petrol two-wheeler (kg per km). Clearly an
-// estimate, surfaced as such in the UI — not presented as measured.
-const CO2_SAVED_PER_KM = 0.04;
-
 const isToday = (iso?: string | null) => {
   if (!iso) {
     return false;
@@ -27,7 +23,11 @@ const isToday = (iso?: string | null) => {
   );
 };
 
-const DailyImpactScreen: React.FC = () => {
+const DailyImpactScreen = ({
+  navigation,
+}: {
+  navigation: {navigate: (route: 'Programmes') => void};
+}) => {
   const {token} = useAuth();
   const {driver, alerts} = useLiveData();
   const [trips, setTrips] = useState<Trip[]>([]);
@@ -72,7 +72,6 @@ const DailyImpactScreen: React.FC = () => {
       tripCount: todays.length,
       distance,
       energy,
-      co2Saved: distance * CO2_SAVED_PER_KM,
     };
   }, [trips]);
 
@@ -101,12 +100,16 @@ const DailyImpactScreen: React.FC = () => {
               <View style={styles.heroIcon}>
                 <Icon name="leaf" size={34} color={Colors.neonGreen} />
               </View>
-              <Text style={styles.heroValue}>
-                {today.co2Saved.toFixed(2)} kg
+              <Text style={styles.heroValue}>Monthly carbon</Text>
+              <Text
+                accessibilityRole="link"
+                onPress={() => navigation.navigate('Programmes')}
+                style={styles.heroLabel}>
+                View Programmes
               </Text>
-              <Text style={styles.heroLabel}>ESTIMATED CO₂ AVOIDED TODAY</Text>
               <Text style={styles.heroNote}>
-                vs. a petrol two-wheeler over {today.distance.toFixed(1)} km
+                See signed kgCO₂, comparator assumptions and measurement
+                coverage.
               </Text>
             </View>
           </GlassCard>

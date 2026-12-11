@@ -1,0 +1,14 @@
+{
+  "artifact": "Trickee-1.0.13-internal-release.apk",
+  "variant": "production-configured internal release",
+  "release_install": true,
+  "cold_start_ms": [
+    1585,
+    1175,
+    1173
+  ],
+  "authentication_ui": true,
+  "metro_reverse_removed": true,
+  "runtime_fatal": false,
+  "offline_cold_authentication_ui": true
+}

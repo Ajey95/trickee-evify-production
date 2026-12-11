@@ -1,0 +1,378 @@
+{
+  "date": "2026-12-11",
+  "scope": "Isolated founder demo, ordinary authenticated single-user checks; held production load tests not resumed",
+  "services": {
+    "web": {
+      "url": "https://trickee-founder-web-pylmkxap6a-el.a.run.app",
+      "revision": "trickee-founder-web-00004-8p6",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-web@sha256:4734c0610341b3657ab14677570940b4f87c141f18bc06f3a8c6ad1d0b344a9d"
+    },
+    "api": {
+      "url": "https://trickee-founder-api-pylmkxap6a-el.a.run.app",
+      "revision": "trickee-founder-api-00003-rp9",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-api@sha256:e69c2fd52a172dea2b5e9798864caf733929f4b4e180abf2a013a2dab537166d"
+    },
+    "soc5": {
+      "url": "https://trickee-founder-soc5-pylmkxap6a-el.a.run.app",
+      "revision": "trickee-founder-soc5-00002-qkf",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-soc5@sha256:b5f40ddc5268e79dd81ec314b847a32f791720ce85bc8f3f2a3bdfdf54bd4ff7"
+    }
+  },
+  "baseline": [
+    {
+      "screen": "Finance accounts",
+      "path": "/finance/dealer?partner_id=dealer-finance-demo",
+      "ms": [
+        1725,
+        1399,
+        1379
+      ],
+      "median_ms": 1399,
+      "bytes": 942909,
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Portfolio charts",
+      "path": "/finance/oems?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+      "ms": [
+        422,
+        460,
+        641
+      ],
+      "median_ms": 460,
+      "bytes": 470145,
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Bajaj dashboard",
+      "path": "/finance/oems/bajaj?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+      "ms": [
+        285,
+        1042,
+        153
+      ],
+      "median_ms": 285,
+      "bytes": 28379,
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Vehicle history",
+      "path": "/finance/assets/22a3e72d-5c81-504a-99e3-154b09b40dd8/history?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+      "ms": [
+        221,
+        218,
+        231
+      ],
+      "median_ms": 221,
+      "bytes": 159116,
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Vehicle finances",
+      "path": "/finance/dealer?partner_id=dealer-finance-demo&asset_id=22a3e72d-5c81-504a-99e3-154b09b40dd8",
+      "ms": [
+        187,
+        166,
+        172
+      ],
+      "median_ms": 172,
+      "bytes": 51079,
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Battery forecast",
+      "path": "/finance/soc5?partner_id=dealer-finance-demo&asset_id=22a3e72d-5c81-504a-99e3-154b09b40dd8&comparison=true",
+      "ms": [
+        130,
+        146,
+        140
+      ],
+      "median_ms": 140,
+      "bytes": 3750,
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Pilot metrics",
+      "path": "/finance/soc5/metrics?partner_id=dealer-finance-demo&mode=archived_replay",
+      "ms": [
+        805,
+        850,
+        817
+      ],
+      "median_ms": 817,
+      "bytes": 26778,
+      "http": [
+        200,
+        200,
+        200
+      ]
+    }
+  ],
+  "after": [
+    {
+      "screen": "Finance accounts",
+      "ms": [
+        667,
+        616,
+        595
+      ],
+      "median_ms": 616,
+      "decoded_bytes": 942909,
+      "wire_lengths": [
+        null,
+        null,
+        null
+      ],
+      "encoding": [
+        "gzip",
+        "gzip",
+        "gzip"
+      ],
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Portfolio charts",
+      "ms": [
+        386,
+        397,
+        396
+      ],
+      "median_ms": 396,
+      "decoded_bytes": 470145,
+      "wire_lengths": [
+        null,
+        null,
+        null
+      ],
+      "encoding": [
+        "gzip",
+        "gzip",
+        "gzip"
+      ],
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Bajaj dashboard",
+      "ms": [
+        151,
+        139,
+        132
+      ],
+      "median_ms": 139,
+      "decoded_bytes": 28379,
+      "wire_lengths": [
+        null,
+        null,
+        null
+      ],
+      "encoding": [
+        "gzip",
+        "gzip",
+        "gzip"
+      ],
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Vehicle history",
+      "ms": [
+        180,
+        195,
+        175
+      ],
+      "median_ms": 180,
+      "decoded_bytes": 159116,
+      "wire_lengths": [
+        null,
+        null,
+        null
+      ],
+      "encoding": [
+        "gzip",
+        "gzip",
+        "gzip"
+      ],
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Vehicle finances",
+      "ms": [
+        140,
+        124,
+        128
+      ],
+      "median_ms": 128,
+      "decoded_bytes": 51079,
+      "wire_lengths": [
+        null,
+        null,
+        null
+      ],
+      "encoding": [
+        "gzip",
+        "gzip",
+        "gzip"
+      ],
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Battery forecast",
+      "ms": [
+        125,
+        124,
+        131
+      ],
+      "median_ms": 125,
+      "decoded_bytes": 3750,
+      "wire_lengths": [
+        null,
+        null,
+        null
+      ],
+      "encoding": [
+        "gzip",
+        "gzip",
+        "gzip"
+      ],
+      "http": [
+        200,
+        200,
+        200
+      ]
+    },
+    {
+      "screen": "Pilot metrics",
+      "ms": [
+        786,
+        755,
+        776
+      ],
+      "median_ms": 776,
+      "decoded_bytes": 26778,
+      "wire_lengths": [
+        null,
+        null,
+        null
+      ],
+      "encoding": [
+        "gzip",
+        "gzip",
+        "gzip"
+      ],
+      "http": [
+        200,
+        200,
+        200
+      ]
+    }
+  ],
+  "compression": {
+    "encoding": "gzip",
+    "wire_bytes": 156338,
+    "decoded_bytes": 942909,
+    "accounts": 20
+  },
+  "browser": {
+    "click_to_visible_includes_tool_overhead": true,
+    "pages": [
+      {
+        "page": "Portfolio",
+        "ms": 1728
+      },
+      {
+        "page": "Accounts",
+        "ms": 1427
+      },
+      {
+        "page": "Earnings",
+        "ms": 1493
+      },
+      {
+        "page": "Costs",
+        "ms": 1075
+      },
+      {
+        "page": "Battery forecast",
+        "ms": 1466
+      },
+      {
+        "page": "Shared plans",
+        "ms": 1257
+      },
+      {
+        "page": "Insurance",
+        "ms": 1379
+      },
+      {
+        "page": "Reports",
+        "ms": 752
+      }
+    ],
+    "errors_or_warnings": [],
+    "refresh": {
+      "configured_interval_seconds": 60,
+      "automatic_visible_observation_seconds": 104,
+      "page": "Costs",
+      "vehicle_preserved": true,
+      "chart_zoom_preserved": "1 of 2 points",
+      "manual_refresh_retained": true,
+      "url_preserved": true,
+      "resource_request_counter_verified": false
+    }
+  },
+  "checks": {
+    "backend_focused_passed": 25,
+    "extended_revision_regression_rerun_passed": 1,
+    "frontend_passed": 4,
+    "typescript": true,
+    "targeted_eslint": true,
+    "compression_roundtrip": true,
+    "cloud_production_build": true
+  },
+  "mobile_paused": true,
+  "production_load_qualification_paused": true,
+  "production_modified": false
+}

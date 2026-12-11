@@ -1,0 +1,9 @@
+# Finish the finance website leftovers
+
+The user accepted the requirement mapping and requested implementation of the remaining work, excluding mobile. Continue the existing finance dashboard, card flow, seeded examples and clicked explanations. No new reference images or unrelated product redesign.
+
+Deliver complete declared demo efficiency, chronological charging and cash-to-due-date charts; preserve explicit input states for unsupported provider evidence. Add exact signal-gap histograms to the existing OEM projection and render their coverage. Expand the reviewed charging-price catalogue without applying a utility input tariff as a public retail price or matching neighbouring states. Complete email preview, delivery history and bounded scheduled-worker operation using the existing report ledger and current-member recipients. Real email activation requires a configured authorised sender; never invent credentials or mark a preview sent.
+
+Finish applicable website tests, production build, API flows and browser verification when the native browser transport is available. Investigate the prior load failure using retained evidence and local reproductions before paying for another hosted stack. Keep original performance thresholds and positive-service checks. Production publication follows passing release gates; the known unavailable organisation log-sink inventory is still an external blocker, not permission to weaken privacy gates.
+
+Use existing FastAPI/SQLAlchemy/Next/Recharts and immutable ledgers. Cash uses purchases once; operating contribution uses consumed energy once. Demo cash is explicitly declared company-visible scenario input, not private driver household data or settled bank funds. No estimates become driving authority or insurer/carbon issuance. Preserve unrelated work, provider history, existing identities and the untracked user handoff.

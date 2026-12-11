@@ -6,6 +6,9 @@ from typing import Any
 from sqlalchemy import and_, desc, func
 from sqlalchemy.orm import Session
 
+from app.services.guarded_decisions import recheck_decision_subject, current_vehicle_for_driver, guarded_route_scores, guarded_charging_decision, evidence, withdraw_route
+from app.services.decision_latency import decision_latency
+
 from app.models import Driver, NudgeEvent, Telemetry, User, Vehicle, WaitEvent
 from app.services.alert_service import CHARGERS
 from app.services.access import assert_driver_access
@@ -63,7 +66,7 @@ def _battery_risk_level_from_point(point: dict[str, Any]) -> str:
     return "low"
 
 
-def _cluster_map_zones(rows: list[Telemetry], max_zones: int = 20) -> list[dict[str, Any]]:
+def _cluster_map_zones(rows: list[Any], max_zones: int = 20) -> list[dict[str, Any]]:
     buckets: dict[tuple[float, float], dict[str, Any]] = {}
     for row in rows:
         if not _valid_gps(row):
@@ -89,11 +92,13 @@ def _cluster_map_zones(rows: list[Telemetry], max_zones: int = 20) -> list[dict[
 def _fleet_drivers_for_map(db: Session, user: User, driver_id: str | None) -> list[Driver]:
     if driver_id:
         return [assert_driver_access(db, user, driver_id)]
-    query = db.query(Driver)
+    query = db.query(Driver).filter(Driver.deleted_at.is_(None))
     if user.role == "driver":
         query = query.filter(Driver.id == user.driver_id)
     elif user.role == "fleet_operator":
         query = query.filter(Driver.fleet_id == user.fleet_id)
+    elif user.role != "trickee_admin":
+        return []
     return query.order_by(Driver.driver_code).limit(100).all()
 
 
@@ -310,59 +315,66 @@ def live_driver_decision(
     destination: dict[str, float] | None = None,
     order_context: dict[str, Any] | None = None,
     persist_nudge: bool = False,
+    request=None,
 ) -> dict[str, Any]:
-    profile = live_driver_profile(db, driver)
+    from time import perf_counter
+    started = perf_counter()
     latest = _latest_driver_row(db, driver)
-    personalized_range = _personalized_range(db, latest, driver, profile)
-    profile["personalized_range"] = personalized_range
-
-    wait = classify_wait(latest, order_context=order_context) if latest else None
-    charging = _charging_recommendation(latest, profile, wait, order_context)
-    route = _route_recommendation(latest, destination, profile, float(driver.personal_factor or 1.1))
-    nudge_message = (
-        route["message"]
-        if route.get("status") == "charge_first"
-        else charging["message"]
-        if charging["action"] != "continue_delivery"
-        else route["message"]
-    )
-
-    if persist_nudge and latest and driver.id:
-        db.add(
-            NudgeEvent(
-                driver_id=driver.id,
-                vehicle_id=latest.vehicle_id,
-                nudge_type="live_personalization",
-                channel="dashboard",
-                message=nudge_message,
-                payload={
-                    "archetype": profile.get("archetype"),
-                    "charging": charging,
-                    "route": route,
-                    "personalized_range": personalized_range,
-                    "wait": wait,
-                },
-                status="created",
-                created_at=datetime.utcnow(),
-            )
+    current_vehicle_id = current_vehicle_for_driver(db, driver.id, vehicle_id=latest.vehicle_id) if latest else None
+    vehicle = db.get(Vehicle, current_vehicle_id) if current_vehicle_id else None
+    if vehicle and vehicle.fleet_id != driver.fleet_id:
+        vehicle = None
+    state = evidence(db, vehicle, _defer_recheck=True)
+    origin = {"lat": latest.lat, "lng": latest.lng} if latest and _valid_gps(latest) else None
+    route = guarded_route_scores(db, vehicle, origin=origin, destination=destination, supervision=state, _finalize=False)
+    charging = guarded_charging_decision(db, vehicle, origin=origin, destination=destination, supervision=state, _finalize=False)
+    state = recheck_decision_subject(db, charging["supervision"], driver.id)
+    if not state["can_authorize"]:
+        route = withdraw_route(route, state)
+        charging.update(decision_authorized=False, chosen_option="UNAVAILABLE", action="review_required", supervision=state,
+                        message="Current driving guidance is unavailable. Check the vehicle display.")
+        charging["route_recommendation"] = withdraw_route(charging["route_recommendation"], state)
+    message = route["nudge"]["message"] if route["decision_authorized"] else charging["message"]
+    if persist_nudge:
+        from app.services.decision_latency import (
+            decision_payload_authorizes,
+            register_decision_delivery,
+            withhold_evidence_authorization,
         )
-        db.commit()
 
-    return {
-        "driver_id": driver.id,
-        "driver_code": driver.driver_code,
-        "generated_at": datetime.utcnow().isoformat(),
-        "profile": profile,
-        "personalized_range": personalized_range,
-        "wait_classification": wait,
-        "charging_recommendation": charging,
-        "route_recommendation": route,
-        "driver_nudge": {
-            "channel": "dashboard",
-            "message": nudge_message,
-            "severity": charging.get("urgency", "low"),
-        },
-    }
+        driver_id = driver.id
+        vehicle_id = vehicle.id if vehicle else None
+        nudge_payload = {"supervision": state, "route": route, "charging": charging}
+
+        def record_nudge(session, payload):
+            session.add(NudgeEvent(
+                driver_id=driver_id, vehicle_id=vehicle_id, nudge_type="live_personalization",
+                channel="dashboard", message=message, payload=payload, status="created",
+            ))
+
+        if decision_payload_authorizes(nudge_payload):
+            if request is not None:
+                def finalize(audit, issued_at, expires_at):
+                    record_nudge(audit, {
+                        **nudge_payload, "issued_at": issued_at.isoformat() + "Z",
+                        "approval_expires_at": expires_at.isoformat() + "Z",
+                    })
+
+                register_decision_delivery(
+                    request, db, finalize,
+                    verify=lambda audit: recheck_decision_subject(audit, state, driver_id),
+                )
+        else:
+            record_nudge(db, withhold_evidence_authorization(nudge_payload))
+            db.commit()
+    result = {"driver_id": driver.id, "driver_code": driver.driver_code, "generated_at": datetime.utcnow().isoformat(),
+              "profile": {"profile_status": "supervised", "supervision": state},
+              "personalized_range": {"estimated_range_km": state["range_lower_km"], "source": state["source"]},
+              "wait_classification": None, "charging_recommendation": charging, "route_recommendation": route,
+              "driver_nudge": {"channel": "dashboard", "message": message, "severity": "high" if state["mode"] == "fault" else "low"},
+              "supervision": state}
+    decision_latency.observe("live", (perf_counter()-started)*1000)
+    return result
 
 
 def fleet_live_overview(db: Session, user: User, window_minutes: int = 7 * 24 * 60) -> dict[str, Any]:
@@ -439,12 +451,17 @@ def live_map_context(db: Session, user: User, driver_id: str | None = None) -> d
     drivers = _fleet_drivers_for_map(db, user, driver_id)
     driver_ids = [driver.id for driver in drivers]
     live_points_by_driver = load_live_points_for_drivers(driver_ids)
+    live_points_by_driver = {
+        driver.id: point for driver in drivers
+        if (point := live_points_by_driver.get(driver.id)) and point.get("fleet_id") == driver.fleet_id
+        and point.get("lat") is not None and point.get("lng") is not None
+    }
     missing_driver_ids = [driver_id for driver_id in driver_ids if driver_id not in live_points_by_driver]
     latest_by_driver = _latest_rows_for_drivers(db, missing_driver_ids)
     vehicle_points = []
     for driver in drivers:
         live_point = live_points_by_driver.get(driver.id)
-        if live_point and live_point.get("lat") is not None and live_point.get("lng") is not None:
+        if live_point:
             vehicle_points.append(
                 {
                     "driver_id": driver.id,
@@ -477,11 +494,12 @@ def live_map_context(db: Session, user: User, driver_id: str | None = None) -> d
                 }
             )
 
-    recent_rows: list[Telemetry] = []
+    recent_rows: list[Any] = []
     if driver_ids:
         since = datetime.utcnow() - timedelta(hours=24)
         recent_rows = (
-            db.query(Telemetry)
+            # Periodic map zones need five values, not 1,000 full ORM telemetry objects per subscriber.
+            db.query(Telemetry.lat,Telemetry.lng,Telemetry.soc,Telemetry.speed,Telemetry.recorded_at)
             .filter(
                 Telemetry.driver_id.in_(driver_ids),
                 Telemetry.recorded_at >= since,

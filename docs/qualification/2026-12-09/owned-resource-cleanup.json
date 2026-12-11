@@ -1,0 +1,27 @@
+{
+  "verification": {
+    "utc": "2026-12-09T12:52:44.8936794Z",
+    "owned_remaining": {
+      "services": [],
+      "jobs": [],
+      "sql": [],
+      "redis": [],
+      "secrets": [],
+      "service_accounts": [],
+      "buckets": [],
+      "project_iam": []
+    },
+    "owned_remaining_total": 0,
+    "temporary_source_secret_accessor_present": false,
+    "preserved_production_sql_runnable": true,
+    "preserved_shared_redis_ready": true,
+    "preserved_shared_connector_ready": true
+  },
+  "retained_evidence": {
+    "source_count": 73,
+    "destination_count": 73,
+    "source_bytes": 91790184,
+    "all_crc_sizes_match": true,
+    "retained_prefix": "gs://trickee-jaswanth-pilot_cloudbuild/voice-final-20261209/qa-archive-final/"
+  }
+}

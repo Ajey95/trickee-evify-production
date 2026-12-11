@@ -7,13 +7,14 @@ import joblib
 import numpy as np
 import torch
 import torch.nn as nn
-from sqlalchemy import desc
+from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import Prediction, Telemetry, Vehicle
 from app.services.physics import compute_range_factors
 from app.services.soc_quality import latest_plausible_soc_segment
+from app.services.prediction_supervisor import POLICY_VERSION, validate_window
 
 
 FEATURE_COLS = [
@@ -87,7 +88,15 @@ class AiEngine:
         self.scaler = None
         self.y_scaler = None
         self.ready = False
-        self.load()
+        self.load_error: str | None = None
+        try:
+            self.load()
+        except Exception as exc:
+            # Bad model assets must not take down status/fallback endpoints.
+            self.model = self.scaler = self.y_scaler = None
+            self.ready = False
+            self.load_error = type(exc).__name__
+            logger.error("Model unavailable; supervised fallback remains active: %s", self.load_error)
 
     def load(self) -> None:
         settings = get_settings()
@@ -95,13 +104,7 @@ class AiEngine:
             self.ready = False
             return
 
-        try:
-            checkpoint = torch.load(settings.model_path, map_location="cpu", weights_only=True)
-        except Exception:
-            if settings.environment.lower() in {"production", "prod"}:
-                raise
-            logger.warning("Falling back to unsafe model artifact load for local development only")
-            checkpoint = torch.load(settings.model_path, map_location="cpu", weights_only=False)
+        checkpoint = torch.load(settings.model_path, map_location="cpu", weights_only=True)
         checkpoint_features = checkpoint.get("feature_columns")
         if checkpoint_features and list(checkpoint_features) != FEATURE_COLS:
             raise RuntimeError("V4.1 checkpoint feature order does not match backend FEATURE_COLS")
@@ -165,7 +168,13 @@ class AiEngine:
                 f"found {len(clean_segment)}"
             )
 
+        safety = db.execute(select(Vehicle.safety_hold_reason, Vehicle.safety_revision).where(Vehicle.id == vehicle.id)).one()
+        if safety.safety_hold_reason:
+            raise ValueError("V4.1 input ineligible: active safety hold")
         window = clean_segment[-SEQ_LEN:]
+        reasons = validate_window(window)
+        if reasons:
+            raise ValueError("V4.1 input ineligible: " + ",".join(reasons))
         feature_matrix = np.array([self.telemetry_to_features(row) for row in window], dtype=np.float32)
         x_scaled = self.scaler.transform(feature_matrix).astype(np.float32)
         x_tensor = torch.tensor(x_scaled).unsqueeze(0)
@@ -173,6 +182,9 @@ class AiEngine:
         with torch.no_grad():
             pred_scaled = self.model(x_tensor).numpy().reshape(-1, 1)
         predicted_delta = float(self.y_scaler.inverse_transform(pred_scaled)[0][0])
+
+        if not np.isfinite(predicted_delta) or abs(predicted_delta) > 5:
+            raise ValueError("V4.1 output rejected: nonfinite or implausible SOC delta")
 
         current = window[-1]
         predicted_next_soc = max(0.0, min(100.0, current.soc + predicted_delta))
@@ -203,6 +215,9 @@ class AiEngine:
             thermal_factor=range_now["thermal_factor"],
             aggression_factor=range_now["aggression_factor"],
             window_size=SEQ_LEN,
+            input_quality={"version": 1, "policy_version": POLICY_VERSION, "safety_revision": safety.safety_revision,
+                           "sample_ids": [row.id for row in window],
+                           "input_end_at": current.recorded_at.isoformat()},
         )
         db.add(prediction)
         db.commit()

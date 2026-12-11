@@ -1,4 +1,6 @@
 import logging
+import asyncio
+import json
 import hashlib
 import secrets
 import time
@@ -6,10 +8,9 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import httpx
-
+import jwt
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
-from jose import JWTError, jwt
 from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
@@ -17,6 +18,7 @@ from app.config import get_settings
 from app.database import get_db
 from app.models import AccessRequest, RefreshSession, User
 from app.services.account_policy import has_capability
+from app.services.serving_access import bind_actor, bind_bootstrap, request_intent
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
@@ -55,15 +57,26 @@ def _workspace_access_error() -> HTTPException:
     )
 
 
-def _decode_trickee_token(token: str, settings) -> dict[str, Any] | None:
+def decode_local_token(token: str, settings, *, purpose: str | None) -> dict[str, Any] | None:
     try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        return payload if payload.get("sub") else None
-    except JWTError:
+        payload = jwt.decode(
+            token, settings.secret_key, algorithms=[settings.algorithm],
+            options={"require": ["exp", "sub"]},
+        )
+        return payload if payload["sub"] and payload.get("purpose") == purpose else None
+    except (jwt.PyJWTError, TypeError, ValueError, OverflowError):
+        # NumericDate claims with invalid JSON types must also fail closed.
         return None
 
 
+def _decode_trickee_token(token: str, settings) -> dict[str, Any] | None:
+    return decode_local_token(token, settings, purpose=None)
+
+
 def _provider_allowed(payload: dict[str, Any], settings) -> bool:
+    if payload.get("auth_provider") == "demo":
+        from app.services.finance_demo import enabled
+        return enabled(settings)
     required = (settings.auth_required_provider or "legacy").lower()
     if required in {"", "legacy", "any"}:
         return settings.legacy_auth_enabled or payload.get("auth_provider") in {"google", "firebase", "supabase"}
@@ -86,9 +99,6 @@ def _request_user_agent(request) -> str | None:
 def _request_ip(request) -> str | None:
     if not request:
         return None
-    forwarded_for = request.headers.get("x-forwarded-for", "")
-    if forwarded_for:
-        return forwarded_for.split(",", 1)[0].strip()[:80]
     return (request.client.host[:80] if request.client else None)
 
 
@@ -117,6 +127,7 @@ def create_refresh_session(
 
 
 def rotate_refresh_session(db: Session, refresh_token: str, request=None) -> tuple[User, str]:
+    bind_bootstrap(db, "refresh", refresh_token_hash(refresh_token))
     now = datetime.utcnow()
     session = (
         db.query(RefreshSession)
@@ -155,6 +166,7 @@ def rotate_refresh_session(db: Session, refresh_token: str, request=None) -> tup
 
 
 def revoke_refresh_session(db: Session, refresh_token: str) -> bool:
+    bind_bootstrap(db, "refresh", refresh_token_hash(refresh_token))
     session = (
         db.query(RefreshSession)
         .filter(RefreshSession.token_hash == refresh_token_hash(refresh_token))
@@ -189,19 +201,65 @@ def _supabase_jwks_url(settings) -> str | None:
     return f"{issuer}/.well-known/jwks.json"
 
 
+def _keys_unprepared():
+    return HTTPException(503, "Identity verification is preparing. Retry shortly.", headers={"Retry-After": "10"})
+
+
 def _fetch_supabase_jwks(jwks_url: str, *, force_refresh: bool = False) -> dict[str, Any]:
+    """Cache-only bearer path. Rotation is prepared by the lifespan refresher."""
     now = time.time()
     cached = _JWKS_CACHE.get(jwks_url)
-    if cached and not force_refresh and cached[0] > now:
+    if cached and cached[0] > now:
         return cached[1]
+    raise _keys_unprepared()
 
-    with httpx.Client(timeout=4.0) as client:
-        resp = client.get(jwks_url)
-        resp.raise_for_status()
-        jwks = resp.json()
 
-    _JWKS_CACHE[jwks_url] = (now + _JWKS_CACHE_TTL_SECONDS, jwks)
-    return jwks
+def refresh_supabase_jwks(jwks_url: str) -> None:
+    """Only startup/background jobs call this bounded remote operation."""
+    if not jwks_url.startswith("https://"):
+        raise ValueError("HTTPS identity endpoint required")
+    deadline = time.monotonic() + 2.0
+    with httpx.Client(timeout=2.0, follow_redirects=False, trust_env=False) as client:
+        with client.stream("GET", jwks_url) as resp:
+            resp.raise_for_status()
+            chunks, total = [], 0
+            for chunk in resp.iter_bytes():
+                total += len(chunk)
+                if total > 128 * 1024:
+                    raise ValueError("Identity key response is too large")
+                if time.monotonic() > deadline:
+                    raise ValueError("Identity preparation deadline exceeded")
+                chunks.append(chunk)
+            jwks = json.loads(b"".join(chunks))
+    if not isinstance(jwks, dict) or not isinstance(jwks.get("keys"), list) or not 1 <= len(jwks["keys"]) <= 32:
+        raise ValueError("Invalid identity key set")
+    _JWKS_CACHE[jwks_url] = (time.time() + _JWKS_CACHE_TTL_SECONDS, jwks)
+
+
+def start_identity_refresh(app, settings):
+    """Shared main/CBC bridge lifecycle; provider I/O never runs in a handler."""
+    url = _supabase_jwks_url(settings)
+    previous = getattr(app.state, "identity_refresh", None)
+    if not url or (previous is not None and not previous.done()):
+        return
+    async def refresh():
+        while True:
+            try:
+                await asyncio.to_thread(refresh_supabase_jwks, url)
+            except Exception:
+                logger.warning("Identity key preparation unavailable")
+            await asyncio.sleep(10)
+    app.state.identity_refresh = asyncio.create_task(refresh())
+
+
+async def stop_identity_refresh(app):
+    task = getattr(app.state, "identity_refresh", None)
+    if task:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
 
 
 def _select_jwks_key(jwks: dict[str, Any], kid: str | None) -> dict[str, Any] | None:
@@ -214,7 +272,7 @@ def _select_jwks_key(jwks: dict[str, Any], kid: str | None) -> dict[str, Any] | 
 def _decode_supabase_token(token: str, settings) -> dict[str, Any] | None:
     try:
         header = jwt.get_unverified_header(token)
-        alg = header.get("alg", "HS256")
+        alg = header.get("alg")
 
         if alg == "HS256" and settings.supabase_jwt_secret:
             issuer = _supabase_issuer(settings)
@@ -224,6 +282,7 @@ def _decode_supabase_token(token: str, settings) -> dict[str, Any] | None:
                 algorithms=["HS256"],
                 audience=settings.supabase_jwt_audience,
                 issuer=issuer,
+                options={"require": ["exp", "sub", "aud"]},
             )
 
         if alg not in _SUPABASE_ASYMMETRIC_ALGORITHMS:
@@ -237,28 +296,31 @@ def _decode_supabase_token(token: str, settings) -> dict[str, Any] | None:
         kid = header.get("kid")
         jwks = _fetch_supabase_jwks(jwks_url)
         key = _select_jwks_key(jwks, kid)
-        if key is None and kid:
-            # Supabase can rotate keys. Refresh once before rejecting the session.
-            jwks = _fetch_supabase_jwks(jwks_url, force_refresh=True)
-            key = _select_jwks_key(jwks, kid)
-
         if key is None:
-            logger.warning("Supabase JWT key not found kid=%s", kid)
+            raise _keys_unprepared()
+
+        verification_key = jwt.PyJWK.from_dict(key)
+        key_ops = key.get("key_ops", ["verify"])
+        if (
+            verification_key.algorithm_name != alg
+            or key.get("use", "sig") != "sig"
+            or not isinstance(key_ops, list)
+            or "verify" not in key_ops
+        ):
             return None
 
         return jwt.decode(
             token,
-            key,
+            verification_key,
             algorithms=[alg],
             audience=settings.supabase_jwt_audience,
             issuer=issuer,
+            options={"require": ["exp", "sub", "aud", "iss"]},
         )
+    except HTTPException:
+        raise
     except Exception as exc:
-        logger.warning(
-            "Supabase JWT validation failed alg=%s error=%s",
-            locals().get("alg", "unknown"),
-            exc.__class__.__name__,
-        )
+        logger.warning("Supabase JWT validation failed: %s", exc.__class__.__name__)
         return None
 
 
@@ -318,36 +380,51 @@ def get_current_user(
     credentials_error = _credentials_error()
 
     trickee_payload = _decode_trickee_token(token, settings)
+    actor_id = None
     if trickee_payload:
         if not _provider_allowed(trickee_payload, settings):
             raise credentials_error
-        user = db.get(User, str(trickee_payload["sub"]))
-        if not user or not user.is_active or user.deleted_at is not None:
-            raise credentials_error
-        current_user = user
-    else:
-        current_user = None
+        actor_id = str(trickee_payload["sub"])
 
-    if current_user is None and (settings.auth_required_provider or "").lower() != "google":
+    if actor_id is None and (settings.auth_required_provider or "").lower() != "google":
         supabase_payload = _decode_supabase_token(token, settings)
         if supabase_payload:
+            bind_bootstrap(db, "email", str(supabase_payload.get("email") or ""), provider="supabase", subject=str(supabase_payload["sub"]))
             user = _find_supabase_user(db, supabase_payload)
             if not user or not user.is_active or user.deleted_at is not None:
                 if not user:
                     record_supabase_access_request(db, supabase_payload)
                 raise _workspace_access_error()
-            current_user = user
+            actor_id = user.id
 
-    if current_user is None:
-        if not settings.legacy_auth_enabled:
-            raise credentials_error
+    if not actor_id or len(actor_id) > 128:
         raise credentials_error
+
+    # Local subjects are already signature-verified. Read current permissions
+    # directly under actor RLS; external subjects still need bootstrap mapping.
+    bind_actor(db, actor_id, request_intent(request), bootstrap_transition=True,
+               partner=str(request.query_params.get("partner_id", "")) if request else "",
+               asset=str(request.path_params.get("asset_id", request.query_params.get("asset_id", ""))) if request else "")
+    current_user = db.get(User, actor_id, populate_existing=True)
+    if not current_user or not current_user.is_active or current_user.deleted_at is not None:
+        raise credentials_error
+
+    demo_session = bool(trickee_payload and trickee_payload.get("auth_provider") == "demo")
+    if demo_session:
+        from app.services.finance_demo import is_demo_user
+        from app.services.driver_demo import is_driver_demo
+        if not is_demo_user(current_user) and not is_driver_demo(current_user):
+            raise credentials_error
+        if is_driver_demo(current_user) and request is not None:
+            path = request.url.path.removeprefix(settings.api_prefix)
+            permitted = path.startswith(('/mobile/finance/', '/mobile/programmes/')) or path in {'/mobile/me', '/mobile/alerts', '/auth/me', '/auth/logout'}
+            if not permitted: raise HTTPException(403, 'Driver demonstration cannot operate a live vehicle')
 
     if current_user.role == 'finance_partner':
         google_session = bool(trickee_payload and trickee_payload.get('auth_provider') == 'google')
         if not google_session and 'supabase_payload' in locals() and supabase_payload:
             google_session = (supabase_payload.get('app_metadata') or {}).get('provider') == 'google' and any(m.get('method') == 'oauth' for m in supabase_payload.get('amr',[]))
-        if not google_session:
+        if not google_session and not demo_session:
             raise HTTPException(403,'Finance access requires Google sign-in')
         if request is not None:
             path=request.url.path

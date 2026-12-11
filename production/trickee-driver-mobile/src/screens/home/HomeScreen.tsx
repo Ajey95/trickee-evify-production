@@ -12,11 +12,14 @@ import {useNavigation} from '@react-navigation/native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 import {Colors} from '../../constants/Colors';
 import GlassCard from '../../components/GlassCard';
+import BackgroundLogo from '../../components/BackgroundLogo';
 import BatteryVisualizer from '../../components/BatteryVisualizer';
 import DriverActionSheet from '../../components/DriverActionSheet';
 import {LoadingState, ErrorState} from '../../components/StateViews';
 import {useLiveData} from '../../context/LiveDataContext';
 import type {Alert as ApiAlert} from '../../services/types';
+import SupervisorNotice from '../../components/SupervisorNotice';
+import {observedSoc} from '../../services/observedTelemetry';
 
 const formatNumber = (value: number | null | undefined, digits = 1) =>
   typeof value === 'number' && Number.isFinite(value)
@@ -36,8 +39,10 @@ const HomeScreen: React.FC = () => {
     error,
     refresh,
     ackAlert,
+    supervision,
   } = useLiveData();
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
 
   if (loading && !me) {
     return <LoadingState label="Loading your fleet…" />;
@@ -46,8 +51,12 @@ const HomeScreen: React.FC = () => {
     return <ErrorState message={error} onRetry={refresh} />;
   }
 
-  const soc = telemetry?.soc ?? 0;
-  const range = vehicle?.latest_dynamic_range_km;
+  const observation = observedSoc(telemetry);
+  const soc = observation?.value;
+  const range =
+    supervision?.mode === 'verified' || supervision?.mode === 'estimated'
+      ? supervision.range_lower_km
+      : null;
   const speed = telemetry?.speed;
   const driverStyle = driver?.style_label || 'Unknown';
   const vehicleCode = vehicle?.vehicle_code || 'No vehicle';
@@ -81,6 +90,7 @@ const HomeScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
+      <BackgroundLogo opacity={0.045} offsetY={-10} />
       <StatusBar
         translucent
         backgroundColor="transparent"
@@ -99,6 +109,7 @@ const HomeScreen: React.FC = () => {
             colors={[Colors.trickeeYellow]}
           />
         }>
+        <SupervisorNotice status={supervision} />
         {/* ACTIVE ORDER CARD */}
         <GlassCard style={styles.orderCard} cornerRadius={20}>
           <View style={styles.orderContent}>
@@ -129,7 +140,7 @@ const HomeScreen: React.FC = () => {
               </View>
               <View style={styles.orderInfo}>
                 <Text style={styles.orderName}>
-                  {activeTrip?.destination_text || 'Gourmet Garden Bistro'}
+                  {activeTrip?.destination_text || 'No active destination'}
                 </Text>
                 <Text style={styles.orderStatus}>
                   {activeTrip
@@ -145,7 +156,7 @@ const HomeScreen: React.FC = () => {
                       fontWeight: '700',
                       color: Colors.trickeeYellow,
                     }}>
-                    12 mins remaining
+                    Unavailable
                   </Text>
                   <Text
                     style={{
@@ -230,32 +241,31 @@ const HomeScreen: React.FC = () => {
           <View style={styles.sectionContent}>
             <View style={styles.sectionHeader}>
               <View style={styles.sectionHeaderLeft}>
-                <Icon name="shield" size={13} color="rgba(255,255,255,0.6)" />
-                <Text style={styles.sectionLabel}>RISK ALERTS</Text>
+                <Text style={styles.sectionLabel}>NOTIFICATIONS</Text>
               </View>
-              {unresolved.length > 0 && (
-                <Text style={styles.alertCount}>{unresolved.length}</Text>
-              )}
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Notifications, ${unresolved.length} unresolved`} accessibilityState={{expanded: alertsOpen}} onPress={() => setAlertsOpen(v => !v)} style={{minWidth: 48, minHeight: 48, alignItems: 'center', justifyContent: 'center'}}>
+                <Icon name={alertsOpen ? 'bell-ring-outline' : 'bell-outline'} size={22} color={Colors.trickeeYellow}/>
+                {unresolved.length > 0 && <Text style={styles.alertCount}>{unresolved.length}</Text>}
+              </TouchableOpacity>
             </View>
 
-            {unresolved.length === 0 ? (
+            {alertsOpen && (unresolved.length === 0 ? (
               <View style={styles.allClearBlock}>
                 <View style={styles.greenCircle}>
                   <Icon
                     name="check-circle"
                     size={32}
-                    color={Colors.neonGreen}
+                    color={Colors.secondaryText}
                   />
                 </View>
-                <Text style={styles.allClearTitle}>All Clear</Text>
+                <Text style={styles.allClearTitle}>No recorded alerts</Text>
                 <Text style={styles.allClearSubtitle}>
-                  No active risk alerts for {driver?.full_name || 'this driver'}
-                  .
+                  Alert records do not confirm vehicle safety.
                 </Text>
               </View>
             ) : (
               <View style={styles.alertsList}>
-                {unresolved.slice(0, 4).map(alert => (
+                {unresolved.map(alert => (
                   <AlertRow
                     key={alert.id}
                     alert={alert}
@@ -263,7 +273,7 @@ const HomeScreen: React.FC = () => {
                   />
                 ))}
               </View>
-            )}
+            ))}
           </View>
         </GlassCard>
 
@@ -338,7 +348,11 @@ const HomeScreen: React.FC = () => {
                       <Text style={styles.plateNumber}>{vehicleCode}</Text>
                       <View style={styles.activeBadge}>
                         <Text style={styles.activeText}>
-                          {telemetry?.ignition_on ? 'ACTIVE' : 'PARKED'}
+                          {typeof telemetry?.ignition_on === 'boolean'
+                            ? telemetry.ignition_on
+                              ? 'IGNITION ON'
+                              : 'IGNITION OFF'
+                            : 'UNKNOWN'}
                         </Text>
                       </View>
                     </View>
@@ -350,16 +364,23 @@ const HomeScreen: React.FC = () => {
 
                 <View style={styles.chargeRow}>
                   <View>
-                    <Text style={styles.chargeLabel}>STATE OF CHARGE</Text>
+                    <Text style={styles.chargeLabel}>REPORTED SOC</Text>
                     <View style={styles.chargeValueRow}>
                       <Text style={styles.chargeValue}>
                         {formatNumber(soc)}%
                       </Text>
-                      <BatteryVisualizer soc={soc} />
+                      {soc != null && <BatteryVisualizer soc={soc} />}
                     </View>
+                    <Text style={styles.unitText}>
+                      {observation
+                        ? `Recorded ${new Date(
+                            observation.recordedAt,
+                          ).toLocaleString()}`
+                        : 'Observation unavailable'}
+                    </Text>
                   </View>
                   <View>
-                    <Text style={styles.chargeLabel}>EST. RANGE</Text>
+                    <Text style={styles.chargeLabel}>PLANNING RESERVE</Text>
                     <Text style={styles.rangeValue}>
                       {formatNumber(range)} km
                     </Text>
@@ -415,13 +436,15 @@ const HomeScreen: React.FC = () => {
             <Text style={styles.reportText}>
               {vehicle ? (
                 <>
-                  <Text style={styles.reportYellow}>{vehicleCode}</Text> is at{' '}
+                  <Text style={styles.reportYellow}>{vehicleCode}</Text>: last
+                  reported SOC{' '}
                   <Text style={styles.reportYellow}>{formatNumber(soc)}%</Text>{' '}
-                  charge with an estimated{' '}
+                  and planning reserve estimate{' '}
                   <Text style={styles.reportGreen}>
                     {formatNumber(range)} km
                   </Text>{' '}
-                  of range.
+                  . Current supervision is shown separately; this does not
+                  approve a journey.
                 </>
               ) : (
                 'Awaiting a vehicle assignment to generate range intelligence.'
@@ -533,14 +556,7 @@ const legendStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   container: {flex: 1, backgroundColor: Colors.appBackground},
-  watermark: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 0,
-  },
-  watermarkImage: {width: '100%', height: '100%', opacity: 0.15},
-  scroll: {flex: 1},
+  scroll: {flex: 1, zIndex: 1},
   scrollContent: {
     paddingTop: 10,
     paddingBottom: 160,

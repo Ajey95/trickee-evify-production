@@ -20,6 +20,7 @@ const config: Config = {
         "bg-card": "rgb(var(--bg-card-rgb) / <alpha-value>)",
         "bg-border": "rgb(var(--bg-border-rgb) / <alpha-value>)",
         "accent-teal": "rgb(var(--accent-teal-rgb) / <alpha-value>)",
+        "accent-ink": "rgb(var(--accent-ink-rgb) / <alpha-value>)",
         "accent-gold": "rgb(var(--accent-gold-rgb) / <alpha-value>)",
         "accent-magenta": "rgb(var(--accent-gold-rgb) / <alpha-value>)",
         "accent-green": "rgb(var(--accent-gold-rgb) / <alpha-value>)",

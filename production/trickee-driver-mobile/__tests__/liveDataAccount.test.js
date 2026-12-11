@@ -9,6 +9,12 @@ import {startLiveMapSocket} from '../src/services/liveMapSocket';
 import {postForegroundLocation} from '../src/services/mobileLocation';
 
 const mockStartStorage = new Map();
+jest.mock('@react-native-community/netinfo', () => ({
+  addEventListener: callback => {
+    callback({isConnected: true, isInternetReachable: true});
+    return () => {};
+  },
+}));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async key => mockStartStorage.get(key) ?? null),
   setItem: jest.fn(async (key, value) => mockStartStorage.set(key, value)),
@@ -28,6 +34,7 @@ jest.mock('../src/config', () => ({
   LOCATION_PING_INTERVAL_MS: 60_000,
 }));
 jest.mock('../src/services/mobileLocation', () => ({
+  startRoadPositionTracking: jest.fn(() => () => {}),
   postForegroundLocation: jest.fn(),
 }));
 jest.mock('../src/services/backgroundLocation', () => ({
@@ -51,6 +58,21 @@ jest.mock('../src/services/api', () => ({
     startCharging: jest.fn(),
     chargingSubmission: jest.fn(),
     mobileAlerts: jest.fn(async () => []),
+    supervisorStatus: jest.fn(async (token, vehicleId) => ({
+      vehicle_id: vehicleId,
+      policy_version: 'ev-supervisor-v1',
+      mode: 'unavailable',
+      source: null,
+      can_authorize: false,
+      range_lower_km: null,
+      estimated_soc_pct: null,
+      evaluated_at: '2026-12-09T09:00:00Z',
+      expires_at: '2026-12-09T09:00:00Z',
+      input_end_at: null,
+      prediction_id: null,
+      confidence: 'unavailable',
+      reason_codes: ['no_verified_prediction'],
+    })),
   },
   ApiError: class extends Error {},
 }));
@@ -286,18 +308,31 @@ describe('foreground fixes across live polls', () => {
         vehicle_points: [socketPoint('driver-1', 'car-a', 10, origin + 15_000)],
       }),
     );
-    expect(current.live.telemetry).toMatchObject({lat: 10, soc: 36, speed: 20});
+    expect(current.live.telemetry).toMatchObject({
+      lat: 10,
+      soc: 36,
+      speed: 20,
+      soc_recorded_at: new Date(origin).toISOString(),
+    });
     api.mobileMe.mockResolvedValue({
       ...assigned('driver-1', 'car-a'),
       latest_telemetry: {
         driver_id: 'driver-1',
         vehicle_id: 'car-a',
         soc: 41,
+        battery_voltage: 70,
+        current: 1,
         recorded_at: new Date(origin + 5_000).toISOString(),
       },
     });
     await poll(15_000);
-    expect(current.live.telemetry).toMatchObject({lat: 10, soc: 41, speed: 20});
+    expect(current.live.telemetry).toMatchObject({
+      lat: 10,
+      soc: 41,
+      speed: 20,
+      soc_recorded_at: new Date(origin + 5_000).toISOString(),
+      signals_recorded_at: new Date(origin + 5_000).toISOString(),
+    });
     await act(async () =>
       socket.onSnapshot({
         vehicle_points: [
@@ -309,7 +344,12 @@ describe('foreground fixes across live polls', () => {
         ],
       }),
     );
-    expect(current.live.telemetry).toMatchObject({lat: 10, soc: 43, speed: 24});
+    expect(current.live.telemetry).toMatchObject({
+      lat: 10,
+      soc: 43,
+      speed: 24,
+      signals_recorded_at: new Date(origin + 5_000).toISOString(),
+    });
     expect(current.live.getChargingEvidence('car-a').soc).toBe(41);
     expect(
       current.live.getChargingEvidence(
@@ -318,12 +358,14 @@ describe('foreground fixes across live polls', () => {
       ).soc,
     ).toBeUndefined();
   });
-  test('the reused driver socket filters by both the current vehicle and driver', async () => {
+  test('a retired assignment socket cannot publish while the current socket filters both vehicle and driver', async () => {
     Features.liveWebSocket = true;
     await signIn();
     const socket = startLiveMapSocket.mock.calls[0][0];
     api.mobileMe.mockResolvedValue(assigned('driver-1', 'car-b'));
     await poll(15_000);
+    const currentSocket = startLiveMapSocket.mock.calls.at(-1)[0];
+    expect(currentSocket.vehicleId).toBe('car-b');
     expect(current.live.telemetry).toBeNull();
     await act(async () =>
       socket.onSnapshot({
@@ -336,6 +378,21 @@ describe('foreground fixes across live polls', () => {
     expect(current.live.telemetry).toBeNull();
     await act(async () =>
       socket.onSnapshot({
+        vehicle_points: [socketPoint('driver-1', 'car-b', 10, origin + 15_000)],
+      }),
+    );
+    expect(current.live.telemetry).toBeNull();
+    await act(async () =>
+      currentSocket.onSnapshot({
+        vehicle_points: [
+          socketPoint('driver-1', 'car-a', 8, origin),
+          socketPoint('driver-2', 'car-b', 9, origin),
+        ],
+      }),
+    );
+    expect(current.live.telemetry).toBeNull();
+    await act(async () =>
+      currentSocket.onSnapshot({
         vehicle_points: [socketPoint('driver-1', 'car-b', 10, origin + 15_000)],
       }),
     );
@@ -463,10 +520,11 @@ test('an overlapping old live request cannot pair the new account token with the
       current.live.me.user.id,
     ]).toEqual(['token-driver-b', 'driver-b', 'driver-b']);
   } finally {
-    if (view)
+    if (view) {
       await act(async () => {
         view.unmount();
       });
+    }
   }
 });
 
@@ -520,9 +578,10 @@ test('foreground and socket callbacks from the previous login cannot alter the n
   } finally {
     Features.foregroundLocationPings = false;
     Features.liveWebSocket = false;
-    if (view)
+    if (view) {
       await act(async () => {
         view.unmount();
       });
+    }
   }
 });

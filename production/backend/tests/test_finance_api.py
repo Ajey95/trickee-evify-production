@@ -53,6 +53,33 @@ def setup(db_session, monkeypatch):
     get_settings.cache_clear()
 
 
+def test_loan_estimate_is_scoped_validated_and_does_not_write_records(setup):
+    client, db, user, admin, p, q, a, b, member, app = setup
+    from app.models.finance import FinanceIngestBatch
+    body = dict(ex_showroom='100000', insurance='0', registration_other='0', accessories='0',
+                down_payment='0', annual_rate='23', months=36)
+    before = db.query(FinanceIngestBatch).count()
+    response = client.post('/api/v1/finance/dealer/loan-estimate', params={'partner_id': p.id, 'asset_id': a.id}, json=body)
+    assert response.status_code == 200
+    assert response.headers['cache-control'] == 'no-store'
+    assert response.json()['data']['terms']['annual_rate'] == '23'
+    assert len(response.json()['data']['schedule']) == 36
+    assert db.query(FinanceIngestBatch).count() == before
+    assert client.post('/api/v1/finance/dealer/loan-estimate', params={'partner_id': p.id, 'asset_id': b.id}, json=body).status_code == 404
+    assert client.post('/api/v1/finance/dealer/loan-estimate', params={'partner_id': q.id, 'asset_id': b.id}, json=body).status_code == 403
+    assert client.post('/api/v1/finance/dealer/loan-estimate', params={'partner_id': p.id, 'asset_id': a.id}, json={**body, 'down_payment': '100001'}).status_code == 422
+
+
+def test_insurance_estimate_respects_asset_scope_and_does_not_invent_a_live_policy(setup):
+    client, db, user, admin, p, q, a, b, member, app = setup
+    body=dict(insured_value='100000',own_damage_rate='3',third_party='5000',personal_accident='1000',add_ons='500',effective_on='2026-12-10')
+    endpoint='/api/v1/finance/dealer/insurance-estimate'
+    assert client.post(endpoint,params={'partner_id':p.id,'asset_id':b.id},json=body).status_code==404
+    assert client.post(endpoint,params={'partner_id':q.id,'asset_id':b.id},json=body).status_code==403
+    assert client.post(endpoint,params={'partner_id':p.id,'asset_id':a.id},json=body).status_code==422
+    assert client.post(endpoint,params={'partner_id':p.id,'asset_id':a.id},json={**body,'driving_score':100}).status_code==422
+
+
 def test_api_portfolio_and_detail_do_not_leak(setup):
     client, db, user, admin, p, q, a, b, member, app = setup
     response = client.get("/api/v1/finance/portfolio", params={"partner_id": p.id})
@@ -86,6 +113,33 @@ def test_finance_viewer_cannot_import(setup):
     assert response.status_code == 403
 
 
+def test_dealer_summary_and_account_export_stay_in_tenant_scope(setup):
+    client,db,user,admin,p,q,a,b,member,app=setup
+    assert client.get('/api/v1/finance/dealer',params={'partner_id':p.id}).status_code==200
+    assert client.get('/api/v1/finance/dealer',params={'partner_id':q.id}).status_code==403
+    assert client.get('/api/v1/finance/dealer',params={'partner_id':p.id,'asset_id':b.id}).status_code==404
+    assert client.get('/api/v1/finance/emi/export.csv',params={'partner_id':p.id,'asset_id':b.id}).status_code==404
+    member.is_active=False;db.commit()
+    assert client.get('/api/v1/finance/dealer',params={'partner_id':p.id}).status_code==403
+
+
+def test_oem_reports_and_subscriptions_remain_in_current_member_scope(setup):
+    client, db, user, admin, partner, other, own, foreign, member, app = setup
+    params={"partner_id":partner.id,"start":"2026-11-01","end":"2026-11-30"}
+    summary=client.get("/api/v1/finance/oems",params=params)
+    assert summary.status_code==200
+    assert summary.json()["data"]["total_assets"]==1
+    for format in ("csv","json"):
+        report=client.get(f"/api/v1/finance/reports/showcase.{format}",params=params)
+        assert report.status_code==200 and report.headers["cache-control"]=="no-store"
+        if format=="json":
+            assert [row["id"] for row in report.json()["assets"]]==[own.id]
+    preference={"partner_id":partner.id,"enabled":True,"cadence":"daily"}
+    assert client.put("/api/v1/finance/reports/subscription",json={**preference,"recipient":"outside@example.test"}).status_code==422
+    assert client.put("/api/v1/finance/reports/subscription",json=preference).status_code==200
+    member.is_active=False;db.commit()
+    assert client.get("/api/v1/finance/reports/showcase.csv",params=params).status_code==403
+    assert client.put("/api/v1/finance/reports/subscription",json=preference).status_code==403
 def test_admin_can_approve_google_identity_and_assign_partner(setup):
     client, db, user, admin, p, q, a, b, member, app = setup
     app.dependency_overrides[get_current_user] = lambda: admin
@@ -166,3 +220,12 @@ def test_admin_read_commits_explicit_partner_audit(setup):
     )
     assert response.status_code == 200
     assert not db.in_transaction()
+
+
+def test_daily_breakdown_and_download_reject_foreign_asset_and_revocation(setup):
+    client,db,user,admin,p,q,a,b,member,app=setup
+    for path in ('/dealer/day','/dealer/day.csv'):
+        assert client.get('/api/v1/finance'+path,params={'partner_id':p.id,'asset_id':b.id,'local_date':'2026-12-09'}).status_code==404
+        assert client.get('/api/v1/finance'+path,params={'partner_id':q.id,'asset_id':b.id,'local_date':'2026-12-09'}).status_code==403
+    member.is_active=False;db.commit()
+    assert client.get('/api/v1/finance/dealer/day',params={'partner_id':p.id,'asset_id':a.id,'local_date':'2026-12-09'}).status_code==403

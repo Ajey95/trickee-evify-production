@@ -1,3 +1,4 @@
+import {startRoadPositionTracking} from '../services/mobileLocation';
 import React, {
   createContext,
   useCallback,
@@ -8,6 +9,7 @@ import React, {
   useState,
 } from 'react';
 import {Alert as DriverAlert, AppState} from 'react-native';
+import NetInfo from '@react-native-community/netinfo';
 import {
   Features,
   LIVE_POLL_INTERVAL_MS,
@@ -41,6 +43,12 @@ import type {
 } from '../services/types';
 import {useAuth} from './AuthContext';
 import {useInterval} from '../hooks/useInterval';
+import {useLiveSupervisor} from '../hooks/useLiveSupervisor';
+import {
+  normalizeKnownSupervisorFault,
+  type KnownSupervisorFault,
+  type SupervisorStatus,
+} from '../services/supervisorState';
 
 type LiveDataValue = {
   me: MobileMe | null;
@@ -62,6 +70,8 @@ type LiveDataValue = {
   telemetry: Telemetry | null;
   vehicle: Vehicle | null;
   driver: Driver | null;
+  supervision: SupervisorStatus;
+  withdrawSupervision: (reason: string, fault?: KnownSupervisorFault) => void;
 };
 
 const LiveDataContext = createContext<LiveDataValue | undefined>(undefined);
@@ -143,6 +153,15 @@ function displayLiveLocation(current: MobileMe, assignment: LiveAssignment) {
         : point?.recorded_at,
     }),
     soc: assignment.soc?.value ?? previousTelemetry?.soc ?? null,
+    soc_recorded_at: assignment.soc
+      ? new Date(assignment.soc.captured).toISOString()
+      : previousTelemetry?.soc_recorded_at ??
+        previousTelemetry?.recorded_at ??
+        null,
+    signals_recorded_at:
+      previousTelemetry?.signals_recorded_at ??
+      previousTelemetry?.recorded_at ??
+      null,
     speed: assignment.speed?.value ?? previousTelemetry?.speed ?? null,
   };
 
@@ -178,6 +197,13 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<number | null>(null);
   const appActive = useRef(true);
+  const [appVisible, setAppVisible] = useState(
+    AppState.currentState === 'active',
+  );
+  const [online, setOnline] = useState(false);
+  const networkState = useRef<boolean | null>(null);
+  const [socketReady, setSocketReady] = useState(false);
+  const [contextValid, setContextValid] = useState(false);
   const latestRequest = useRef<{
     controller: AbortController;
     pending: boolean;
@@ -187,6 +213,57 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
     null,
   );
   const meRef = useRef<MobileMe | null>(null);
+  const visibleMe = rawChargingContext.current?.key === sessionKey ? me : null;
+  const supervisor = useLiveSupervisor({
+    token,
+    sessionKey,
+    isCurrentSession,
+    vehicleId: visibleMe?.vehicle?.id ?? null,
+    enabled:
+      contextValid &&
+      appVisible &&
+      online &&
+      (!Features.liveWebSocket || socketReady),
+  });
+  const roadDriver = visibleMe?.driver?.id;
+  const roadVehicle =
+    visibleMe?.vehicle?.id ?? visibleMe?.active_trip?.vehicle_id;
+  useEffect(() => {
+    if (
+      !Features.foregroundLocationPings ||
+      !token ||
+      token === 'mock-session-token' ||
+      !contextValid ||
+      !appVisible ||
+      !online ||
+      !roadDriver ||
+      !roadVehicle
+    )
+      return;
+    const snapshot = rawChargingContext.current?.mobile;
+    if (!snapshot) return;
+    return startRoadPositionTracking(
+      token,
+      snapshot,
+      () =>
+        isCurrentSession(sessionKey) &&
+        rawChargingContext.current?.mobile.driver?.id === roadDriver &&
+        (rawChargingContext.current?.mobile.vehicle?.id ??
+          rawChargingContext.current?.mobile.active_trip?.vehicle_id) ===
+          roadVehicle,
+    );
+  }, [
+    token,
+    sessionKey,
+    isCurrentSession,
+    contextValid,
+    appVisible,
+    online,
+    roadDriver,
+    roadVehicle,
+  ]);
+  const withdrawSupervision = supervisor.withdraw;
+  const refreshSupervision = supervisor.refresh;
   const getChargingEvidence = useCallback(
     (vehicleId?: string | null, chargingStartedAt?: string | null) => {
       const raw = rawChargingContext.current;
@@ -196,8 +273,9 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         !raw ||
         raw.key !== sessionKey ||
         !isCurrentSession(sessionKey)
-      )
+      ) {
         return {};
+      }
       return chargingEvidence(
         raw.mobile,
         foreground.current?.location ?? null,
@@ -278,11 +356,14 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           alertsResult = results[1];
         }
 
-        if (!live()) return;
+        if (!live()) {
+          return;
+        }
         if (meResult.user?.id !== userId) {
           throw new Error('Live data does not match the signed-in driver.');
         }
         rawChargingContext.current = {key: sessionKey, mobile: meResult};
+        setContextValid(true);
         const driverId = meResult.driver.id;
         const vehicleId =
           meResult.vehicle?.id ?? meResult.active_trip?.vehicle_id ?? null;
@@ -292,6 +373,7 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           foreground.current.driverId !== driverId ||
           foreground.current.vehicleId !== vehicleId
         ) {
+          setSocketReady(false);
           foreground.current = {
             sessionKey,
             driverId,
@@ -392,7 +474,9 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           token !== 'mock-session-token'
         ) {
           startBackgroundLocation(token, meResult).catch(err => {
-            if (!live()) return;
+            if (!live()) {
+              return;
+            }
             console.warn(
               'Background location start failed',
               err instanceof Error ? err.message : err,
@@ -400,20 +484,44 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
           });
         }
 
-        if (Features.liveWebSocket && token !== 'mock-session-token') {
+        if (
+          Features.liveWebSocket &&
+          appActive.current &&
+          token !== 'mock-session-token'
+        ) {
           // The socket is reused across polls for the authenticated driver.
           const socketIsCurrent = () =>
             isCurrentSession(sessionKey) &&
             rawChargingContext.current?.key === sessionKey &&
-            rawChargingContext.current.mobile.driver?.id === driverId;
+            rawChargingContext.current.mobile.driver?.id === driverId &&
+            (rawChargingContext.current.mobile.vehicle?.id ??
+              rawChargingContext.current.mobile.active_trip?.vehicle_id ??
+              null) === vehicleId;
           startLiveMapSocket({
             token,
             driverId,
-            onSnapshot: snapshot => {
-              const currentAssignment = foreground.current;
-              if (!socketIsCurrent() || !currentAssignment) {
+            vehicleId,
+            sessionKey,
+            onConnectionChange: connected => {
+              if (!socketIsCurrent()) {
                 return;
               }
+              if (!connected) {
+                setSocketReady(false);
+                withdrawSupervision('disconnected');
+              }
+            },
+            onSnapshot: snapshot => {
+              const currentAssignment = foreground.current;
+              if (
+                !socketIsCurrent() ||
+                !currentAssignment ||
+                !Array.isArray(snapshot.vehicle_points)
+              ) {
+                return;
+              }
+              setSocketReady(true);
+              refreshSupervision();
               const point = snapshot.vehicle_points.find(
                 row =>
                   row.driver_id === currentAssignment.driverId &&
@@ -459,7 +567,9 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
               setLastUpdated(Date.now());
             },
             onError: err => {
-              if (!socketIsCurrent()) return;
+              if (!socketIsCurrent()) {
+                return;
+              }
               console.warn(
                 'Live-map WebSocket unavailable',
                 err instanceof Error ? err.message : err,
@@ -471,6 +581,13 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         if (!live()) {
           return;
         }
+        withdrawSupervision(
+          'live_context_unavailable',
+          err instanceof ApiError
+            ? normalizeKnownSupervisorFault(err.data) || undefined
+            : undefined,
+        );
+        setContextValid(false);
         if (err instanceof ApiError && err.isAuth) {
           await logout();
           return;
@@ -488,7 +605,16 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
         }
       }
     },
-    [token, userId, sessionKey, isCurrentSession, logout, setUser],
+    [
+      token,
+      userId,
+      sessionKey,
+      isCurrentSession,
+      logout,
+      setUser,
+      withdrawSupervision,
+      refreshSupervision,
+    ],
   );
 
   const startCharging = useCallback(async () => {
@@ -500,8 +626,9 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
       raw.key !== sessionKey ||
       !isCurrentSession(sessionKey) ||
       raw.mobile.active_charging
-    )
+    ) {
       return;
+    }
     const {driver, vehicle, active_trip, user: owner} = raw.mobile;
     const vehicleId = vehicle?.id ?? active_trip?.vehicle_id ?? undefined;
     const isCurrent = () => {
@@ -601,7 +728,9 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
             });
           }
         } else if (action === 'charging') {
-          if (rawChargingContext.current?.key !== sessionKey) return;
+          if (rawChargingContext.current?.key !== sessionKey) {
+            return;
+          }
           if (activeCharging) {
             await api.endCharging(token, {
               charging_session_id: activeCharging.id,
@@ -693,6 +822,8 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
     setError(null);
     setLastUpdated(null);
     setRefreshing(false);
+    setSocketReady(false);
+    setContextValid(false);
     if (token) {
       setLoading(true);
       load('initial');
@@ -714,12 +845,40 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
     const sub = AppState.addEventListener('change', state => {
       const wasActive = appActive.current;
       appActive.current = state === 'active';
+      setAppVisible(appActive.current);
+      if (!appActive.current) {
+        setContextValid(false);
+        withdrawSupervision('view_unavailable');
+        stopLiveMapSocket();
+        setSocketReady(false);
+        latestRequest.current?.controller.abort();
+      }
       if (!wasActive && appActive.current && token) {
-        load('poll');
+        void load('refresh');
       }
     });
     return () => sub.remove();
-  }, [token, load]);
+  }, [token, load, withdrawSupervision]);
+
+  useEffect(() => {
+    const unsubscribe = NetInfo.addEventListener(state => {
+      const available =
+        state.isConnected === true && state.isInternetReachable !== false;
+      const previous = networkState.current;
+      networkState.current = available;
+      setOnline(available);
+      if (!available) {
+        setContextValid(false);
+        withdrawSupervision('offline');
+        stopLiveMapSocket();
+        setSocketReady(false);
+        latestRequest.current?.controller.abort();
+      } else if (previous === false && appActive.current && token) {
+        void load('refresh');
+      }
+    });
+    return unsubscribe;
+  }, [withdrawSupervision, token, load]);
 
   useInterval(
     () => {
@@ -751,7 +910,6 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
     [token, sessionKey, isCurrentSession, load],
   );
 
-  const visibleMe = rawChargingContext.current?.key === sessionKey ? me : null;
   const value = useMemo<LiveDataValue>(
     () => ({
       me: visibleMe,
@@ -764,6 +922,8 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
       ackAlert,
       startCharging,
       getChargingEvidence,
+      supervision: supervisor.supervision,
+      withdrawSupervision,
       telemetry:
         visibleMe?.latest_telemetry ?? visibleMe?.vehicle?.latest ?? null,
       vehicle: visibleMe?.vehicle ?? null,
@@ -780,6 +940,8 @@ export const LiveDataProvider: React.FC<{children: React.ReactNode}> = ({
       ackAlert,
       startCharging,
       getChargingEvidence,
+      supervisor.supervision,
+      withdrawSupervision,
     ],
   );
 

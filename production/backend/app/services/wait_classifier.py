@@ -137,6 +137,10 @@ def update_wait_event(
     order_context: dict[str, Any] | None = None,
     restaurant_locations: list[dict[str, Any]] | None = None,
 ) -> WaitEvent | None:
+    if row.speed < STOP_SPEED_KMPH and (row.ignition_on is None or row.charge_plug is None):
+        # The wait ledger stores observed booleans. A partial stopped frame
+        # can be ingested without creating or advancing a classified wait.
+        return None
     classification = classify_wait(row, order_context=order_context, restaurant_locations=restaurant_locations)
     open_event = (
         db.query(WaitEvent)

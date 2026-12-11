@@ -1,0 +1,2 @@
+# Frozen engine hashes cover exact bytes on Windows and Linux.
+production/backend/app/road_engine/*.py text eol=lf

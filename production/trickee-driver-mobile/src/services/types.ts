@@ -28,6 +28,8 @@ export type User = {
   fleet_id?: string | null;
   driver_id?: string | null;
   is_active?: boolean;
+  access_mode?: 'full' | 'read_only';
+  capabilities?: string[];
 };
 
 export type Driver = {
@@ -49,6 +51,10 @@ export type Telemetry = {
   vehicle_id?: string | null;
   driver_id?: string | null;
   recorded_at?: string | null;
+  /** Client presentation metadata: time attached to reported SOC, independent of GPS overlays. */
+  soc_recorded_at?: string | null;
+  /** Original telemetry-row time for reported pack signals, before coordinate overlays. */
+  signals_recorded_at?: string | null;
   soc?: number | null;
   current?: number | null;
   battery_voltage?: number | null;
@@ -197,6 +203,20 @@ export type MobileLocationPoint = {
   received_at?: string | null;
 };
 
+export type VoiceDestinationResolution = {
+  raw_text: string;
+  destination_text: string;
+  destination_lat?: number | null;
+  destination_lng?: number | null;
+  intent?: string | null;
+  confidence: number;
+  needs_confirmation: boolean;
+  candidates?: unknown[];
+  resolution_source?: string | null;
+  map_resolution_status?: string | null;
+  current_location?: {lat: number; lng: number} | null;
+};
+
 export type LiveMapVehiclePoint = {
   driver_id: string;
   driver_code?: string | null;
@@ -292,6 +312,9 @@ export type ChargerOption = {
 
 /** Full response of POST /chargers/recommend. */
 export type ChargerRecommendation = {
+  supervision?: unknown;
+  decision_authorized?: boolean;
+  availability_confirmed?: boolean;
   recommended_charger: ChargerOption | null;
   reason: string;
   alternatives: ChargerOption[];
@@ -300,6 +323,7 @@ export type ChargerRecommendation = {
 
 /** Response of POST /assistant/message. */
 export type AssistantReply = {
+  supervision?: unknown;
   intent: string;
   answer: string;
   tools_called: string[];
@@ -310,15 +334,6 @@ export type AssistantReply = {
 
 export type VoiceTranscription = {
   text: string;
-};
-
-export type VoiceDestinationResolution = {
-  intent: string;
-  destination_text?: string | null;
-  destination_lat?: number | null;
-  destination_lng?: number | null;
-  confidence?: number | null;
-  current_location?: {lat: number; lng: number} | null;
 };
 
 export type VoiceLiveContext = {

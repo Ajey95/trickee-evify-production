@@ -40,7 +40,7 @@ from app.services.finance_economics import (
 from app.services.finance_access import FinanceScope
 from app.services.finance_completion import enqueue_completion
 from app.services.finance_ingest import import_records
-from jose import jwt
+import jwt
 from app.main import app
 
 if __name__ == "__main__" and "--cleanup" in sys.argv:

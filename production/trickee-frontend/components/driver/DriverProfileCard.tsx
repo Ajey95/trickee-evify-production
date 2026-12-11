@@ -40,7 +40,7 @@ export const DriverProfileCard = ({ driver, currentVehicle }: DriverProfileCardP
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
           <div>
             <p className="kpi-label">Personal Factor</p>
-            <p className="text-xl font-bold font-mono text-accent-magenta">
+            <p className="text-xl font-bold font-mono text-accent-ink">
               {((driver.personal_factor - 1) * 100).toFixed(1)}% Extra
             </p>
             <p className="text-[10px] text-text-dim mt-0.5">vs Google ETA</p>

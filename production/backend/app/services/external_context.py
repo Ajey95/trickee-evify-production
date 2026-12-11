@@ -11,7 +11,7 @@ import httpx
 
 from app.config import get_settings
 from app.services.alert_service import CHARGERS
-from app.services.geo import fallback_travel_minutes, haversine_km
+from app.services.geo import haversine_km
 
 try:
     import h3
@@ -37,6 +37,21 @@ _ELEVATION_CACHE_TTL_SECONDS = 86400
 
 _REDIS_KEY_PREFIX = "trickee:external-context"
 logger = logging.getLogger(__name__)
+
+
+class _TransportPrivacy(logging.Filter):
+    def filter(self,record):
+        record.msg='external_transport_event'
+        record.args=()
+        record.exc_info=None
+        record.exc_text=None
+        return True
+
+
+# HTTPX logs successful requests too. Suppress URL/header/body content at the
+# emitting logger so app log configuration cannot restore key-bearing details.
+for _transport in ('httpx','httpcore.connection','httpcore.http11','httpcore.http2','httpcore.proxy','httpcore.socks'):
+    logging.getLogger(_transport).addFilter(_TransportPrivacy())
 
 
 def _request_google_json(
@@ -74,6 +89,7 @@ class ExternalContextService:
         # Cache keys use H3 cells when available, falling back to rounded lat/lng grids.
         self._charger_cache: dict[tuple[Any, ...], tuple[float, list[dict[str, Any]]]] = {}
         self._weather_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
+        self._decision_directions_cache = {}
         self._directions_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
         self._elevation_cache: dict[tuple[Any, ...], tuple[float, dict[str, Any]]] = {}
         self._quota_counters: dict[tuple[str, str], int] = {}
@@ -87,7 +103,7 @@ class ExternalContextService:
                 return h3.latlng_to_cell(lat, lng, resolution)
             return h3.geo_to_h3(lat, lng, resolution)
         except Exception as exc:
-            logger.warning("H3 cache bucketing failed; falling back to rounded grid: %s", exc)
+            logger.warning("H3 cache bucketing failed; falling back to rounded grid: %s", type(exc).__name__)
             return None
 
     def _location_bucket(self, lat: float, lng: float, *, precision: int, resolution: int) -> tuple[Any, ...]:
@@ -117,7 +133,7 @@ class ExternalContextService:
 
             return Redis.from_url(self.settings.redis_url, decode_responses=True)
         except Exception as exc:
-            logger.warning("External context Redis cache unavailable: %s", exc)
+            logger.warning("External context Redis cache unavailable: %s", type(exc).__name__)
             return None
 
     def _cache_name(self, namespace: str, parts: tuple[Any, ...]) -> str:
@@ -143,7 +159,7 @@ class ExternalContextService:
                     return {**value, "cache_status": "stale"}
                 return value
         except Exception as exc:
-            logger.warning("External context cache read failed: %s", exc)
+            logger.warning("External context cache read failed: %s", type(exc).__name__)
         finally:
             try:
                 client.close()
@@ -165,7 +181,7 @@ class ExternalContextService:
         try:
             client.setex(key, stale_ttl, json.dumps(payload, default=str))
         except Exception as exc:
-            logger.warning("External context cache write failed: %s", exc)
+            logger.warning("External context cache write failed: %s", type(exc).__name__)
         finally:
             try:
                 client.close()
@@ -200,7 +216,7 @@ class ExternalContextService:
                     return False
                 return True
             except Exception as exc:
-                logger.warning("External provider quota Redis check failed: %s", exc)
+                logger.warning("External provider quota Redis check failed: %s", type(exc).__name__)
             finally:
                 try:
                     client.close()
@@ -290,7 +306,7 @@ class ExternalContextService:
                 ),
                 "description": data.get("weather", [{}])[0].get("description"),
             }
-        except Exception as exc:
+        except Exception:
             return {
                 "source": "fallback",
                 "ambient_temp_c": 31.0,
@@ -298,7 +314,7 @@ class ExternalContextService:
                 "humidity_pct": None,
                 "wind_speed_mps": None,
                 "heatwave_severity": "low",
-                "description": f"weather_error:{exc}",
+                "description": "weather_unavailable",
             }
 
     def elevation_delta(self, origin: dict[str, float], destination: dict[str, float] | None = None) -> dict[str, Any]:
@@ -350,103 +366,22 @@ class ExternalContextService:
             distance_km = haversine_km(origin["lat"], origin["lng"], destination["lat"], destination["lng"])
             grade = (delta / max(distance_km * 1000.0, 1.0)) * 100.0
             return {"source": "google_elevation", "elevation_delta_m": round(delta, 2), "grade_pct": round(grade, 3)}
-        except Exception as exc:
-            return {"source": "fallback", "elevation_delta_m": 0.0, "grade_pct": 0.0, "error": str(exc)}
+        except Exception:
+            return {"source": "fallback", "elevation_delta_m": 0.0, "grade_pct": 0.0, "error": "provider_unavailable"}
 
     def directions(self, origin: dict[str, float], destination: dict[str, float]) -> dict[str, Any]:
-        cache_key = self._route_bucket(
-            origin,
-            destination,
-            precision=_DIRECTIONS_CACHE_PRECISION,
-            resolution=getattr(self.settings, "external_context_h3_resolution", 10),
-        )
-        cached_at, cached_result = self._directions_cache.get(cache_key, (0.0, None))
-        if cached_result is not None and time.monotonic() - cached_at < _DIRECTIONS_CACHE_TTL_SECONDS:
-            return cached_result
-        persistent_key = self._cache_name("directions", cache_key)
-        persistent = self._read_persistent_cache(persistent_key)
-        if persistent is not None:
-            self._directions_cache[cache_key] = (time.monotonic(), persistent)
-            return persistent
+        # Legacy callers receive informational GPS fallback only. Old Google
+        # process/Redis content can never be read into OSM maps, speech or training.
+        distance_km = haversine_km(origin["lat"], origin["lng"], destination["lat"], destination["lng"])
+        return {"source":"gps_fallback", "distance_km":round(distance_km,2),
+                "duration_min":None,"duration_traffic_min":None,"traffic_index":None,
+                "eta_delay_min":None,"incident_closure":None,"stop_start_probability":None}
 
-        if self.settings.google_maps_api_key and not self._consume_provider_quota("google"):
-            stale = self._read_persistent_cache(persistent_key, allow_stale=True)
-            if stale is not None:
-                self._directions_cache[cache_key] = (time.monotonic(), stale)
-                return stale
-            distance_km = haversine_km(origin["lat"], origin["lng"], destination["lat"], destination["lng"])
-            duration_min = fallback_travel_minutes(distance_km)
-            return {
-                "distance_km": round(distance_km, 2),
-                "duration_min": round(duration_min, 1),
-                "duration_traffic_min": round(duration_min * 1.18, 1),
-                "traffic_index": 0.85,
-                "eta_delay_min": round(duration_min * 0.18, 1),
-                "incident_closure": False,
-                "stop_start_probability": 0.62,
-                **self._quota_blocked("google", "directions"),
-            }
-
-        result = self._fetch_directions(origin, destination)
-        self._directions_cache[cache_key] = (time.monotonic(), result)
-        self._write_persistent_cache(persistent_key, result, _DIRECTIONS_CACHE_TTL_SECONDS)
-        return result
+    def cached_decision_directions(self, origin, destination):
+        return None
 
     def _fetch_directions(self, origin: dict[str, float], destination: dict[str, float]) -> dict[str, Any]:
-        if not self.settings.google_maps_api_key:
-            distance_km = haversine_km(origin["lat"], origin["lng"], destination["lat"], destination["lng"])
-            duration_min = fallback_travel_minutes(distance_km)
-            return {
-                "source": "fallback",
-                "distance_km": round(distance_km, 2),
-                "duration_min": round(duration_min, 1),
-                "duration_traffic_min": round(duration_min * 1.18, 1),
-                "traffic_index": 0.85,
-                "eta_delay_min": round(duration_min * 0.18, 1),
-                "incident_closure": False,
-                "stop_start_probability": 0.62,
-            }
-
-        params = {
-            "origin": f"{origin['lat']},{origin['lng']}",
-            "destination": f"{destination['lat']},{destination['lng']}",
-            "departure_time": "now",
-            "traffic_model": "best_guess",
-            "mode": "driving",
-            "key": self.settings.google_maps_api_key,
-        }
-        try:
-            with httpx.Client(timeout=self.settings.external_api_timeout_seconds) as client:
-                resp = client.get("https://maps.googleapis.com/maps/api/directions/json", params=params)
-                resp.raise_for_status()
-                data = resp.json()
-            leg = data["routes"][0]["legs"][0]
-            duration_s = leg["duration"]["value"]
-            traffic_s = leg.get("duration_in_traffic", {}).get("value", duration_s)
-            traffic_index = min(1.0, duration_s / max(traffic_s, 1))
-            return {
-                "source": "google_directions",
-                "distance_km": round(leg["distance"]["value"] / 1000.0, 2),
-                "duration_min": round(duration_s / 60.0, 1),
-                "duration_traffic_min": round(traffic_s / 60.0, 1),
-                "traffic_index": round(traffic_index, 3),
-                "eta_delay_min": round(max(traffic_s - duration_s, 0) / 60.0, 1),
-                "incident_closure": False,
-                "stop_start_probability": round(1.0 - traffic_index, 3),
-            }
-        except Exception as exc:
-            distance_km = haversine_km(origin["lat"], origin["lng"], destination["lat"], destination["lng"])
-            return {
-                "source": "fallback",
-                "distance_km": round(distance_km, 2),
-                "duration_min": round(fallback_travel_minutes(distance_km), 1),
-                "duration_traffic_min": round(fallback_travel_minutes(distance_km) * 1.18, 1),
-                "traffic_index": 0.85,
-                "eta_delay_min": round(fallback_travel_minutes(distance_km) * 0.18, 1),
-                "incident_closure": False,
-                "stop_start_probability": 0.62,
-                "error": str(exc),
-            }
+        return self.directions(origin,destination)
 
     def nearest_chargers(
         self, lat: float, lng: float, radius_m: int = 500, *, verified_for_pricing: bool = False,
@@ -510,7 +445,7 @@ class ExternalContextService:
                 return chargers
             return self._fetch_chargers_legacy(lat, lng, radius_m, api_key)
         except Exception as exc:
-            logger.warning("Google charger lookup failed; using fallback chargers: %s", exc)
+            logger.warning("Google charger lookup failed; using fallback chargers: %s", type(exc).__name__)
             return self._fallback_chargers(lat, lng, radius_m)
 
     def _fetch_chargers_places_new(
@@ -592,7 +527,7 @@ class ExternalContextService:
                 resp.raise_for_status()
                 data = resp.json()
             if data.get("status") not in {None, "OK", "ZERO_RESULTS"}:
-                logger.warning("Legacy Google Places charger lookup returned status=%s", data.get("status"))
+                logger.warning("Legacy Google Places charger lookup unavailable")
                 return []
             chargers = []
             for result in data.get("results", [])[:10]:
@@ -612,7 +547,7 @@ class ExternalContextService:
                 )
             return sorted(chargers, key=lambda item: item["distance_m"])
         except Exception as exc:
-            logger.warning("Legacy Google Places charger lookup failed: %s", exc)
+            logger.warning("Legacy Google Places charger lookup failed: %s", type(exc).__name__)
             return []
 
     def _fallback_chargers(self, lat: float, lng: float, radius_m: int = 500) -> list[dict[str, Any]]:

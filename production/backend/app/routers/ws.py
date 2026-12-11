@@ -2,22 +2,46 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 
-from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
-from jose import JWTError, jwt
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException, Query, WebSocket, WebSocketDisconnect
 
 from app.config import get_settings
 from app.database import SessionLocal
 from app.models import User
+from app.services.auth import decode_local_token
 from app.services.live_intelligence import live_map_context
-from app.services.ws_manager import ConnectionScope, manager
+from app.services.ws_manager import LIVE_MAP_ROLES, ConnectionScope, manager
+from app.services.serving_access import bind_actor
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["websocket"])
 
 _PUSH_INTERVAL_SECONDS = 5
+WS_PROTOCOL = "trickee.live.v1"
+WS_TICKET_PREFIX = "trickee.ticket."
+
+
+def _transport_ticket(ws, query):
+    protocols = [p.strip() for value in ws.headers.getlist("sec-websocket-protocol") for p in value.split(",") if p.strip()]
+    authorizations = ws.headers.getlist("authorization")
+    query_values = ws.query_params.getlist("ticket")
+    if len(authorizations)>1 or len(query_values)>1 or len(protocols)!=len(set(protocols)) or len(protocols)>2:
+        return None, None
+    if any(p!=WS_PROTOCOL and not p.startswith(WS_TICKET_PREFIX) for p in protocols):
+        return None, None
+    offered = [p[len(WS_TICKET_PREFIX):] for p in protocols if p.startswith(WS_TICKET_PREFIX)]
+    authorization = authorizations[0] if authorizations else ""
+    header = authorization[7:] if authorization.startswith("Bearer ") else None
+    if (authorization and not header) or (query_values and not query):
+        return None, None
+    if query and not (os.getenv("WS_QUERY_TICKET_COMPAT_ENABLED", "false").lower() == "true" and os.getenv("WS_QUERY_LOG_EXCLUSION_VERIFIED", "false").lower() == "true"):
+        return None, None
+    choices = offered + ([header] if header else []) + ([query] if query else [])
+    if len(choices) != 1 or len(choices[0]) > 8192 or (offered and WS_PROTOCOL not in protocols):
+        return None, None
+    return choices[0], WS_PROTOCOL if offered else None
 
 
 def _get_user_from_ticket(ticket: str) -> User | None:
@@ -27,25 +51,34 @@ def _get_user_from_ticket(ticket: str) -> User | None:
     This is the WS-safe equivalent of ``get_current_user`` (which uses the
     Authorization header and cannot be used during a WebSocket handshake).
     """
-    settings = get_settings()
-    db: Session = SessionLocal()
-    try:
-        payload = jwt.decode(ticket, settings.secret_key, algorithms=[settings.algorithm])
-        user_id = payload.get("sub")
-        if not user_id or payload.get("purpose") != "ws_live_map":
-            return None
-        user = db.get(User, user_id)
-        if not user or not user.is_active:
-            return None
-        return user
-    except JWTError:
+    payload = decode_local_token(ticket, get_settings(), purpose="ws_live_map")
+    if payload is None:
         return None
-    finally:
-        db.close()
+    with SessionLocal() as db:
+        bind_actor(db, str(payload["sub"]), "GET:ws-ticket")
+        user = db.get(User, payload["sub"])
+        return user if _active_live_user(user) else None
+
+
+def _active_live_user(user: User | None) -> bool:
+    return bool(user and user.is_active and user.deleted_at is None and user.role in LIVE_MAP_ROLES)
+
+
+def _live_snapshot(scope: ConnectionScope) -> dict | None:
+    with SessionLocal() as db:
+        bind_actor(db, scope.user_id, "GET:ws-snapshot", scope.selected_driver_id or "")
+        user = db.get(User, scope.user_id)
+        if not _active_live_user(user) or ConnectionScope.for_user(user, scope.selected_driver_id) != scope:
+            return None
+        data=live_map_context(db, user, driver_id=scope.selected_driver_id)
+        from app.services.operational_invalidation import current,wire
+        events=current(db,user=user)
+        data['operational_invalidations']=[wire(e) for e in events if not scope.selected_driver_id or e.get('driver_id')==scope.selected_driver_id]
+        return data
 
 
 @router.websocket("/ws/live-map")
-async def ws_live_map(ws: WebSocket, ticket: str = Query(...), driver_id: str | None = Query(default=None)):
+async def ws_live_map(ws: WebSocket, ticket: str | None = Query(default=None), driver_id: str | None = Query(default=None)):
     """Push live-map snapshots to the connected client every 5 seconds.
 
     Authentication is via a short-lived WS ticket from
@@ -59,31 +92,38 @@ async def ws_live_map(ws: WebSocket, ticket: str = Query(...), driver_id: str | 
     The client may send any text frame to keep the connection alive; such
     messages are silently ignored.
     """
-    user = _get_user_from_ticket(ticket)
+    ticket, protocol = _transport_ticket(ws, ticket)
+    user = await manager.run_scope_read(_get_user_from_ticket, ticket) if ticket else None
     if user is None:
         await ws.close(code=4001)
         return
 
-    await manager.connect(
-        ws,
-        ConnectionScope(
-            user_id=user.id,
-            role=user.role,
-            fleet_id=user.fleet_id,
-            driver_id=user.driver_id,
-            selected_driver_id=driver_id,
-        ),
-    )
+    scope = ConnectionScope.for_user(user, driver_id)
+    await manager.connect(ws, scope, subprotocol=protocol)
     try:
         while True:
-            db: Session = SessionLocal()
+            if decode_local_token(ticket, get_settings(), purpose="ws_live_map") is None:
+                await ws.close(code=4001)
+                return
+            data = await manager.run_scope_read(_live_snapshot, scope)
+            if data is None:
+                await ws.close(code=4001)
+                return
+            await asyncio.wait_for(ws.send_json({"type": "live_map", "data": data}), timeout=1.0)
+            # Drain client heartbeats so transport backpressure cannot hide a close frame.
+            # The fixed deadline also keeps chatty clients from postponing the next snapshot.
             try:
-                data = live_map_context(db, user, driver_id=driver_id)
-            finally:
-                db.close()
-
-            await ws.send_json({"type": "live_map", "data": data})
-            await asyncio.sleep(_PUSH_INTERVAL_SECONDS)
+                async with asyncio.timeout(_PUSH_INTERVAL_SECONDS):
+                    while True:
+                        if (await ws.receive())["type"] == "websocket.disconnect":
+                            return
+            except TimeoutError:
+                continue
+    except HTTPException as exc:
+        if exc.status_code in (403, 404):
+            await ws.close(code=4003)
+        else:
+            raise
     except WebSocketDisconnect:
         pass
     except Exception as exc:

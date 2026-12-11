@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 
-from sqlalchemy import desc
+from sqlalchemy import case, desc
 from sqlalchemy.orm import Session
 
 from app.models import Telemetry, Trip
@@ -10,6 +10,17 @@ from app.services.geo import haversine_km
 from app.services.trip_outcome import update_personal_factor_from_trip
 
 MIN_MOVING_SPEED_KMPH = 3.0
+
+
+def _open_trip(db: Session, vehicle_id: str, driver_id: str) -> Trip | None:
+    # An assigned itinerary owns its destination and lifecycle. Prefer that
+    # owner even if older inference has left another open row behind.
+    return (
+        db.query(Trip)
+        .filter(Trip.vehicle_id == vehicle_id, Trip.driver_id == driver_id, Trip.ended_at.is_(None))
+        .order_by(case((Trip.route_taken == "gps_inferred", 1), else_=0), desc(Trip.started_at))
+        .first()
+    )
 
 
 def _valid_gps(row: Telemetry) -> bool:
@@ -62,12 +73,9 @@ def update_inferred_trip(db: Session, row: Telemetry) -> Trip | None:
         return None
 
     moving = row.ignition_on and row.speed >= MIN_MOVING_SPEED_KMPH and _valid_gps(row)
-    open_trip = (
-        db.query(Trip)
-        .filter(Trip.vehicle_id == row.vehicle_id, Trip.driver_id == row.driver_id, Trip.ended_at.is_(None))
-        .order_by(desc(Trip.started_at))
-        .first()
-    )
+    open_trip = _open_trip(db, row.vehicle_id, row.driver_id)
+    if open_trip and open_trip.route_taken != "gps_inferred":
+        return None
 
     if moving and not open_trip:
         trip = Trip(
@@ -125,12 +133,9 @@ def update_inferred_trips_for_rows(
     touched: list[Trip] = []
     for (vehicle_id, driver_id), group_rows in grouped.items():
         group_rows.sort(key=lambda row: row.recorded_at)
-        open_trip = (
-            db.query(Trip)
-            .filter(Trip.vehicle_id == vehicle_id, Trip.driver_id == driver_id, Trip.ended_at.is_(None))
-            .order_by(desc(Trip.started_at))
-            .first()
-        )
+        open_trip = _open_trip(db, vehicle_id, driver_id)
+        if open_trip and open_trip.route_taken != "gps_inferred":
+            continue
         open_trip_started_before_batch = open_trip is not None
         trip_points: list[Telemetry] = []
 

@@ -18,31 +18,57 @@ jobs:
   backend:
     name: Backend tests and migration sanity
     runs-on: ubuntu-latest
+    services:
+      migration-postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: voice_pilot_qa_ci
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 55448:5432
+        options: --health-cmd "pg_isready -U postgres -d voice_pilot_qa_ci" --health-interval 5s --health-timeout 2s --health-retries 10
+      shared-state-redis:
+        image: redis:7-alpine
+        ports:
+          - 56389:6379
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 2s --health-retries 10
     defaults:
       run:
         working-directory: production/backend
     env:
       ENVIRONMENT: test
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
       DATABASE_URL: sqlite:///./trickee_ci.db
       SECRET_KEY: ci-secret-key-not-production
       LEGACY_AUTH_ENABLED: "false"
       LIVE_STATE_REDIS_ENABLED: "false"
       EXTERNAL_CONTEXT_REDIS_CACHE_ENABLED: "false"
+      VOICE_TEST_REDIS_URL: redis://127.0.0.1:56389/0
+      # Disposable runner-local owner; enables the populated migration/RLS tests.
+      VOICE_PILOT_QA_DATABASE_URL: postgresql://postgres@127.0.0.1:55448/voice_pilot_qa_ci
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Bridge qualification exports the pinned deployed CBC ancestor.
+          fetch-depth: 0
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
           cache: pip
-          cache-dependency-path: production/backend/requirements.txt
+          cache-dependency-path: |
+            production/backend/requirements.txt
+            production/backend/requirements-test.txt
+            production/backend/constraints-runtime.txt
 
       - name: Install backend dependencies
         run: |
-          python -m pip install --upgrade pip setuptools wheel
-          python -m pip install -r requirements.txt
+          python -m pip install --upgrade pip==26.3
+          python -m pip install -r requirements-test.txt
+          python -m pip check
 
       - name: Compile backend
         run: python -m compileall app alembic
@@ -57,12 +83,16 @@ jobs:
             exit 1
           fi
 
+      - name: Check V4.1 synthetic runtime parity
+        run: python -m scripts.check_model_parity
+
       - name: Run backend tests
-        run: pytest tests -q
+        run: python -m pytest tests -q
 
   frontend:
     name: Frontend lint and build
-    runs-on: ubuntu-latest
+    # The pinned Playwright runtime supports24.04; ubuntu-latest moved to26.04.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: production/trickee-frontend
@@ -92,11 +122,51 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Test frontend and route contracts
+        run: |
+          npm test
+          npm run test:contracts
+          npm run test:public-pages
+          npx --no-install tsc --noEmit
+
       - name: Lint frontend
         run: npm run lint
 
       - name: Build frontend
         run: npm run build
+
+      - name: Exercise isolated product journeys
+        env:
+          PRODUCT_TEST_URL: http://127.0.0.1:3149
+        run: |
+          python -m pip install playwright==1.59.0
+          python -m playwright install --with-deps chromium
+          npm start -- --hostname 127.0.0.1 --port 3149 >/tmp/product-next.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in {1..60}; do
+            if curl --fail --silent "$PRODUCT_TEST_URL/work-plan" >/dev/null; then break; fi
+            sleep 1
+          done
+          python tests/product-browser.test.py
+
+  mobile:
+    name: Driver mobile types and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: production/trickee-driver-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: production/trickee-driver-mobile/package-lock.json
+      - run: npm ci
+      - run: npx --no-install tsc --noEmit
+      - run: npm test -- --runInBand
+      - run: npm run test:dependencies
 
   secret-safety:
     name: Secret and env safety

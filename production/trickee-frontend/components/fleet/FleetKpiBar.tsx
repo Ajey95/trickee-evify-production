@@ -2,23 +2,35 @@ import React from "react";
 import { Card } from "@/components/ui/Card";
 import { Zap, Battery, AlertTriangle, Power } from "lucide-react";
 import { Vehicle } from "@/types";
+import { observedSoc, reportedTimestamp } from '@/lib/observed-telemetry';
 
 interface FleetKpiBarProps {
   vehicles?: Vehicle[];
 }
 
 export const FleetKpiBar = ({ vehicles = [] }: FleetKpiBarProps) => {
-  const telemetry = vehicles.map((vehicle) => vehicle.latest_telemetry || vehicle.latest).filter(Boolean);
-  const avgSoc = telemetry.length
-    ? telemetry.reduce((sum, row: any) => sum + Number(row.soc || 0), 0) / telemetry.length
-    : 0;
-  const lowSoc = telemetry.filter((row: any) => Number(row.soc || 0) < 25).length;
-  const charging = telemetry.filter((row: any) => Boolean(row.charge_plug)).length;
+  const telemetry = vehicles.flatMap(vehicle => {
+    const reading = vehicle.latest_telemetry || vehicle.latest;
+    return reading ? [reading] : [];
+  });
+  const observations = telemetry.flatMap(reading => {
+    const observation = observedSoc(reading);
+    return observation ? [observation] : [];
+  });
+  const dated = telemetry.flatMap(reading => {
+    const recorded = reportedTimestamp(reading.recorded_at);
+    return recorded === null ? [] : [{ reading, recorded }];
+  });
+  const avgSoc = observations.length
+    ? observations.reduce((sum, reading) => sum + reading.value, 0) / observations.length : null;
+  const lowSoc = observations.length ? observations.filter(reading => reading.value < 25).length : null;
+  const knownCharging = dated.filter(({ reading }) => typeof reading.charge_plug === 'boolean');
+  const charging = knownCharging.length ? knownCharging.filter(({ reading }) => reading.charge_plug === true).length : null;
   const stats = [
     { label: "Total Vehicles", value: String(vehicles.length).padStart(2, "0"), icon: Zap, color: "text-accent-teal" },
-    { label: "Avg Fleet SOC", value: `${avgSoc.toFixed(1)}%`, icon: Battery, color: "text-accent-green" },
-    { label: "Low SOC Warning", value: String(lowSoc).padStart(2, "0"), icon: AlertTriangle, color: "text-accent-amber" },
-    { label: "Active Charging", value: String(charging).padStart(2, "0"), icon: Power, color: "text-accent-magenta" },
+    { label: "Recorded fleet SOC", value: avgSoc === null ? 'Unavailable' : `${avgSoc.toFixed(1)}%`, icon: Battery, color: "text-accent-teal" },
+    { label: "Recorded low SOC", value: lowSoc === null ? 'Unavailable' : String(lowSoc).padStart(2, "0"), icon: AlertTriangle, color: "text-accent-amber" },
+    { label: "Recorded charging", value: charging === null ? 'Unavailable' : String(charging).padStart(2, "0"), icon: Power, color: "text-accent-magenta" },
   ];
 
   return (
@@ -34,6 +46,10 @@ export const FleetKpiBar = ({ vehicles = [] }: FleetKpiBarProps) => {
           </div>
         </Card>
       ))}
+      <p className="col-span-full -mt-3 text-xs text-text-dim">
+        {dated.length ? `Oldest row recorded ${new Date(Math.min(...dated.map(row => row.recorded))).toLocaleString()}. ` : 'No dated observations. '}
+        Dated observations; no driving permission.
+      </p>
     </div>
   );
 };

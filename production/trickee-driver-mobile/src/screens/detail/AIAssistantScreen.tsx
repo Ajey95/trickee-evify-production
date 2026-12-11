@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   View,
   Text,
@@ -17,6 +17,9 @@ import {EmptyState} from '../../components/StateViews';
 import {useAuth} from '../../context/AuthContext';
 import {useLiveData} from '../../context/LiveDataContext';
 import {api, ApiError} from '../../services/api';
+import {useOperationalResponse} from '../../hooks/useOperationalResponse';
+import type {AssistantReply} from '../../services/types';
+import SupervisorNotice from '../../components/SupervisorNotice';
 import {
   recordAssistantVoiceClip,
   transcribeVoiceClip,
@@ -58,8 +61,24 @@ function voiceCaptureErrorText(error: unknown) {
 }
 
 const AIAssistantScreen: React.FC = () => {
-  const {token} = useAuth();
-  const {driver, vehicle, telemetry} = useLiveData();
+  const {token, sessionKey, isCurrentSession} = useAuth();
+  const {driver, vehicle, telemetry, supervision} = useLiveData();
+  const scope = useMemo(
+    () => ({
+      credentialPresent: Boolean(token),
+      sessionKey,
+      driverId: driver?.id,
+      vehicleId: vehicle?.id,
+    }),
+    [token, sessionKey, driver?.id, vehicle?.id],
+  );
+  const currentScope = useRef(scope);
+  currentScope.current = scope;
+  const alive = useRef(true);
+  const publication = useOperationalResponse<AssistantReply>(
+    JSON.stringify([driver?.id, vehicle?.id]),
+    vehicle?.id,
+  );
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: nextId(),
@@ -70,8 +89,8 @@ const AIAssistantScreen: React.FC = () => {
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const [voicePhase, setVoicePhase] = useState<VoicePhase>('idle');
+  const [escalated, setEscalated] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
-  const typingTimers = useRef<ReturnType<typeof setInterval>[]>([]);
 
   const canChat = !!token && !!driver && !!vehicle;
   const voiceBusy = voicePhase !== 'idle';
@@ -95,53 +114,34 @@ const AIAssistantScreen: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    alive.current = true;
+    setMessages([
+      {
+        id: nextId(),
+        role: 'assistant',
+        text: 'Ask about your selected vehicle. Replies are temporary context, not driving permission.',
+      },
+    ]);
+    setInput('');
+    setSending(false);
+    setVoicePhase('idle');
+    setEscalated(false);
     return () => {
-      typingTimers.current.forEach(timer => clearInterval(timer));
-      typingTimers.current = [];
+      alive.current = false;
       stopAssistantSpeech();
     };
-  }, []);
+  }, [scope]);
+  useEffect(() => {
+    if (!publication.data) {
+      stopAssistantSpeech();
+    }
+  }, [publication.data]);
 
   const appendAssistantMessage = useCallback(
-    (text: string, animated = false) => {
-      if (!animated) {
-        setMessages(prev => [...prev, {id: nextId(), role: 'assistant', text}]);
-        scrollToEnd();
-        return Promise.resolve();
-      }
-
-      const messageId = nextId();
-      setMessages(prev => [
-        ...prev,
-        {id: messageId, role: 'assistant', text: '', isTyping: true},
-      ]);
+    (text: string) => {
+      setMessages(prev => [...prev, {id: nextId(), role: 'assistant', text}]);
       scrollToEnd();
-
-      return new Promise<void>(resolve => {
-        let index = 0;
-        const timer = setInterval(() => {
-          index = Math.min(index + 2, text.length);
-          setMessages(prev =>
-            prev.map(message =>
-              message.id === messageId
-                ? {
-                    ...message,
-                    text: text.slice(0, index),
-                    isTyping: index < text.length,
-                  }
-                : message,
-            ),
-          );
-          if (index >= text.length) {
-            clearInterval(timer);
-            typingTimers.current = typingTimers.current.filter(
-              item => item !== timer,
-            );
-            resolve();
-          }
-        }, 18);
-        typingTimers.current.push(timer);
-      });
+      return Promise.resolve();
     },
     [scrollToEnd],
   );
@@ -155,6 +155,13 @@ const AIAssistantScreen: React.FC = () => {
     setMessages(prev => [...prev, {id: nextId(), role: 'user', text: trimmed}]);
     setSending(true);
     scrollToEnd();
+    setEscalated(false);
+    const captured = scope;
+    const active = () =>
+      alive.current &&
+      currentScope.current === captured &&
+      isCurrentSession(sessionKey);
+    const request = publication.begin();
     try {
       const reply = await api.assistantMessage(token!, {
         driver_id: driver!.id,
@@ -162,12 +169,25 @@ const AIAssistantScreen: React.FC = () => {
         message: trimmed,
         location: currentLocation,
       });
-      await appendAssistantMessage(reply.answer, false);
+      if (!active()) {
+        return;
+      }
+      if (reply.escalated === true) {
+        setEscalated(true);
+      } else {
+        publication.receive(request, reply);
+      }
     } catch (error) {
-      await appendAssistantMessage(assistantErrorText(error), false);
+      if (!active()) {
+        return;
+      }
+      publication.fail(request, error);
+      await appendAssistantMessage(assistantErrorText(error));
     } finally {
-      setSending(false);
-      scrollToEnd();
+      if (active()) {
+        setSending(false);
+        scrollToEnd();
+      }
     }
   };
 
@@ -176,10 +196,23 @@ const AIAssistantScreen: React.FC = () => {
       return;
     }
     setVoicePhase('listening');
+    setEscalated(false);
+    const captured = scope;
+    const active = () =>
+      alive.current &&
+      currentScope.current === captured &&
+      isCurrentSession(sessionKey);
+    const request = publication.begin();
     try {
       const audioUri = await recordAssistantVoiceClip();
+      if (!active()) {
+        return;
+      }
       setVoicePhase('transcribing');
       const transcript = await transcribeVoiceClip(token!, audioUri);
+      if (!active()) {
+        return;
+      }
       setMessages(prev => [
         ...prev,
         {id: nextId(), role: 'user', text: transcript},
@@ -195,15 +228,29 @@ const AIAssistantScreen: React.FC = () => {
         live_context: liveContext,
       });
       const replyText = reply.voice_response || reply.answer;
-      speakAssistantReply(replyText);
-      await appendAssistantMessage(replyText, true);
+      if (!active()) {
+        return;
+      }
+      if (reply.escalated === true) {
+        setEscalated(true);
+      } else if (publication.receive(request, {...reply, answer: replyText})) {
+        speakAssistantReply(replyText);
+      }
     } catch (error) {
+      if (!active()) {
+        return;
+      }
+      publication.fail(request, error);
       await stopAssistantSpeech();
-      await appendAssistantMessage(voiceCaptureErrorText(error), false);
+      if (active()) {
+        await appendAssistantMessage(voiceCaptureErrorText(error));
+      }
     } finally {
-      setSending(false);
-      setVoicePhase('idle');
-      scrollToEnd();
+      if (active()) {
+        setSending(false);
+        setVoicePhase('idle');
+        scrollToEnd();
+      }
     }
   };
 
@@ -220,7 +267,14 @@ const AIAssistantScreen: React.FC = () => {
     <View style={styles.container}>
       <DetailHeader
         title="AI Assistant"
-        subtitle="Grounded in live fleet data"
+        subtitle="Dated observations and current supervised context"
+      />
+      <SupervisorNotice
+        status={
+          publication.supervision?.mode === 'fault'
+            ? publication.supervision
+            : supervision
+        }
       />
       {!canChat ? (
         <EmptyState
@@ -256,6 +310,24 @@ const AIAssistantScreen: React.FC = () => {
                 </Text>
               </View>
             ))}
+            {publication.data && (
+              <View style={[styles.bubble, styles.assistantBubble]}>
+                <Text style={styles.assistantText}>
+                  {publication.data.answer}
+                </Text>
+              </View>
+            )}
+            {publication.error ? (
+              <Text accessibilityRole="alert" style={styles.statusText}>
+                {publication.error}
+              </Text>
+            ) : null}
+            {escalated && (
+              <Text accessibilityRole="alert" style={styles.assistantText}>
+                This may be a safety issue. Stop in a safe place and contact
+                fleet support immediately.
+              </Text>
+            )}
             {(sending || voiceBusy) && (
               <View
                 style={[styles.bubble, styles.assistantBubble, styles.typing]}>

@@ -552,7 +552,7 @@ async def end_charging(
     jobs = enqueue_charging(db, row) if get_settings().finance_enabled else []
     db.commit()
     for receipt_id in jobs:
-        background_tasks.add_task(resolve_one, receipt_id)
+        background_tasks.add_task(resolve_one, receipt_id, current_user.id)
     db.refresh(row)
     return ok(mobile_charging_session_dict(row), "Charging ended")
 

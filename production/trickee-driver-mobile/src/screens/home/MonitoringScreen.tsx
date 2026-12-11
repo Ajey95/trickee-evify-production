@@ -17,23 +17,31 @@ import {
   EmptyState,
 } from '../../components/StateViews';
 import {useLiveData} from '../../context/LiveDataContext';
+import SupervisorNotice from '../../components/SupervisorNotice';
+import {reportedTimestamp} from '../../services/observedTelemetry';
 
 const WAVE_LEN = 40;
 
 const fmt = (v: number | null | undefined, digits = 1) =>
   typeof v === 'number' && Number.isFinite(v) ? v.toFixed(digits) : '--';
 
-/** Real power (kW) from a telemetry row: prefer V·I, since unit is unambiguous. */
+/** Derived kW from reported V/A; missing pack fields remain unknown. */
 const powerKw = (voltage?: number | null, current?: number | null) => {
-  if (typeof voltage === 'number' && typeof current === 'number') {
+  if (
+    typeof voltage === 'number' &&
+    Number.isFinite(voltage) &&
+    typeof current === 'number' &&
+    Number.isFinite(current)
+  ) {
     return (voltage * current) / 1000;
   }
-  return 0;
+  return null;
 };
 
 const MonitoringScreen: React.FC = () => {
   const {
     telemetry,
+    me,
     vehicle,
     alerts,
     loading,
@@ -41,17 +49,26 @@ const MonitoringScreen: React.FC = () => {
     error,
     refresh,
     ackAlert,
-    lastUpdated,
+    supervision,
   } = useLiveData();
   const vehicleCode = vehicle?.vehicle_code || 'No vehicle';
 
-  // Rolling oscilloscope buffer fed from REAL telemetry samples (no fake data).
-  const [wave, setWave] = useState<number[]>(Array(WAVE_LEN).fill(0));
+  const scope = JSON.stringify([me?.user?.id, me?.driver?.id, vehicle?.id]);
+  const signalTime =
+    telemetry &&
+    ('signals_recorded_at' in telemetry
+      ? telemetry.signals_recorded_at
+      : telemetry.recorded_at);
+  const recordedAt = reportedTimestamp(signalTime);
+  const [samples, setWave] = useState<{scope: string; values: number[]} | null>(
+    null,
+  );
+  const wave = samples?.scope === scope ? samples.values : [];
   const lastSampleKey = useRef<string | null>(null);
 
   const dotPulse = useRef(new Animated.Value(1)).current;
   useEffect(() => {
-    Animated.loop(
+    const pulse = Animated.loop(
       Animated.sequence([
         Animated.timing(dotPulse, {
           toValue: 0.3,
@@ -64,7 +81,9 @@ const MonitoringScreen: React.FC = () => {
           useNativeDriver: true,
         }),
       ]),
-    ).start();
+    );
+    pulse.start();
+    return () => pulse.stop();
   }, [dotPulse]);
 
   // Append a new sample whenever fresh telemetry arrives from the poller.
@@ -72,14 +91,23 @@ const MonitoringScreen: React.FC = () => {
     if (!telemetry) {
       return;
     }
-    const key = telemetry.recorded_at || telemetry.id;
+    const p = powerKw(telemetry.battery_voltage, telemetry.current);
+    if (p === null || recordedAt === null) {
+      return;
+    }
+    const key = JSON.stringify([scope, recordedAt, telemetry.id]);
     if (key === lastSampleKey.current) {
       return;
     }
     lastSampleKey.current = key ?? null;
-    const p = powerKw(telemetry.battery_voltage, telemetry.current);
-    setWave(prev => [...prev.slice(1), p]);
-  }, [telemetry]);
+    setWave(prev => ({
+      scope,
+      values: [
+        ...(prev?.scope === scope ? prev.values : []).slice(-(WAVE_LEN - 1)),
+        p,
+      ],
+    }));
+  }, [telemetry, scope, recordedAt]);
 
   if (loading && !telemetry) {
     return <LoadingState label="Connecting to telemetry…" />;
@@ -116,9 +144,11 @@ const MonitoringScreen: React.FC = () => {
             <View style={styles.liveRow}>
               <Animated.View style={[styles.liveDot, {opacity: dotPulse}]} />
               <Text style={styles.liveText}>
-                {lastUpdated
-                  ? `UPDATED ${new Date(lastUpdated).toLocaleTimeString()}`
-                  : 'LIVE'}
+                {recordedAt !== null
+                  ? `Signal row recorded ${new Date(
+                      recordedAt,
+                    ).toLocaleString()}`
+                  : 'Signal time unavailable'}
               </Text>
             </View>
           </View>
@@ -126,6 +156,7 @@ const MonitoringScreen: React.FC = () => {
             <Text style={styles.vehicleBadgeText}>{vehicleCode}</Text>
           </View>
         </View>
+        <SupervisorNotice status={supervision} />
 
         {!telemetry ? (
           <GlassCard cornerRadius={18}>
@@ -147,11 +178,11 @@ const MonitoringScreen: React.FC = () => {
                   <View style={styles.oscHeaderLeft}>
                     <Icon name="pulse" size={14} color={Colors.trickeeYellow} />
                     <Text style={styles.oscHeaderLabel}>
-                      POWER OSCILLOSCOPE
+                      REPORTED POWER SAMPLES
                     </Text>
                   </View>
                   <Text style={styles.oscPowerValue}>
-                    {fmt(Math.abs(power), 2)} kW
+                    {fmt(power === null ? null : Math.abs(power), 2)} kW
                   </Text>
                 </View>
 
@@ -182,9 +213,14 @@ const MonitoringScreen: React.FC = () => {
                   </View>
                 </View>
                 <Text style={styles.oscFootnote}>
-                  {current != null && current < 0
-                    ? 'Regenerating / charging'
-                    : 'Discharging under load'}
+                  {current == null
+                    ? 'Current unavailable'
+                    : current < 0
+                    ? 'Reported negative current'
+                    : current > 0
+                    ? 'Reported positive current'
+                    : 'Reported zero current'}
+                  {' · Derived from reported V/I; no safety clearance.'}
                 </Text>
               </View>
             </GlassCard>
@@ -202,13 +238,15 @@ const MonitoringScreen: React.FC = () => {
                 value={`${fmt(current)} A`}
                 icon="gauge"
                 color={
-                  current != null && current < 0
+                  current == null
+                    ? Colors.secondaryText
+                    : current < 0
                     ? Colors.neonGreen
                     : Colors.redSoft
                 }
               />
               <DiagCard
-                title="POWER OUTPUT"
+                title="DERIVED POWER"
                 value={`${fmt(power, 2)} kW`}
                 icon="lightning-bolt"
                 color={Colors.trickeeYellow}
@@ -228,7 +266,9 @@ const MonitoringScreen: React.FC = () => {
                 value={`${fmt(cellImbalance, 0)} mV`}
                 icon="alert-circle"
                 color={
-                  cellImbalance != null && cellImbalance > 15
+                  cellImbalance == null
+                    ? Colors.secondaryText
+                    : cellImbalance > 15
                     ? Colors.redSoft
                     : Colors.neonGreen
                 }
@@ -245,11 +285,19 @@ const MonitoringScreen: React.FC = () => {
             <GlassCard
               cornerRadius={14}
               variant="liquidGlass"
-              highlightColor="rgba(57, 255, 20, 0.08)">
+              highlightColor={
+                soh == null
+                  ? 'rgba(255,255,255,0.04)'
+                  : 'rgba(57, 255, 20, 0.08)'
+              }>
               <View style={styles.diagCardContent}>
-                <Icon name="heart-pulse" size={13} color={Colors.neonGreen} />
+                <Icon
+                  name="heart-pulse"
+                  size={13}
+                  color={soh == null ? Colors.secondaryText : Colors.neonGreen}
+                />
                 <Text style={styles.diagValue}>{fmt(soh, 0)} %</Text>
-                <Text style={styles.diagLabel}>BATTERY STATE OF HEALTH</Text>
+                <Text style={styles.diagLabel}>REPORTED BATTERY SOH</Text>
               </View>
             </GlassCard>
           </>
@@ -265,7 +313,7 @@ const MonitoringScreen: React.FC = () => {
                   size={14}
                   color="rgba(255,255,255,0.5)"
                 />
-                <Text style={styles.alertsHeaderLabel}>LIVE ALERTS</Text>
+                <Text style={styles.alertsHeaderLabel}>RECORDED ALERTS</Text>
               </View>
               {unresolved.length > 0 && (
                 <TouchableOpacity
@@ -277,9 +325,14 @@ const MonitoringScreen: React.FC = () => {
 
             {unresolved.length === 0 ? (
               <View style={styles.allClearBlock}>
-                <Icon name="shield-check" size={28} color={Colors.neonGreen} />
+                <Icon
+                  name="information-outline"
+                  size={28}
+                  color={Colors.secondaryText}
+                />
                 <Text style={styles.allClearText}>
-                  System status fully operational
+                  No recorded alerts. Alert records do not confirm vehicle
+                  safety.
                 </Text>
               </View>
             ) : (

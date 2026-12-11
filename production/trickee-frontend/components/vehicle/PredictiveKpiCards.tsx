@@ -13,8 +13,8 @@ export const PredictiveKpiCards = ({ prediction }: PredictiveKpiCardsProps) => {
   const actualSoc = Number(prediction.actual_soc ?? 0);
   const predictedNextSoc = Number(prediction.predicted_next_soc ?? actualSoc);
   const predictedRange = Number(prediction.predicted_range_km ?? dynamicRange);
-  const trueNextSoc = Number(prediction.true_next_soc ?? predictedNextSoc);
-  const aiError = Number(prediction.ai_error ?? 0);
+  const observedNextSoc = prediction.true_next_soc;
+  const observedError = prediction.ai_error;
 
   const kpis = [
     {
@@ -39,9 +39,11 @@ export const PredictiveKpiCards = ({ prediction }: PredictiveKpiCardsProps) => {
       icon: ShieldCheck,
     },
     {
-      label: "Verified SOC",
-      value: `${trueNextSoc.toFixed(2)}%`,
-      sub: `Error: ${aiError.toFixed(3)}%`,
+      label: "Observed next SOC",
+      value: observedNextSoc == null ? "Unavailable" : `${observedNextSoc.toFixed(2)}%`,
+      sub: observedNextSoc == null || observedError == null
+        ? "Waiting for matched evidence"
+        : `Error: ${observedError.toFixed(3)}%`,
       color: "text-accent-green",
       icon: Activity,
     },

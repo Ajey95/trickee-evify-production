@@ -43,8 +43,8 @@ android {
         applicationId requestedApplicationId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 12
-        versionName "1.0.11"
+        versionCode 15
+        versionName "1.0.14"
         manifestPlaceholders = [appLabel: requestedAppLabel]
         // Transitive AARs can contain extra ABIs without Reanimated's runtime.
         // Package only the architectures selected for the native compilation.
@@ -100,11 +100,28 @@ dependencies {
 
 apply from: file("../../node_modules/react-native-vector-icons/fonts.gradle")
 
+// RN's default JS inputs exclude node_modules. Track the packed shared forms and
+// security dependency inputs so an incremental release cannot reuse an old bundle.
+tasks.withType(com.facebook.react.tasks.BundleHermesCTask).configureEach {
+    inputs.file(file("../../package-lock.json"))
+        .withPropertyName("driverDependencyLock")
+        .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.files(fileTree("../../patches") { include("*.patch") })
+        .withPropertyName("driverDependencyPatches")
+        .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs.files(fileTree("../../node_modules/@trickee/driver-product") {
+        include("*.ts", "*.tsx", "package.json")
+    }).withPropertyName("driverProductPackage")
+        .withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+}
+
 // Gradle 8 validates task inputs before release lint runs. The vector-icons
 // script supplies generated font assets but does not wire that copy task into
-// Android Gradle Plugin's lint model writer, so assembleRelease can otherwise
-// fail with an implicit-dependency error when the build directory is external.
-tasks.matching { it.name.startsWith("generate") && it.name.endsWith("LintVitalReportModel") }.configureEach {
+// Android lint consumers when the build directory is external.
+tasks.matching {
+    it.name.startsWith("lint") ||
+        (it.name.startsWith("generate") && it.name.contains("Lint"))
+}.configureEach {
     dependsOn(tasks.named("copyReactNativeVectorIconFonts"))
 }
 

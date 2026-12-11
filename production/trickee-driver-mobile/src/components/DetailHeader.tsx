@@ -15,6 +15,8 @@ const DetailHeader: React.FC<{title: string; subtitle?: string}> = ({
   return (
     <View style={[styles.container, {paddingTop: Math.max(insets.top, 16)}]}>
       <TouchableOpacity
+        accessibilityRole="button"
+        accessibilityLabel="Go back"
         style={styles.backButton}
         onPress={() => navigation.goBack()}
         hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}>
@@ -40,8 +42,8 @@ const styles = StyleSheet.create({
     borderBottomColor: 'rgba(255,255,255,0.08)',
   },
   backButton: {
-    width: 40,
-    height: 40,
+    width: 48,
+    height: 48,
     alignItems: 'center',
     justifyContent: 'center',
   },

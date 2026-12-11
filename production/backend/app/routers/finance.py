@@ -3,6 +3,7 @@
 import csv
 import io
 from datetime import datetime, timedelta, date
+from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Response, Query
@@ -19,16 +20,18 @@ from app.models.finance import (
     FinanceInsuranceDecision,
     FinanceAssessment,
     FinanceEarningsOutbox,
-    FinanceTelemetryEvent,
-    FinanceDailyMetric,
     FinanceRideEarnings,
 )
 from app.schemas.api import ok
 from app.services.auth import get_current_user, require_roles
 from app.services.audit import record_security_event
 from app.services.finance_access import require_finance_scope, assert_finance_asset
-from app.services.finance_ingest import import_records, utc_time
+from app.services.finance_ingest import import_records, utc_time, digest
 from app.services.finance_metrics import asset_metrics, SLOTS
+from app.services.finance_emi import StatementCsv
+from app.services.finance_loan_estimate import LoanTerms
+from app.services.finance_insurance_estimate import InsuranceTerms
+from app.services.finance_forecast import EmiForecastTerms, RenewalForecastTerms
 from app.services.finance_earnings import accept_bill, earnings_summary, amount
 from app.services.finance_insurance import assess, payment_summary
 
@@ -65,10 +68,16 @@ admin_router = APIRouter(
 driver_router = APIRouter(prefix="/mobile/finance", tags=["driver finance submissions"])
 
 
-def window(start: str | None, end: str | None):
+def window(start: str | None, end: str | None, timezone_name="UTC"):
     try:
-        finish = utc_time(end) if end else datetime.utcnow()
-        begin = utc_time(start) if start else finish - timedelta(days=30)
+        from datetime import timezone
+        def parse(value, exclusive=False):
+            if len(value) == 10:
+                day = date.fromisoformat(value)+(timedelta(days=1) if exclusive else timedelta())
+                return datetime.combine(day, datetime.min.time(), ZoneInfo(timezone_name)).astimezone(timezone.utc).replace(tzinfo=None)
+            return utc_time(value)
+        finish = parse(end, True) if end else datetime.utcnow()
+        begin = parse(start) if start else finish - timedelta(days=30)
     except ValueError as exc:
         raise HTTPException(422, str(exc))
     if not begin < finish or finish - begin > timedelta(days=366):
@@ -87,6 +96,7 @@ def asset_dict(a):
         "driver_reference": a.driver_reference if a.driver_verified else None,
         "driver_verified": a.driver_verified,
         "enrollment_active": a.enrollment_active,
+        "has_history": bool(a.mapping.get("oem_history")),
     }
 
 
@@ -103,6 +113,9 @@ def latest_plan(db, scope, asset_id):
 @router.get("/partners")
 def partners(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     query = db.query(FinancePartner)
+    if user.auth_provider == "demo":
+        from app.services.finance_demo import DEMO_PARTNERS
+        query = query.filter(FinancePartner.id.in_(DEMO_PARTNERS))
     if user.role != "trickee_admin":
         query = query.join(
             FinanceMembership, FinanceMembership.partner_id == FinancePartner.id
@@ -111,6 +124,13 @@ def partners(db: Session = Depends(get_db), user: User = Depends(get_current_use
             FinanceMembership.is_active.is_(True),
             FinancePartner.is_active.is_(True),
         )
+    permitted = query.order_by(FinancePartner.name).all()
+    metadata = db.query(FinanceAsset.partner_id, FinanceAsset.mapping).filter(FinanceAsset.partner_id.in_([p.id for p in permitted])).all()
+    def history(partner_id):
+        items = [mapping.get("oem_history", {}) for pid, mapping in metadata if pid == partner_id]
+        starts = [x["start_date"] for x in items if x.get("start_date")]
+        ends = [x["end_date"] for x in items if x.get("end_date")]
+        return {"start": min(starts), "end": max(ends)} if starts and ends else None
     return ok(
         [
             {
@@ -118,8 +138,9 @@ def partners(db: Session = Depends(get_db), user: User = Depends(get_current_use
                 "name": p.name,
                 "timezone": p.timezone,
                 "is_active": p.is_active,
+                "history": history(p.id),
             }
-            for p in query.order_by(FinancePartner.name).all()
+            for p in permitted
         ]
     )
 
@@ -136,7 +157,7 @@ def portfolio(
     user: User = Depends(get_current_user),
 ):
     scope = require_finance_scope(db, user, partner_id)
-    begin, finish = window(start, end)
+    begin, finish = window(start, end, db.get(FinancePartner, scope.partner_id).timezone)
     q = db.query(FinanceAsset).filter_by(partner_id=partner_id, data_tag="finance")
     if source:
         q = q.filter(FinanceAsset.source == source)
@@ -181,7 +202,7 @@ def asset_detail(
 ):
     scope = require_finance_scope(db, user, partner_id)
     a = assert_finance_asset(db, scope, asset_id)
-    begin, finish = window(start, end)
+    begin, finish = window(start, end, db.get(FinancePartner, scope.partner_id).timezone)
     m = asset_metrics(db, scope, asset_id, begin, finish)
     plan = latest_plan(db, scope, asset_id)
     result = {
@@ -205,7 +226,7 @@ def metrics_endpoint(
     user: User = Depends(get_current_user),
 ):
     scope = require_finance_scope(db, user, partner_id)
-    begin, finish = window(start, end)
+    begin, finish = window(start, end, db.get(FinancePartner, scope.partner_id).timezone)
     result = asset_metrics(db, scope, asset_id, begin, finish)
     db.commit()
     return ok(result)
@@ -221,7 +242,7 @@ def asset_earnings(
     user: User = Depends(get_current_user),
 ):
     scope = require_finance_scope(db, user, partner_id)
-    begin, finish = window(start, end)
+    begin, finish = window(start, end, db.get(FinancePartner, scope.partner_id).timezone)
     result = earnings_summary(db, scope, asset_id, begin, finish)
     db.commit()
     return ok(result)
@@ -237,7 +258,7 @@ def driver_earnings(
     user: User = Depends(get_current_user),
 ):
     scope = require_finance_scope(db, user, partner_id)
-    begin, finish = window(start, end)
+    begin, finish = window(start, end, db.get(FinancePartner, scope.partner_id).timezone)
     asset_ids = [
         r[0]
         for r in db.query(FinanceRideEarnings.asset_id)
@@ -341,7 +362,7 @@ def recommendations(
     user: User = Depends(get_current_user),
 ):
     scope = require_finance_scope(db, user, partner_id)
-    begin, finish = window(start, end)
+    begin, finish = window(start, end, db.get(FinancePartner, scope.partner_id).timezone)
     assets = (
         db.query(FinanceAsset)
         .filter_by(partner_id=partner_id, data_tag="finance")
@@ -378,7 +399,7 @@ def export(
     user: User = Depends(get_current_user),
 ):
     scope = require_finance_scope(db, user, partner_id)
-    begin, finish = window(start, end)
+    begin, finish = window(start, end, db.get(FinancePartner, scope.partner_id).timezone)
     assets = (
         db.query(FinanceAsset)
         .filter_by(partner_id=partner_id, data_tag="finance")
@@ -436,6 +457,197 @@ class PartnerCreate(Strict):
     timezone: str = "Asia/Kolkata"
 
 
+class ReportPreference(Strict):
+    partner_id: str
+    enabled: bool
+    cadence: Literal["daily", "weekly"] = "weekly"
+
+
+def history_view(db, user, partner_id, start, end, **filters):
+    from app.services.oem_analytics import portfolio_history
+    scope = require_finance_scope(db, user, partner_id)
+    partner = db.get(FinancePartner, partner_id)
+    tz = ZoneInfo(partner.timezone)
+    histories = [a.mapping.get("oem_history", {}) for a in db.query(FinanceAsset).filter_by(partner_id=partner_id, data_tag="finance").all()]
+    starts = [h["start_date"] for h in histories if h.get("start_date")]
+    ends = [h["end_date"] for h in histories if h.get("end_date")]
+    def local_day(value, default, exclusive=False):
+        if not value:
+            return date.fromisoformat(default)
+        try:
+            if len(value) == 10:
+                return date.fromisoformat(value)
+            instant = utc_time(value) - (timedelta(microseconds=1) if exclusive else timedelta())
+            from datetime import timezone
+            return instant.replace(tzinfo=timezone.utc).astimezone(tz).date()
+        except (ValueError, TypeError):
+            raise HTTPException(422, "Use a calendar date or offset-aware timestamp")
+    today = datetime.now(tz).date().isoformat()
+    begin, finish = local_day(start, min(starts) if starts else today), local_day(end, max(ends) if ends else today, True)
+    from app.services.demo_replay import replay_view
+    replay=replay_view(db,partner_id)
+    if replay and replay.get("as_of"):
+        finish=min(finish,date.fromisoformat(replay["as_of"]))
+        if begin>finish:raise HTTPException(422,"The replay cutoff precedes this selected date window")
+    cutoff=datetime.combine(date.fromisoformat(replay["as_of"])+timedelta(days=1),datetime.min.time(),tz) if replay and replay.get("as_of") else None
+    result=portfolio_history(db, scope, begin, finish, as_of=cutoff, **filters)
+    if user.role!="trickee_admin":
+        for asset in result["assets"]:
+            for points in asset["series"].values():
+                for point in points:point.pop("evidence",None)
+    result["replay"]=replay
+    if replay and replay.get("generation"):result["scope_fingerprint"]=digest([result["scope_fingerprint"],replay["generation"]])
+    return result
+
+
+@router.get("/replay")
+def historical_replay(partner_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    require_finance_scope(db,user,partner_id)
+    from app.services.demo_replay import replay_view
+    return ok(replay_view(db,partner_id))
+
+
+class ReplayCommand(Strict):
+    partner_id:str
+    action_id:str=Field(min_length=1,max_length=80)
+    action:Literal["start","pause","step","speed","reset","exit"]
+    days:int=Field(default=1,ge=1,le=31,strict=True)
+    speed:float=Field(default=.1,ge=1/60,le=1)
+
+
+@admin_router.post("/replay")
+def control_historical_replay(payload:ReplayCommand,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.demo_replay import command
+    return ok(command(db,user,payload.partner_id,payload.action_id,payload.action,days=payload.days,speed=payload.speed))
+
+
+@router.get("/oems")
+def oem_cards(partner_id: str, start: str | None = None, end: str | None = None,
+              vehicle_class: str | None = None, variant: str | None = None, city: str | None = None, search: str | None = Query(None, max_length=128),
+              db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return ok(history_view(db, user, partner_id, start, end, vehicle_class=vehicle_class, variant=variant, city=city, search=search))
+
+
+@router.get("/oems/{oem_key}")
+def oem_overview(oem_key: str, partner_id: str, start: str | None = None, end: str | None = None,
+                 vehicle_class: str | None = None, variant: str | None = None, city: str | None = None, search: str | None = Query(None, max_length=128),
+                 db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return ok(history_view(db, user, partner_id, start, end, oem=oem_key, vehicle_class=vehicle_class, variant=variant, city=city, search=search))
+
+
+@router.get("/assets/{asset_id}/history")
+def asset_history(asset_id: str, partner_id: str, start: str | None = None, end: str | None = None,
+                  db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    scope = require_finance_scope(db, user, partner_id)
+    assert_finance_asset(db, scope, asset_id)
+    return ok(history_view(db, user, partner_id, start, end, asset_id=asset_id, include_series=True))
+
+
+@router.get("/attention")
+def attention(partner_id: str, start: str | None = None, end: str | None = None,
+              db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    data = history_view(db, user, partner_id, start, end)
+    payments=servicing_view(db,user,partner_id)
+    titles={'overdue':'EMI overdue','due_today':'EMI due today','due_soon':'EMI due soon','verification':'Payment needs review'}
+    payment_items=[]
+    names={a.id:a.mapping.get('dealer_profile',{}).get('customer') for a in db.query(FinanceAsset).filter_by(partner_id=partner_id).all()} if partner_id=='dealer-finance-demo' else {}
+    demo_prefix='Demo · ' if payments.get('provenance')=='declared_scenario' else ''
+    for row in payments['items']:
+        due=date.fromisoformat(row['due_date']).strftime('%d %b %Y')
+        balance=f"{'₹' if row['currency']=='INR' else row['currency']+' '}{Decimal(row['outstanding']):,.2f} recorded unpaid" if row['outstanding'] is not None else 'Payment amount needs confirmation'
+        payment_items.append(dict(id='payment:'+row['id'],title=f"{demo_prefix}{names.get(row['asset_id']) or row['account_ref']} · {titles.get(row['kind'],'Payment update')}",message=f"{row['account_ref']} · {balance}. Due {due}.",detail=row['suggestion'],href=row['href'],category='payment',basis=f"Repayment statement as of {row['source_as_of']}"))
+    return ok(dict(items=payment_items+data["attention"], scope_fingerprint=digest([data["scope_fingerprint"],payments["revision"]]), as_of=data["as_of"],financial_as_of=payments["as_of"], evidence_basis=data["evidence_basis"]))
+
+
+@router.get("/reports/showcase.{format}")
+def showcase_report(format: Literal["csv", "json"], partner_id: str, start: str | None = None, end: str | None = None,
+                    oem: str | None = None, asset_id: str | None = None, vehicle_class: str | None = None,
+                    variant: str | None = None, city: str | None = None, search: str | None = Query(None, max_length=128),
+                    db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    import json
+    data = history_view(db, user, partner_id, start, end, oem=oem, asset_id=asset_id,
+                        vehicle_class=vehicle_class, variant=variant, city=city, search=search, include_series=bool(asset_id))
+    if format == "json":
+        content = json.dumps(data, indent=2, allow_nan=False)
+    else:
+        from app.services.oem_reports import history_csv
+        content = history_csv(data)
+    record_security_event(db, event_type="finance_showcase_export", user=user, metadata={"partner_id": partner_id, "scope_fingerprint": data["scope_fingerprint"], "format": format})
+    db.commit()
+    return Response(content, media_type="text/csv" if format == "csv" else "application/json", headers={"Content-Disposition": f'attachment; filename="trickee-portfolio.{format}"', "Cache-Control": "no-store"})
+
+
+@driver_router.get("/history")
+def driver_history(asset_id: str, start: date | None = None, end: date | None = None, export: bool = False, clock_only:bool=False,
+                   response: Response = None, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    settings=get_settings()
+    response.headers["Cache-Control"]="no-store"
+    if not settings.oem_showcase_enabled or settings.environment.lower() in {"prod","production"}:
+        raise HTTPException(404,"Historical demonstration is not enabled")
+    from app.services.finance_economics import driver_scope
+    from app.services.oem_analytics import portfolio_history
+    scope=driver_scope(db,user,asset_id)
+    asset=assert_finance_asset(db,scope,asset_id)
+    metadata=asset.mapping.get("oem_history",{})
+    if metadata.get("simulated_driver_id")!=user.driver_id or asset.operational_driver_id!=user.driver_id or not asset.enrollment_active:
+        raise HTTPException(403,"This historical demonstration is not assigned to you")
+    begin=start or date.fromisoformat(metadata["start_date"])
+    finish=end or date.fromisoformat(metadata["end_date"])
+    from app.services.demo_replay import replay_view
+    replay=replay_view(db,scope.partner_id)
+    if clock_only:
+        cutoff=None
+        if replay and replay.get("as_of"):
+            partner=db.get(FinancePartner,scope.partner_id)
+            cutoff=(datetime.combine(date.fromisoformat(replay["as_of"])+timedelta(days=1),datetime.min.time(),ZoneInfo(partner.timezone))-timedelta(microseconds=1)).isoformat()
+        return ok({"replay":replay,"cutoff":cutoff})
+    if replay and replay.get("as_of"):
+        finish=min(finish,date.fromisoformat(replay["as_of"]))
+        if begin>finish:raise HTTPException(422,"The replay cutoff precedes this selected date window")
+    partner=db.get(FinancePartner,scope.partner_id)
+    cutoff=datetime.combine(date.fromisoformat(replay["as_of"])+timedelta(days=1),datetime.min.time(),ZoneInfo(partner.timezone)) if replay and replay.get("as_of") else None
+    data=portfolio_history(db,scope,begin,finish,asset_id=asset.id,include_series=True,point_limit=96,as_of=cutoff)
+    for item in data["assets"]:
+        for points in item["series"].values():
+            for point in points:point.pop("evidence",None)
+    data["replay"]=replay
+    if replay and replay.get("generation"):data["scope_fingerprint"]=digest([data["scope_fingerprint"],replay["generation"]])
+    data["assignment_basis"]="Simulated access to masked provider history; not evidence that this driver performed the work"
+    if export:
+        from app.services.oem_reports import history_csv
+        record_security_event(db,event_type="driver_history_export",user=user,metadata={"asset_id":asset.id,"scope_fingerprint":data["scope_fingerprint"]})
+        db.commit()
+        return Response(history_csv(data),media_type="text/csv",headers={"Cache-Control":"no-store","Content-Disposition":'attachment; filename="trickee-driver-history.csv"'})
+    response.headers["Cache-Control"]="no-store"
+    return ok(data)
+
+
+@router.get("/reports/subscription")
+def report_subscription(partner_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.finance_reports import subscription_view
+    return ok(subscription_view(db, user, partner_id))
+
+
+@router.put("/reports/subscription")
+def change_report_subscription(payload: ReportPreference, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.finance_reports import configure_subscription, subscription_view
+    configure_subscription(db, user, payload.partner_id, payload.enabled, payload.cadence)
+    db.commit()
+    return ok(subscription_view(db, user, payload.partner_id))
+
+
+@router.get('/reports/preview')
+def preview_report_email(partner_id:str,cadence:Literal['daily','weekly']='daily',db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_reports import preview_digest
+    return ok(preview_digest(db,user,partner_id,cadence))
+
+
+@router.get('/reports/deliveries')
+def report_email_deliveries(partner_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_reports import delivery_history
+    return ok(delivery_history(db,user,partner_id))
+
+
 class MembershipChange(Strict):
     partner_id: str
     user_id: str
@@ -485,10 +697,15 @@ class Condition(Strict):
     threshold: float
     outcome: Literal["consider_discount", "maintain", "review_increase"]
     reason: str = Field(min_length=1, max_length=255)
-    premium_multiplier: float | None = Field(default=None, ge=0, le=10)
+    premium_multiplier: Decimal | None = Field(default=None, ge=0, le=10)
 
 
 class InsurerRules(Strict):
+    purpose: Literal["finance_observations", "driving_behaviour"] = (
+        "finance_observations"
+    )
+    provenance: Literal["supplied", "synthetic_demo_assumptions"] = "supplied"
+    min_moving_seconds: int = Field(default=60, ge=60, le=31536000)
     version: str = Field(min_length=1, max_length=80)
     min_samples: int = Field(ge=5)
     min_days: int = Field(ge=1, le=366)
@@ -847,11 +1064,9 @@ def create_plan(
 ):
     scope = require_finance_scope(db, user, payload.partner_id)
     assert_finance_asset(db, scope, payload.asset_id)
-    if payload.rules and any(
-        c.metric not in SLOTS
-        or c.metric in {"battery_risk", "archetype", "archetype_confidence"}
-        for c in payload.rules.conditions
-    ):
+    from app.services.insurer_rules import supported
+
+    if payload.rules and not supported(payload.rules, payload.rules.purpose):
         raise HTTPException(
             422,
             "Use observed numeric evidence; battery score/archetype alone is not insurance risk",
@@ -868,7 +1083,7 @@ def create_plan(
         loan_monthly=amount(payload.loan_monthly),
         premium=amount(payload.premium),
         effective_at=at,
-        rules=payload.rules.model_dump() if payload.rules else None,
+        rules=payload.rules.model_dump(mode="json") if payload.rules else None,
     )
     db.add(row)
     db.flush()
@@ -932,7 +1147,15 @@ def record_decision(
         metadata={"partner_id": scope.partner_id, "plan_id": plan.id},
     )
     db.commit()
-    return ok({"recorded": True})
+    return ok(
+        {
+            "recorded": True,
+            "provenance": (plan.rules or {}).get("provenance", "supplied")
+            if isinstance(plan.rules, dict)
+            else "supplied",
+            "provider_execution": False,
+        }
+    )
 
 
 class DriverBillRequest(Strict):
@@ -1127,3 +1350,142 @@ def retry_collection(
     )
     db.commit()
     return ok({"status": job.status})
+
+
+def servicing_view(db,user,partner_id):
+    from app.services.finance_emi import attention
+    from app.services.demo_replay import replay_view
+    require_finance_scope(db,user,partner_id)
+    replay=replay_view(db,partner_id)
+    cutoff=datetime.fromisoformat(replay["cutoff"]) if replay and replay.get("cutoff") else None
+    return attention(db,partner_id,cutoff=cutoff)
+
+
+@router.get("/emi/attention")
+def payment_attention(partner_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    return ok(servicing_view(db,user,partner_id))
+
+
+@router.get("/dealer")
+def dealer_workspace(partner_id:str,asset_id:str|None=None,oem:str|None=None,currency:Literal['INR','USD','EUR','GBP']='INR',start:date|None=None,end:date|None=None,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_dealer import overview
+    from app.services.demo_replay import replay_view
+    scope=require_finance_scope(db,user,partner_id)
+    replay=replay_view(db,partner_id)
+    cutoff=datetime.fromisoformat(replay['cutoff']) if replay and replay.get('cutoff') else None
+    return ok(overview(db,scope,asset_id=asset_id,oem=oem,currency=currency,cutoff=cutoff,work_start=start,work_end=end))
+
+
+@router.get("/dealer/day")
+def dealer_day(partner_id:str,asset_id:str,local_date:date,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_dealer_daily import daily_details
+    from app.services.demo_replay import replay_view
+    scope=require_finance_scope(db,user,partner_id)
+    assert_finance_asset(db,scope,asset_id)
+    replay=replay_view(db,partner_id)
+    cutoff=datetime.fromisoformat(replay['cutoff']) if replay and replay.get('cutoff') else None
+    return ok(daily_details(db,scope,asset_id,local_date,cutoff))
+
+
+@router.post('/dealer/loan-estimate')
+def dealer_loan_estimate(terms:LoanTerms,partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_loan_estimate import calculate
+    scope=require_finance_scope(db,user,partner_id)
+    assert_finance_asset(db,scope,asset_id)
+    # A what-if calculation never changes the account's lender schedule or collections.
+    return ok(calculate(terms))
+
+
+@router.post('/dealer/insurance-estimate')
+def dealer_insurance_estimate(terms:InsuranceTerms,partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_insurance_estimate import quote
+    account=dealer_workspace(partner_id,asset_id=asset_id,db=db,user=user)['data']['accounts'][0]
+    example=account.get('insurance_estimate')
+    if not example:raise HTTPException(422,'A declared insurance example and driving evidence are required')
+    return ok(quote(terms,example['driving_score'],qualifying_trips=example['qualifying_trips'],distinct_days=example['distinct_days']))
+
+
+def forecast_account(db,user,partner_id,asset_id,**terms):
+    from app.services.finance_dealer import overview
+    from app.services.demo_replay import replay_view
+    scope=require_finance_scope(db,user,partner_id)
+    assert_finance_asset(db,scope,asset_id)
+    replay=replay_view(db,partner_id)
+    cutoff=datetime.fromisoformat(replay['cutoff']) if replay and replay.get('cutoff') else None
+    account=overview(db,scope,asset_id=asset_id,cutoff=cutoff,forecast_detail=True,**terms)['accounts'][0]
+    if not account.get('emi_outlook'):raise HTTPException(422,'Complete shared work and repayment inputs are required for an outlook')
+    return account
+
+
+@router.get('/dealer/emi-outlook')
+def dealer_emi_outlook(partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    return ok(forecast_account(db,user,partner_id,asset_id)['emi_outlook'])
+
+
+@router.post('/dealer/emi-outlook')
+def dealer_emi_preview(terms:EmiForecastTerms,partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    return ok(forecast_account(db,user,partner_id,asset_id,emi_terms=terms)['emi_outlook'])
+
+
+@router.post('/dealer/renewal-outlook')
+def dealer_renewal_preview(terms:RenewalForecastTerms,partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    insurance=forecast_account(db,user,partner_id,asset_id,renewal_terms=terms).get('insurance_estimate')
+    if not insurance:raise HTTPException(422,'Qualified driving inputs and a policy example are required')
+    return ok(insurance['renewal_outlook'])
+
+
+@router.get("/dealer/day.csv")
+def dealer_day_export(partner_id:str,asset_id:str,local_date:date,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_dealer_daily import daily_csv
+    data=dealer_day(partner_id,asset_id,local_date,db,user)
+    content=daily_csv(data['data'])
+    db.expire_all();require_finance_scope(db,user,partner_id)
+    record_security_event(db,event_type='finance_day_export',user=user,metadata={'partner_id':partner_id,'asset_id':asset_id,'date':str(local_date)});db.commit()
+    return Response(content,media_type='text/csv',headers={'Content-Disposition':'attachment; filename="trickee-day-breakdown.csv"','Cache-Control':'no-store'})
+
+
+@router.get('/dealer/cash.csv')
+def dealer_cash_export(partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_dealer_charts import cash_csv
+    data=dealer_workspace(partner_id,asset_id=asset_id,db=db,user=user)['data']
+    scenario=(data['accounts'][0].get('work') or {}).get('cash_scenario')
+    if not scenario:raise HTTPException(404,'A shared declared cash scenario has not been supplied')
+    content=cash_csv(scenario)
+    db.expire_all();scope=require_finance_scope(db,user,partner_id);assert_finance_asset(db,scope,asset_id)
+    return Response(content,media_type='text/csv',headers={'Content-Disposition':'attachment; filename="trickee-cash-scenario.csv"','Cache-Control':'no-store'})
+
+
+@router.get("/emi/export.csv")
+def export_payment_attention(partner_id:str,statement:bool=False,asset_id:str|None=None,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_emi import report_csv,statement_csv
+    data=servicing_view(db,user,partner_id)
+    if asset_id:
+        assert_finance_asset(db,require_finance_scope(db,user,partner_id),asset_id)
+        data['records']=[r for r in data['records'] if r['asset_id']==asset_id]
+    content=statement_csv(data) if statement else report_csv(data)
+    db.expire_all();require_finance_scope(db,user,partner_id)
+    record_security_event(db,event_type="finance_emi_export",user=user,metadata={"partner_id":partner_id,"revision":data["revision"]});db.commit()
+    return Response(content,media_type="text/csv",headers={"Content-Disposition":'attachment; filename="trickee-repayment-attention.csv"',"Cache-Control":"no-store"})
+
+
+@admin_router.post("/emi/preview")
+def preview_payment_statement(payload:StatementCsv,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_emi import import_statement
+    return ok(import_statement(db,user,payload))
+
+
+@admin_router.post("/emi/import")
+def import_payment_statement(payload:StatementCsv,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_emi import import_statement
+    result=import_statement(db,user,payload,apply=True)
+    record_security_event(db,event_type="finance_emi_statement_import",user=user,metadata={"partner_id":payload.partner_id,"revision":result.get("revision"),"input_hash":result["input_hash"]});db.commit()
+    return ok(result)
+
+
+@router.get("/emi/template.csv")
+def repayment_template(partner_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_emi import template_csv
+    require_finance_scope(db,user,partner_id)
+    content=template_csv(db,partner_id)
+    db.expire_all();require_finance_scope(db,user,partner_id)
+    return Response(content,media_type="text/csv",headers={"Content-Disposition":'attachment; filename="trickee-repayment-template.csv"',"Cache-Control":"no-store"})

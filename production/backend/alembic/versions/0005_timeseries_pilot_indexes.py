@@ -14,10 +14,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Supabase PG17 does not expose TimescaleDB on this project, so these
-    # indexes make the normal Postgres telemetry table pilot-ready for
-    # latest-point and time-window queries.
-    op.execute("CREATE EXTENSION IF NOT EXISTS pg_partman WITH SCHEMA extensions")
+    # These plain PostgreSQL indexes need no TimescaleDB or pg_partman extension.
     op.execute(
         "CREATE INDEX IF NOT EXISTS ix_telemetry_vehicle_recorded_at_desc "
         "ON telemetry (vehicle_id, recorded_at DESC)"

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import time
+from uuid import uuid4
 from collections import defaultdict, deque
 from collections.abc import Awaitable, Callable
 
@@ -10,15 +12,15 @@ from fastapi import Depends, HTTPException, Request, status
 from app.config import get_settings
 from app.models import User
 from app.services.auth import get_current_user
+from app.services.redis_clients import async_client, shared_key
 
 
 _memory_windows: dict[str, deque[float]] = defaultdict(deque)
 
 
 def _client_ip(request: Request) -> str:
-    forwarded_for = request.headers.get("x-forwarded-for", "")
-    if forwarded_for:
-        return forwarded_for.split(",", 1)[0].strip()
+    # Caller forwarding headers are not an authenticated peer identity. A relay
+    # shares this bounded peer budget; authenticated limits remain actor-scoped.
     return request.client.host if request.client else "unknown"
 
 
@@ -26,23 +28,29 @@ def _hash_key(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
-async def _redis_increment(key: str, window_seconds: int, redis_url: str) -> int | None:
-    try:
-        from redis.asyncio import Redis
-    except Exception:
-        return None
+# Redis time prevents worker clock skew. Rejected calls do not consume storage
+# or extend a fixed counter forever under continuous traffic.
+_ROLLING_LIMIT = """
+local clock = redis.call('TIME')
+local now = tonumber(clock[1]) * 1000 + math.floor(tonumber(clock[2]) / 1000)
+local window = tonumber(ARGV[1])
+local limit = tonumber(ARGV[2])
+redis.call('ZREMRANGEBYSCORE', KEYS[1], '-inf', now - window)
+local count = redis.call('ZCARD', KEYS[1])
+if count >= limit then return limit + 1 end
+redis.call('ZADD', KEYS[1], now, ARGV[3])
+redis.call('PEXPIRE', KEYS[1], window)
+return count + 1
+"""
 
-    client = Redis.from_url(redis_url, decode_responses=True)
+
+async def _redis_increment(key: str, window_seconds: int, redis_url: str, limit: int) -> int | None:
     try:
-        pipe = client.pipeline()
-        pipe.incr(key)
-        pipe.expire(key, window_seconds)
-        count, _ = await pipe.execute()
-        return int(count)
+        return int(await async_client(redis_url).eval(
+            _ROLLING_LIMIT, 1, key, window_seconds * 1000, limit, uuid4().hex,
+        ))
     except Exception:
         return None
-    finally:
-        await client.aclose()
 
 
 async def check_rate_limit(
@@ -58,10 +66,16 @@ async def check_rate_limit(
 
     settings = get_settings()
     identity = subject or _client_ip(request)
-    key = f"rate:{namespace}:{_hash_key(identity)}"
+    key = shared_key(f"rate:{namespace}:{_hash_key(identity)}")
 
     if settings.redis_url:
-        count = await _redis_increment(key, window_seconds, settings.redis_url)
+        try:
+            count = await asyncio.wait_for(_redis_increment(key, window_seconds, settings.redis_url, limit),
+                                           # Include pool acquisition/scheduling around the50ms socket read.
+                                           # The separate200ms delivery guard still withdraws late decisions.
+                                           timeout=min(.08, settings.decision_deadline_ms / 2500))
+        except TimeoutError:
+            count = None
         if count is not None:
             if count > limit:
                 raise HTTPException(
@@ -69,6 +83,9 @@ async def check_rate_limit(
                     detail="Too many requests. Try again shortly.",
                 )
             return
+
+    if settings.serving_worker_count > 1:
+        raise HTTPException(status_code=503, detail="Shared request budget temporarily unavailable.")
 
     now = time.monotonic()
     window_start = now - window_seconds

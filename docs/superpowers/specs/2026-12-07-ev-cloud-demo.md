@@ -1,0 +1,11 @@
+# EV supervisor cloud deployment and load test
+
+User authorization: deploy the implemented backend to Google Cloud and create realistic demo data for load testing. Continue on the existing isolated branch. Use the existing `trickee-jaswanth-pilot` project and `asia-south1` region.
+
+Deploy a private Cloud Run staging service and a finite load-test job, using a separate `ev_supervisor_demo` Postgres database and credentials on the existing same-region Cloud SQL instance. Preserve the live backend and production database. Reuse the existing private VPC connector. Limit service scaling and test duration; no permanent simulator loop. The user has authorized deployment, so no additional publication approval is needed.
+
+Generate deterministic synthetic scooter trips with integrated energy/SOC and GPS movement, stop/start traffic, varied starting SOC and health, charging, CAN loss, stale BMS source time, GPS loss, missing optional/core signals and latched faults. Prefix every identity with DEMO; bootstrap refuses any production environment/database or unrelated data. Exercise actual HTTP authentication, ingestion, model inference, status, route, charging and live-decision paths. No monkeypatches, fabricated predictions or fake Google road evidence in cloud tests. A five-second sample cadence is only the synthetic demo contract.
+
+The private staging service uses IAM plus the existing password/JWT path with generated secrets; production auth is unchanged. JWT authorization and DB lookups are measured, external Google/Supabase sign-in is not. No production provider keys or live vehicles are used. Road/charger evidence may therefore remain explicitly unavailable. Record actual model eligibility and fallback modes rather than forcing healthy outputs.
+
+Report cold start separately; measure server and same-region client p50/p90/p95/max, HTTP status and mode distributions, unsafe approvals, inference outcomes and telemetry rejections during mixed traffic. Targets remain p90<=100ms/p95<=200ms with a 200ms issuance deadline. A failing result stays failing. Keep report artifacts in a private bucket and summarize limitations, resource names, cleanup and rerun instructions. No claim of physical accuracy or live-vehicle readiness.

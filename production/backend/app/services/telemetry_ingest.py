@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
-from sqlalchemy import and_, desc, func, tuple_
+from sqlalchemy import and_, case, desc, func, or_, tuple_, update
+from sqlalchemy.dialects.postgresql import insert as postgres_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.models import Driver, Fleet, Telemetry, User, Vehicle
+from app.models import Driver, Fleet, Telemetry, User, Vehicle, VehicleSafetyFaultEvent
 from app.services.alert_service import maybe_create_charging_alert, maybe_create_driver_risk_alert
-from app.services.evify_adapter import normalize_evify_payload
+from app.services.evify_adapter import parse_time, validate_core_inputs
+from app.services.fault_observation import fault_observation as _fault_observation
 from app.services.live_driver_profile import record_soc_rise_charging_event
 from app.services.physics import compute_derived_fields
 from app.services.trip_inference import update_inferred_trip, update_inferred_trips_for_rows
@@ -49,6 +53,8 @@ def _get_or_create_driver(db: Session, fleet_id: str, driver_code: str | None, *
         return None
     driver = db.query(Driver).filter(Driver.driver_code == str(driver_code)).first()
     if driver:
+        if driver.fleet_id != fleet_id:
+            raise HTTPException(403, "Driver belongs to another fleet")
         return driver
     driver = Driver(
         fleet_id=fleet_id,
@@ -68,7 +74,8 @@ def ingest_evify_payload(
     user: User | None = None,
     commit: bool = True,
 ) -> tuple[Telemetry, Any | None]:
-    normalized = normalize_evify_payload(payload)
+    latched_known_vehicle = latch_reported_fault(db, payload, user=user)
+    normalized = validate_core_inputs(payload)
     if not normalized["vehicle_code"]:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing Evify vehicle registration")
 
@@ -81,6 +88,8 @@ def ingest_evify_payload(
     if user and user.role == "fleet_operator" and vehicle.fleet_id != user.fleet_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Vehicle belongs to another fleet")
 
+    if not latched_known_vehicle:
+        latch_reported_fault(db, payload, user=user, vehicle=vehicle, commit=False)
     driver_code = normalized.get("driver_code") or normalized["vehicle_code"]
     driver = _get_or_create_driver(db, vehicle.fleet_id, driver_code, vehicle_proxy=not bool(normalized.get("driver_code")))
     existing = (
@@ -138,7 +147,8 @@ def ingest_evify_payloads_bulk(
     *,
     user: User | None = None,
 ) -> list[Telemetry]:
-    normalized_rows = [normalize_evify_payload(payload) for payload in payloads]
+    latched_known_vehicles = [latch_reported_fault(db, payload, user=user) for payload in payloads]
+    normalized_rows = [validate_core_inputs(payload) for payload in payloads]
     missing_vehicle = next((row for row in normalized_rows if not row["vehicle_code"]), None)
     if missing_vehicle is not None:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Missing Evify vehicle registration")
@@ -165,6 +175,11 @@ def ingest_evify_payloads_bulk(
         driver.driver_code: driver
         for driver in db.query(Driver).filter(Driver.driver_code.in_(driver_codes)).all()
     }
+    for normalized in normalized_rows:
+        code = str(normalized.get("driver_code") or normalized["vehicle_code"])
+        driver = drivers.get(code)
+        if driver and driver.fleet_id != vehicles[str(normalized["vehicle_code"])].fleet_id:
+            raise HTTPException(403, "Driver belongs to another fleet")
     for driver_code in sorted(driver_codes):
         if driver_code in drivers:
             continue
@@ -215,8 +230,13 @@ def ingest_evify_payloads_bulk(
     result_rows: list[Telemetry] = []
     new_rows: list[Telemetry] = []
     created_by_key: dict[tuple[str, Any], Telemetry] = {}
-    for normalized in sorted(normalized_rows, key=lambda row: (str(row["vehicle_code"]), row["recorded_at"])):
+    entries = zip(normalized_rows, payloads, latched_known_vehicles)
+    for normalized, payload, latched_known_vehicle in sorted(
+        entries, key=lambda entry: (str(entry[0]["vehicle_code"]), entry[0]["recorded_at"])
+    ):
         vehicle = vehicles[str(normalized["vehicle_code"])]
+        if not latched_known_vehicle:
+            latch_reported_fault(db, payload, user=user, vehicle=vehicle, commit=False)
         key = (vehicle.id, normalized["recorded_at"])
         existing = existing_by_key.get(key) or created_by_key.get(key)
         if existing:
@@ -259,3 +279,167 @@ def ingest_evify_payloads_bulk(
         update_wait_event(db, row)
         maybe_create_charging_alert(db, row) or maybe_create_driver_risk_alert(db, row)
     return result_rows
+
+
+def _frame_timestamp(payload: dict[str, Any]):
+    return payload.get("eventTime") or payload.get("event_time") or payload.get("DateTimeOfLog") or payload.get("time")
+
+
+def _fault_signals(fault_active: bool, temperature: float | None) -> tuple[bool, float | None]:
+    hot_temperature = (
+        float(temperature) if temperature is not None and temperature >= get_settings().supervisor_hot_battery_c
+        else None
+    )
+    return fault_active, hot_temperature
+
+
+
+def _sample_predates_clearance():
+    # A backdated frame or a timestamp tied with inspection cannot prove what was reviewed.
+    return and_(
+        Telemetry.recorded_at < Vehicle.safety_reviewed_at,
+        Telemetry.created_at < Vehicle.safety_reviewed_at,
+    )
+
+
+def _matches_previously_reviewed_frame(db, vehicle, payload, key):
+    if vehicle.safety_reviewed_at is None:
+        return False
+    try:
+        recorded_at = parse_time(_frame_timestamp(payload))
+    except (TypeError, ValueError):
+        return False
+    if recorded_at >= vehicle.safety_reviewed_at:
+        return False
+    recorded = (
+        db.query(Telemetry).join(Vehicle, Telemetry.vehicle_id == Vehicle.id)
+        .filter(Telemetry.vehicle_id == vehicle.id, Telemetry.recorded_at == recorded_at, _sample_predates_clearance())
+        .first()
+    )
+    if recorded is None:
+        return False
+    quality = recorded.input_quality or {}
+    signals = _fault_signals(quality.get("bms_fault_active") is True, recorded.temp_max)
+    if signals == (False, None):
+        return False
+    observed = {"eventTime": recorded.recorded_at, "bms_observed_at": quality.get("bms_observed_at")}
+    return _fault_observation(observed, signals)[0] == key
+
+
+def _matches_timestamp_only_fault(db, claim, observed_at, signals, reason):
+    if claim.reason != reason:
+        return False
+    settings = get_settings()
+    skew = timedelta(seconds=settings.supervisor_clock_skew_seconds)
+    lookback = timedelta(seconds=settings.supervisor_anchor_max_age_seconds)
+    bms_time = Telemetry.input_quality["bms_observed_at"].as_string()
+    limit = 64
+    unreviewed_claim = and_(
+        Vehicle.safety_hold_reason.is_not(None),
+        or_(Vehicle.safety_reviewed_at.is_(None), Vehicle.safety_reviewed_at < claim.latched_at),
+    )
+    # Only the most recent latch and clearance are retained on the vehicle. A
+    # later review cannot establish when an older, superseded claim was cleared.
+    reviewed_claim = and_(
+        Vehicle.safety_hold_reason.is_(None),
+        Vehicle.safety_hold_at == claim.latched_at,
+        Vehicle.safety_reviewed_at > claim.latched_at,
+        _sample_predates_clearance(),
+    )
+    # Old claims stored the BMS time and server receipt, but not the frame's
+    # transport timestamp. Use the vehicle/time index in bounded windows
+    # around those original times, never around the retransmission.
+    recorded = (
+        db.query(Telemetry.temp_max, Telemetry.input_quality)
+        .join(Vehicle, Telemetry.vehicle_id == Vehicle.id)
+        .filter(
+            Telemetry.vehicle_id == claim.vehicle_id,
+            or_(unreviewed_claim, reviewed_claim),
+            or_(
+                Telemetry.recorded_at.between(observed_at - skew, observed_at + lookback),
+                Telemetry.recorded_at.between(claim.latched_at - lookback, claim.latched_at + skew),
+            ),
+            Telemetry.created_at <= claim.latched_at + lookback,
+            or_(
+                bms_time == observed_at.isoformat() + "Z",
+                and_(bms_time.is_(None), Telemetry.recorded_at == observed_at),
+            ),
+        )
+        .order_by(Telemetry.recorded_at)
+        .limit(limit + 1)
+        .all()
+    )
+    if len(recorded) > limit:
+        return False
+    known = set()
+    for temperature, quality in recorded:
+        original_signals = _fault_signals((quality or {}).get("bms_fault_active") is True, temperature)
+        original_active, original_heat = original_signals
+        if reason == "reported_battery_fault" and original_active:
+            known.add(original_signals)
+        elif reason == "hot_battery" and not original_active and original_heat is not None:
+            known.add(original_signals)
+    return known == {signals}
+
+
+def _fault_already_recorded(db, vehicle, payload, key, observed_at, signals, reason):
+    if observed_at is not None:
+        legacy_key = "timestamp:" + observed_at.isoformat(timespec="microseconds")
+        legacy_claim = db.get(VehicleSafetyFaultEvent, (vehicle.id, legacy_key))
+        if legacy_claim is not None:
+            return _matches_timestamp_only_fault(db, legacy_claim, observed_at, signals, reason)
+    return _matches_previously_reviewed_frame(db, vehicle, payload, key)
+
+
+def latch_reported_fault(db, payload, *, user=None, vehicle=None, commit=True):
+    """Latch a known fault once, even if the rest of its frame cannot be ingested."""
+    from app.services.evify_adapter import _can_dict, _selected_temp_max, observed_bool
+    from app.services.prediction_supervisor import utcnow
+
+    temperature = _selected_temp_max(payload, _can_dict(payload))
+    fault = observed_bool(payload.get("bms_fault_active")) is True
+    signals = _fault_signals(fault, temperature)
+    if signals == (False, None):
+        return False
+    if vehicle is None:
+        code = payload.get("RegNo") or payload.get("VehicleId") or payload.get("vehicle_id") or payload.get("vehicleCode")
+        vehicle = db.query(Vehicle).filter(Vehicle.vehicle_code == code).first()
+        if vehicle is None:
+            return False
+    if user and user.role != "trickee_admin" and vehicle.fleet_id != user.fleet_id:
+        raise HTTPException(403, "Vehicle belongs to another fleet")
+
+    key, observed_at = _fault_observation(payload, signals)
+    latched_at = utcnow()
+    reason = "reported_battery_fault" if fault else "hot_battery"
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else postgres_insert
+    claimed = db.execute(
+        insert(VehicleSafetyFaultEvent).values(
+            vehicle_id=vehicle.id, observation_key=key, observed_at=observed_at,
+            latched_at=latched_at, reason=reason,
+        ).on_conflict_do_nothing(index_elements=["vehicle_id", "observation_key"])
+        .returning(VehicleSafetyFaultEvent.observation_key)
+    ).scalar()
+    if claimed is not None and not _fault_already_recorded(
+        db, vehicle, payload, key, observed_at, signals, reason
+    ):
+        # A delayed concurrent transaction must not move the last latch backward.
+        db.execute(
+            update(Vehicle).where(Vehicle.id == vehicle.id).values(
+                safety_hold_reason=reason,
+                safety_hold_at=case(
+                    (
+                        Vehicle.safety_hold_at.is_(None) | (Vehicle.safety_hold_at < latched_at),
+                        latched_at,
+                    ),
+                    else_=Vehicle.safety_hold_at,
+                ),
+                safety_revision=Vehicle.safety_revision + 1,
+            ),
+            execution_options={"synchronize_session": False},
+        )
+    if commit and claimed is not None:
+        db.commit()
+        from app.services.operational_invalidation import publish_after_commit
+        publish_after_commit(db,codes=[vehicle.vehicle_code])
+    return True

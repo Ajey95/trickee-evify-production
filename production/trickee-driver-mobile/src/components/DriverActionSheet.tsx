@@ -18,6 +18,7 @@ import type {IssueType,MobileTripSession} from '../services/types';
 import TripEarningsSheet from './TripEarningsSheet';
 import {EarningsField} from './EarningsControls';
 import {reportedChargingKwh} from '../services/chargingEvidence';
+import {captureAndTranscribeVoice} from '../services/voiceInput';
 
 type Props = {visible: boolean; onClose: () => void};
 
@@ -107,6 +108,34 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
     });
   }
 
+  const startTripWithVoice = () => {
+    if (!token || !user || user.id !== me?.user.id || !isCurrentSession(sessionKey)) return;
+    void run('trip', async () => {
+      const transcript = await captureAndTranscribeVoice(token);
+      if (!isCurrentSession(sessionKey)) return;
+      const resolution = await api.resolveVoiceDestination(token, {
+        transcript,
+        current_location: currentLocation,
+      });
+      if (!isCurrentSession(sessionKey)) return;
+      if (!resolution.destination_text || resolution.needs_confirmation) {
+        throw new Error('Say the destination again before starting the trip.');
+      }
+      await api.startTrip(token, {
+        destination_text: resolution.destination_text,
+        destination_lat: resolution.destination_lat ?? undefined,
+        destination_lng: resolution.destination_lng ?? undefined,
+        origin: currentLocation,
+        vehicle_id: vehicleId,
+        confidence: resolution.confidence ?? undefined,
+        idempotency_key: key('trip-voice-start'),
+      });
+      if (isCurrentSession(sessionKey)) {
+        Alert.alert('Trip started', `Destination captured: ${resolution.destination_text}`);
+      }
+    });
+  };
+
   return (
     <><Modal
       visible={visible&&!completedTrip}
@@ -147,8 +176,8 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
             {!showIssues ? (
               <>
                 <ActionButton
-                  label={activeTrip ? 'End trip' : 'Start trip'}
-                  icon={activeTrip ? 'flag-checkered' : 'play'}
+                  label={activeTrip ? 'End trip' : 'Start trip with voice'}
+                  icon={activeTrip ? 'flag-checkered' : 'microphone'}
                   tone={activeTrip ? 'neutral' : 'primary'}
                   loading={busy === 'trip'}
                   onPress={() =>
@@ -170,6 +199,15 @@ const DriverActionSheet: React.FC<Props> = ({visible, onClose}) => {
                     })
                   }
                 />
+                {!activeTrip && (
+                  <ActionButton
+                    label="Start trip by voice"
+                    icon="microphone"
+                    tone="neutral"
+                    loading={busy === 'trip'}
+                    onPress={startTripWithVoice}
+                  />
+                )}
                 {activeCharging && (
                   <EarningsField
                     label="Purchased meter kWh (optional)"

@@ -29,13 +29,18 @@ from app.models.entities import (
     Vehicle,
     WaitEvent,
 )
-from app.models import finance  # register finance-only tables with SQLAlchemy/Alembic
+from app.models import finance as finance  # register finance-only tables with SQLAlchemy/Alembic
 
-from .finance_economics import FinanceRateCard, FinanceTripStatement, FinanceExpense, FinanceDayCoverage
+from .finance_economics import (FinanceRateCard as FinanceRateCard, FinanceTripStatement as FinanceTripStatement, FinanceExpense as FinanceExpense, FinanceDayCoverage as FinanceDayCoverage)
 
 from .finance_charging import FinanceChargingTariff, FinanceChargingCost
+from .planning import PlanningRevision
+from .operational_safety import NotificationDispatchWindow, VehicleSafetyFaultEvent
 
 __all__ = [
+    "PlanningRevision",
+    "NotificationDispatchWindow",
+    "VehicleSafetyFaultEvent",
     "FinanceChargingTariff",
     "FinanceChargingCost",
     "Alert",
@@ -68,3 +73,5 @@ __all__ = [
     "Vehicle",
     "WaitEvent",
 ]
+from . import programmes as programmes  # register programme tables and SQLite invalidation
+from . import road as road  # private durable road authority/queue

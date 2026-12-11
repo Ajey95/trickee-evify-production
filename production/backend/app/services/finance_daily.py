@@ -20,7 +20,7 @@ from app.services.finance_economics import statement_dict, expense_dict
 
 
 from app.services.charging_sessions import open_charging
-from app.services.charging_projection import purchase_snapshot, consumption_estimate
+from app.services.charging_projection import purchase_snapshot, consumption_details
 
 
 def latest(rows, key):
@@ -168,15 +168,17 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
             else None
         )
         if cost is None and calculation.get("currency") == currency:
-            fallback = consumption_estimate(
-                receipts, trip, currency, calculation.get("energy_kwh")
+            fallback = consumption_details(
+                receipts, trip, currency, calculation.get("energy_kwh"), calculation.get("distance_km")
             )
             if fallback is not None:
-                cost, charge_id = fallback
+                cost, charge_id = float(fallback["cost"]),fallback["session_id"]
                 calculation = dict(
                     calculation,
                     energy_cost=cost,
-                    energy_cost_source="charging_receipt_estimate",
+                    energy_cost_source="declared_model_charging_receipt" if fallback["energy_model"] else "charging_receipt_estimate",
+                    energy_kwh=fallback["energy_kwh"],
+                    energy_model=fallback["energy_model"],
                     charging_session_id=charge_id,
                 )
         if cost is None:

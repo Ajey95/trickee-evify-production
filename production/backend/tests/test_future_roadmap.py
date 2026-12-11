@@ -160,7 +160,7 @@ def test_external_context_uses_h3_bucket_when_available(monkeypatch):
     assert service._location_bucket(21.1702, 72.8311, precision=3, resolution=10) == ("h3", 10, "10:21.17:72.83")
 
 
-def test_external_context_caches_google_directions_per_grid_cell(monkeypatch):
+def test_external_context_never_calls_google_directions_for_preview(monkeypatch):
     service = ExternalContextService()
     service.settings = _external_context_settings()
     calls = {"count": 0}
@@ -175,10 +175,10 @@ def test_external_context_caches_google_directions_per_grid_cell(monkeypatch):
     second = service.directions({"lat": 21.17024, "lng": 72.83114}, {"lat": 21.19024, "lng": 72.85114})
 
     assert first == second
-    assert calls["count"] == 1
+    assert calls["count"] == 0
 
 
-def test_external_context_blocks_google_after_daily_quota(monkeypatch):
+def test_external_context_retirement_is_independent_of_provider_quota(monkeypatch):
     service = ExternalContextService()
     service.settings = _external_context_settings(google_external_daily_limit=1)
     calls = {"count": 0}
@@ -192,9 +192,9 @@ def test_external_context_blocks_google_after_daily_quota(monkeypatch):
     first = service.directions({"lat": 21.170, "lng": 72.831}, {"lat": 21.190, "lng": 72.851})
     second = service.directions({"lat": 21.171, "lng": 72.832}, {"lat": 21.191, "lng": 72.852})
 
-    assert first["source"] == "google_directions"
-    assert second["quota_status"] == "blocked"
-    assert calls["count"] == 1
+    assert first["source"] == second["source"] == "gps_fallback"
+    assert first["duration_traffic_min"] is second["duration_traffic_min"] is None
+    assert calls["count"] == 0
 
 
 def test_order_assignment_prefers_low_soc_when_wait_is_useful():
@@ -233,8 +233,11 @@ def test_wait_window_has_chargeable_time():
         {"lat": 21.18, "lng": 72.84},
         prep_min=12,
     )
-    assert result["total_window_min"] >= result["chargeable_min"]
-    assert result["chargeable_min"] == 14.0
+    assert result["travel_min"] is result["total_window_min"] is None
+    assert result["planned_chargeable_min"] == 14.0
+    assert result["chargeable_min"] == 0
+    assert result["useful_for_charging"] is False
+    assert result["decision_authorized"] is False
 
 
 def test_route_scoring_marks_zero_soc_routes_infeasible():
@@ -280,7 +283,9 @@ def test_charging_decision_returns_valid_option():
             "restaurant_wait_min": 18,
         },
     )
-    assert result["chosen_option"] in {"OPTION_A", "OPTION_B", "OPTION_C"}
+    assert result["chosen_option"] == "UNAVAILABLE"
+    assert result["decision_authorized"] is False
+    assert result["selected_charger"] is None
 
 
 def test_intelligence_history_records_are_persistable(db_session):
@@ -315,7 +320,8 @@ def test_intelligence_history_records_are_persistable(db_session):
     )
 
     assert order_record.order_id == "O1"
-    assert charging_record.chosen_option in {"OPTION_A", "OPTION_B", "OPTION_C"}
+    assert charging_record.chosen_option == "UNAVAILABLE"
+    assert charging_record.outcome == "withheld"
 
 
 def test_soc_rise_charging_detection():
@@ -484,12 +490,10 @@ def test_live_decision_returns_range_wait_charge_and_nudge(db_session):
 
     decision = live_driver_decision(db_session, driver, destination={"lat": 21.18, "lng": 72.84})
 
-    assert decision["personalized_range"]["estimated_range_km"] >= 0
-    assert decision["wait_classification"]["is_wait"] is True
-    assert decision["charging_recommendation"]["action"] in {"charge_now", "charge_during_wait", "detour_to_charger"}
-    assert decision["route_recommendation"]["personalized_eta_min"] >= decision["route_recommendation"]["traffic_duration_min"]
-    assert "destination_charge_plan" in decision["route_recommendation"]
-    assert "Destination needs" in decision["route_recommendation"]["destination_charge_plan"]["message"]
+    assert decision["personalized_range"]["estimated_range_km"] is None
+    assert decision["supervision"]["can_authorize"] is False
+    assert decision["charging_recommendation"]["action"] == "review_required"
+    assert decision["route_recommendation"]["recommended_route"] is None
     assert decision["driver_nudge"]["message"]
 
 
@@ -592,6 +596,7 @@ def test_live_map_prefers_redis_live_state_with_db_fallback(db_session, monkeypa
         return {
             redis_driver.id: {
                 "driver_id": redis_driver.id,
+                "fleet_id": fleet.id,
                 "driver_code": redis_driver.driver_code,
                 "vehicle_id": redis_vehicle.id,
                 "lat": 21.11,

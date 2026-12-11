@@ -1,0 +1,50 @@
+{
+  "full_auth_source": {
+    "revision": "a8b87b719da033d09c2ed7f4c485203c97ec0f73",
+    "passed": 630,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 0,
+    "seconds": 1312.38
+  },
+  "later_focused_results": [
+    {
+      "scope": "inference loop and safety",
+      "passed": 98
+    },
+    {
+      "scope": "shared serving initial regression",
+      "passed": 48
+    },
+    {
+      "scope": "TLS pools and safety",
+      "passed": 31
+    },
+    {
+      "scope": "journey recovery and ordinary PostgreSQL full queue",
+      "passed": 64,
+      "failed": 0,
+      "skipped": 0,
+      "seconds": 73.26
+    },
+    {
+      "scope": "quota isolation and finance/safety",
+      "passed": 39
+    },
+    {
+      "scope": "CBC bridge and PostgreSQL planner/interval tests",
+      "passed": 15,
+      "skipped": 0,
+      "seconds": 155.63
+    },
+    {
+      "scope": "planner API under disabled legacy auth",
+      "passed": 1,
+      "skipped": 0,
+      "seconds": 36.14
+    }
+  ],
+  "counts_overlap": true,
+  "current_full_ci": "https://github.com/Ajey95/trickee-evify-production/pull/12/checks",
+  "production_auth_and_quotas_unchanged": true
+}

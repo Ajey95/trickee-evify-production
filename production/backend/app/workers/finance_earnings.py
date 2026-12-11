@@ -1,7 +1,7 @@
 """Run with python -m app.workers.finance_earnings. No production provider selected."""
 
 import logging
-import time
+import os
 from datetime import datetime
 from sqlalchemy import or_
 from app.database import SessionLocal
@@ -15,7 +15,16 @@ log = logging.getLogger(__name__)
 def run_once():
     if not get_settings().finance_enabled:
         return 0
+    if os.environ.get("EARNINGS_WORKER_DATABASE_URL"):
+        from app.services.serving_workers import candidates, worker_session
+        ids = candidates("earnings", 50)
+        for job_id in ids:
+            with worker_session("earnings", job_id) as db:
+                collect_job(db, job_id, connector=None)
+        return len(ids)
     with SessionLocal() as db:
+        if db.get_bind().dialect.name == "postgresql":
+            raise ValueError("Dedicated earnings worker database is not provisioned")
         now = datetime.utcnow()
         ids = [
             r[0]
@@ -48,9 +57,4 @@ def run_once():
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    while True:
-        try:
-            run_once()
-        except Exception:
-            log.exception("Finance collection cycle failed")
-        time.sleep(5)
+    print(f"processed={run_once()}")
