@@ -272,7 +272,12 @@ async function runNetworkRequest<T>(
       },
     });
 
-    const result = await response.json().catch(() => null);
+    const result = await response.json().catch((error: unknown) => {
+      // The request deadline also covers reading the body after headers arrive.
+      if (controller.signal.aborted) throw controller.signal.reason || error;
+      if (error instanceof Error && error.name === 'AbortError') throw error;
+      return null;
+    });
     if (!response.ok) {
       const detail = result?.detail ?? result?.error;
       return {
@@ -670,7 +675,7 @@ export const api = {
       }),
   },
   fleet: {
-    dataset:(start:string,end:string)=>fetcher<import('@/fleet-release/types/fleet-dataset').FleetDataset>(`/fleet/dataset?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,{cacheTtlMs:0,cache:"no-store"}),
+    dataset:(start:string,end:string)=>fetcher<import('@/fleet-release/types/fleet-dataset').FleetDataset>(`/fleet/dataset?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,{cacheTtlMs:0,cache:"no-store",timeoutMs:60_000}),
     summary: (data: any) =>
       fetcher<any>("/fleet/summary", {
         method: "POST",

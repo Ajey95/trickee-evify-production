@@ -24,6 +24,7 @@ export function FleetWorkspaceBoundary({children}:{children:React.ReactNode}){
  const [installed,setInstalled]=useState('');
  useEffect(()=>{if(!enabled)return;let active=true;api.fleet.dataset(range.start,range.end).then(r=>{if(active)setLoaded({scope,data:r.success?r.data:null,error:r.success?'':r.error||'Unable to load the Finance dataset'});}).catch(()=>{if(active)setLoaded({scope,data:null,error:'Unable to load the Finance dataset. Retry this period.'});});return()=>{active=false;};},[enabled,scope,range]);
  const data=loaded?.scope===scope?loaded.data:null;
+ const error=loaded?.scope===scope?loaded.error:'';
  const adapter=useMemo(()=>data?createFleetWorkspace(data,scope):null,[data,scope]);
  useLayoutEffect(()=>{if(!enabled||!adapter||!user)return;const remove=installFleetWorkspace({workspace:adapter,user,version:readAuthSessionVersion()});setInstalled(scope);return remove;},[enabled,adapter,user,scope]);
  if(!selected)return children;
@@ -40,6 +41,10 @@ export function FleetWorkspaceBoundary({children}:{children:React.ReactNode}){
    </form>
    {loaded?.scope===scope&&loaded.error&&<p role="alert">{loaded.error} · Older fleet records remain excluded.</p>}
   </aside>
-  {data&&adapter&&installed===scope?<Context.Provider value={{data,setWindow:update}}><React.Fragment key={scope}>{children}</React.Fragment></Context.Provider>:<p role="status" className="p-6">Loading the shared Finance fleet dataset…</p>}
+  {data&&adapter&&installed===scope?<Context.Provider value={{data,setWindow:update}}><React.Fragment key={scope}>{children}</React.Fragment></Context.Provider>:error?<section className="space-y-3 p-6" aria-label="Fleet load failed">
+   <h1 className="text-xl font-semibold">Fleet data could not load</h1>
+   <p className="text-sm text-text-dim">Your saved fleet data is unchanged. Retry the request to load the dashboard.</p>
+   <button type="button" className="rounded border border-bg-border px-3 py-2" onClick={()=>setRetry(n=>n+1)}>Retry loading fleet</button>
+  </section>:<p role="status" className="p-6">Loading the shared Finance fleet dataset…</p>}
  </div>;
 }
