@@ -1,4 +1,4 @@
-import { Readable } from "node:stream";
+import https from "node:https";
 import { pipeline } from "node:stream/promises";
 
 const upstream = "https://trickee-founder-web-pylmkxap6a-el.a.run.app";
@@ -39,7 +39,7 @@ export default async function zone(req, res) {
   if (["/", "/login"].includes(path)) { res.writeHead(302, {Location:"/emi-demo"}); return res.end(); }
   const asset = /^\/_next\/static\/[a-zA-Z0-9_./%()[\]~-]+$/.test(path) || /^\/[\w/-]+\.(?:svg|png|webp|ico|woff2)$/.test(path);
   const page = /^\/(?:emi-demo|finance(?:\/[a-zA-Z0-9_-]+)*)\/?$/.test(path);
-  const api = /^\/api\/backend\/(?:finance(?:\/[\w-]+)*|auth\/(?:me|demo-finance-login|refresh|logout))\/?$/.test(path);
+  const api = /^\/api\/backend\/(?:finance(?:\/[\w-]+)*(?:\.(?:csv|json))?|auth\/(?:me|demo-finance-login|refresh|logout))\/?$/.test(path);
   if (!(api || asset || page) || /(?:\.\.|%2e|%2f|%5c)/i.test(path)) { res.statusCode = 403; return res.end("Finance workspace access only."); }
   if (!(api ? ["GET","POST","PATCH","PUT","DELETE","HEAD"] : ["GET","HEAD"]).includes(req.method)) { res.statusCode = 405; return res.end(); }
   const url = new URL(upstream);
@@ -50,29 +50,35 @@ export default async function zone(req, res) {
     if (typeof req.headers[name] === "string") headers.set(name, req.headers[name]);
   }
   if (api && req.headers.authorization) headers.set("authorization", req.headers.authorization);
-  const options = { method: req.method, headers, redirect:"manual", signal:AbortSignal.timeout(50000) };
-  if (!["GET","HEAD"].includes(req.method)) {
-    if (req.body !== undefined) options.body = typeof req.body === "object" && !Buffer.isBuffer(req.body) ? JSON.stringify(req.body) : req.body;
-    else { options.body = req; options.duplex = "half"; }
-  }
+  // Relay the original compressed representation. The larger ledgers have a
+  // short browser deadline and should not be decompressed and recompressed.
+  headers.set("accept-encoding", req.headers["accept-encoding"] || "identity");
   try {
-    const response = await fetch(url, options);
-    res.statusCode = response.status;
-    for (const name of ["content-type","content-disposition","vary"]) {
-      const value = response.headers.get(name);
+    const response = await new Promise((resolve, reject) => {
+      const upstreamRequest = https.request(url, {
+        method: req.method, headers: Object.fromEntries(headers), signal: AbortSignal.timeout(50000),
+      }, resolve);
+      upstreamRequest.on("error", reject);
+      if (["GET","HEAD"].includes(req.method)) upstreamRequest.end();
+      else if (req.body === undefined) req.pipe(upstreamRequest);
+      else upstreamRequest.end(typeof req.body === "object" && !Buffer.isBuffer(req.body) ? JSON.stringify(req.body) : req.body);
+    });
+    res.statusCode = response.statusCode;
+    for (const name of ["content-type","content-disposition","content-encoding","vary"]) {
+      const value = response.headers[name];
       if (value) res.setHeader(name, value);
     }
-    const csp = response.headers.get("content-security-policy");
+    const csp = response.headers["content-security-policy"];
     if (csp) res.setHeader("Content-Security-Policy", csp.replace(/frame-ancestors[^;]*/gi, ancestors));
-    const loc = response.headers.get("location");
+    const loc = response.headers.location;
     if (loc) {
       const dest = new URL(loc, url);
       if (dest.origin !== upstream) { res.statusCode = 502; return res.end(); }
       res.setHeader("Location", dest.pathname + dest.search);
     }
-    if (asset && response.ok && path.startsWith("/_next/static/")) res.setHeader("Cache-Control","public, max-age=31536000, immutable");
-    if (response.body && req.method !== "HEAD") await pipeline(Readable.fromWeb(response.body), res);
-    else res.end();
+    if (asset && response.statusCode === 200 && path.startsWith("/_next/static/")) res.setHeader("Cache-Control","public, max-age=31536000, immutable");
+    if (asset && response.statusCode === 200 && path.startsWith("/_next/static/")) res.setHeader("Vercel-CDN-Cache-Control", "public, max-age=31536000, immutable");
+    await pipeline(response, res);
   } catch {
     if (!res.headersSent) res.statusCode = 502;
     res.end("Finance service unavailable.");
