@@ -18,7 +18,7 @@ type PanelKey = "assistant" | "notification" | "route" | "battery" | "charger" |
 type ContextItem = { label: string; value: string; hint?: string };
 
 const panels: Array<{ key: PanelKey; label: string; icon: any; description: string; cta: string }> = [
-  { key: "assistant", label: "Ask Assistant", icon: MessageSquare, description: "Ask a driver-facing EV question using live vehicle context.", cta: "Ask assistant" },
+  { key: "assistant", label: "Ask Assistant", icon: MessageSquare, description: "Ask about the selected vehicle’s battery range, charging, work trips or Finance costs.", cta: "Ask assistant" },
   { key: "notification", label: "Send Nudge", icon: Bell, description: "Preview a grounded charging notification before sending.", cta: "Generate nudge" },
   { key: "route", label: "Explain Route", icon: Navigation, description: "Explain route choice from SOC, traffic, and charger context.", cta: "Explain route" },
   { key: "battery", label: "Battery Insight", icon: Battery, description: "Translate SOC into useful range and risk language.", cta: "Create insight" },
@@ -79,9 +79,9 @@ function ResultView({ result }: { result: any }) {
     result.reason ||
     result.summary ||
     result.range_translation ||
-    result.risk_flag;
+    result.risk_flag || (result.style_label ? `Driving profile: ${result.style_label}. Review acceleration and braking patterns alongside the same Finance work history.` : "");
   const secondary = { ...result };
-  ["answer", "message", "explanation", "reason", "summary", "range_translation", "risk_flag", "supervision", "confidence"].forEach((key) => delete secondary[key]);
+  ["answer", "message", "explanation", "reason", "summary", "range_translation", "risk_flag", "supervision", "confidence", "workspace_fingerprint", "decision_authorized", "demo_only", "provenance", "vehicle_id", "driver_id", "fallback_used", "recommendation", "tools_used", "tool_evidence", "facts", "follow_up", "evidence_label"].forEach((key) => delete secondary[key]);
   return (
     <div className="space-y-4">
       {primary && (
@@ -89,9 +89,13 @@ function ResultView({ result }: { result: any }) {
           <p className="text-sm leading-6 text-text-primary">{String(primary)}</p>
         </div>
       )}
-      <div className="rounded-xl border border-bg-border bg-bg-primary/40 p-4">
-        {renderValue(secondary)}
-      </div>
+      {result.facts?.length>0&&<dl className="grid gap-3 sm:grid-cols-3">{result.facts.map((fact:any)=><div key={fact.label} className="rounded-lg border border-bg-border p-3"><dt className="text-xs text-text-dim">{fact.label}</dt><dd className="mt-1 text-sm font-semibold">{fact.value}</dd></div>)}</dl>}
+      {result.style_label&&<dl className="grid gap-3 sm:grid-cols-2">{[['Driving style',result.style_label],['Driving score',result.driving_score?.value],['Trips in period',result.trips_this_week],['Energy used (kWh)',result.kwh_used_this_week]].filter(([,value])=>value!=null).map(([label,value])=><div key={String(label)} className="rounded-lg border border-bg-border p-3"><dt className="text-xs text-text-dim">{String(label)}</dt><dd className="mt-1 font-semibold">{String(value)}</dd></div>)}</dl>}
+      {result.ranked_routes?.length>0&&<div className="space-y-2">{result.ranked_routes.map((route:any,index:number)=><div key={route.route_id||index} className="rounded-lg border border-bg-border p-3"><strong>{route.name||route.route_name}</strong><p className="text-sm text-text-dim">{route.distance_km} km · {route.duration_min} min · Estimated arrival charge {route.soc_end_pct}%</p></div>)}</div>}
+      {result.chargers?.length>0&&<div className="space-y-2">{result.chargers.map((charger:any,i:number)=><div key={i} className="rounded-lg border border-bg-border p-3"><strong>{charger.name}</strong><p className="text-sm text-text-dim">Last seed purchase {charger.last_purchase}: ₹{charger.price_per_kwh}/kWh</p></div>)}</div>}
+      {result.follow_up&&<p className="text-sm text-text-dim">{result.follow_up}</p>}
+      {result.evidence_label&&<p className="text-xs text-text-dim">{result.evidence_label}</p>}
+      {!primary&&Object.keys(secondary).length>0&&<div className="rounded-xl border border-bg-border p-4">{renderValue(secondary)}</div>}
     </div>
   );
 }

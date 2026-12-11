@@ -250,6 +250,8 @@ function scheduleInvalidate(map: { invalidateSize: () => void }) {
 }
 
 export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation, className = "" }: LiveMapPanelProps) {
+  const surfaceRef = React.useRef<HTMLDivElement|null>(null);
+  const [expanded,setExpanded]=React.useState(false);
   const leafletRef = React.useRef<HTMLDivElement | null>(null);
   const [mode, setMode] = React.useState<"leaflet" | "fallback">("fallback");
   const [zoom, setZoom] = React.useState(12);
@@ -448,12 +450,14 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
     return cancelInvalidate;
   }, [data, vehicles, visible, points, selectedDriverId, userLocation]);
 
+  React.useEffect(()=>{if(!expanded)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';const close=(event:KeyboardEvent)=>{if(event.key==='Escape')setExpanded(false);};window.addEventListener('keydown',close);return()=>{document.body.style.overflow=previous;window.removeEventListener('keydown',close);window.setTimeout(()=>mapObjRef.current?.invalidateSize(),100);};},[expanded]);
+
   const toggle = (key: LayerKey) => {
     setVisible((current) => ({ ...current, [key]: !current[key] }));
   };
 
   return (
-    <div className={`space-y-3 ${className}`}>
+    <div ref={surfaceRef} className={`space-y-3 ${expanded?"fixed inset-0 z-[2000] overflow-auto bg-bg-primary p-4":""} ${className}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="rounded-full border border-white/10 bg-white/[0.045] p-1 backdrop-blur-md">
           {layerControls.map(({ key, label, icon: Icon }) => (
@@ -461,9 +465,10 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
               key={key}
               type="button"
               onClick={() => toggle(key)}
+              aria-pressed={visible[key]}
               className={`inline-flex h-8 items-center gap-2 rounded-full px-3 text-[11px] font-semibold tracking-[-0.01em] transition-all duration-200 ${
                 visible[key]
-                  ? "bg-white text-[#101318] shadow-sm"
+                  ? "bg-accent-teal/15 text-text-primary border border-accent-teal/40 shadow-sm"
                   : "text-text-dim hover:bg-white/[0.06] hover:text-text-primary"
               }`}
             >
@@ -480,6 +485,13 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2" aria-label="Map navigation controls">
+        <button type="button" className="rounded-lg border border-bg-border bg-bg-card px-3 py-2 text-sm text-text-primary" aria-label="Zoom in" onClick={()=>mapObjRef.current?.zoomIn()}>Zoom +</button>
+        <button type="button" className="rounded-lg border border-bg-border bg-bg-card px-3 py-2 text-sm text-text-primary" aria-label="Zoom out" onClick={()=>mapObjRef.current?.zoomOut()}>Zoom −</button>
+        <button type="button" className="rounded-lg border border-bg-border bg-bg-card px-3 py-2 text-sm text-text-primary" onClick={()=>{if(points.length)mapObjRef.current?.fitBounds(points.map(p=>[p.lat,p.lng]),{padding:[35,35],maxZoom:15});}}>Fit fleet</button>
+        <button type="button" className="rounded-lg border border-bg-border bg-bg-card px-3 py-2 text-sm text-text-primary" onClick={()=>{setExpanded(!expanded);window.setTimeout(()=>mapObjRef.current?.invalidateSize(),100);}}>{expanded?'Exit fullscreen':'Fullscreen map'}</button>
+        <span className="text-xs text-text-dim">Drag to pan · use zoom buttons or pinch</span>
+      </div>
       <div className="relative min-h-[560px] overflow-hidden rounded-[22px] border border-white/10 bg-[#eef0ec] shadow-[0_28px_80px_rgba(0,0,0,0.24)]">
         <div
           ref={leafletRef}
@@ -567,28 +579,8 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
 
         <div className="absolute left-4 top-4 max-w-[calc(100%-2rem)] rounded-2xl border border-white/55 bg-white/72 px-4 py-3 text-[#1b1f26] shadow-sm backdrop-blur-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6f7782]">Fleet surface</p>
-          <p className="mt-1 text-sm font-semibold">Surat live operations</p>
+          <p className="mt-1 text-sm font-semibold">{vehicles.some(v=>v.demo_only)?"Finance work locations":"Fleet reported positions"}</p>
           <p className="mt-0.5 text-xs text-[#6f7782]">{vehicles.length} vehicles visible · zoom {zoom}</p>
-        </div>
-
-        <div className="absolute bottom-4 right-4 flex flex-col overflow-hidden rounded-2xl border border-white/55 bg-white/72 shadow-sm backdrop-blur-xl">
-          <button
-            type="button"
-            className="h-10 w-10 text-lg font-medium text-[#1b1f26] transition-colors hover:bg-white/70"
-            onClick={() => mapObjRef.current?.zoomIn()}
-            aria-label="Zoom in"
-          >
-            +
-          </button>
-          <span className="mx-2 h-px bg-[#d7d9dc]" />
-          <button
-            type="button"
-            className="h-10 w-10 text-lg font-medium text-[#1b1f26] transition-colors hover:bg-white/70"
-            onClick={() => mapObjRef.current?.zoomOut()}
-            aria-label="Zoom out"
-          >
-            -
-          </button>
         </div>
 
         <div className="absolute bottom-4 left-4 flex max-w-[calc(100%-5.5rem)] flex-wrap items-center gap-2 rounded-2xl border border-white/55 bg-white/72 px-3 py-2 text-[11px] font-medium text-[#4d5561] shadow-sm backdrop-blur-xl">

@@ -20,6 +20,7 @@ type DriverImpact = {
 };
 
 type DailyImpactReport = {
+  comparison_basis?: string;
   generated_at: string;
   period: { date: string; start: string; end: string };
   headline: string;
@@ -54,6 +55,7 @@ function ImpactSkeleton() {
 
 export default function DailyImpactPage() {
   const [reportDate, setReportDate] = useState(()=>activeFleetWorkspace()?.data.end||todayIso());
+  const [comparisonPace,setComparisonPace]=useState(18);
   const [report, setReport] = useState<DailyImpactReport | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -62,7 +64,7 @@ export default function DailyImpactPage() {
 
   const load = useCallback(async (showLoading = false) => {
     if (showLoading) setIsLoading(true);
-    const result = await api.intelligence.dailyImpact(reportDate);
+    const result = await api.intelligence.dailyImpact(reportDate,activeFleetWorkspace()?comparisonPace:undefined);
     if (result.success) {
       setReport(result.data);
       setLastSync(new Date());
@@ -71,7 +73,7 @@ export default function DailyImpactPage() {
       setError(result.error || "Unable to load daily impact.");
     }
     setIsLoading(false);
-  }, [reportDate]);
+  }, [reportDate,comparisonPace]);
 
   useEffect(() => {
     load(true);
@@ -84,7 +86,7 @@ export default function DailyImpactPage() {
   const coverage = report?.tool_evidence || [];
   const topDrivers = useMemo(() => driverReports, [driverReports]);
   const selectedDriver = useMemo(
-    () => driverReports.find((driver) => driver.driver_id === selectedDriverId) || driverReports[0],
+    () => driverReports.find((driver) => driver.driver_id === selectedDriverId) || driverReports.find(driver => Number(driver.metrics.delivered_orders) > 0) || driverReports[0],
     [driverReports, selectedDriverId]
   );
   const maxDriverValue = useMemo(
@@ -92,17 +94,20 @@ export default function DailyImpactPage() {
     [topDrivers]
   );
 
+  const dataset=activeFleetWorkspace()?.data;
+  useEffect(()=>{if(dataset&&(reportDate<dataset.start||reportDate>dataset.end))setReportDate(dataset.end);},[dataset,reportDate]);
+
   const kpis = [
     {
       label: "Operating Value",
       value: formatInr(summary.operating_value_inr),
-      detail: "Captured today",
+      detail: "Selected workday ledger",
       icon: IndianRupee,
     },
     {
-      label: "Time Saved",
+      label: activeFleetWorkspace()?"Modelled time opportunity":"Time Saved",
       value: formatNumber(summary.time_saved_min, " min"),
-      detail: "Recovered capacity",
+      detail: activeFleetWorkspace()?"Editable comparison pace":"Recovered capacity",
       icon: Clock3,
     },
     {
@@ -125,11 +130,14 @@ export default function DailyImpactPage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="page-title mb-1">Daily Impact</h1>
-            <p className="max-w-2xl text-text-dim">Today’s savings, delivery capacity, and charging outcomes in one view.</p>
+            <p className="max-w-2xl text-text-dim">Workday ledger, delivery capacity and clearly modelled planning opportunities.</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            {dataset&&<label className="text-xs text-text-dim">Comparison pace (km/h)<input aria-label="Planning comparison pace" type="number" min={1} max={60} value={comparisonPace} onChange={event=>{const pace=Number(event.target.value);if(pace>=1&&pace<=60)setComparisonPace(pace);}} className="ml-2 w-20 rounded-lg border border-bg-border bg-bg-card p-2 text-text-primary"/></label>}
             <input
               type="date"
+              min={dataset?.start} max={dataset?.end}
+              aria-label="Impact report date"
               value={reportDate}
               onChange={(event) => setReportDate(event.target.value)}
               className="h-10 rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none transition-colors focus:border-accent-teal"
@@ -147,12 +155,13 @@ export default function DailyImpactPage() {
           </Card>
         )}
 
-        <Card className="watermark-section border-white/10 bg-[#0b0f15]">
+        {report?.comparison_basis&&<p className="rounded-lg border border-bg-border p-4 text-xs text-text-dim">{report.comparison_basis}</p>}
+        <Card className="watermark-section border-bg-border bg-bg-card">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="mb-3 flex items-center gap-2">
                 <Sparkles className="h-4 w-4 text-accent-teal" />
-                <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-text-dim">Today</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.22em] text-text-dim">Selected workday</span>
               </div>
               <h2 className="max-w-4xl text-2xl font-semibold leading-tight tracking-tight text-text-primary md:text-3xl">
                 {report?.headline || "Loading today’s impact."}
@@ -162,7 +171,7 @@ export default function DailyImpactPage() {
               <Badge variant={summary.confidence === "high" ? "success" : summary.confidence === "medium" ? "warning" : "outline"}>
                 {String(summary.confidence || "pending")} confidence
               </Badge>
-              <Badge variant="info">Verified records</Badge>
+              <Badge variant="info">{dataset ? 'Finance ledger scenarios' : 'Verified records'}</Badge>
             </div>
           </div>
         </Card>
@@ -239,15 +248,15 @@ export default function DailyImpactPage() {
                           </div>
                           <div>
                             <p className="font-semibold text-text-primary">{formatNumber(driver.metrics.time_saved_min, " min")}</p>
-                            <p className="text-text-dim">Saved</p>
+                            <p className="text-text-dim">{dataset?'Modelled opportunity':'Saved'}</p>
                           </div>
                           <div>
                             <p className="font-semibold text-text-primary">{formatNumber(driver.metrics.optimized_charging_sessions)}</p>
                             <p className="text-text-dim">Top-ups</p>
                           </div>
                           <div>
-                            <p className="font-semibold text-text-primary">{formatNumber(driver.metrics.acknowledged_nudges)}</p>
-                            <p className="text-text-dim">Actions</p>
+                            <p className="font-semibold text-text-primary">{formatNumber(activeFleetWorkspace()?driver.metrics.planning_prompts:driver.metrics.acknowledged_nudges)}</p>
+                            <p className="text-text-dim">{dataset?'Charging prompts':'Actions'}</p>
                           </div>
                         </div>
                       </button>
@@ -273,15 +282,15 @@ export default function DailyImpactPage() {
                 </CardHeader>
                 <CardContent className="space-y-5">
                   <div>
-                    <p className="font-semibold text-text-primary">{selectedDriver.driver_code} Â· {selectedDriver.driver_name}</p>
+                    <p className="font-semibold text-text-primary">{selectedDriver.driver_code} · {selectedDriver.driver_name}</p>
                     <p className="mt-1 text-sm text-text-dim">{selectedDriver.headline}</p>
                   </div>
                   {[
                     ["Operating value", selectedDriver.metrics.operating_value_inr, summary.operating_value_inr, "inr"],
-                    ["Time saved", selectedDriver.metrics.time_saved_min, summary.time_saved_min, "min"],
+                    [activeFleetWorkspace()?"Modelled time opportunity":"Time saved", selectedDriver.metrics.time_saved_min, summary.time_saved_min, "min"],
                     ["Orders", selectedDriver.metrics.delivered_orders, summary.delivered_orders, ""],
                     ["Useful top-ups", selectedDriver.metrics.optimized_charging_sessions, summary.optimized_charging_sessions, ""],
-                    ["Actions", selectedDriver.metrics.acknowledged_nudges, summary.acknowledged_nudges, ""],
+                    [activeFleetWorkspace()?"Charging prompts":"Actions", activeFleetWorkspace()?selectedDriver.metrics.planning_prompts:selectedDriver.metrics.acknowledged_nudges, activeFleetWorkspace()?summary.planning_prompts:summary.acknowledged_nudges, ""],
                   ].map(([label, rawValue, rawTotal, unit]) => {
                     const value = Number(rawValue || 0);
                     const total = Math.max(Number(rawTotal || 0), value, 1);
@@ -326,8 +335,8 @@ export default function DailyImpactPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 {[
-                  ["Extra orders", formatNumber(summary.extra_orders_enabled)],
-                  ["Risks cleared", formatNumber(summary.low_soc_risks_avoided)],
+                  [activeFleetWorkspace()?"Modelled extra-trip capacity":"Extra orders", formatNumber(summary.extra_orders_enabled)],
+                  [activeFleetWorkspace()?"Reserve top-ups":"Risks cleared", formatNumber(summary.low_soc_risks_avoided)],
                   ["Useful charging", formatNumber(summary.charge_minutes_captured, " min")],
                   ["Wait captured", formatNumber(summary.wait_minutes, " min")],
                 ].map(([label, value]) => (
