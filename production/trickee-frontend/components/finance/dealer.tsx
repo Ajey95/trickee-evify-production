@@ -423,10 +423,10 @@ export function DataChart({
   const times = data.slice(bounds.start, bounds.end + 1).flatMap((row) => typeof row.time === "number" ? [row.time] : []);
   const intraday = times.length > 1 && Math.max(...times) - Math.min(...times) < 86_400_000;
   const domain: [number, number] | [string, string] = zoomed && times.length ? [Math.min(...times), Math.max(...times)] : xDomain || ["dataMin", "dataMax"];
-  const brush = data.length > 1 ? <Brush ariaLabel={`${title} zoom range`} dataKey="label" height={26} travellerWidth={10} stroke="#07877b" fill="#f4f8fa" startIndex={bounds.start} endIndex={bounds.end} onChange={({ startIndex, endIndex }) => {
+  const brush = data.length > 1 ? <Brush ariaLabel={`${title} zoom range`} dataKey="label" height={26} travellerWidth={10} stroke="#07877b" fill="var(--bg-primary)" startIndex={bounds.start} endIndex={bounds.end} onChange={({ startIndex, endIndex }) => {
     if (startIndex != null && endIndex != null) setWindow(startIndex === 0 && endIndex === data.length - 1 ? null : { start: startIndex, end: endIndex });
   }} /> : null;
-  const colors = ["#07877b", "#94a3b8", "#df9c30", "#8054b0"];
+  const colors = ["var(--accent-teal)", "var(--text-dim)", "var(--accent-amber)", "var(--accent-red)"];
   const valid = data.some((d) => keys.some((k) => d[k.key] != null));
   return (
     <section className="f-card f-chart">
@@ -460,7 +460,7 @@ export function DataChart({
             <ResponsiveContainer width="100%" height="100%">
               {bar ? (
                 <BarChart data={data} accessibilityLayer>
-                  <CartesianGrid stroke="#edf1f5" vertical={false} />
+                  <CartesianGrid stroke="var(--bg-border)" vertical={false} />
                   <XAxis
                     dataKey={temporal ? "time" : "label"}
                     type={temporal ? "number" : "category"}
@@ -476,7 +476,7 @@ export function DataChart({
                             })
                         : undefined
                     }
-                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    tick={{ fill: "var(--text-dim)", fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     minTickGap={30}
@@ -489,7 +489,7 @@ export function DataChart({
                         maximumFractionDigits: 1,
                       }).format(Number(v))
                     }
-                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    tick={{ fill: "var(--text-dim)", fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     width={46}
@@ -504,9 +504,9 @@ export function DataChart({
                         : undefined
                     }
                     contentStyle={{
-                      background: "#fff",
-                      color: "#172536",
-                      border: "1px solid #dce3ea",
+                      background: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--bg-border)",
                       borderRadius: 10,
                     }}
                   />
@@ -533,7 +533,7 @@ export function DataChart({
                 </BarChart>
               ) : (
                 <LineChart data={data} accessibilityLayer>
-                  <CartesianGrid stroke="#edf1f5" vertical={false} />
+                  <CartesianGrid stroke="var(--bg-border)" vertical={false} />
                   <XAxis
                     dataKey={temporal ? "time" : "label"}
                     type={temporal ? "number" : "category"}
@@ -549,7 +549,7 @@ export function DataChart({
                             })
                         : undefined
                     }
-                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    tick={{ fill: "var(--text-dim)", fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     minTickGap={35}
@@ -562,7 +562,7 @@ export function DataChart({
                         maximumFractionDigits: 1,
                       }).format(Number(v))
                     }
-                    tick={{ fill: "#64748b", fontSize: 11 }}
+                    tick={{ fill: "var(--text-dim)", fontSize: 11 }}
                     axisLine={false}
                     tickLine={false}
                     width={48}
@@ -577,9 +577,9 @@ export function DataChart({
                         : undefined
                     }
                     contentStyle={{
-                      background: "#fff",
-                      color: "#172536",
-                      border: "1px solid #dce3ea",
+                      background: "var(--bg-card)",
+                      color: "var(--text-primary)",
+                      border: "1px solid var(--bg-border)",
                       borderRadius: 10,
                     }}
                   />

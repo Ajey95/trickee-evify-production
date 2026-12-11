@@ -1,0 +1,59 @@
+"use client";
+import React,{useEffect,useRef,useState} from 'react';
+import 'leaflet/dist/leaflet.css';
+type Point={lat:number;lng:number};
+type Road={points:Point[];km:number;minutes:number};
+const cache=new Map<string,Promise<Road>>();
+let lastRequest=0;
+const valid=(p:Point)=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180;
+async function roadRoute(start:Point,end:Point):Promise<Road>{
+ const key=[start.lng,start.lat,end.lng,end.lat].map(n=>n.toFixed(5)).join(',');
+ let pending=cache.get(key);
+ if(!pending){
+  pending=(async()=>{
+   const delay=Math.max(0,lastRequest+1100-Date.now());lastRequest=Date.now()+delay;if(delay)await new Promise(resolve=>setTimeout(resolve,delay));
+   const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),15000);
+   try{
+    // Only synthetic trip endpoints use the public router; recorded GPS stays local.
+    const url=`https://router.project-osrm.org/route/v1/driving/${start.lng},${start.lat};${end.lng},${end.lat}?overview=full&geometries=geojson&steps=false`;
+    const response=await fetch(url,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(!response.ok)throw Error('Road routing did not respond');
+    const result=await response.json();const route=result.routes?.[0];if(result.code!=='Ok'||!route?.geometry?.coordinates?.length)throw Error('No road route returned');
+    const points=route.geometry.coordinates.map(([lng,lat]:number[])=>({lat,lng})).filter(valid);
+    if(points.length<2)throw Error('Road geometry is incomplete');
+    return {points,km:route.distance/1000,minutes:route.duration/60};
+   }finally{clearTimeout(timer);}
+  })();cache.set(key,pending);pending.catch(()=>cache.delete(key));if(cache.size>100)cache.delete(cache.keys().next().value!);
+ }
+ return pending;
+}
+export function TripRouteMap({trace,trip,large=false}:{trace:any;trip:any;large?:boolean}){
+ const container=useRef<HTMLDivElement>(null);const map=useRef<import('leaflet').Map|null>(null);const [retry,setRetry]=useState(0);const [state,setState]=useState({loading:true,error:'',source:'',nodes:0,km:0,minutes:0});
+ useEffect(()=>{
+  let retired=false;const points:Point[]=(trace?.path||[]).map((p:any)=>({lat:Number(p.lat),lng:Number(p.lng)})).filter(valid);
+  setState({loading:true,error:'',source:'',nodes:0,km:0,minutes:0});
+  async function draw(){
+   if(!container.current||points.length<2){setState(s=>({...s,loading:false,error:'This trip needs origin and destination coordinates.'}));return;}
+   const L=await import('leaflet');if(retired||!container.current)return;
+   const instance=L.map(container.current,{zoomControl:true,preferCanvas:true,scrollWheelZoom:false});map.current=instance;
+   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(instance);
+   const marker=(p:Point,color:string,label:string)=>L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).bindTooltip(label).addTo(instance);
+   marker(points[0],'#0d9488','Start');marker(points.at(-1)!,'#e11d48','Finish');instance.fitBounds(points.map(p=>[p.lat,p.lng] as [number,number]),{padding:[28,28],maxZoom:15});
+   const recorded=trace?.source==='telemetry'&&!trip?.demo_only;
+   try{
+    const route=recorded?{points,km:Number(trip.distance_km)||0,minutes:0}:trip?.demo_only?await roadRoute(points[0],points.at(-1)!):null;
+    if(retired)return;
+    if(!route){setState(s=>({...s,loading:false,source:'Recorded endpoints',nodes:points.length}));return;}
+    L.polyline(route.points.map(p=>[p.lat,p.lng] as [number,number]),{color:'#0891b2',weight:5,opacity:.95}).addTo(instance);
+    instance.fitBounds(route.points.map(p=>[p.lat,p.lng] as [number,number]),{padding:[30,30],maxZoom:15});
+    setState({loading:false,error:'',source:recorded?'Recorded GPS track':'Road-following estimate · OSRM',nodes:route.points.length,km:route.km,minutes:route.minutes});
+   }catch{if(!retired)setState(s=>({...s,loading:false,error:'Road routing could not load. The trip endpoints remain visible; retry to draw the road route.'}));}
+  }
+  draw().catch(()=>{if(!retired)setState(s=>({...s,loading:false,error:'The interactive map could not load. Retry the map.'}));});
+  return()=>{retired=true;try{map.current?.remove();}catch{/* A partially created renderer may not own a complete layer list. */}map.current=null;};
+ },[trace,trip,retry]);
+ return <div className="space-y-2" data-testid="trip-route-map" data-route-nodes={state.nodes}>
+  <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-medium text-text-primary">{state.loading?'Drawing road route…':state.source}</span><button type="button" className="rounded border border-bg-border px-3 py-1" onClick={()=>setRetry(n=>n+1)}>Reload trip map</button></div>
+  <div style={{height:large?520:320}}><div ref={container} className="isolate z-0 h-full w-full rounded-xl border border-bg-border" aria-label="Interactive trip route map"/></div>
+  {state.error?<p role="alert" className="text-xs text-accent-amber">{state.error}</p>:!state.loading&&<p className="text-xs text-text-dim">{state.source} · {state.nodes} map points{state.km?` · ${state.km.toFixed(1)} km road estimate`:''}{state.minutes?` · ${Math.round(state.minutes)} min routing estimate`:''}. Ledger distance: {Number(trip?.distance_km||0).toFixed(1)} km. {trip?.demo_only?'The road shape connects seeded endpoints; it is not a recorded driven trace.':'Recorded coordinates are preserved.'}</p>}
+ </div>;
+}

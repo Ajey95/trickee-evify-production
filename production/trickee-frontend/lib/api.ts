@@ -610,9 +610,9 @@ export const api = {
       fetcher<any>(`/intelligence/reports/charts?days=${days}`, {
         cacheTtlMs: 30_000,
       }),
-    dailyImpact: (reportDate?: string) =>
+    dailyImpact: (reportDate?: string, comparisonKmh?:number) =>
       fetcher<any>(
-        `/intelligence/reports/daily-impact${reportDate ? `?report_date=${encodeURIComponent(reportDate)}` : ""}`,
+        `/intelligence/reports/daily-impact${reportDate ? `?report_date=${encodeURIComponent(reportDate)}${comparisonKmh===undefined?'':`&comparison_kmh=${comparisonKmh}`}` : ""}`,
         { cacheTtlMs: 30_000 },
       ),
     waitTime: (data: any) =>

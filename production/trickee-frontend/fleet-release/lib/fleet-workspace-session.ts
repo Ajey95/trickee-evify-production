@@ -1,3 +1,4 @@
+import {makeSeedOrder} from './fleet-insights';
 import type {User} from '@/fleet-release/types';
 import type {FleetWorkspace} from './fleet-workspace';
 import {readAuthSessionVersion} from '@/lib/auth-storage';
@@ -20,9 +21,4 @@ export function ownsFleetDemoResult(value:unknown,vehicle?:string|null){
 }
 export function fleetDemoPoint(index=0){return activeFleetWorkspace()?.places[index];}
 
-export function fleetDemoOrder(){
- const workspace=activeFleetWorkspace();const v=workspace?.data.vehicles[0];
- const day=v?.days.at(-1);const trip=day?.trips[0] as Record<string,any>|undefined;
- if(!trip)return null;
- return {orderId:String(trip.reference),waitMinutes:'3',distanceKm:String(trip.km),requiredRangeKm:String(Number(trip.km)*1.2),pickupLat:String(trip.origin?.latitude),pickupLng:String(trip.origin?.longitude),dropLat:String(trip.destination?.latitude),dropLng:String(trip.destination?.longitude)};
-}
+export function fleetDemoOrder(vehicleId?:string){const workspace=activeFleetWorkspace();return workspace?makeSeedOrder(workspace.data,vehicleId):null;}

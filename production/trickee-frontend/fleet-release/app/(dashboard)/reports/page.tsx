@@ -18,6 +18,7 @@ import {
   Tooltip,
   XAxis,
   YAxis,
+  ZAxis,
 } from "recharts";
 import { Activity, BarChart3, BatteryCharging, Clock3, Gauge, RefreshCcw, TrendingUp } from "lucide-react";
 import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
@@ -34,12 +35,14 @@ const timeWindows = [
   { label: "30 days", days: 30 },
 ];
 
-const chartStroke = "#323945";
-const muted = "#8b949e";
-const teal = "#4f9fb3";
-const green = "#7aa889";
-const amber = "#c69b55";
-const red = "#df6d63";
+const chartStroke = "var(--bg-border)";
+const muted = "var(--text-dim)";
+const teal = "var(--accent-teal)";
+const green = "var(--accent-green)";
+const amber = "var(--accent-amber)";
+const red = "var(--accent-red)";
+
+const dateTick=(value:string)=>new Date(value+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
 
 function formatNumber(value: unknown, fallback = "0") {
   return typeof value === "number" && Number.isFinite(value) ? value.toLocaleString() : fallback;
@@ -63,6 +66,7 @@ function ChartSkeleton() {
 
 export default function ReportsPage() {
   const [days, setDays] = useState(7);
+  const [tripView,setTripView]=useState<"energy"|"speed">("energy");
   const [reportData, setReportData] = useState<any | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -91,8 +95,10 @@ export default function ReportsPage() {
   const telemetrySeries = reportData?.telemetry_series || [];
   const rangeAccuracy = reportData?.range_accuracy || [];
   const speedEnergy = reportData?.speed_energy || [];
+  const energyDistribution=reportData?.energy_distribution||[];
   const waitCounts = reportData?.wait_type_counts || [];
   const chargingDecisions = reportData?.charging_decisions || [];
+  const dailyActivity=reportData?.daily_activity||[];
 
   const hasAnyData = useMemo(
     () => telemetrySeries.length || rangeAccuracy.length || speedEnergy.length || waitCounts.length || chargingDecisions.length,
@@ -106,7 +112,7 @@ export default function ReportsPage() {
           <div>
             <h1 className="page-title mb-1">{activeFleetWorkspace()?"Finance dataset report charts":"Live Report Charts"}</h1>
             <p className="max-w-3xl text-text-dim">
-              Database-backed fleet charts generated from telemetry, prediction, wait, and charging decision records.
+              Daily Finance-ledger trends and grouped trip comparisons. Each chart uses the selected period; seeded estimates remain separate from measured telemetry.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -136,11 +142,11 @@ export default function ReportsPage() {
 
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
           {[
-            ["Telemetry Rows", formatNumber(summary.telemetry_rows), Activity],
-            ["Prediction Rows", formatNumber(summary.prediction_rows), TrendingUp],
+            [activeFleetWorkspace()?"Vehicle-days":"Telemetry Rows", formatNumber(summary.telemetry_rows), Activity],
+            [activeFleetWorkspace()?"Daily observations":"Prediction Rows", formatNumber(summary.prediction_rows), TrendingUp],
             ["Average SOC", summary.avg_soc === undefined ? "--" : `${summary.avg_soc}%`, Gauge],
             ["Average Speed", summary.avg_speed === undefined ? "--" : `${summary.avg_speed} km/h`, BarChart3],
-            ["Low SOC Events", formatNumber(summary.low_soc_events), BatteryCharging],
+            [activeFleetWorkspace()?"Closing low-SOC vehicles":"Low SOC Events", formatNumber(summary.low_soc_events), BatteryCharging],
           ].map(([label, value, Icon]) => (
             <Card key={String(label)} className="p-4">
               <div className="flex items-center justify-between gap-3">
@@ -175,10 +181,10 @@ export default function ReportsPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <ComposedChart data={telemetrySeries}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} />
-                    <YAxis yAxisId="left" stroke={muted} tick={{ fontSize: 11 }} />
+                    <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} tickFormatter={dateTick} minTickGap={28} interval="preserveStartEnd" />
+                    <YAxis yAxisId="left" stroke={muted} tick={{ fontSize: 11 }} domain={[0,100]} unit="%" width={42} />
                     <YAxis yAxisId="right" orientation="right" stroke={teal} tick={{ fontSize: 11 }} />
-                    <Tooltip contentStyle={{ background: "#0f131a", border: "1px solid #252b35", borderRadius: 10 }} />
+                    <Tooltip contentStyle={{ background: "var(--bg-card)", color: "var(--text-primary)", border: "1px solid var(--bg-border)", borderRadius: 10 }} />
                     <Legend />
                     <Area yAxisId="left" type="monotone" dataKey="avg_soc" name="Average SOC %" stroke={teal} fill={teal} fillOpacity={0.16} strokeWidth={2.5} />
                     <Line yAxisId="right" type="monotone" dataKey="energy_kw" name={activeFleetWorkspace()?"Modelled power kW":"Energy kW"} stroke={amber} dot={false} strokeWidth={2} />
@@ -192,7 +198,7 @@ export default function ReportsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <TrendingUp className="h-4 w-4 text-accent-teal" />
-                Prediction Accuracy
+                {activeFleetWorkspace() ? 'Battery Inventory Trend' : 'Prediction Accuracy'}
               </CardTitle>
             </CardHeader>
             <CardContent className="h-[300px]">
@@ -200,12 +206,12 @@ export default function ReportsPage() {
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={rangeAccuracy}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} minTickGap={24} />
+                    <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} tickFormatter={dateTick} minTickGap={28} interval="preserveStartEnd" />
                     <YAxis stroke={muted} tick={{ fontSize: 11 }} domain={[0, 100]} />
-                    <Tooltip contentStyle={{ background: "#0f131a", border: "1px solid #252b35", borderRadius: 10 }} />
+                    <Tooltip contentStyle={{ background: "var(--bg-card)", color: "var(--text-primary)", border: "1px solid var(--bg-border)", borderRadius: 10 }} />
                     <Legend />
                     <Area type="monotone" dataKey="actual_soc" name={activeFleetWorkspace()?"Demo closing SOC":"Current SOC"} stroke={muted} fill={muted} fillOpacity={0.08} strokeWidth={2} />
-                    <Area type="monotone" dataKey="predicted_soc" name={activeFleetWorkspace()?"Inventory replay SOC":"Predicted SOC"} stroke={teal} fill={teal} fillOpacity={0.15} strokeWidth={2.5} />
+                    {!activeFleetWorkspace()&&<Area type="monotone" dataKey="predicted_soc" name={activeFleetWorkspace()?"Inventory replay SOC":"Predicted SOC"} stroke={teal} fill={teal} fillOpacity={0.15} strokeWidth={2.5} />}
                     <Line type="monotone" dataKey="true_next_soc" name={activeFleetWorkspace()?"Next demo inventory SOC":"Observed Next SOC"} stroke={green} dot={false} strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -217,18 +223,22 @@ export default function ReportsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Activity className="h-4 w-4 text-accent-teal" />
-                Speed Versus Energy
+                {tripView === 'energy' ? 'Trip Energy Distribution' : 'Speed Versus Power'}
               </CardTitle>
             </CardHeader>
+            <div className="flex flex-wrap gap-2 px-6 pb-3"><button type="button" aria-pressed={tripView==='energy'} onClick={()=>setTripView('energy')} className="rounded-lg border border-bg-border px-3 py-1 text-xs">Trip energy</button><button type="button" aria-pressed={tripView==='speed'} onClick={()=>setTripView('speed')} className="rounded-lg border border-bg-border px-3 py-1 text-xs">Speed & power</button></div>
             <CardContent className="h-[300px]">
-              {isLoading ? <ChartSkeleton /> : speedEnergy.length ? (
+              {isLoading ? <ChartSkeleton /> : tripView==='energy'&&energyDistribution.length ? (
+                <ResponsiveContainer width="100%" height="100%"><BarChart data={energyDistribution} margin={{top:10,right:14,bottom:22,left:0}}><CartesianGrid stroke={chartStroke} vertical={false}/><XAxis dataKey="band" tick={{fontSize:11,fill:muted}} minTickGap={14} label={{value:'Battery energy per trip (kWh)',position:'insideBottom',offset:-15,fill:muted,fontSize:11}}/><YAxis allowDecimals={false} tick={{fontSize:11,fill:muted}} width={42}/><Tooltip contentStyle={{background:'var(--bg-card)',color:'var(--text-primary)',border:'1px solid var(--bg-border)',borderRadius:10}}/><Bar dataKey="trips" name="Trips" fill={teal} radius={[4,4,0,0]} maxBarSize={52}/></BarChart></ResponsiveContainer>
+              ) : speedEnergy.length ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <ScatterChart>
+                  <ScatterChart margin={{top:12,right:18,bottom:22,left:8}}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" />
-                    <XAxis dataKey="speed" type="number" name="Speed" unit=" km/h" stroke={muted} tick={{ fontSize: 11 }} />
+                    <XAxis dataKey="speed" type="number" name="Speed" tickCount={6} label={{value:"Average speed (km/h)",position:"insideBottom",offset:-15,fill:muted,fontSize:11}} stroke={muted} tick={{ fontSize: 11 }} />
                     <YAxis dataKey="energy_kw" type="number" name="Energy" unit=" kW" stroke={muted} tick={{ fontSize: 11 }} />
-                    <Tooltip cursor={{ strokeDasharray: "3 3" }} contentStyle={{ background: "#0f131a", border: "1px solid #252b35", borderRadius: 10 }} />
-                    <Scatter name="Telemetry sample" data={speedEnergy} fill={teal}>
+                    <Tooltip cursor={{ strokeDasharray: "3 3" }} contentStyle={{ background: "var(--bg-card)", color: "var(--text-primary)", border: "1px solid var(--bg-border)", borderRadius: 10 }} />
+                    <ZAxis dataKey="samples" range={[35,220]} name="Trips" />
+                    <Scatter name="Trip speed band" data={speedEnergy} fill={teal}>
                       {speedEnergy.map((entry: any, index: number) => (
                         <Cell key={`${entry.speed}-${index}`} fill={entry.soc < 20 ? red : entry.speed > 45 ? amber : teal} />
                       ))}
@@ -243,26 +253,25 @@ export default function ReportsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Clock3 className="h-4 w-4 text-accent-teal" />
-                Wait And Charging Outcomes
+                Daily Trips And Charging Sessions
               </CardTitle>
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : waitCounts.length || chargingDecisions.length ? (
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={[...waitCounts, ...chargingDecisions.map((row: any) => ({ ...row, name: `Charge: ${row.name}` }))]}>
+                  <BarChart data={dailyActivity.length?dailyActivity:waitCounts} margin={{top:12,right:14,left:0,bottom:8}}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
-                    <XAxis dataKey="name" stroke={muted} tick={{ fontSize: 10 }} interval={0} angle={-14} textAnchor="end" height={72} />
+                    <XAxis dataKey={dailyActivity.length?"time":"name"} stroke={muted} tick={{fontSize:11}} minTickGap={28} interval="preserveStartEnd" tickFormatter={dailyActivity.length?dateTick:undefined} height={34} />
                     <YAxis stroke={muted} tick={{ fontSize: 11 }} allowDecimals={false} />
-                    <Tooltip contentStyle={{ background: "#0f131a", border: "1px solid #252b35", borderRadius: 10 }} />
-                    <Bar dataKey="value" name="Count" radius={[6, 6, 0, 0]}>
-                      {[...waitCounts, ...chargingDecisions].map((_entry: any, index: number) => (
-                        <Cell key={index} fill={index < waitCounts.length ? teal : green} />
-                      ))}
-                    </Bar>
+                    <Tooltip contentStyle={{ background: "var(--bg-card)", color: "var(--text-primary)", border: "1px solid var(--bg-border)", borderRadius: 10 }} />
+                    <Legend wrapperStyle={{fontSize:11,paddingTop:8}} />
+                    <Bar dataKey={dailyActivity.length?"trips":"value"} name="Completed trips" fill={teal} radius={[4,4,0,0]} maxBarSize={32}/>
+                    {dailyActivity.length>0&&<Bar dataKey="charging_sessions" name="Charging sessions" fill={amber} radius={[4,4,0,0]} maxBarSize={32}/>}
                   </BarChart>
                 </ResponsiveContainer>
               ) : <EmptyChart label="No wait or charging outcomes for this window." />}
             </CardContent>
+            <div className="flex flex-wrap gap-3 px-6 pb-5 text-xs text-text-dim">{waitCounts.map((row:any)=><span key={row.name}>{row.name}: {formatNumber(row.value)}</span>)}<span>Charging purchases: ₹{formatNumber(summary.charging_cash)}</span></div>
           </Card>
         </div>
 

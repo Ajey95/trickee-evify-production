@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/fleet-release/components/ui/Table";
 import { Badge } from "@/fleet-release/components/ui/Badge";
 import { Check, Expand, Loader2, MapPin, X } from "lucide-react";
+import {TripRouteMap} from "@/fleet-release/components/map/TripRouteMap";
 import { api } from "@/lib/api";
 
 interface TripHistoryTableProps {
@@ -41,7 +42,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
     [trips, selectedTripId]
   );
   const path = useMemo(() => projectPath(trace?.path || []), [trace]);
-  const polyline = path.map((point) => `${point.x},${point.y}`).join(" ");
+
   const rawPath = trace?.path || [];
   const socValues = rawPath.map((point: any) => Number(point.soc)).filter((value: number) => Number.isFinite(value));
   const speedValues = rawPath.map((point: any) => Number(point.speed)).filter((value: number) => Number.isFinite(value));
@@ -51,7 +52,9 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
       : socValues.length >= 2
       ? socValues[0] - socValues[socValues.length - 1]
       : null;
-  const avgSpeed = speedValues.length ? speedValues.reduce((sum: number, value: number) => sum + value, 0) / speedValues.length : null;
+  const avgSpeed = selectedTrip?.demo_only && Number(selectedTrip.moving_minutes) > 0
+    ? Number(selectedTrip.distance_km) / Number(selectedTrip.moving_minutes) * 60
+    : speedValues.length ? speedValues.reduce((sum: number, value: number) => sum + value, 0) / speedValues.length : null;
   const distanceKm = Number(selectedTrip?.distance_km);
   const energyKwh = Number(selectedTrip?.kwh_used);
   const hasDistance = Number.isFinite(distanceKm) && distanceKm > 0;
@@ -79,6 +82,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
     const request = ++traceRequest.current;
     setTrace(null);
     setTraceLoading(true);
+    setTrace(null);
     setTraceError("");
     const result = await api.drivers.tripTrace(trip.driver_id, trip.id);
     if (request !== traceRequest.current) return;
@@ -187,20 +191,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
           </div>
         </div>
 
-        <div className="relative h-72 overflow-hidden rounded-xl border border-bg-border bg-[#0b1016]">
-          <div className="absolute inset-0 opacity-35 [background-image:linear-gradient(rgba(255,255,255,.08)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.08)_1px,transparent_1px)] [background-size:32px_32px]" />
-          {path.length ? (
-            <svg viewBox="0 0 400 240" className="absolute inset-0 h-full w-full">
-              <polyline points={polyline} fill="none" stroke="rgba(0, 180, 216, 0.95)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-              <circle cx={path[0].x} cy={path[0].y} r="6" fill="#75c995" />
-              <circle cx={path[path.length - 1].x} cy={path[path.length - 1].y} r="6" fill="#df6d63" />
-            </svg>
-          ) : (
-            <div className="absolute inset-0 grid place-items-center text-center text-sm text-text-dim">
-              {traceError || "Click a trip to load its route trace."}
-            </div>
-          )}
-        </div>
+        {trace?<TripRouteMap trace={trace} trip={selectedTrip}/>:<p className="p-5 text-sm text-text-dim">{traceLoading?"Loading selected trip…":traceError||"Select a trip to view its route."}</p>}
 
         {trace && (
           <div className="mt-4 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
@@ -210,7 +201,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
             </div>
             <div>
               <p className="font-semibold text-text-primary">{trace.sample_count || path.length}</p>
-              <p className="text-text-dim">GPS samples</p>
+              <p className="text-text-dim">{selectedTrip?.demo_only?"Seed endpoint count":"Recorded GPS samples"}</p>
             </div>
             <div>
               <p className="font-semibold text-text-primary">{selectedTrip?.distance_km ? `${Number(selectedTrip.distance_km).toFixed(1)} km` : "-"}</p>
@@ -267,22 +258,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
               </button>
             </div>
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-auto p-5 lg:grid-cols-[1fr_320px]">
-              <div className="relative min-h-[520px] overflow-hidden rounded-xl border border-bg-border bg-[#0b1016]">
-                <div className="absolute inset-0 opacity-35 [background-image:linear-gradient(rgba(255,255,255,.08)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.08)_1px,transparent_1px)] [background-size:36px_36px]" />
-                {path.length ? (
-                  <svg viewBox="0 0 400 240" className="absolute inset-0 h-full w-full">
-                    <polyline points={polyline} fill="none" stroke="rgba(0, 180, 216, 0.95)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-                    <circle cx={path[0].x} cy={path[0].y} r="6" fill="#75c995" />
-                    <circle cx={path[path.length - 1].x} cy={path[path.length - 1].y} r="6" fill="#df6d63" />
-                  </svg>
-                ) : (
-                  <div className="absolute inset-0 grid place-items-center text-sm text-text-dim">{traceError || "No route trace available."}</div>
-                )}
-                <div className="absolute left-4 top-4 rounded-lg border border-bg-border bg-bg-secondary/90 px-3 py-2 text-xs text-text-primary">
-                  <span className="text-accent-green">●</span> Source
-                  <span className="ml-3 text-accent-red">●</span> Destination
-                </div>
-              </div>
+              <div>{trace&&<TripRouteMap trace={trace} trip={selectedTrip} large/>}</div>
               <div className="space-y-3">
                 {[
                   ["Distance", selectedTrip?.distance_km ? `${Number(selectedTrip.distance_km).toFixed(1)} km` : "-"],
@@ -294,7 +270,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
                   ["Trip cost", estimatedEnergyCost !== null ? `Rs ${estimatedEnergyCost.toFixed(0)}` : "-"],
                   ["Saving", estimatedTripSaving !== null ? `Rs ${estimatedTripSaving.toFixed(0)}` : "-"],
                   ["Avg speed", avgSpeed !== null ? `${avgSpeed.toFixed(1)} km/h` : "-"],
-                  ["GPS samples", String(trace?.sample_count || path.length || 0)],
+                  ["Recorded endpoint samples", trace?.demo_only?"Seed endpoints (not GPS)":String(trace?.sample_count || path.length || 0)],
                   ["Route taken", selectedTrip?.route_taken || "Unknown"],
                   ["Recommended", selectedTrip?.recommended_route || "None"],
                   ["Nudge outcome", selectedTrip?.followed_nudge === true ? "Followed" : selectedTrip?.followed_nudge === false ? "Ignored" : "No outcome"],

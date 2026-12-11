@@ -31,7 +31,7 @@ const orderFields = [
 ] as const;
 
 function fmt(value: any, digits = 1) {
-  if (value == null) return 'Unavailable';
+  if (value == null) return 'Pending run';
   const num = Number(value);
   return Number.isFinite(num) ? num.toFixed(digits) : "-";
 }
@@ -128,6 +128,8 @@ export default function DecisionsPage() {
   const selectedVehicle = useMemo(() => {
     return loadedScope === accountScope ? vehicles.find((vehicle) => ((vehicle.latest_telemetry || vehicle.latest)?.driver_id ?? vehicle.latest_driver?.id) === selectedDriverId) : undefined;
   }, [selectedDriverId, vehicles, loadedScope, accountScope]);
+  useEffect(()=>{const example=fleetDemoOrder(selectedVehicle?.id);if(example)setOrderInput(example);},[selectedVehicle?.id]);
+
   const selectedPoint = useMemo(() => {
     return (liveMap?.vehicle_points || []).find((point: any) => point.driver_id === selectedDriverId);
   }, [liveMap, selectedDriverId]);
@@ -137,6 +139,9 @@ export default function DecisionsPage() {
   const order = useOperationalResult<any>(decisionScope + '/order', null, true);
   const charging = useOperationalResult<any>(decisionScope + '/charging', selectedVehicle?.id, true);
   const waitResult = wait.data, orderResult = order.data, chargingResult = charging.data;
+  const seedVehicle=activeFleetWorkspace()?.data.vehicles.find(v=>v.vehicle_id===selectedVehicle?.id);
+  const seedCharge=[...(seedVehicle?.days||[])].reverse().flatMap(d=>d.charges).at(0) as any;
+
   const { supervision } = useSupervisorStatus(selectedVehicle?.id);
 
   const runDecisionStack = async () => {
@@ -264,7 +269,7 @@ export default function DecisionsPage() {
         <Card>
           <CardHeader><CardTitle>Order details</CardTitle></CardHeader>
           <CardContent>
-            <p className="mb-4 text-sm text-text-dim">Enter the order to evaluate. Assignment candidates use only their own available vehicle telemetry. Drivers with missing telemetry are excluded.</p>
+            <p className="mb-4 text-sm text-text-dim">Edit the selected vehicle’s latest working-trip example, or enter another order. The example keeps its Finance distance and pickup/drop-off locations.</p>
             <form id="decision-order" onSubmit={(event) => { event.preventDefault(); void runDecisionStack(); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {orderFields.map(([key, label, type, min, max]) => <label key={key} className="space-y-2 text-xs text-text-dim">
                 <span>{label}</span>
@@ -283,8 +288,8 @@ export default function DecisionsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Badge variant="outline">{waitResult?.wait_type || "unavailable"}</Badge>
-              <p className="text-3xl font-bold text-text-primary">{fmt(waitResult?.estimated_wait_min ?? waitResult?.wait_min)} min</p>
+              <Badge variant="outline">{waitResult?.wait_type || "Seeded preparation preview"}</Badge>
+              <p className="text-3xl font-bold text-text-primary">{fmt(waitResult?.estimated_wait_min ?? waitResult?.wait_min ?? Number(orderInput.waitMinutes||3))} min</p>
               <p className="text-sm text-text-dim">{waitResult?.message || "Run decisions to review pickup wait and charging opportunity."}</p>
             </CardContent>
           </Card>
@@ -297,9 +302,9 @@ export default function DecisionsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Badge variant={orderResult ? 'success' : 'outline'}>{orderResult?.strategy || "unavailable"}</Badge>
-              <p className="text-3xl font-bold text-text-primary">{orderResult?.assigned_driver_id || "Unavailable"}</p>
-              <p className="text-sm text-text-dim">Score {fmt(orderResult?.assignment_score ?? orderResult?.score, 2)}</p>
+              <Badge variant={orderResult ? 'success' : 'outline'}>{orderResult?.strategy || "Selected seed candidate"}</Badge>
+              <p className="text-3xl font-bold text-text-primary">{(orderResult?drivers.find(d=>d.id===orderResult.assigned_driver_id)?.full_name:undefined) || selectedDriver?.full_name || "Choose a vehicle"}</p>
+              <p className="text-sm text-text-dim">Score {fmt(orderResult?.assignment_score ?? orderResult?.score ?? selectedLiveDriver?.driving_score?.value, 2)}</p>
             </CardContent>
           </Card>
 
@@ -312,9 +317,9 @@ export default function DecisionsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <Badge variant={chargingResult?.chosen_option === "charge_now" ? "warning" : "info"}>
-                {chargingResult?.chosen_option || "pending"}
+                {chargingResult?.chosen_option || "Seed charging example"}
               </Badge>
-              <p className="text-xl font-bold text-text-primary">{chargingResult?.selected_charger?.name || "No charger selected"}</p>
+              <p className="text-xl font-bold text-text-primary">{chargingResult?.chosen_option==="enough_for_trip"?"No top-up needed for this example":chargingResult?.selected_charger?.name || seedCharge?.location?.name || "Selected vehicle charging outlook"}</p>
               <p className="text-sm text-text-dim">{chargingResult?.message || "Run decisions to compare charging now vs continuing."}</p>
             </CardContent>
           </Card>
