@@ -227,12 +227,16 @@ def charging_reports(asset_id:str|None=None,partner_id:str|None=None,start:date|
     replay=replay_view(db,scope.partner_id) if user.role!='driver' else None
     cutoff=datetime.fromisoformat(replay['cutoff']) if replay and replay.get('cutoff') else None
     data=list_reports(db,scope,asset_id=asset_id,start=start,end=end,driver_id=user.driver_id if user.role=='driver' else None,cutoff=cutoff)
-    if scope.partner_id=='dealer-finance-demo' and user.role!='driver':
+    if scope.partner_id=='dealer-finance-demo':
         from app.models.finance import FinanceIngestBatch
-        rows=db.query(FinanceIngestBatch).filter_by(partner_id=scope.partner_id,source='dealer-demo-cost-v3').all()
+        from app.services.finance_demo_alignment import aligned_cost_reports
+        covered,aligned=aligned_cost_reports(db,scope.partner_id,asset_id=asset_id,start=data['start'],end=data['end'],cutoff=cutoff)
+        data['items'].extend(aligned)
+        rows=db.query(FinanceIngestBatch).filter_by(partner_id=scope.partner_id,source='dealer-demo-cost-v3').all() if user.role!='driver' else []
         for row in rows:
             if cutoff and row.created_at>cutoff.astimezone(timezone.utc).replace(tzinfo=None):continue
             item=row.summary['item']
+            if (item['asset_id'],item['local_date']) in covered:continue
             if (not asset_id or item['asset_id']==asset_id) and data['start']<=item['local_date']<=data['end']:
                 data['items'].append(item)
         data['items'].sort(key=lambda item:(item['local_date'],item.get('started_at') or '',item['session_id']),reverse=True)

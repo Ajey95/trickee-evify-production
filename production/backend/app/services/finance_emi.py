@@ -4,6 +4,7 @@ Uses the existing finance import ledger, never household goals or telemetry.
 This is operational triage, not a credit score or regulatory asset classification.
 """
 import csv
+import copy
 import io
 from datetime import date,datetime,timedelta,timezone
 from decimal import Decimal
@@ -124,11 +125,25 @@ def parse_statement(db,user,request,now=None):
     return dict(schema=SCHEMA_VERSION,source_ref=request.source_ref,source_as_of=request.source_as_of.astimezone(timezone.utc).isoformat(),revision_note=request.revision_note,provenance=request.provenance,records=rows)
 
 
-def import_statement(db,user,request,*,apply=False,now=None):
+def import_statement(db,user,request,*,apply=False,now=None,demo_examples=None):
     now=now or datetime.now(timezone.utc)
     data=parse_statement(db,user,request,now)
     db.query(FinancePartner).filter_by(id=request.partner_id).with_for_update().one()
     head=latest(db,request.partner_id)
+    if demo_examples is not None:
+        if request.provenance!='declared_scenario' or request.partner_id!='dealer-finance-demo':
+            raise HTTPException(422,'Repayment examples belong only to the isolated dealer demonstration')
+        base=head
+        if head and request.expected_revision!=head.id:
+            if request.expected_revision!=head.summary.get('parent_revision'):
+                raise HTTPException(409,'The statement changed. Refresh the demo before importing')
+            base=db.get(FinanceIngestBatch,request.expected_revision) if request.expected_revision else None
+        previous=base.summary if base else {}
+        old={(r['account_ref'],r['instalment_ref']):r for r in previous.get('records',[])}
+        sources={(r['account_ref'],r['instalment_ref']):r for r in previous.get('record_sources',[])}
+        # An unchanged example retains its actual knowledge date, not the repair's timestamp.
+        data['record_sources']=[sources.get((r['account_ref'],r['instalment_ref']),dict(account_ref=r['account_ref'],instalment_ref=r['instalment_ref'],source_ref=previous['source_ref'],source_as_of=previous['source_as_of'])) for r in data['records'] if r==old.get((r['account_ref'],r['instalment_ref']))]
+        data['demo_repayment_examples']=copy.deepcopy(demo_examples)
     identity=digest(data)
     if head and head.payload_hash==identity:return dict(applied=True,revision=head.id,input_hash=identity,rows=len(data["records"]),accounts=len({r["account_ref"] for r in data["records"]}),omitted_unresolved=len(head.summary.get("unresolved_omissions",[])),idempotent=True)
     if request.expected_revision!=(head.id if head else None):raise HTTPException(409,"The statement changed. Refresh and preview the latest revision before importing")
@@ -167,13 +182,15 @@ def attention(db,partner_id,*,cutoff=None):
         rows=[Instalment.model_validate(r) for r in data["records"]]
         observed=datetime.fromisoformat(data["source_as_of"])
     except (KeyError,ValueError,ValidationError):raise HTTPException(409,"The recorded statement needs administrator review") from None
-    statement_day=observed.astimezone(tz).date();payment_day=min(today,statement_day)
-    stale=(today-statement_day).days>1
+    record_sources={(r['account_ref'],r['instalment_ref']):r for r in data.get('record_sources',[])}
     result.update(source_ref=data["source_ref"],source_as_of=data["source_as_of"],provenance=data["provenance"],revision_note=data["revision_note"],recorded_at=head.created_at.isoformat()+"Z",input_hash=head.payload_hash)
     covered=set()
     for row in rows:
         if row.asset_id not in assets:continue
         covered.add(row.asset_id)
+        evidence=record_sources.get((row.account_ref,row.instalment_ref),data)
+        statement_day=datetime.fromisoformat(evidence['source_as_of']).astimezone(tz).date()
+        payment_day=min(today,statement_day);stale=(today-statement_day).days>1
         paid=row.confirmed_paid
         outstanding=max(Decimal(0),row.scheduled_amount-paid) if paid is not None and row.verification=="reconciled" else None
         days_past=max(0,(payment_day-row.due_date).days) if outstanding is not None and outstanding>0 else None
@@ -200,7 +217,7 @@ def attention(db,partner_id,*,cutoff=None):
         follow_up_late=bool(row.follow_up_date and row.follow_up_date<today and kind!="no_balance")
         if follow_up_late and kind=="future":kind="verification";reason="Assigned follow-up deadline has passed";action="Ask the recorded owner to review the case"
         values=row.model_dump(mode="json")
-        item={**values,"id":digest([partner_id,row.account_ref,row.instalment_ref]),"vehicle":assets[row.asset_id].label or assets[row.asset_id].external_asset_id,"kind":kind,"reason":reason,"suggestion":action,"outstanding":str(outstanding) if outstanding is not None else None,"days_past_due":days_past,"days_past_due_as_of":str(payment_day),"follow_up_overdue":follow_up_late,"source_stale":stale,"source_ref":data["source_ref"],"source_as_of":data["source_as_of"],"rule_version":VERSION,
+        item={**values,"id":digest([partner_id,row.account_ref,row.instalment_ref]),"vehicle":assets[row.asset_id].label or assets[row.asset_id].external_asset_id,"kind":kind,"reason":reason,"suggestion":action,"outstanding":str(outstanding) if outstanding is not None else None,"days_past_due":days_past,"days_past_due_as_of":str(payment_day),"follow_up_overdue":follow_up_late,"source_stale":stale,"source_ref":evidence["source_ref"],"source_as_of":evidence["source_as_of"],"rule_version":VERSION,
             "steps":[f"Scheduled amount: {row.currency} {row.scheduled_amount}; due date: {row.due_date}",f"Source payment state: {row.verification}; recorded paid: {paid if paid is not None else 'not supplied'}",f"Outstanding = max(0, scheduled minus recorded paid): {outstanding if outstanding is not None else 'withheld until reconciled'}",f"Calendar comparison uses {partner.timezone}; payment status is known only through {payment_day}",reason],"href":f"/finance/assets/{row.asset_id}?partner_id={partner_id}&tab=finance"}
         item["calculation"]="; ".join(item["steps"])
         result["records"].append(item)

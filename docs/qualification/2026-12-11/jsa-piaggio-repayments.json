@@ -1,0 +1,879 @@
+{
+  "reporting_at": "2026-12-11T08:37:12.807670+00:00",
+  "reporting_date": "2026-12-11",
+  "timezone": "Asia/Kolkata",
+  "revision": "c5ad57f2-6eff-5341-bcb3-b5c00570d73c",
+  "sequence": 5,
+  "previous_revision": "497253db-cf3d-541b-b4de-bfd785368aaa",
+  "accounts": 20,
+  "statement_rows": 80,
+  "changed_accounts": 6,
+  "unchanged_accounts": 14,
+  "carried_evidence_rows": 56,
+  "scenarios": [
+    {
+      "account": "TF-1019",
+      "vehicle": "ckiv000003668",
+      "oem": "jsa",
+      "scenario": "Recorded EMIs due to date fully paid",
+      "emi": "8268.40",
+      "before_balance": null,
+      "balance": "0.00",
+      "overdue": "0.00",
+      "due_today": "0",
+      "future": {
+        "instalment_ref": "TF-1019-2027-01",
+        "due_date": "2027-01-11",
+        "scheduled_amount": "8268.40",
+        "confirmed_paid": "0.00",
+        "outstanding": "8268.40",
+        "verification": "reconciled",
+        "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1019-2027-01",
+        "kind": "future",
+        "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+        "omitted_from_statement": null
+      },
+      "before_payments": [
+        {
+          "instalment_ref": "TF-1019-2026-10",
+          "due_date": "2026-10-11",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "8268.40",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1019-2026-10",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1019-2026-11",
+          "due_date": "2026-11-11",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "8268.40",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1019-2026-11",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1019-2026-12",
+          "due_date": "2026-12-09",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": null,
+          "outstanding": null,
+          "verification": "pending",
+          "receipt_ref": "",
+          "kind": "verification",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1019-2027-01",
+          "due_date": "2027-01-11",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "0.00",
+          "outstanding": "8268.40",
+          "verification": "reconciled",
+          "receipt_ref": "",
+          "kind": "verification",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "after_payments": [
+        {
+          "instalment_ref": "TF-1019-2026-10",
+          "due_date": "2026-10-11",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "8268.40",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-PAID-20261211-TF-1019-2026-10",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1019-2026-11",
+          "due_date": "2026-11-11",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "8268.40",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-PAID-20261211-TF-1019-2026-11",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1019-2026-12",
+          "due_date": "2026-12-09",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "8268.40",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-PAID-20261211-TF-1019-2026-12",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1019-2027-01",
+          "due_date": "2027-01-11",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "0.00",
+          "outstanding": "8268.40",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1019-2027-01",
+          "kind": "future",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "forecast_target": "2027-01-11",
+      "forecast_earlier_reserve": "0.00"
+    },
+    {
+      "account": "TF-1020",
+      "vehicle": "ckiv000003677",
+      "oem": "jsa",
+      "scenario": "No payments in the recorded schedule",
+      "emi": "8268.40",
+      "before_balance": null,
+      "balance": "24805.20",
+      "overdue": "16536.80",
+      "due_today": "8268.40",
+      "future": {
+        "instalment_ref": "TF-1020-2027-01",
+        "due_date": "2027-01-12",
+        "scheduled_amount": "8268.40",
+        "confirmed_paid": "0.00",
+        "outstanding": "8268.40",
+        "verification": "reconciled",
+        "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1020-2027-01",
+        "kind": "future",
+        "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+        "omitted_from_statement": null
+      },
+      "before_payments": [
+        {
+          "instalment_ref": "TF-1020-2026-10",
+          "due_date": "2026-10-12",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "8268.40",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1020-2026-10",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1020-2026-11",
+          "due_date": "2026-11-12",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "8268.40",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1020-2026-11",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1020-2026-12",
+          "due_date": "2026-12-11",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": null,
+          "outstanding": null,
+          "verification": "disputed",
+          "receipt_ref": "",
+          "kind": "verification",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1020-2027-01",
+          "due_date": "2027-01-12",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "0.00",
+          "outstanding": "8268.40",
+          "verification": "reconciled",
+          "receipt_ref": "",
+          "kind": "future",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "after_payments": [
+        {
+          "instalment_ref": "TF-1020-2026-10",
+          "due_date": "2026-10-12",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "0.00",
+          "outstanding": "8268.40",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1020-2026-10",
+          "kind": "overdue",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1020-2026-11",
+          "due_date": "2026-11-12",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "0.00",
+          "outstanding": "8268.40",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1020-2026-11",
+          "kind": "overdue",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1020-2026-12",
+          "due_date": "2026-12-11",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "0.00",
+          "outstanding": "8268.40",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1020-2026-12",
+          "kind": "due_today",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1020-2027-01",
+          "due_date": "2027-01-12",
+          "scheduled_amount": "8268.40",
+          "confirmed_paid": "0.00",
+          "outstanding": "8268.40",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1020-2027-01",
+          "kind": "future",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "forecast_target": "2027-01-12",
+      "forecast_earlier_reserve": "24805.20"
+    },
+    {
+      "account": "TF-1002",
+      "vehicle": "ckiv000000518",
+      "oem": "piaggio",
+      "scenario": "Recorded EMIs due to date fully paid",
+      "emi": "11241.30",
+      "before_balance": "11241.30",
+      "balance": "0.00",
+      "overdue": "0.00",
+      "due_today": "0",
+      "future": {
+        "instalment_ref": "TF-1002-2027-01",
+        "due_date": "2027-01-06",
+        "scheduled_amount": "11241.30",
+        "confirmed_paid": "0.00",
+        "outstanding": "11241.30",
+        "verification": "reconciled",
+        "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1002-2027-01",
+        "kind": "future",
+        "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+        "omitted_from_statement": null
+      },
+      "before_payments": [
+        {
+          "instalment_ref": "TF-1002-2026-10",
+          "due_date": "2026-10-06",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1002-2026-10",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1002-2026-11",
+          "due_date": "2026-11-06",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1002-2026-11",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1002-2026-12",
+          "due_date": "2026-12-07",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "",
+          "kind": "overdue",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1002-2027-01",
+          "due_date": "2027-01-06",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "",
+          "kind": "future",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "after_payments": [
+        {
+          "instalment_ref": "TF-1002-2026-10",
+          "due_date": "2026-10-06",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-PAID-20261211-TF-1002-2026-10",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1002-2026-11",
+          "due_date": "2026-11-06",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-PAID-20261211-TF-1002-2026-11",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1002-2026-12",
+          "due_date": "2026-12-07",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-PAID-20261211-TF-1002-2026-12",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1002-2027-01",
+          "due_date": "2027-01-06",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1002-2027-01",
+          "kind": "future",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "forecast_target": "2027-01-06",
+      "forecast_earlier_reserve": "0.00"
+    },
+    {
+      "account": "TF-1003",
+      "vehicle": "ckiv000000725",
+      "oem": "piaggio",
+      "scenario": "Recorded EMIs due to date fully paid",
+      "emi": "11241.30",
+      "before_balance": "7494.19",
+      "balance": "0.00",
+      "overdue": "0.00",
+      "due_today": "0",
+      "future": {
+        "instalment_ref": "TF-1003-2027-01",
+        "due_date": "2027-01-07",
+        "scheduled_amount": "11241.30",
+        "confirmed_paid": "0.00",
+        "outstanding": "11241.30",
+        "verification": "reconciled",
+        "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1003-2027-01",
+        "kind": "future",
+        "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+        "omitted_from_statement": null
+      },
+      "before_payments": [
+        {
+          "instalment_ref": "TF-1003-2026-10",
+          "due_date": "2026-10-07",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1003-2026-10",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1003-2026-11",
+          "due_date": "2026-11-07",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1003-2026-11",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1003-2026-12",
+          "due_date": "2026-12-06",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "3747.11",
+          "outstanding": "7494.19",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1003-2026-12",
+          "kind": "overdue",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1003-2027-01",
+          "due_date": "2027-01-07",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "",
+          "kind": "future",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "after_payments": [
+        {
+          "instalment_ref": "TF-1003-2026-10",
+          "due_date": "2026-10-07",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-PAID-20261211-TF-1003-2026-10",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1003-2026-11",
+          "due_date": "2026-11-07",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-PAID-20261211-TF-1003-2026-11",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1003-2026-12",
+          "due_date": "2026-12-06",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-PAID-20261211-TF-1003-2026-12",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1003-2027-01",
+          "due_date": "2027-01-07",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1003-2027-01",
+          "kind": "future",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "forecast_target": "2027-01-07",
+      "forecast_earlier_reserve": "0.00"
+    },
+    {
+      "account": "TF-1005",
+      "vehicle": "ckiv000001346",
+      "oem": "piaggio",
+      "scenario": "No payments in the recorded schedule",
+      "emi": "11241.30",
+      "before_balance": "11241.30",
+      "balance": "33723.90",
+      "overdue": "33723.90",
+      "due_today": "0",
+      "future": {
+        "instalment_ref": "TF-1005-2027-01",
+        "due_date": "2027-01-09",
+        "scheduled_amount": "11241.30",
+        "confirmed_paid": "0.00",
+        "outstanding": "11241.30",
+        "verification": "reconciled",
+        "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1005-2027-01",
+        "kind": "future",
+        "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+        "omitted_from_statement": null
+      },
+      "before_payments": [
+        {
+          "instalment_ref": "TF-1005-2026-10",
+          "due_date": "2026-10-09",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1005-2026-10",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1005-2026-11",
+          "due_date": "2026-11-09",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "11241.30",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1005-2026-11",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1005-2026-12",
+          "due_date": "2026-12-10",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "",
+          "kind": "verification",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1005-2027-01",
+          "due_date": "2027-01-09",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "",
+          "kind": "future",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "after_payments": [
+        {
+          "instalment_ref": "TF-1005-2026-10",
+          "due_date": "2026-10-09",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1005-2026-10",
+          "kind": "overdue",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1005-2026-11",
+          "due_date": "2026-11-09",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1005-2026-11",
+          "kind": "overdue",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1005-2026-12",
+          "due_date": "2026-12-10",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1005-2026-12",
+          "kind": "overdue",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1005-2027-01",
+          "due_date": "2027-01-09",
+          "scheduled_amount": "11241.30",
+          "confirmed_paid": "0.00",
+          "outstanding": "11241.30",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1005-2027-01",
+          "kind": "future",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "forecast_target": "2027-01-09",
+      "forecast_earlier_reserve": "33723.90"
+    },
+    {
+      "account": "TF-1010",
+      "vehicle": "ckiv000001710",
+      "oem": "piaggio",
+      "scenario": "No payments in the recorded schedule",
+      "emi": "11210.34",
+      "before_balance": null,
+      "balance": "33631.02",
+      "overdue": "22420.68",
+      "due_today": "11210.34",
+      "future": {
+        "instalment_ref": "TF-1010-2027-01",
+        "due_date": "2027-01-14",
+        "scheduled_amount": "11210.34",
+        "confirmed_paid": "0.00",
+        "outstanding": "11210.34",
+        "verification": "reconciled",
+        "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1010-2027-01",
+        "kind": "future",
+        "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+        "omitted_from_statement": null
+      },
+      "before_payments": [
+        {
+          "instalment_ref": "TF-1010-2026-10",
+          "due_date": "2026-10-14",
+          "scheduled_amount": "11210.34",
+          "confirmed_paid": "11210.34",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1010-2026-10",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1010-2026-11",
+          "due_date": "2026-11-14",
+          "scheduled_amount": "11210.34",
+          "confirmed_paid": "11210.34",
+          "outstanding": "0",
+          "verification": "reconciled",
+          "receipt_ref": "DEMO-R-TF-1010-2026-11",
+          "kind": "no_balance",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1010-2026-12",
+          "due_date": "2026-12-11",
+          "scheduled_amount": "11210.34",
+          "confirmed_paid": null,
+          "outstanding": null,
+          "verification": "disputed",
+          "receipt_ref": "",
+          "kind": "verification",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1010-2027-01",
+          "due_date": "2027-01-14",
+          "scheduled_amount": "11210.34",
+          "confirmed_paid": "0.00",
+          "outstanding": "11210.34",
+          "verification": "reconciled",
+          "receipt_ref": "",
+          "kind": "verification",
+          "source_as_of": "2026-12-10T17:23:04.276890+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "after_payments": [
+        {
+          "instalment_ref": "TF-1010-2026-10",
+          "due_date": "2026-10-14",
+          "scheduled_amount": "11210.34",
+          "confirmed_paid": "0.00",
+          "outstanding": "11210.34",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1010-2026-10",
+          "kind": "overdue",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1010-2026-11",
+          "due_date": "2026-11-14",
+          "scheduled_amount": "11210.34",
+          "confirmed_paid": "0.00",
+          "outstanding": "11210.34",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1010-2026-11",
+          "kind": "overdue",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1010-2026-12",
+          "due_date": "2026-12-11",
+          "scheduled_amount": "11210.34",
+          "confirmed_paid": "0.00",
+          "outstanding": "11210.34",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1010-2026-12",
+          "kind": "due_today",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        },
+        {
+          "instalment_ref": "TF-1010-2027-01",
+          "due_date": "2027-01-14",
+          "scheduled_amount": "11210.34",
+          "confirmed_paid": "0.00",
+          "outstanding": "11210.34",
+          "verification": "reconciled",
+          "receipt_ref": "SYNTHETIC-DEMO-ZERO-20261211-TF-1010-2027-01",
+          "kind": "future",
+          "source_as_of": "2026-12-11T08:37:12.807670+00:00",
+          "omitted_from_statement": null
+        }
+      ],
+      "forecast_target": "2027-01-14",
+      "forecast_earlier_reserve": "33631.02"
+    }
+  ],
+  "portfolio_before": {
+    "overdue": "90095.68",
+    "due_today": "0.00",
+    "due_soon": "54348.45",
+    "collected": "43809.08",
+    "expected": "245636.51"
+  },
+  "portfolio_after": {
+    "overdue": "144041.57",
+    "due_today": "19478.74",
+    "due_soon": "54348.45",
+    "collected": "70812.97",
+    "expected": "245636.51"
+  },
+  "repeat": {
+    "status": "already_present",
+    "revision": "c5ad57f2-6eff-5341-bcb3-b5c00570d73c",
+    "accounts": 6,
+    "instalments": 80,
+    "reporting_date": "2026-12-11"
+  },
+  "preservation": {
+    "changed_tables": [
+      "finance_ingest_batches",
+      "security_events"
+    ],
+    "old_batches": 61,
+    "new_batches": 62,
+    "all_previous_batch_rows_unchanged": true,
+    "unchanged_tables": 70,
+    "appended_security_event": "finance_admin_access",
+    "all_previous_security_events_unchanged": true
+  },
+  "checks": {
+    "backend_distinct_tests": 45,
+    "frontend_tests": 2,
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "previous_revisions": "unchanged",
+    "other_oem_account_payloads": "exactly unchanged at same cutoff",
+    "forecast_reserve": "once per earlier unpaid instalment; settled excluded",
+    "browser": {
+      "accounts": [
+        {
+          "account": "TF-1019",
+          "scenario": "paid_history",
+          "scheduleChecked": true
+        },
+        {
+          "account": "TF-1020",
+          "scenario": "never_paid",
+          "scheduleChecked": true
+        },
+        {
+          "account": "TF-1002",
+          "scenario": "paid_history",
+          "scheduleChecked": true
+        },
+        {
+          "account": "TF-1003",
+          "scenario": "paid_history",
+          "scheduleChecked": true
+        },
+        {
+          "account": "TF-1005",
+          "scenario": "never_paid",
+          "scheduleChecked": true
+        },
+        {
+          "account": "TF-1010",
+          "scenario": "never_paid",
+          "scheduleChecked": true
+        }
+      ],
+      "unknownAmountNeedsVerification": true,
+      "settledAccountsAbsentFromAlerts": true,
+      "downloads": [
+        "downloaded-account.csv",
+        "downloaded-repayments.csv",
+        "downloaded-jsa.csv"
+      ],
+      "oemCardsChecked": [
+        "jsa",
+        "piaggio"
+      ],
+      "portfolioChecked": true
+    },
+    "downloaded_repayments_rows": 80,
+    "downloaded_account_rows": 4,
+    "downloaded_forecast_prior_reserve": "24805.20",
+    "unknown_csv_amounts": "blank; not zero"
+  },
+  "limitations": [
+    "Isolated local synthetic demo, not real lender statements or a complete real loan history",
+    "Four recorded monthly instalments per account; no invented earlier history",
+    "Original model-based prices and loan terms retained; not a new market-price verification",
+    "Existing source-age gates remain active; no permanently current synthetic evidence",
+    "No deployment, email, mobile build, full-system load or public release qualification in this task",
+    "Local approved Google sign-in reports an existing origin configuration error; isolated password demo sign-in worked"
+  ],
+  "working_tree_preservation": {
+    "initial_dirty_files": 160,
+    "changed_existing_dirty_files": [
+      "PILOT_CONTEXT.md",
+      "Trickee/analysis/built_implementation_and_remaining_work.md",
+      "Trickee/analysis/daily_logger.md",
+      "production/backend/app/services/finance_dealer.py",
+      "production/trickee-frontend/components/finance/DealerPage.tsx",
+      "production/trickee-frontend/components/finance/dealer.tsx"
+    ],
+    "unrelated_dirty_files_unchanged": 154,
+    "missing_files": [],
+    "head": "3026086"
+  }
+}

@@ -60,6 +60,41 @@ driver_router = APIRouter(
     dependencies=[Depends(mobile_gate)],
 )
 
+from app.services.driver_insights import Preview as InsightsPreview
+
+
+@driver_router.get('/insights')
+def driver_insights(asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.driver_insights import dashboard
+    return ok(dashboard(db, user, asset_id))
+
+
+@driver_router.post('/insights/preview')
+def driver_insights_preview(asset_id: str, body: InsightsPreview, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.driver_insights import preview_result
+    return ok(preview_result(db, user, asset_id, body))
+
+
+@driver_router.get('/insights/day')
+def driver_insights_day(asset_id: str, day: date, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.driver_insights import assigned
+    from app.services.finance_dealer_daily import daily_details
+    return ok(daily_details(db, assigned(db, user, asset_id), asset_id, day))
+
+
+@driver_router.get('/insights/battery')
+def driver_insights_battery(asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.driver_insights import assigned
+    from app.routers.soc5 import internal
+    scope = assigned(db, user, asset_id)
+    return ok(internal('/v1/vehicle', {'tenant': scope.partner_id, 'vehicle': asset_id, 'comparison': 'false'}))
+
+
+@driver_router.get('/insights/export.csv')
+def driver_insights_export(asset_id: str, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    from app.services.driver_insights import dashboard, export_report
+    return Response(export_report(dashboard(db, user, asset_id)), media_type='text/csv', headers={'Cache-Control': 'no-store', 'Content-Disposition': 'attachment; filename="trickee-driver-insights.csv"'})
+
 
 def dates(db, partner_id, start_date, end_date):
     partner = db.get(FinancePartner, partner_id)

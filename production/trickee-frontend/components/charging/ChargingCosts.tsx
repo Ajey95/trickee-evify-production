@@ -4,7 +4,8 @@ import { useAuth } from "@/components/AuthProvider";
 import { RoleGuard } from "@/components/layout/RoleGuard";
 import { fetcher, downloadAuthenticated } from "@/lib/api";
 import { useFinance } from "@/components/finance/FinanceWorkspace";
-import { amount, DataChart, ExportButton, Metric, Pagination, useDealer } from "@/components/finance/dealer";
+import { useFinanceRead } from "@/hooks/useFinanceRead";
+import { amount, day, DataChart, ExportButton, Metric, Pagination, useDealer } from "@/components/finance/dealer";
 import type { ChargingCost } from "@/types/finance-charging";
 import { CostCard } from "./CostExplanation";
 import { DriverCostEntry } from "./DriverCostEntry";
@@ -30,20 +31,17 @@ function Totals({ items }: { items: ChargingCost[] }) {
   return <><div className="f-metrics"><Metric label="Driver-reported charges" value={amount(total(reported))} note={`${reported.length} entries · unverified reports`} /><Metric label="Location estimates" value={amount(total(estimates))} note={`${estimates.length} entries · not payments`} /><Metric label="Charging energy" value={`${items.reduce((n, r) => n + Number(r.costing?.wall_kwh || 0), 0).toFixed(2)} kWh`} note="Driver-entered meter or modelled wall energy" /></div>{items.length > 0 && <DataChart title="Charging cost by source" unit="INR" bar data={[{ label: "Driver reported", value: total(reported) }, { label: "Location estimate", value: total(estimates) }]} />}</>;
 }
 export function FinanceChargingCosts() {
-  const { partnerId, revision, asOf } = useFinance();
-  return partnerId ? <FinanceCosts key={`${partnerId}:${revision}:${asOf}`} partnerId={partnerId} /> : <p role="status">Choose a finance company</p>;
+  const { partnerId, asOf } = useFinance();
+  return partnerId ? <FinanceCosts key={`${partnerId}:${asOf}`} partnerId={partnerId} /> : <p role="status">Choose a finance company</p>;
 }
 function FinanceCosts({ partnerId }: { partnerId: string }) {
+  const { revision, asOf, start, end } = useFinance();
   const { data, error: dealerError } = useDealer();
-  const [asset, setAsset] = useState(""), [reports, setReports] = useState<Reports | null>(null), [error, setError] = useState("");
-  const query = new URLSearchParams({ partner_id: partnerId, ...(asset ? { asset_id: asset } : {}) }).toString();
-  useEffect(() => {
-    const c = new AbortController(); setReports(null); setError("");
-    fetcher<Reports>(`/finance/economics/cost-reports?${query}`, { signal: c.signal, cacheTtlMs: 0, cache: "no-store" }).then(r => { if (!c.signal.aborted) { if (r.success) setReports(r.data); else setError(r.error || "Could not load charging reports"); } }).catch(() => { if (!c.signal.aborted) setError("Could not load charging reports"); });
-    return () => c.abort();
-  }, [query]);
+  const [asset, setAsset] = useState("");
+  const query = new URLSearchParams({ partner_id: partnerId, ...(asset ? { asset_id: asset } : {}), ...(start ? {start:start.slice(0,10)} : {}), ...(end ? {end:end.slice(0,10)} : {}) }).toString();
+  const { data: reports, error } = useFinanceRead<Reports>(`/finance/economics/cost-reports?${query}`, revision, asOf);
   const items = reports?.items || [];
-  return <div className="f-page"><div className="f-section-head"><div><h1>Charging costs</h1><p className="f-caption">Driver reports, bill evidence and location-based estimates · Current month</p></div><ExportButton path={`/finance/economics/cost-reports.csv?${query}`} label="Download costs CSV" filename="charging-costs.csv" /></div><PriceCatalogue /><label>Vehicle<select className="f-input" value={asset} onChange={e => setAsset(e.target.value)}><option value="">All vehicles</option>{data?.accounts.map(a => <option key={a.asset_id} value={a.asset_id}>{a.oem} · {a.customer} · {a.vehicle_ref}</option>)}</select></label>{(error || dealerError) && <p role="alert" className="f-error">{error || dealerError}</p>}{!reports && !error ? <p role="status">Loading charging costs…</p> : <><Totals items={items} />{items.length ? <ReportList key={query} items={items} partnerId={partnerId} /> : <section className="f-card"><h3>No charging reports in this month</h3><p>Driver entries and applicable published-price estimates appear here after they are recorded.</p></section>}</>}</div>;
+  return <div className="f-page"><div className="f-section-head"><div><h1>Charging costs</h1><p className="f-caption">Driver reports, bill evidence and location-based estimates · {start && end ? `${day(start)} – ${day(end)}` : "Current month"}</p></div><ExportButton path={`/finance/economics/cost-reports.csv?${query}`} label="Download costs CSV" filename="charging-costs.csv" /></div><PriceCatalogue /><label>Vehicle<select className="f-input" value={asset} onChange={e => setAsset(e.target.value)}><option value="">All vehicles</option>{data?.accounts.map(a => <option key={a.asset_id} value={a.asset_id}>{a.oem} · {a.customer} · {a.vehicle_ref}</option>)}</select></label>{(error || dealerError) && <p role="alert" className="f-error">{error || dealerError}</p>}{!reports && !error ? <p role="status">Loading charging costs…</p> : <><Totals items={items} />{items.length ? <ReportList key={query} items={items} partnerId={partnerId} /> : <section className="f-card"><h3>No charging reports in this period</h3><p>Driver entries and applicable published-price estimates appear here after they are recorded.</p></section>}</>}</div>;
 }
 export function DriverChargingCosts() {
   const { user, reauthorizing } = useAuth();

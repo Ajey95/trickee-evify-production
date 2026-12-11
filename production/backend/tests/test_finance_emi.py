@@ -87,6 +87,8 @@ def test_due_dates_csv_formula_safety_and_missing_input(db_session):
 def test_statement_api_scope_csv_and_revocation(env):
     e=env
     body=request(e.partner,e.asset).model_dump(mode="json")
+    # This API test exercises access, not the historical statement-age policy.
+    body['source_as_of']=datetime.now(timezone.utc).isoformat()
     base="/api/v1/admin/finance/emi"
     assert e.client.post(base+"/preview",json=body).status_code==200
     saved=e.client.post(base+"/import",json=body)

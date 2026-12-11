@@ -1,0 +1,593 @@
+{
+  "verified_at": "2026-12-11T09:22:06.963636+00:00",
+  "financial_reporting_date": "2026-12-11",
+  "provider_window": [
+    "2026-10-26",
+    "2026-12-06"
+  ],
+  "synthetic_work_observations": [
+    "2026-11-13",
+    "2026-12-09"
+  ],
+  "accounts": [
+    {
+      "account": "TF-1001",
+      "customer": "Asha R.",
+      "oem": "euler",
+      "asset": "cb3a911c-2a6f-5eb2-b746-83ce639a7b21",
+      "vehicle": "ckiv000000405",
+      "dataset_before_km": 2479.3799999999756,
+      "dataset_after_km": 2479.3799999999756,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 990.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1002",
+      "customer": "Ravi K.",
+      "oem": "piaggio",
+      "asset": "9360b1c4-8f8f-5eab-be9e-9397c6469266",
+      "vehicle": "ckiv000000518",
+      "dataset_before_km": null,
+      "dataset_after_km": null,
+      "distance_status": "needs_verification",
+      "distance_reason": "No eligible distance evidence; missing or unconfirmed readings are not zero",
+      "synthetic_work_km": 933.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1003",
+      "customer": "Meena S.",
+      "oem": "piaggio",
+      "asset": "04d20147-31ac-5084-8198-bef3fe35015b",
+      "vehicle": "ckiv000000725",
+      "dataset_before_km": null,
+      "dataset_after_km": null,
+      "distance_status": "needs_verification",
+      "distance_reason": "No eligible distance evidence; missing or unconfirmed readings are not zero",
+      "synthetic_work_km": 876.0,
+      "forecast_state": "on_track",
+      "forecast_label": "Demo: on track",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1004",
+      "customer": "Imran A.",
+      "oem": "mahindra",
+      "asset": "448950f8-8d58-564a-a111-79c7d6ff32d6",
+      "vehicle": "ckiv000001287",
+      "dataset_before_km": 1615.0,
+      "dataset_after_km": 1615.0,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 759.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1005",
+      "customer": "Priya M.",
+      "oem": "piaggio",
+      "asset": "d075bf36-8a53-5c77-9870-b7555f1abec8",
+      "vehicle": "ckiv000001346",
+      "dataset_before_km": null,
+      "dataset_after_km": null,
+      "distance_status": "needs_verification",
+      "distance_reason": "No eligible distance evidence; missing or unconfirmed readings are not zero",
+      "synthetic_work_km": 702.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1006",
+      "customer": "Sandeep P.",
+      "oem": "euler",
+      "asset": "f8ad41e3-eddd-5119-8147-0f7b6c9afcbc",
+      "vehicle": "ckiv000001374",
+      "dataset_before_km": 2170.1000000000013,
+      "dataset_after_km": 2170.1000000000013,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 765.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1007",
+      "customer": "Neha V.",
+      "oem": "bajaj",
+      "asset": "22a3e72d-5c81-504a-99e3-154b09b40dd8",
+      "vehicle": "ckiv000001432",
+      "dataset_before_km": 1041.0,
+      "dataset_after_km": 1041.0,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 828.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1008",
+      "customer": "Karthik R.",
+      "oem": "montra",
+      "asset": "e76610d1-e1af-503f-865d-219126d1049b",
+      "vehicle": "ckiv000001493",
+      "dataset_before_km": 0.0,
+      "dataset_after_km": null,
+      "distance_status": "needs_verification",
+      "distance_reason": "Distance sensor is unchanged during reported movement; total travel needs verification",
+      "synthetic_work_km": 891.0,
+      "forecast_state": "on_track",
+      "forecast_label": "Demo: on track",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1009",
+      "customer": "Lakshmi D.",
+      "oem": "mahindra",
+      "asset": "adf00940-acce-56f7-bdf4-94132cadc9ef",
+      "vehicle": "ckiv000001691",
+      "dataset_before_km": 1322.0,
+      "dataset_after_km": 1322.0,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 954.0,
+      "forecast_state": "needs_data",
+      "forecast_label": "Demo: needs data",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1010",
+      "customer": "Arjun N.",
+      "oem": "piaggio",
+      "asset": "2514d602-4385-598e-bbfe-b532db2c7f6a",
+      "vehicle": "ckiv000001710",
+      "dataset_before_km": null,
+      "dataset_after_km": null,
+      "distance_status": "needs_verification",
+      "distance_reason": "No eligible distance evidence; missing or unconfirmed readings are not zero",
+      "synthetic_work_km": 957.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1011",
+      "customer": "Divya S.",
+      "oem": "bajaj",
+      "asset": "59b912e8-093d-5775-b03f-10799ec314a2",
+      "vehicle": "ckiv000001804",
+      "dataset_before_km": 177.0,
+      "dataset_after_km": 177.0,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 900.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1012",
+      "customer": "Rahul B.",
+      "oem": "euler",
+      "asset": "e08360b1-7874-501c-882e-4a391fd4cbbd",
+      "vehicle": "ckiv000001968",
+      "dataset_before_km": 4779.559999999961,
+      "dataset_after_km": 4779.559999999961,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 843.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1013",
+      "customer": "Anita J.",
+      "oem": "montra",
+      "asset": "f3a8a50e-87ab-5e2a-9440-6d815d1dff65",
+      "vehicle": "ckiv000002198",
+      "dataset_before_km": 0.0,
+      "dataset_after_km": null,
+      "distance_status": "needs_verification",
+      "distance_reason": "Distance sensor is unchanged during reported movement; total travel needs verification",
+      "synthetic_work_km": 726.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1014",
+      "customer": "Farhan K.",
+      "oem": "bajaj",
+      "asset": "13134820-9e40-5386-b94c-23990667b82b",
+      "vehicle": "ckiv000002217",
+      "dataset_before_km": 5886.0,
+      "dataset_after_km": 5886.0,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 729.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1015",
+      "customer": "Kavya M.",
+      "oem": "mahindra",
+      "asset": "56c92945-5f64-5a38-a738-02569d9704cd",
+      "vehicle": "ckiv000002466",
+      "dataset_before_km": 3629.0,
+      "dataset_after_km": 3629.0,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 792.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1016",
+      "customer": "Naveen R.",
+      "oem": "bajaj",
+      "asset": "d078d00e-196b-559e-9f50-cb59e1b499a4",
+      "vehicle": "ckiv000002742",
+      "dataset_before_km": 2973.0,
+      "dataset_after_km": 2973.0,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 855.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1017",
+      "customer": "Pooja S.",
+      "oem": "mahindra",
+      "asset": "5edbff76-39e6-5e55-a920-43e364af311b",
+      "vehicle": "ckiv000003175",
+      "dataset_before_km": 8204.200000000092,
+      "dataset_after_km": 8204.200000000092,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 918.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1018",
+      "customer": "Vijay T.",
+      "oem": "euler",
+      "asset": "e45b7e65-3a66-5652-8936-756f4b64a97c",
+      "vehicle": "ckiv000003338",
+      "dataset_before_km": 1813.9600000000082,
+      "dataset_after_km": 1813.9600000000082,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 981.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1019",
+      "customer": "Rekha A.",
+      "oem": "jsa",
+      "asset": "3e8d65bc-f8ea-5134-9de9-f632fca1f859",
+      "vehicle": "ckiv000003668",
+      "dataset_before_km": 6130.1999999999825,
+      "dataset_after_km": 6130.1999999999825,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 924.0,
+      "forecast_state": "on_track",
+      "forecast_label": "Demo: on track",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    },
+    {
+      "account": "TF-1020",
+      "customer": "Sanjay P.",
+      "oem": "jsa",
+      "asset": "ea463b4b-5904-5057-9005-6fdf37029211",
+      "vehicle": "ckiv000003677",
+      "dataset_before_km": 6013.500000000011,
+      "dataset_after_km": 6013.500000000011,
+      "distance_status": "observed",
+      "distance_reason": "Qualified observed intervals only; gaps are not extrapolated",
+      "synthetic_work_km": 867.0,
+      "forecast_state": "projected_gap",
+      "forecast_label": "Demo: projected gap",
+      "verified_repayment_capacity": false,
+      "payments_unchanged": true,
+      "earnings_unchanged": true
+    }
+  ],
+  "preservation": {
+    "unchanged_business_and_source_tables": 71,
+    "all_previous_security_events_unchanged": true,
+    "appended_audit_events": [
+      {
+        "event_type": "finance_demo_login",
+        "created_at": "2026-12-11 09:08:55.834649"
+      },
+      {
+        "event_type": "finance_showcase_export",
+        "created_at": "2026-12-11 09:09:34.159716"
+      },
+      {
+        "event_type": "finance_showcase_export",
+        "created_at": "2026-12-11 09:12:20.797985"
+      },
+      {
+        "event_type": "finance_showcase_export",
+        "created_at": "2026-12-11 09:12:27.573026"
+      },
+      {
+        "event_type": "finance_showcase_export",
+        "created_at": "2026-12-11 09:12:34.082090"
+      },
+      {
+        "event_type": "finance_showcase_export",
+        "created_at": "2026-12-11 09:12:40.463691"
+      },
+      {
+        "event_type": "finance_showcase_export",
+        "created_at": "2026-12-11 09:12:45.728419"
+      },
+      {
+        "event_type": "finance_showcase_export",
+        "created_at": "2026-12-11 09:12:51.145715"
+      },
+      {
+        "event_type": "finance_showcase_export",
+        "created_at": "2026-12-11 09:19:37.878656"
+      }
+    ],
+    "no_financial_or_source_mutations": true,
+    "statement_revision": "c5ad57f2-6eff-5341-bcb3-b5c00570d73c"
+  },
+  "checks": {
+    "backend_focused_tests": 63,
+    "backend_after_version_change": 20,
+    "frontend_tests": 5,
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "all_accounts_rendered": [
+      {
+        "account": "TF-1005",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1020",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1010",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1001",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1004",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1014",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1013",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1012",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1011",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1009",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1015",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1016",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1007",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1006",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1017",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1003",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1002",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1019",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1008",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      },
+      {
+        "account": "TF-1018",
+        "syntheticPayments": true,
+        "qualifiedForecast": true,
+        "sourceNotice": true
+      }
+    ],
+    "all_oems_rendered": [
+      {
+        "oem": "bajaj",
+        "rendered": true,
+        "csvDownloaded": true
+      },
+      {
+        "oem": "euler",
+        "rendered": true,
+        "csvDownloaded": true
+      },
+      {
+        "oem": "jsa",
+        "rendered": true,
+        "csvDownloaded": true
+      },
+      {
+        "oem": "mahindra",
+        "rendered": true,
+        "csvDownloaded": true
+      },
+      {
+        "oem": "montra",
+        "rendered": true,
+        "csvDownloaded": true
+      },
+      {
+        "oem": "piaggio",
+        "rendered": true,
+        "csvDownloaded": true
+      }
+    ],
+    "downloaded_oem_csv_rows": 20,
+    "unknown_distances_left_empty": 6,
+    "forecast_and_insurance_csv": "synthetic evidence explicitly labelled",
+    "known_zero": "preserved for healthy stationary evidence; tested separately",
+    "served_calculation_version": "oem-analytics-v8",
+    "distance_view_version": "distance-evidence-v1"
+  },
+  "limitations": [
+    "Dataset vehicle IDs are not verified human-driver attribution; customer identities are synthetic",
+    "Seeded forecasts do not prove actual income, affordability, insurance eligibility or bank funds",
+    "Dataset ends6December and synthetic workdays end9December; dates remain separate and explicit",
+    "No cloud deployment, email, mobile build, full load run or model training",
+    "Existing Google localhost origin configuration error remains; isolated demo password access works"
+  ],
+  "working_tree_preservation": {
+    "initial_dirty_files": 167,
+    "intended_changed_dirty_files": [
+      "production/trickee-frontend/components/finance/InsuranceEstimate.tsx",
+      "production/backend/app/routers/finance.py",
+      "production/trickee-frontend/components/finance/DealerAnalytics.tsx",
+      "production/trickee-frontend/types/finance-outlook.ts",
+      "production/trickee-frontend/components/finance/FinanceWorkspace.tsx",
+      "production/trickee-frontend/components/finance/DealerPage.tsx",
+      "Trickee/analysis/built_implementation_and_remaining_work.md",
+      "PILOT_CONTEXT.md",
+      "production/trickee-frontend/components/finance/dealer.tsx",
+      "Trickee/analysis/daily_logger.md",
+      "production/backend/app/services/finance_dealer.py",
+      "production/backend/app/services/finance_forecast.py",
+      "production/trickee-frontend/components/finance/FinanceOutlook.tsx"
+    ],
+    "unrelated_dirty_files_unchanged": 154,
+    "removed_files": 0,
+    "head": "3026086"
+  }
+}

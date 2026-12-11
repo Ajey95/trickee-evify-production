@@ -26,14 +26,16 @@ export function DealerAccounts() {
   const oem = params.get("oem") || undefined;
   const { data, error } = useDealer(undefined, oem);
   const [search, setSearch] = useState(""),
+    [outlook, setOutlook] = useState(params.get("outlook") || "all"),
     [status, setStatus] = useState("all"),
     [page, setPage] = useState(1);
   useEffect(() => {
+    setOutlook(params.get("outlook") || "all");
     setStatus(
       new URLSearchParams(window.location.search).get("status") || "all",
     );
   }, [params]);
-  useEffect(() => setPage(1), [search, status, oem]);
+  useEffect(() => setPage(1), [search, status, oem, outlook]);
   if (error)
     return (
       <p role="alert" className="f-error">
@@ -49,6 +51,7 @@ export function DealerAccounts() {
   const rows = data.accounts.filter(
     (a) =>
       (status === "all" || a.status === status) &&
+      (outlook === "all" || a.emi_outlook?.state === outlook) &&
       `${a.customer || ""} ${a.account_ref || ""} ${a.vehicle_ref} ${a.model || ""}`
         .toLowerCase()
         .includes(search.toLowerCase()),
@@ -91,6 +94,7 @@ export function DealerAccounts() {
           </button>
         ))}
       </div>
+      {data.demo && <label className="f-actions">Upcoming EMI outlook<select className="f-input" value={outlook} onChange={(e) => setOutlook(e.target.value)}><option value="all">All forecasts</option><option value="projected_gap">Projected gap</option><option value="tight">Tight</option><option value="on_track">On track</option><option value="needs_data">More data needed</option></select><small>Declared planning scenarios</small></label>}
       <section className="f-card">
         <AccountTable accounts={rows.slice((page - 1) * 8, page * 8)} />
         <div className="f-pagination">
@@ -218,13 +222,7 @@ export function DealerEarnings() {
       <div className="f-page-head">
         <div>
           <h1>Work earnings</h1>
-          <p>
-            {new Date(data.month + "T12:00:00").toLocaleDateString("en-IN", {
-              month: "long",
-              year: "numeric",
-            })}{" "}
-            · Company records
-          </p>
+          <p>{data.work_window ? `${day(data.work_window.start)} – ${day(data.work_window.end)}` : "Selected work period"} · Dataset-anchored estimates</p>
         </div>
         <Link href={`/finance/reports?${query}`} className="f-button">
           Download reports
@@ -232,16 +230,16 @@ export function DealerEarnings() {
       </div>
       <div className="f-metrics">
         <Metric
-          label="Recorded payouts"
+          label="Estimated payouts"
           value={amount(payout, data.currency)}
         />
         <Metric label="Work costs" value={amount(cost, data.currency)} />
         <Metric
-          label="Operating net"
+          label="Earnings before EMI"
           value={amount(cost === null ? null : payout - cost, data.currency)}
         />
         <Metric
-          label="Completed trips"
+          label="Illustrated trips"
           value={
             values.every((v) => v.trips !== null)
               ? String(values.reduce((s, v) => s + v.trips!, 0))
@@ -265,7 +263,7 @@ export function DealerEarnings() {
                 <th>Fees</th>
                 <th>Payouts</th>
                 <th>Work costs</th>
-                <th>Operating earnings</th>
+                <th>Earnings before EMI</th>
                 <th>Breakdown</th>
               </tr>
             </thead>
@@ -331,7 +329,7 @@ export function DealerEarnings() {
                     <th>Payouts</th>
                     <th>Charging purchases</th>
                     <th>Other costs</th>
-                    <th>Operating earnings</th>
+                    <th>Earnings before EMI</th>
                     <th>Calculation</th>
                   </tr>
                 </thead>
@@ -386,7 +384,7 @@ export function DealerEarnings() {
         data={values}
         keys={[
           { key: "payout", name: "Payouts" },
-          { key: "net", name: "Operating net" },
+          { key: "net", name: "Earnings before EMI" },
         ]}
       />
       <section className="f-card">
@@ -402,7 +400,7 @@ export function DealerEarnings() {
                 <th>Work km</th>
                 <th>Payouts</th>
                 <th>Work costs</th>
-                <th>Operating net</th>
+                <th>Earnings before EMI</th>
                 <th>Details</th>
               </tr>
             </thead>
@@ -435,7 +433,7 @@ export function DealerEarnings() {
           total={data.accounts.length}
           onChange={setPage}
         />
-        <Disclosure title="Operating net calculation">
+        <Disclosure title="Earnings before EMI calculation">
           <p>
             Recorded payouts minus work costs. Loan payments, household
             commitments and savings are not subtracted from operating net.
@@ -574,7 +572,7 @@ export function DealerInsurance() {
       </p>
     );
   if (!data) return <p className="f-loading">Loading insurance reviews…</p>;
-  const rows = data.accounts.filter((a) => a.work?.insurance);
+  const rows = data.accounts.filter((a) => a.insurance_estimate);
   return (
     <div className="f-page">
       <div className="f-page-head">
@@ -593,21 +591,21 @@ export function DealerInsurance() {
           value={String(
             rows.filter(
               (a) =>
-                a.work!.insurance.illustrative_premium !==
-                a.work!.insurance.current_premium,
+                a.insurance_estimate!.annual_premium !==
+                a.insurance_estimate!.baseline_annual,
             ).length,
           )}
         />
         <Metric
-          label="Reward eligibility"
+          label="Eligible for programme review"
           value={String(
-            rows.filter((a) => a.work!.rewards.status === "Eligible").length,
+            rows.filter((a) => a.insurance_estimate!.discount_eligible).length,
           )}
         />
         <Metric
           label="Service due"
           value={String(
-            rows.filter((a) => a.work!.maintenance.status === "Service due")
+            rows.filter((a) => a.work?.maintenance.status === "Service due")
               .length,
           )}
         />
@@ -625,9 +623,10 @@ export function DealerInsurance() {
               <thead>
                 <tr>
                   <th>Account</th>
-                  <th>Recorded premium</th>
-                  <th>Illustrative premium</th>
-                  <th>Reward eligibility</th>
+                  <th>Driving score</th>
+                  <th>Base annual estimate</th>
+                  <th>After driving discount / year</th>
+                  <th>Programme review</th>
                   <th>Service</th>
                   <th>Review</th>
                 </tr>
@@ -640,18 +639,21 @@ export function DealerInsurance() {
                       <small>{a.account_ref}</small>
                     </td>
                     <td>
-                      {amount(a.work!.insurance.current_premium, data.currency)}
+                      {a.driving_score?.value == null ? "Not scored" : `${a.driving_score.value} / 100 · ${a.driving_score.style}`}
+                    </td>
+                    <td>
+                      {amount(a.insurance_estimate!.baseline_annual, data.currency)}
                     </td>
                     <td>
                       {amount(
-                        a.work!.insurance.illustrative_premium,
+                        a.insurance_estimate!.annual_premium,
                         data.currency,
                       )}
                     </td>
                     <td>
-                      <Status value={a.work!.rewards.status} />
+                      <Status value={a.insurance_estimate!.programme.status} />
                     </td>
-                    <td>{a.work!.maintenance.status}</td>
+                    <td>{a.work?.maintenance.status || "No service record"}</td>
                     <td>
                       <Link
                         className="f-link"

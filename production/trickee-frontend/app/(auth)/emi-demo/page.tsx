@@ -23,7 +23,7 @@ export default function EmiDemoLogin() {
     };
   }, []);
   if (
-    process.env.NODE_ENV === "production" ||
+    (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_FOUNDER_DEMO !== "true") ||
     process.env.NEXT_PUBLIC_FINANCE_DEMO_LOGIN !== "true"
   )
     return (
@@ -124,7 +124,7 @@ export default function EmiDemoLogin() {
           </button>
         </form>
         <p className="mt-5 text-xs text-text-dim">
-          Local demonstration only. This account has finance access to the demo
+          Isolated demonstration. This account has finance access to the demo
           companies, with no administrator or vehicle-control permissions.
         </p>
         <Link

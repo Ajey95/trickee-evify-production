@@ -4,6 +4,7 @@ import Link from "next/link";
 import {
   Bar,
   BarChart,
+  Brush,
   CartesianGrid,
   Line,
   LineChart,
@@ -12,9 +13,14 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { financeRead } from "@/lib/finance-api";
+import { useFinanceRead } from "@/hooks/useFinanceRead";
+import { chartBounds, zoomChart, type ChartWindow } from "@/lib/chart-window";
 import { downloadAuthenticated } from "@/lib/api";
 import { useFinance } from "./FinanceWorkspace";
+import type { VehicleLoanEstimate } from "@/types/finance-loan";
+import type { DrivingScore, VehicleInsuranceEstimate } from "@/types/finance-insurance";
+import type { HistoryAsset } from "@/types/finance";
+import type { EmiOutlook } from "@/types/finance-outlook";
 
 export type Scenario = {
   cash_scenario?: {
@@ -70,23 +76,7 @@ export type Scenario = {
     grid_factor: string;
     status: string;
   };
-  insurance: {
-    discount_pct: string;
-    rule: {
-      min_trips: number;
-      max_braking: number;
-      max_acceleration: number;
-      discount_pct: string;
-      version: string;
-    };
-    current_premium: string;
-    illustrative_premium: string;
-    status: string;
-    basis: string;
-    eligible_trips: number;
-    braking_events: number;
-    acceleration_events: number;
-  };
+  insurance: VehicleInsuranceEstimate | null;
   maintenance: {
     interval_days: number;
     status: string;
@@ -104,7 +94,13 @@ export type Scenario = {
   sharing: string;
   method: Record<string, string>;
 };
+export type ActivityAlignment = { version: string; observed_days?: number; start: string; end: string; observed_km: string; estimated_km: string; total_km: string; dataset_as_of?: string; rates?: Record<string,string> };
 export type Account = {
+  alignment?: ActivityAlignment;
+  emi_outlook?: EmiOutlook | null;
+  driving_score?: DrivingScore | null;
+  insurance_estimate?: VehicleInsuranceEstimate | null;
+  loan_estimate?: VehicleLoanEstimate | null;
   has_history: boolean;
   asset_id: string;
   vehicle: string;
@@ -117,6 +113,7 @@ export type Account = {
   status: string;
   due_date: string | null;
   follow_up_date: string | null;
+  repayment_scenario?: { kind: string; label: string; description: string; reporting_date: string; recorded_start: string; recorded_end: string };
   balance: string | null;
   instalment_balance: string | null;
   overdue_balance: string | null;
@@ -145,6 +142,7 @@ export type Account = {
     payout: string;
     cost: string | null;
     energy_kwh: string | null;
+    alignment?: { version: string; observed_available: boolean; observed_km: string; estimated_km: string; total_km: string; estimate_basis: string; dataset_as_of?: string; source_hash?: string };
     detail_available?: boolean;
     summary?: {
       trip_count: number;
@@ -160,6 +158,7 @@ export type Account = {
   demo: boolean;
 };
 export type Dealer = {
+  work_window?: {start:string;end:string}; alignment_version?: string|null;
   partner_id: string;
   demo: boolean;
   as_of: string;
@@ -183,33 +182,15 @@ export type Dealer = {
   ageing: { label: string; count: number }[];
 };
 export function useDealer(assetId?: string, oem?: string) {
-  const { partnerId, revision } = useFinance();
-  const [data, setData] = useState<Dealer | null>(null),
-    [error, setError] = useState("");
-  useEffect(() => {
-    const c = new AbortController();
-    setData(null);
-    setError("");
-    financeRead<Dealer>(
-      `/finance/dealer?${new URLSearchParams({ partner_id: partnerId, ...(assetId ? { asset_id: assetId } : {}), ...(oem ? { oem } : {}) })}`,
-      c.signal,
-    )
-      .then((r) => {
-        if (!c.signal.aborted) setData(r);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(e.message);
-      });
-    return () => c.abort();
-  }, [partnerId, revision, assetId, oem]);
-  return { data, error };
+  const { partnerId, revision, asOf, start, end } = useFinance();
+  return useFinanceRead<Dealer>(partnerId ? `/finance/dealer?${new URLSearchParams({ partner_id: partnerId, ...(assetId ? { asset_id: assetId } : {}), ...(oem ? { oem } : {}), ...(start ? {start:start.slice(0,10)} : {}), ...(end ? {end:end.slice(0,10)} : {}) })}` : null, revision, asOf);
 }
 export const amount = (
   value: string | number | null | undefined,
   currency = "INR",
 ) =>
   value == null
-    ? "Not available"
+    ? "Needs verification"
     : new Intl.NumberFormat("en-IN", {
         style: "currency",
         currency,
@@ -245,18 +226,25 @@ const statuses: Record<string, string> = {
   overdue: "Overdue",
   due_today: "Due today",
   due_soon: "Due soon",
-  verification: "Needs review",
+  verification: "Needs verification",
   no_balance: "Paid",
   future: "Upcoming",
   unknown: "Not available",
   covered: "Covered",
   tight: "Tight",
   shortfall: "Shortfall",
+  on_track: "On track",
+  projected_gap: "Projected gap",
+  needs_data: "More data needed",
 };
-export function Status({ value }: { value: string }) {
+export function historyDistance(asset: Pick<HistoryAsset, "distance_km"> & {distance_status?: string}) {
+  if (asset.distance_km == null) return "Needs verification";
+  return `${count(asset.distance_km)} km${asset.distance_status === "partial" ? " · partial" : ""}`;
+}
+export function Status({ value, provenance }: { value: string; provenance?: string }) {
   return (
     <span className={`f-status f-status-${value}`}>
-      {statuses[value] || value.replaceAll("_", " ")}
+      {provenance === "declared_scenario" && ["on_track", "tight", "projected_gap", "needs_data"].includes(value) ? "Demo: " : ""}{statuses[value] || value.replaceAll("_", " ")}
     </span>
   );
 }
@@ -413,6 +401,8 @@ export function DataChart({
   unit = "",
   xDomain,
   waterfall = false,
+  pointsOnly = false,
+  yDomain,
 }: {
   title: string;
   data: ChartRow[];
@@ -421,11 +411,22 @@ export function DataChart({
   unit?: string;
   xDomain?: [number, number];
   waterfall?: boolean;
+  pointsOnly?: boolean;
+  yDomain?: [number, number];
 }) {
   const { partner } = useFinance();
   const [page, setPage] = useState(1);
+  const [window, setWindow] = useState<ChartWindow>(null);
   const temporal = data.some((d) => typeof d.time === "number");
-  const colors = ["#07877b", "#94a3b8", "#df9c30"];
+  const bounds = chartBounds(data.length, window);
+  const zoomed = bounds.count < data.length;
+  const times = data.slice(bounds.start, bounds.end + 1).flatMap((row) => typeof row.time === "number" ? [row.time] : []);
+  const intraday = times.length > 1 && Math.max(...times) - Math.min(...times) < 86_400_000;
+  const domain: [number, number] | [string, string] = zoomed && times.length ? [Math.min(...times), Math.max(...times)] : xDomain || ["dataMin", "dataMax"];
+  const brush = data.length > 1 ? <Brush ariaLabel={`${title} zoom range`} dataKey="label" height={26} travellerWidth={10} stroke="#07877b" fill="#f4f8fa" startIndex={bounds.start} endIndex={bounds.end} onChange={({ startIndex, endIndex }) => {
+    if (startIndex != null && endIndex != null) setWindow(startIndex === 0 && endIndex === data.length - 1 ? null : { start: startIndex, end: endIndex });
+  }} /> : null;
+  const colors = ["#07877b", "#94a3b8", "#df9c30", "#8054b0"];
   const valid = data.some((d) => keys.some((k) => d[k.key] != null));
   return (
     <section className="f-card f-chart">
@@ -437,7 +438,7 @@ export function DataChart({
         <div className="f-chart-legend">
           {keys.map((k, i) => (
             <span key={k.key}>
-              <i style={{ background: colors[i % 3] }} />
+              <i style={{ background: colors[i % colors.length] }} />
               {k.name}
             </span>
           ))}
@@ -445,9 +446,15 @@ export function DataChart({
       )}
       {valid ? (
         <>
+          <div className="f-chart-controls" role="group" aria-label={`${title} zoom controls`}>
+            <button type="button" className="f-button" aria-label={`Zoom in ${title}`} disabled={bounds.count <= (temporal ? 2 : 1)} onClick={() => setWindow(zoomChart(data.length, window, "in", temporal ? 2 : 1))}>Zoom in</button>
+            <button type="button" className="f-button" aria-label={`Zoom out ${title}`} disabled={!zoomed} onClick={() => setWindow(zoomChart(data.length, window, "out", temporal ? 2 : 1))}>Zoom out</button>
+            <button type="button" className="f-button" aria-label={`Reset zoom ${title}`} disabled={!window} onClick={() => setWindow(null)}>Reset</button>
+            <small role="status">{bounds.count} of {data.length} points</small>
+          </div>
           <div
             className="f-chart-plot"
-            role="img"
+            role="group"
             aria-label={`${title}; values available below`}
           >
             <ResponsiveContainer width="100%" height="100%">
@@ -458,15 +465,14 @@ export function DataChart({
                     dataKey={temporal ? "time" : "label"}
                     type={temporal ? "number" : "category"}
                     domain={
-                      temporal ? xDomain || ["dataMin", "dataMax"] : undefined
+                      temporal ? domain : undefined
                     }
                     tickFormatter={
                       temporal
                         ? (v) =>
-                            new Date(v).toLocaleDateString("en-IN", {
+                            new Date(v).toLocaleString("en-IN", {
                               timeZone: partner?.timezone || "Asia/Kolkata",
-                              day: "numeric",
-                              month: "short",
+                              ...(intraday ? { hour: "2-digit", minute: "2-digit", hour12: false } : { day: "numeric", month: "short" }),
                             })
                         : undefined
                     }
@@ -476,6 +482,7 @@ export function DataChart({
                     minTickGap={30}
                   />
                   <YAxis
+                    domain={yDomain}
                     tickFormatter={(v) =>
                       new Intl.NumberFormat("en-IN", {
                         notation: "compact",
@@ -518,10 +525,11 @@ export function DataChart({
                       key={k.key}
                       dataKey={k.key}
                       name={k.name}
-                      fill={colors[i % 3]}
+                      fill={colors[i % colors.length]}
                       radius={[3, 3, 0, 0]}
                     />
                   ))}
+                  {brush}
                 </BarChart>
               ) : (
                 <LineChart data={data} accessibilityLayer>
@@ -530,15 +538,14 @@ export function DataChart({
                     dataKey={temporal ? "time" : "label"}
                     type={temporal ? "number" : "category"}
                     domain={
-                      temporal ? xDomain || ["dataMin", "dataMax"] : undefined
+                      temporal ? domain : undefined
                     }
                     tickFormatter={
                       temporal
                         ? (v) =>
-                            new Date(v).toLocaleDateString("en-IN", {
+                            new Date(v).toLocaleString("en-IN", {
                               timeZone: partner?.timezone || "Asia/Kolkata",
-                              day: "numeric",
-                              month: "short",
+                              ...(intraday ? { hour: "2-digit", minute: "2-digit", hour12: false } : { day: "numeric", month: "short" }),
                             })
                         : undefined
                     }
@@ -548,6 +555,7 @@ export function DataChart({
                     minTickGap={35}
                   />
                   <YAxis
+                    domain={yDomain}
                     tickFormatter={(v) =>
                       new Intl.NumberFormat("en-IN", {
                         notation: "compact",
@@ -581,20 +589,21 @@ export function DataChart({
                       type="stepAfter"
                       dataKey={k.key}
                       name={k.name}
-                      stroke={colors[i % 3]}
-                      strokeWidth={2.3}
+                      stroke={colors[i % colors.length]}
+                      strokeWidth={pointsOnly ? 0 : 2.3}
                       strokeDasharray={
-                        k.key === "projected_net" ? "6 4" : undefined
+                        k.key === "projected_net" || k.key === "target" ? "6 4" : undefined
                       }
                       connectNulls={false}
                       dot={
-                        data.filter((d) => d[k.key] != null).length === 1
+                        pointsOnly || data.slice(bounds.start, bounds.end + 1).filter((d) => d[k.key] != null).length === 1
                           ? { r: 3 }
                           : false
                       }
                       isAnimationActive={false}
                     />
                   ))}
+                  {brush}
                 </LineChart>
               )}
             </ResponsiveContainer>
@@ -660,7 +669,7 @@ export function DataChart({
           </Disclosure>
         </>
       ) : (
-        <div className="f-empty">No readings for this period</div>
+        <div className="f-empty">No eligible values for this period</div>
       )}
     </section>
   );
@@ -682,6 +691,7 @@ export function AccountTable({
             <th>Due date</th>
             <th>Balance</th>
             <th>Status</th>
+            {!compact && accounts.some((a) => a.emi_outlook) && <th>Upcoming EMI outlook</th>}
             {!compact && <th>Follow-up</th>}
             <th>
               <span className="sr-only">Open account</span>
@@ -703,6 +713,7 @@ export function AccountTable({
               <td>
                 <Status value={a.status} />
               </td>
+              {!compact && accounts.some((row) => row.emi_outlook) && <td>{a.emi_outlook ? <><Status value={a.emi_outlook.state} provenance={a.emi_outlook.provenance} /><small>{day(a.emi_outlook.due_date)} · Gap {amount(a.emi_outlook.gap, a.currency)}</small></> : "More data needed"}</td>}
               {!compact && (
                 <td>
                   {a.owner || "Unassigned"}

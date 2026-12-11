@@ -116,33 +116,20 @@ type PolicyHistory = {
   }[];
 };
 export function RecordedInsurance({ assetId }: { assetId: string }) {
-  const { partnerId, start, end, revision } = useFinance();
-  const [history, setHistory] = useState<PolicyHistory | null>(null);
-  const [data, setData] = useState<FinanceDetail | null>(null),
-    [error, setError] = useState("");
+  const { partnerId, start, end, revision, asOf } = useFinance();
+  const scope = JSON.stringify([assetId, partnerId, start, end, asOf]);
+  const [records, setRecords] = useState<{scope:string;data:FinanceDetail|null;history:PolicyHistory|null;error:string}>({scope:"",data:null,history:null,error:""});
   useEffect(() => {
     const c = new AbortController();
-    setData(null);
-    setHistory(null);
-    setError("");
+    setRecords(old => old.scope === scope ? {...old,error:""} : {scope,data:null,history:null,error:""});
     Promise.all([
       financeApi.detail(assetId, partnerId, start, end, c.signal),
-      financeRead<PolicyHistory>(
-        `/finance/assets/${assetId}/insurance?${new URLSearchParams({ partner_id: partnerId })}`,
-        c.signal,
-      ),
-    ])
-      .then(([r, h]) => {
-        if (!c.signal.aborted) {
-          setData(r);
-          setHistory(h);
-        }
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(e.message);
-      });
+      financeRead<PolicyHistory>(`/finance/assets/${assetId}/insurance?${new URLSearchParams({partner_id:partnerId})}`,c.signal),
+    ]).then(([data,history]) => { if (!c.signal.aborted) setRecords({scope,data,history,error:""}); })
+      .catch(e => { if (!c.signal.aborted) setRecords({scope,data:null,history:null,error:e.message}); });
     return () => c.abort();
-  }, [assetId, partnerId, start, end, revision]);
+  }, [scope, assetId, partnerId, start, end, revision]);
+  const {data,history,error} = records.scope === scope ? records : {data:null,history:null,error:""};
   if (error)
     return (
       <p role="alert" className="f-error">

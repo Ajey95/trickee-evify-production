@@ -60,7 +60,7 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
       if (value) url.searchParams.set(key, value);
       else url.searchParams.delete(key);
     }
-    window.history.replaceState(window.history.state, "", url);
+    window.history.replaceState(null, "", url);
   };
   useEffect(() => {
     const c = new AbortController();
@@ -124,6 +124,7 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
     ["/finance/attention", "Accounts"],
     ["/finance/earnings", "Earnings"],
     ["/finance/costs", "Costs"],
+    ["/finance/soc5", "Battery forecast"],
     ["/finance/shared", "Shared plans"],
     ["/finance/recommendations", "Insurance"],
     ["/finance/reports", "Reports"],
@@ -286,6 +287,7 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
             </div>
           ) : (
             <React.Fragment key={`${user?.id}:${partnerId}`}>
+              {partnerId === "dealer-finance-demo" && <aside className="f-card f-caption" aria-label="Data sources"><strong>Dataset-anchored demo</strong><span> · Vehicle activity anchors estimated trips and earnings; gaps stay explicit. Published vehicle, EMI and policy references are retained. Customer identities and repayment examples remain synthetic; forecasts do not verify income.</span></aside>}
               {children}
             </React.Fragment>
           )}

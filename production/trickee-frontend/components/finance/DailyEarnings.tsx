@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { WorkdayCharts } from "./WorkdayCharts";
-import { financeRead } from "@/lib/finance-api";
+import { useFinanceRead } from "@/hooks/useFinanceRead";
 import { useFinance } from "./FinanceWorkspace";
 import {
   amount,
@@ -17,6 +17,12 @@ import { CostExplanation, EnergyExplanation } from "@/components/charging/CostEx
 import type { CostSnapshot, EnergyBreakdown, BillPhoto } from "@/types/charging-costing";
 
 export type DayDetail = {
+  rates?: Record<string,string>;
+  alignment?: {estimate_inputs?:{mean_speed:string;used_hours:string;signal_hours:string;max_hours:string;result_km:string};observed_available:boolean;observed_km:string;estimated_km:string;total_km:string;estimate_basis:string;method:string;dataset_as_of?:string;source_hash?:string};
+  cost_scope?: {
+    included: { label: string; amount: string; basis: string }[];
+    excluded: string[]; earnings_basis: string; cash_basis: string; financing_basis: string; evidence: string;
+  };
   date: string;
   customer: string;
   account_ref: string;
@@ -91,11 +97,9 @@ export type DayDetail = {
   };
 };
 export function DailyEarnings({ account }: { account: Account }) {
-  const { partnerId, revision } = useFinance();
+  const { partnerId, revision, asOf } = useFinance();
   const [date, setDate] = useState(""),
-    [open, setOpen] = useState(false),
-    [data, setData] = useState<DayDetail | null>(null),
-    [error, setError] = useState("");
+    [open, setOpen] = useState(false);
   const dates = account.days
     .filter((d) => d.detail_available)
     .map((d) => d.date)
@@ -109,23 +113,7 @@ export function DailyEarnings({ account }: { account: Account }) {
       setOpen(true);
     }
   }, []);
-  useEffect(() => {
-    setData(null);
-    setError("");
-    if (!open || !selected) return;
-    const c = new AbortController();
-    financeRead<DayDetail>(
-      `/finance/dealer/day?${new URLSearchParams({ partner_id: partnerId, asset_id: account.asset_id, local_date: selected })}`,
-      c.signal,
-    )
-      .then((r) => {
-        if (!c.signal.aborted) setData(r);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(e.message);
-      });
-    return () => c.abort();
-  }, [partnerId, account.asset_id, selected, open, revision]);
+  const { data, error } = useFinanceRead<DayDetail>(open && selected ? `/finance/dealer/day?${new URLSearchParams({ partner_id: partnerId, asset_id: account.asset_id, local_date: selected })}` : null, revision, asOf);
   if (!dates.length)
     return (
       <section className="f-card">
@@ -174,7 +162,7 @@ export function DailyEarnings({ account }: { account: Account }) {
       {summary && (
         <div className="f-day-flow">
           <div>
-            <small>Completed trips</small>
+            <small>Illustrated trips</small>
             <strong>{summary.trip_count}</strong>
           </div>
           <div>
@@ -182,11 +170,11 @@ export function DailyEarnings({ account }: { account: Account }) {
             <strong>{amount(summary.gross, account.currency)}</strong>
           </div>
           <div>
-            <small>Recorded payout</small>
+            <small>Estimated payout</small>
             <strong>{amount(summary.payout, account.currency)}</strong>
           </div>
           <div>
-            <small>Operating earnings</small>
+            <small>Earnings before EMI</small>
             <strong>{amount(summary.operating_net, account.currency)}</strong>
           </div>
         </div>
@@ -202,7 +190,7 @@ export function DailyEarnings({ account }: { account: Account }) {
           <>
             <div className="f-section-head">
               <p className="f-caption">
-                {data.account_ref} · {day(data.date)} · Declared demo receipts
+                {data.account_ref} · {day(data.date)} · Aligned trip & cost estimates
               </p>
               <ExportButton
                 path={`/finance/dealer/day.csv?${new URLSearchParams({ partner_id: partnerId, asset_id: account.asset_id, local_date: selected })}`}
@@ -210,6 +198,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                 filename="trickee-day-breakdown.csv"
               />
             </div>
+            {data.alignment && <section className="f-card" aria-label="Daily distance alignment"><h3>Distance behind these earnings</h3><p>Dataset {data.alignment.observed_available ? count(Number(data.alignment.observed_km))+" km" : "not available for this day"} + estimated gaps {count(Number(data.alignment.estimated_km))} km = {count(Number(data.alignment.total_km))} km.</p><Disclosure title="How the gaps were estimated"><p>{data.alignment.estimate_basis}</p>{data.alignment.estimate_inputs && <p>Sampled speed mean {Number(data.alignment.estimate_inputs.mean_speed).toFixed(4)} km/h × {Number(data.alignment.estimate_inputs.used_hours).toFixed(2)} h (signal span capped at {data.alignment.estimate_inputs.max_hours} h) = {data.alignment.estimate_inputs.result_km} estimated km. Sparse samples are assumed representative; this is not integrated measured distance.</p>}<p>{data.alignment.method}</p><p style={{overflowWrap:"anywhere"}}>Dataset as of {day(data.alignment.dataset_as_of)} · Source {data.alignment.source_hash || "No day-specific dataset evidence; explicit gap estimate"}</p></Disclosure>{data.rates && <p className="f-caption">Demo fare assumptions: {amount(data.rates.gross_per_km)}/km gross − {amount(data.rates.fees_per_km)}/km fees; {amount(data.rates.other_per_km)}/km running allowance. The existing published charging tariff is applied to estimated purchased energy.</p>}</section>}
             <div className="f-chart-grid">
               <DataChart
                 title="From trip charges to operating earnings"
@@ -240,7 +229,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                     value: Number(data.totals.other_cost),
                   },
                   {
-                    label: "Operating net",
+                    label: "Earnings before EMI",
                     base: 0,
                     value: Number(data.totals.operating_net),
                   },
@@ -302,6 +291,14 @@ export function DailyEarnings({ account }: { account: Account }) {
                 </Disclosure>
               </section>
             </div>
+            <Disclosure title="What counts as a running cost?">
+              <p>{data.cost_scope?.earnings_basis || "Trip charges minus platform fees, energy consumed and other work expenses. EMI is separate."}</p>
+              <dl className="f-facts">{data.cost_scope?.included.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{amount(item.amount, data.currency)}</dd><small>{item.basis}</small></div>)}</dl>
+              <p>{data.cost_scope?.cash_basis}</p>
+              <p>{data.cost_scope?.financing_basis}</p>
+              <p>Excluded here: {data.cost_scope?.excluded.join("; ")}.</p>
+              <p>{data.cost_scope?.evidence}</p>
+            </Disclosure>
             <Disclosure title="Energy efficiency & charging graphs"><WorkdayCharts data={data} /></Disclosure>
             <div>
               <h3>Trip-by-trip charges</h3>
@@ -319,7 +316,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                       <th>Payout</th>
                       <th>Energy used</th>
                       <th>Other costs</th>
-                      <th>Operating net</th>
+                      <th>Earnings before EMI</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -361,7 +358,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                   <div key={c.reference} className="f-timeline-item">
                     <div>
                       <strong>
-                        {c.time} · After trip {c.after_trip}
+                        {c.time} · {c.after_trip === 0 ? "Before first trip" : `After trip ${c.after_trip}`}
                       </strong>
                       <small>
                         {c.kwh} kWh × {amount(c.tariff, data.currency)}/kWh ·{" "}
@@ -395,7 +392,7 @@ export function DailyEarnings({ account }: { account: Account }) {
             </div>
             <div className="f-chart-grid">
               <section className="f-reconciliation">
-                <h3>Operating earnings</h3>
+                <h3>Earnings before EMI</h3>
                 <p>
                   {amount(data.totals.payout, data.currency)} payout −{" "}
                   {amount(data.totals.consumed_energy_cost, data.currency)}{" "}
@@ -407,7 +404,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                 </strong>
               </section>
               <section className="f-reconciliation">
-                <h3>Cash scenario after work purchases</h3>
+                <h3>Cash after charging purchases · before EMI</h3>
                 <p>
                   {amount(data.totals.payout, data.currency)} received −{" "}
                   {amount(data.totals.charging_cash, data.currency)} charging

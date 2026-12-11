@@ -13,7 +13,8 @@ from app.models.finance import FinanceAsset, FinanceDailyMetric, FinancePartner
 from app.services.finance_ingest import digest
 from app.services.finance_quality import odometer_issues, distance_interval, VERSION as QUALITY_VERSION
 
-VERSION = "oem-analytics-v7"
+VERSION = "oem-analytics-v8"
+DISTANCE_VIEW_VERSION = "distance-evidence-v1"
 GAP_BINS = ((10, "Up to 10 sec"), (60, "10 sec to 1 min"), (300, "1 to 5 min"), (600, "5 to 10 min"), (1800, "10 to 30 min"), (float('inf'), "Over 30 min"))
 FIELDS = {"odometer_km": "km", "soc": "%", "speed": "km/h", "temp_max": "degC",
           "soh": "%", "cycles": "count", "current": "A", "battery_voltage": "V"}
@@ -49,6 +50,18 @@ def bounded_trace(points, limit=1000):
             if gap<len(nulls) and nulls[gap]<index:result.append(points[nulls[gap]])
         result.append(value);previous=index
     return result
+
+
+def distance_suspect(payload):
+    return payload.get('fields',{}).get('odometer_km',{}).get('state')=='suspect' or any(
+        'distance' in issue.get('affected_metrics',[]) or issue.get('rule')=='odometer_stuck_during_movement'
+        for issue in payload.get('issues',[]))
+
+
+def qualified_distance(payload):
+    value=payload.get('distance_km')
+    # Remaining stationary intervals cannot prove zero travel when the odometer is suspect.
+    return None if value==0 and distance_suspect(payload) else value
 
 
 def project_history(observations, tz_name, as_of, dataset,*,available_fields=None):
@@ -159,6 +172,9 @@ def project_history(observations, tz_name, as_of, dataset,*,available_fields=Non
             b["covered_seconds"] += duration
             point = finish
     for b in days.values():
+        b['distance_km']=qualified_distance(b)
+        if b['distance_km'] is None:
+            for point in b['series'].get('eligible_distance_km',[]):point['value']=None
         if "eligible_distance_km" in b["series"]:b["series"]["eligible_distance_km"]=bounded_trace(b["series"]["eligible_distance_km"],48)
         for field in FIELDS:
             absent=available_fields is not None and field not in available_fields
@@ -198,15 +214,23 @@ def portfolio_history(db, scope, start_date, end_date, *, oem=None, asset_id=Non
     heads={}
     for row in rows:
         key=(row.asset_id,row.local_date)
-        if row.payload.get("calculation_version") in {VERSION,'oem-analytics-v6'} and at(row.payload["as_of"])<=cutoff and (key not in heads or at(heads[key].payload["as_of"])<at(row.payload["as_of"])):heads[key]=row
+        if row.payload.get("calculation_version") in {VERSION,'oem-analytics-v7','oem-analytics-v6'} and at(row.payload["as_of"])<=cutoff and (key not in heads or at(heads[key].payload["as_of"])<at(row.payload["as_of"])):heads[key]=row
     grouped=defaultdict(list)
     for row in sorted(heads.values(),key=lambda r:r.local_date):grouped[row.asset_id].append(row)
     result, oems = [], {}
     for asset in assets:
         profile = asset.mapping.get("oem_profile", {})
         records = grouped[asset.id]
-        values = [r.payload["distance_km"] for r in records if r.payload.get("distance_km") is not None]
+        values = [qualified_distance(r.payload) for r in records if qualified_distance(r.payload) is not None]
+        suspect=any(distance_suspect(r.payload) for r in records)
+        zero_conflict=bool(values) and sum(values)==0 and suspect
+        if zero_conflict:values=[]
         distance = sum(values) if values else None
+        distance_status='needs_verification' if distance is None else 'partial' if suspect else 'observed'
+        distance_reason=('Distance sensor is unchanged during reported movement; total travel needs verification' if suspect and distance is None else
+                         'Only qualified intervals contribute; flagged distance intervals are excluded' if suspect else
+                         'No eligible distance evidence; missing or unconfirmed readings are not zero' if distance is None else
+                         'Qualified observed intervals only; gaps are not extrapolated')
         issue_map = {}
         for row in records:
             for issue in row.payload.get("issues", []):
@@ -221,9 +245,9 @@ def portfolio_history(db, scope, start_date, end_date, *, oem=None, asset_id=Non
             key = asset.id+":profile"
             issue_map[key] = dict(id=digest(key), asset_id=asset.id, oem=profile.get("oem", "unmapped"), rule="profile_conflict", message=f"{asset.external_asset_id}: Vehicle profile needs review", href=f"/finance/assets/{asset.id}?partner_id={scope.partner_id}&tab=quality")
         item = dict(id=asset.id, external_asset_id=asset.external_asset_id, label=asset.label,
-            profile={k:profile.get(k) for k in ("oem","variant","vehicle_class","region","conflicts")}, distance_km=distance, eligible_days=len(values), observed_days=len(records),
+            profile={k:profile.get(k) for k in ("oem","variant","vehicle_class","region","conflicts")}, distance_km=distance, distance_status=distance_status, distance_reason=distance_reason, eligible_days=len(values), observed_days=len(records),
             driver_verified=asset.driver_verified, dataset=asset.mapping.get("oem_history", {}).get("dataset_version"),
-            daily=[dict(date=r.local_date.isoformat(), **{k: r.payload.get(k) for k in ("distance_km", "covered_seconds", "sample_count", "as_of")}) for r in records],
+            daily=[dict(date=r.local_date.isoformat(), **{k: r.payload.get(k) for k in ("covered_seconds", "sample_count", "as_of")},distance_km=None if zero_conflict else qualified_distance(r.payload)) for r in records],
             fields={}, series={}, issues=list(issue_map.values()))
         for field, unit in FIELDS.items():
             stats = [r.payload.get("fields", {}).get(field, {}) for r in records]
@@ -249,8 +273,8 @@ def portfolio_history(db, scope, start_date, end_date, *, oem=None, asset_id=Non
                 points=row.payload.get("series",{}).get("eligible_distance_km",[])
                 if points and distance_points and at(points[0]["time"])>at(distance_points[-1]["time"]):
                     distance_points.append(dict(time=(at(distance_points[-1]["time"])+timedelta(microseconds=1)).isoformat(),value=None))
-                distance_points.extend(dict(time=p["time"],value=None if p["value"] is None else offset+p["value"]) for p in points)
-                offset+=row.payload.get("distance_km") or 0
+                distance_points.extend(dict(time=p["time"],value=None if p["value"] is None or zero_conflict or qualified_distance(row.payload) is None else offset+p["value"]) for p in points)
+                offset+=qualified_distance(row.payload) or 0
             item["series"]["eligible_distance_km"]=bounded_trace(distance_points,point_limit)
             item["cadence"]={}
             for field in FIELDS:
@@ -277,12 +301,12 @@ def portfolio_history(db, scope, start_date, end_date, *, oem=None, asset_id=Non
             card["distance_km"] = (card["distance_km"] or 0)+distance
             card["eligible_assets"] += 1
     valid = [a["distance_km"] for a in result if a["distance_km"] is not None]
-    fingerprint = digest(dict(partner=scope.partner_id, start=str(start_date), end=str(end_date), assets=[(a.id, chosen[a.id]) for a in assets], inputs=[(r.asset_id,r.local_date.isoformat(),r.input_hash) for records in grouped.values() for r in records], filters=[oem, asset_id, vehicle_class, variant, city, search], version=VERSION))
+    fingerprint = digest(dict(partner=scope.partner_id, start=str(start_date), end=str(end_date), assets=[(a.id, chosen[a.id]) for a in assets], inputs=[(r.asset_id,r.local_date.isoformat(),r.input_hash) for records in grouped.values() for r in records], filters=[oem, asset_id, vehicle_class, variant, city, search], version=VERSION,distance_view_version=DISTANCE_VIEW_VERSION))
     return dict(partner_scope=scope.partner_id, timezone=partner.timezone,
         window_start=start_date.isoformat(), window_end=end_date.isoformat(), as_of=cutoff.isoformat(),
         window_start_at=datetime.combine(start_date,datetime.min.time(),ZoneInfo(partner.timezone)).isoformat(),
         window_end_at=datetime.combine(end_date+timedelta(days=1),datetime.min.time(),ZoneInfo(partner.timezone)).isoformat(),
-        evidence_basis="provider_history" if any(a.mapping.get("oem_history") for a in assets) else "history_unconfigured", calculation_version=VERSION, scope_fingerprint=fingerprint,
+        distance_view_version=DISTANCE_VIEW_VERSION, evidence_basis="provider_history" if any(a.mapping.get("oem_history") for a in assets) else "history_unconfigured", calculation_version=VERSION, scope_fingerprint=fingerprint,
         data_through=max((r.payload["data_through"] for records in grouped.values() for r in records if r.payload.get("data_through")),default=None),
         computed_at=max((r.created_at.isoformat()+"Z" for records in grouped.values() for r in records),default=None),
         known_at_cutoff=None, knowledge_basis="Event-time playback; exact historical knowledge timing is not established",

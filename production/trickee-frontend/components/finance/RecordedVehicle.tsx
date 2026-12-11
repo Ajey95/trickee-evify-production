@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { financeApi } from "@/lib/finance-api";
+import { useFinanceRead } from "@/hooks/useFinanceRead";
+import { useFinanceView } from "@/hooks/useFinanceView";
 import type { FinanceDetail, MetricValue } from "@/types/finance";
 import { useFinance } from "./FinanceWorkspace";
 import {
@@ -15,26 +15,12 @@ import {
 } from "./dealer";
 import { RecordedInsurance } from "./RecordedInsurance";
 import { InputNeeded } from "./DealerAnalytics";
+import { LoanEstimate } from "./LoanEstimate";
 
 export function RecordedVehicle({ account }: { account: Account }) {
-  const { partnerId, start, end, revision, query, partner } = useFinance();
-  const [data, setData] = useState<FinanceDetail | null>(null),
-    [error, setError] = useState(""),
-    [tab, setTab] = useState("Finance");
-  useEffect(() => {
-    const c = new AbortController();
-    setData(null);
-    setError("");
-    financeApi
-      .detail(account.asset_id, partnerId, start, end, c.signal)
-      .then((r) => {
-        if (!c.signal.aborted) setData(r);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setError(e.message);
-      });
-    return () => c.abort();
-  }, [account.asset_id, partnerId, start, end, revision]);
+  const { partnerId, start, end, revision, query, partner, asOf } = useFinance();
+  const [tab, setTab] = useFinanceView("tab", {finance:"Finance",usage:"Usage",battery:"Battery",insurance:"Insurance"}, "Finance");
+  const { data, error } = useFinanceRead<FinanceDetail>(`/finance/assets/${encodeURIComponent(account.asset_id)}?${new URLSearchParams({partner_id:partnerId,start,end})}`, revision, asOf);
   if (error)
     return (
       <p role="alert" className="f-error">
@@ -177,6 +163,7 @@ export function RecordedVehicle({ account }: { account: Account }) {
               />
             </section>
           ))}
+          <LoanEstimate account={account} />
         </>
       )}
       {tab === "Usage" && (

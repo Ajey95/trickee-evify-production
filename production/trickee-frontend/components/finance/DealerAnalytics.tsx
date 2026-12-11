@@ -3,12 +3,14 @@ import { useState } from "react";
 import Link from "next/link";
 import type { HistoryPortfolio, HistoryAsset } from "@/types/finance";
 import { useFinance } from "./FinanceWorkspace";
+import { EmiFundingOutlook } from "./FinanceOutlook";
 import {
   DataChart,
   ExportButton,
   Disclosure,
   Pagination,
   count,
+  historyDistance,
   day,
   amount,
   type Account,
@@ -104,7 +106,7 @@ export function ActivityHeatmap({ history }: { history: HistoryPortfolio }) {
                     </td>
                   );
                 })}
-                <td>{count(a.distance_km)}</td>
+                <td>{historyDistance(a)}</td>
               </tr>
             ))}
           </tbody>
@@ -112,7 +114,7 @@ export function ActivityHeatmap({ history }: { history: HistoryPortfolio }) {
       </div>
       <div className="f-heat-legend">
         <span>— No eligible distance</span>
-        <span>0 Observed zero</span>
+        <span>0 Qualified recorded zero</span>
         <span>Darker = more km</span>
       </div>
       <Pagination
@@ -130,21 +132,22 @@ export function ActivityCharts({ history }: { history: HistoryPortfolio }) {
     .filter((d) => d.distance_km !== null);
   return (
     <>
+      <p className="f-caption">Dataset history only. {history.assets.filter((a) => a.distance_status === "needs_verification").length} vehicles need distance verification. Synthetic work kilometres are excluded.</p>
       <ActivityHeatmap history={history} />
       <div className="f-chart-grid">
         <DataChart
           title="Daily-distance distribution"
           unit="Eligible vehicle-days"
           bar
-          data={Array.from({ length: 6 }, (_, i) => ({
+          data={rows.length ? Array.from({ length: 6 }, (_, i) => ({
             label: i === 5 ? "100+ km" : `${i * 20}–${i * 20 + 20} km`,
             value: rows.filter(
               (d) => Math.min(5, Math.floor(d.distance_km! / 20)) === i,
             ).length,
-          }))}
+          })) : []}
         />
         <DataChart
-          title="Observed distance by vehicle"
+          title="Dataset distance by vehicle"
           unit="km"
           bar
           data={history.assets.map((a) => ({
@@ -357,6 +360,14 @@ function SignalGapDistribution({asset}:{asset:HistoryAsset}) {
 export function FinancialGraphs({ account }: { account: Account }) {
   const {partnerId}=useFinance();
   const w = account.work;
+  const observedDays = [...account.days].sort((a, b) => a.date.localeCompare(b.date));
+  if (account.emi_outlook) return <>
+    <EmiFundingOutlook account={account} />
+    <div className="f-chart-grid">
+      <DataChart title="Observed daily work distance" unit="km · declared work records" data={observedDays.map((d) => ({ label: day(d.date), value: Number(d.km) }))} />
+      <DataChart title="Observed cash contribution" unit="INR · after charging purchases and work costs" data={observedDays.map((d) => ({ label: day(d.date), value: d.summary?.work_cash_surplus == null ? null : Number(d.summary.work_cash_surplus) }))} />
+    </div>
+  </>;
   if (!w)
     return (
       <InputNeeded
@@ -397,7 +408,7 @@ export function FinancialGraphs({ account }: { account: Account }) {
               value: w.costs == null ? null : Number(w.costs),
             },
             {
-              label: "Operating net",
+              label: "Earnings before EMI",
               base: 0,
               value: w.net == null ? null : Number(w.net),
             },

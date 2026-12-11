@@ -74,6 +74,7 @@ class Sharing(Strict):
 
 
 class Safety(Strict):
+    driving_score: dict | None = None
     state: str
     eligible_trips: int
     moving_seconds: float
@@ -198,6 +199,7 @@ class PolicyView(Strict):
 
 
 class InsuranceView(Strict):
+    driving_score: dict | None = None
     state: str
     purpose: Literal["driving_behaviour"]
     proposed_premium: Decimal | None

@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     auth_required_provider: str = "legacy"
     finance_enabled: bool = False
     finance_demo_login_enabled: bool = False
+    soc5_service_url: str | None = None
+    soc5_internal_key: str | None = None
+    soc5_enabled: bool = False
+    soc5_demo_comparison_enabled: bool = False
     legacy_auth_enabled: bool = True
     refresh_token_expire_days: int = 30
     llm_provider: str = "gemini"

@@ -6,8 +6,14 @@ import {formatted,quantity,stateLabels} from "./presentation";
 export function ProgrammeOverview({data,kind}:{data:Data;kind:"safety"|"insurance"|"maintenance"|"carbon"}) {
   const {Section,Text,Button,Bars}=useUI();const [evidence,show]=useState(false);
   const carbonValue=(key:string)=>quantity(data.eligible_trips)===0?null:data[key];
+  const score=data.driving_score&&typeof data.driving_score==="object"&&!Array.isArray(data.driving_score)?data.driving_score:undefined;
+  const components=score&&Array.isArray(score.components)?score.components.filter((c):c is Data=>c!==null&&typeof c==="object"&&!Array.isArray(c)):[];
   return <>
     <Text>{stateLabels[String(data.state)]||String(data.state||"Unknown").replace(/_/g," ")}</Text>
+    {(kind==="safety"||kind==="insurance")&&<>
+      <Text>Driving score: {score?.value==null?"Not scored yet":`${formatted(score.value)} / 100 · ${String(score.style)}`}</Text>
+      {score?.value==null&&score&&<Text>{String(score.reason)}</Text>}
+    </>}
     {kind==="safety"&&<>
       <Text>Qualified trips: {formatted(data.eligible_trips)} · Moving exposure: {formatted(data.moving_seconds,"seconds")}</Text>
       <Text>Measured braking events: {formatted(data.braking_events)} · Acceleration events: {formatted(data.acceleration_events)}</Text>
@@ -32,6 +38,7 @@ export function ProgrammeOverview({data,kind}:{data:Data;kind:"safety"|"insuranc
       <Text>This is an emissions comparison using versioned pilot assumptions, not carbon capture, issued credits or earned cash. Negative differences remain negative.</Text>
     </>}
     <Button label={evidence?"Hide programme evidence":"Show programme evidence"} onPress={()=>show(v=>!v)}/>
+    {evidence&&score&&<Section title="Driving score breakdown"><Text>{String(score.reason)}</Text><Text>{String(score.method)}</Text>{components.map(c=><Text key={String(c.label)}>{String(c.label)}: {String(c.events)} events · {String(c.per_hour)} / hour × {String(c.weight)} · deduction {String(c.penalty)} / {String(c.cap)}</Text>)}<Text>{String(score.limitations)}</Text></Section>}
     {evidence&&<Section title="Source and calculation evidence"><Facts data={data}/></Section>}
   </>;
 }

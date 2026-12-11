@@ -14,6 +14,7 @@ from app.models.programmes import (
 from app.services.rewards import current_policy
 from app.services.maintenance import routine
 from app.services.finance_ingest import digest
+from app.services.driving_score import driving_score
 
 
 def owned(model, scope):
@@ -199,6 +200,8 @@ def monthly_result(
         if moving > 0
         else None,
         overspeed="unavailable",
+        driving_score=driving_score(
+            braking,accel,moving,good,qualified=bool(tracked and not pending and good and good*5>=4*(eligible+missing)),provenance='qualified_programme_trips'),
     )
 
 

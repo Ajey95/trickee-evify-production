@@ -53,6 +53,33 @@ def setup(db_session, monkeypatch):
     get_settings.cache_clear()
 
 
+def test_loan_estimate_is_scoped_validated_and_does_not_write_records(setup):
+    client, db, user, admin, p, q, a, b, member, app = setup
+    from app.models.finance import FinanceIngestBatch
+    body = dict(ex_showroom='100000', insurance='0', registration_other='0', accessories='0',
+                down_payment='0', annual_rate='23', months=36)
+    before = db.query(FinanceIngestBatch).count()
+    response = client.post('/api/v1/finance/dealer/loan-estimate', params={'partner_id': p.id, 'asset_id': a.id}, json=body)
+    assert response.status_code == 200
+    assert response.headers['cache-control'] == 'no-store'
+    assert response.json()['data']['terms']['annual_rate'] == '23'
+    assert len(response.json()['data']['schedule']) == 36
+    assert db.query(FinanceIngestBatch).count() == before
+    assert client.post('/api/v1/finance/dealer/loan-estimate', params={'partner_id': p.id, 'asset_id': b.id}, json=body).status_code == 404
+    assert client.post('/api/v1/finance/dealer/loan-estimate', params={'partner_id': q.id, 'asset_id': b.id}, json=body).status_code == 403
+    assert client.post('/api/v1/finance/dealer/loan-estimate', params={'partner_id': p.id, 'asset_id': a.id}, json={**body, 'down_payment': '100001'}).status_code == 422
+
+
+def test_insurance_estimate_respects_asset_scope_and_does_not_invent_a_live_policy(setup):
+    client, db, user, admin, p, q, a, b, member, app = setup
+    body=dict(insured_value='100000',own_damage_rate='3',third_party='5000',personal_accident='1000',add_ons='500',effective_on='2026-12-10')
+    endpoint='/api/v1/finance/dealer/insurance-estimate'
+    assert client.post(endpoint,params={'partner_id':p.id,'asset_id':b.id},json=body).status_code==404
+    assert client.post(endpoint,params={'partner_id':q.id,'asset_id':b.id},json=body).status_code==403
+    assert client.post(endpoint,params={'partner_id':p.id,'asset_id':a.id},json=body).status_code==422
+    assert client.post(endpoint,params={'partner_id':p.id,'asset_id':a.id},json={**body,'driving_score':100}).status_code==422
+
+
 def test_api_portfolio_and_detail_do_not_leak(setup):
     client, db, user, admin, p, q, a, b, member, app = setup
     response = client.get("/api/v1/finance/portfolio", params={"partner_id": p.id})

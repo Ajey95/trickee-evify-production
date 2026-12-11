@@ -15,6 +15,7 @@ from app.services.finance_emi import StatementCsv,import_statement,latest
 from app.services.finance_ingest import digest
 from app.services.finance_dealer_daily import demo_workday
 from app.services.finance_dealer_seed import seed_cost_records,seed_chart_inputs
+from app.services.finance_loan_estimate import VERSION,default_estimate
 
 NAMES=['Asha R.','Ravi K.','Meena S.','Imran A.','Priya M.','Sandeep P.','Neha V.','Karthik R.','Lakshmi D.','Arjun N.','Divya S.','Rahul B.','Anita J.','Farhan K.','Kavya M.','Naveen R.','Pooja S.','Vijay T.','Rekha A.','Sanjay P.']
 def key(value):return str(uuid5(NAMESPACE_URL,'dealer-demo:'+value))
@@ -25,7 +26,8 @@ def shifted(day,months):
 
 def stage(db,today,admin):
     head=latest(db,DEALER_DEMO_PARTNER)
-    if head and head.summary.get('source_ref')==f'Dealer demo v3 statement {today}':
+    reference=f'Dealer demo price-based EMI {VERSION} {today}'
+    if head and head.summary.get('source_ref')==reference:
         seed_chart_inputs(db,today);db.commit();return {'status':'already_present'}
     sources=db.query(FinanceAsset).filter_by(partner_id='showcase-isolated',source='provider-oem-history').order_by(FinanceAsset.external_asset_id).all()
     if not sources:raise ValueError('Qualified provider history is required')
@@ -40,7 +42,9 @@ def stage(db,today,admin):
             asset=FinanceAsset(id=identity,partner_id=DEALER_DEMO_PARTNER,source='dealer-demo-history',external_asset_id=source.external_asset_id,label=source.external_asset_id,driver_verified=False,enrollment_active=False,mapping={})
             db.add(asset);db.flush()
         mapping=copy.deepcopy(source.mapping);mapping.get('oem_history',{}).pop('simulated_driver_id',None)
-        amount=Decimal(4200+(i%6)*400);owner=['Riya','Akhil','Suresh'][i%3]
+        loan_estimate=default_estimate(mapping,assumed_on=str(today))
+        if loan_estimate is None:raise ValueError('Add an explicit price assumption for this vehicle before seeding')
+        amount=Decimal(loan_estimate['emi']);owner=['Riya','Akhil','Suresh'][i%3]
         payment_dates={};account=f'TF-{1001+i}'
         for offset in (-2,-1,0,1):
             period=shifted(today.replace(day=1),offset)
@@ -64,6 +68,7 @@ def stage(db,today,admin):
                 insurance=dict(current_premium='480.00',illustrative_premium='456.00' if eligible else '480.00',discount_pct='5' if eligible else '0',rule=dict(min_trips=10,max_braking=3,max_acceleration=3,discount_pct='5',version='demo-premium-v1'),status='Review required',basis='Declared demo premium policy',eligible_trips=eligible_trips,braking_events=braking,acceleration_events=acceleration),
                 maintenance=dict(interval_days=60 if i%5==0 else 72,status='Service due' if i%5==0 else 'Scheduled',next_date=str(today+timedelta(days=0 if i%5==0 else 12)),last_service=str(today-timedelta(days=60)),service='Battery and brake inspection',history=[dict(date=str(today-timedelta(days=60)),work='Brake inspection',status='Completed'),dict(date=str(today-timedelta(days=90)),work='Scheduled service',status='Completed')]),
                 rewards=dict(status='Eligible' if eligible else 'Review required',eligible_trips=8+i%5,benefit='Service benefit review',events=[dict(date=str(today-timedelta(days=2)),action='Qualifying trip recorded',reference=f'DEMO-TRIP-{i+1}')])) )
+        profile['loan_estimate']=loan_estimate
         mapping['dealer_profile']=profile;asset.mapping=mapping
         old=db.query(FinanceDailyMetric).filter_by(asset_id=source.id,partner_id=source.partner_id).all()
         if not db.query(FinanceDailyMetric.id).filter_by(asset_id=identity).first():
@@ -81,7 +86,7 @@ def stage(db,today,admin):
     for user in users:
         if user.role=='finance_partner' and not db.query(FinanceMembership.id).filter_by(user_id=user.id,partner_id=DEALER_DEMO_PARTNER).first():db.add(FinanceMembership(user_id=user.id,partner_id=DEALER_DEMO_PARTNER,is_active=True,granted_by=admin.id))
     db.commit()
-    payload=StatementCsv(partner_id=DEALER_DEMO_PARTNER,source_ref=f'Dealer demo v3 statement {today}',source_as_of=datetime.now(timezone.utc),revision_note='Complete declared repayment examples with dated receipts; imported vehicle history remains separate',expected_revision=head.id if head else None,provenance='declared_scenario',csv_text=out.getvalue())
+    payload=StatementCsv(partner_id=DEALER_DEMO_PARTNER,source_ref=reference,source_as_of=datetime.now(timezone.utc),revision_note='Declared price-based 23% annual reducing-balance repayment examples with synthetic receipts; imported vehicle history remains separate',expected_revision=head.id if head else None,provenance='declared_scenario',csv_text=out.getvalue())
     result=import_statement(db,admin,payload,apply=True)
     return dict(status='seeded',vehicles=len(sources),instalments=result['rows'],workdays=len(sources)*60)
 

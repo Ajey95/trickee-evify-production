@@ -62,7 +62,7 @@ export function DriverProduct({ destination }: { destination: Destination }) {
             asset.partner_id,
             asset.timezone,
             destination,
-            version,asOf,replay?.generation,
+            replay?.generation,
           ])}
           asset={asset}
           asOf={asOf}

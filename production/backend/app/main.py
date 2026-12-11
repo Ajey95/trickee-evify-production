@@ -4,6 +4,7 @@ install_private_record_factory()
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.gzip import GZipMiddleware
 
 from app.config import get_settings
 from app.routers import admin, alerts, assistant, auth, battery, chargers, drivers, fleet, gps_pilot, intelligence, mobile, notifications, predictions, routes, telemetry, vehicles, ws
@@ -36,6 +37,8 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
+# Compress the final body after deadline/fault middleware can withdraw guidance.
+app.add_middleware(GZipMiddleware, minimum_size=1200, compresslevel=3)
 app.add_exception_handler(HTTPException, http_exception_handler)
 app.add_exception_handler(Exception, unhandled_exception_handler)
 
@@ -44,6 +47,9 @@ app.include_router(vehicles.router, prefix=settings.api_prefix)
 app.include_router(drivers.router, prefix=settings.api_prefix)
 app.include_router(intelligence.router, prefix=settings.api_prefix)
 app.include_router(telemetry.router, prefix=settings.api_prefix)
+from app.routers import soc5
+app.include_router(soc5.router, prefix=settings.api_prefix)
+app.include_router(soc5.finance_router, prefix=settings.api_prefix)
 app.include_router(predictions.router, prefix=settings.api_prefix)
 app.include_router(routes.router, prefix=settings.api_prefix)
 from app.routers import road

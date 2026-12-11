@@ -11,9 +11,13 @@ import {
 import { AccountWorkdayCharts } from "./WorkdayCharts";
 import { DailyEarnings } from "./DailyEarnings";
 import { RecordedVehicle } from "./RecordedVehicle";
+import { LoanEstimate } from "./LoanEstimate";
+import { EmiFundingOutlook } from "./FinanceOutlook";
+import { InsuranceEstimate, DrivingScoreCard } from "./InsuranceEstimate";
 import { RecordedInsurance } from "./RecordedInsurance";
 import { ChevronRight } from "lucide-react";
-import { financeRead } from "@/lib/finance-api";
+import { useFinanceRead } from "@/hooks/useFinanceRead";
+import { useFinanceView } from "@/hooks/useFinanceView";
 import type { HistoryPortfolio, HistoryAsset } from "@/types/finance";
 import { useFinance } from "./FinanceWorkspace";
 import {
@@ -22,6 +26,7 @@ import {
   useDealer,
   amount,
   count,
+  historyDistance,
   day,
   companyName,
   Status,
@@ -79,20 +84,22 @@ function UrgentAccounts({ data }: { data: Dealer }) {
           View all →
         </Link>
       </div>
-      {rows.slice(0, 3).map((a) => (
-        <Link
-          key={a.asset_id}
-          href={`/finance/assets/${a.asset_id}?${query}`}
-          className="f-urgent-row"
-        >
-          <strong>{a.customer || a.vehicle_ref}</strong>
-          <span className="f-money">{amount(a.balance, a.currency)}</span>
-          <small>
-            {a.account_ref || companyName(a.oem)} · Due {day(a.due_date)}
-          </small>
-          <Status value={a.status} />
-        </Link>
-      ))}
+      <div className="f-urgent-list" role="region" aria-label="Priority accounts" tabIndex={0}>
+        {rows.map((a) => (
+          <Link
+            key={a.asset_id}
+            href={`/finance/assets/${a.asset_id}?${query}`}
+            className="f-urgent-row"
+          >
+            <strong>{a.customer || a.vehicle_ref}</strong>
+            <span className="f-money">{amount(a.balance, a.currency)}</span>
+            <small>
+              {a.account_ref || companyName(a.oem)} · Due {day(a.due_date)}
+            </small>
+            <Status value={a.status} />
+          </Link>
+        ))}
+      </div>
       {!rows.length && (
         <div className="f-empty">
           {data.has_statement
@@ -100,6 +107,7 @@ function UrgentAccounts({ data }: { data: Dealer }) {
             : "Repayment statement pending"}
         </div>
       )}
+      {data.demo && <div className="f-outlook-attention"><Link className="f-link" href={`/finance/attention?${query}&outlook=projected_gap`}>Upcoming EMI forecast: {data.accounts.filter((a) => a.emi_outlook?.state === "projected_gap").length} projected gaps →</Link><Link className="f-link" href={`/finance/attention?${query}&outlook=tight`}>{data.accounts.filter((a) => a.emi_outlook?.state === "tight").length} tight plans →</Link><small>Declared scenarios · Payment evidence is checked separately</small></div>}
       <small className="f-source">
         {data.source_as_of
           ? `Payments as of ${day(data.source_as_of)}`
@@ -157,7 +165,7 @@ function PortfolioInsights({
   data: Dealer;
   operating?: boolean;
 }) {
-  const [view, setView] = useState(operating ? "Activity" : "Collections");
+  const [view, setView] = useFinanceView("insights", {collections:"Collections",activity:"Activity",coverage:"Data coverage"}, operating ? "Activity" : "Collections");
   return (
     <section id="finance-insights" className="f-page">
       <div className="f-section-head">
@@ -304,13 +312,15 @@ function VehicleCards({
                   <strong>{amount(loan?.balance, loan?.currency)}</strong>
                 </div>
                 <div>
-                  <small>Observed distance</small>
+                  <small>Dataset distance</small>
                   <strong>
-                    {count(a.distance_km)}
-                    {a.distance_km !== null ? " km" : ""}
+                    {historyDistance(a)}
                   </strong>
                 </div>
               </div>
+              {loan?.alignment && <small style={{display:"block"}}>Aligned work {count(Number(loan.alignment.total_km))} km · {count(Number(loan.alignment.estimated_km))} km estimated</small>}
+              {loan?.driving_score?.value != null && <small style={{ display: "block" }}>Demo driving {loan.driving_score.value} / 100 · {loan.driving_score.style}</small>}
+              {loan?.emi_outlook && <small style={{ display: "block" }}>Upcoming EMI · <Status value={loan.emi_outlook.state} provenance={loan.emi_outlook.provenance} /> · {day(loan.emi_outlook.due_date)}</small>}
               <div className="f-oem-bottom" style={{ marginTop: 17 }}>
                 <span>Due {day(loan?.due_date)}</span>
                 <b>View account →</b>
@@ -353,6 +363,7 @@ function Payments({ account }: { account: Account }) {
         <h3>EMI schedule & payments</h3>
         <small>{account.payments.length} instalments</small>
       </div>
+      {account.repayment_scenario && <p className="f-caption"><strong>{account.repayment_scenario.label}</strong> · {account.repayment_scenario.description} · As of {day(account.repayment_scenario.reporting_date)}</p>}
       <div className="f-table-scroll" tabIndex={0}>
         <table className="f-table">
           <thead>
@@ -360,7 +371,9 @@ function Payments({ account }: { account: Account }) {
               <th>Due date</th>
               <th>Scheduled</th>
               <th>Recorded paid</th>
+              <th>Outstanding</th>
               <th>Status</th>
+              <th>Receipt / confirmation</th>
             </tr>
           </thead>
           <tbody>
@@ -369,14 +382,17 @@ function Payments({ account }: { account: Account }) {
                 <td>{day(p.due_date)}</td>
                 <td>{amount(p.scheduled_amount, account.currency)}</td>
                 <td>{amount(p.confirmed_paid, account.currency)}</td>
+                <td>{amount(p.outstanding, account.currency)}</td>
                 <td>
                   <Status value={p.kind} />
                 </td>
+                <td>{p.receipt_ref || "No receipt recorded"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      {account.demo && !account.repayment_scenario && <p className="f-caption"><strong>Synthetic demo payments</strong> · Illustrative schedule, separate from dataset driving.</p>}
       {!account.payments.length && (
         <p className="f-empty">No repayment statement on file</p>
       )}
@@ -451,7 +467,7 @@ function WorkRange({
               note="At recorded contribution per km"
             />
             <Metric
-              label="Operating contribution"
+              label="Earnings before EMI"
               value={amount(work.net_per_km, account.currency)}
               note="Per work kilometre"
             />
@@ -493,7 +509,7 @@ function WorkRange({
                   kilometre = {count(work.required_km)} km.
                 </p>
                 <p>
-                  Operating contribution = recorded payouts − work costs.
+                  Earnings before EMI = recorded payouts − work costs.
                   Available work uses the recent seven-day average and remaining
                   days.
                 </p>
@@ -501,7 +517,7 @@ function WorkRange({
               </Disclosure>
               <dl className="f-facts" style={{ marginTop: 16 }}>
                 <div>
-                  <dt>Recorded payouts</dt>
+                  <dt>Estimated payouts</dt>
                   <dd>{amount(work.payout, account.currency)}</dd>
                 </div>
                 <div>
@@ -509,7 +525,7 @@ function WorkRange({
                   <dd>{amount(work.costs, account.currency)}</dd>
                 </div>
                 <div>
-                  <dt>Operating net</dt>
+                  <dt>Earnings before EMI</dt>
                   <dd>{amount(work.net, account.currency)}</dd>
                 </div>
                 <div>
@@ -581,11 +597,7 @@ function WorkRange({
   );
 }
 function WorkDetails({ account }: { account: Account }) {
-  const [view, setView] = useState(
-    account.days.some((d) => d.detail_available)
-      ? "Daily earnings"
-      : "EMI plan & graphs",
-  );
+  const [view, setView] = useFinanceView("work_view", {daily:"Daily earnings",plan:"EMI plan & graphs",range:"Range by route"}, account.days.some((d) => d.detail_available) ? "Daily earnings" : "EMI plan & graphs");
   return (
     <>
       <div className="f-actions" role="group" aria-label="Work and range views">
@@ -601,12 +613,15 @@ function WorkDetails({ account }: { account: Account }) {
         ))}
       </div>
       {view === "Daily earnings" ? (
+        <>
+        {account.alignment && <section className="f-card"><h3>Distance behind this work plan</h3><p>{day(account.alignment.start)} – {day(account.alignment.end)} · Dataset {account.alignment.observed_days ? count(Number(account.alignment.observed_km))+" km" : "not available (no anchored km)"} + estimated gaps {count(Number(account.alignment.estimated_km))} km = {count(Number(account.alignment.total_km))} km.</p><p className="f-caption">The trips, fares and costs below use this same distance ledger. Trip boundaries and gap activity remain estimates.</p></section>}
         <DailyEarnings account={account} />
+        </>
       ) : view === "Range by route" ? (
         <WorkRange account={account} view="routes" />
       ) : (
         <>
-          <WorkRange account={account} />
+          {!account.emi_outlook && <WorkRange account={account} />}
           <FinancialGraphs account={account} />
         </>
       )}
@@ -621,8 +636,8 @@ function Programmes({
   kind: "battery" | "insurance" | "carbon";
 }) {
   const work = account.work;
-  if (!work && kind === "insurance")
-    return <RecordedInsurance assetId={account.asset_id} />;
+  if (kind === "insurance")
+    return account.insurance_estimate ? <InsuranceEstimate account={account} /> : <RecordedInsurance assetId={account.asset_id} />;
   if (!work)
     return (
       <div className="f-card f-empty">
@@ -676,92 +691,6 @@ function Programmes({
           </Disclosure>
         </section>
       </div>
-    );
-  if (kind === "insurance")
-    return (
-      <>
-        <div className="f-metrics">
-          <Metric
-            label="Recorded premium"
-            value={amount(work.insurance.current_premium, account.currency)}
-          />
-          <Metric
-            label="Illustrative premium"
-            value={amount(
-              work.insurance.illustrative_premium,
-              account.currency,
-            )}
-            note="Subject to insurer review"
-          />
-          <Metric
-            label="Qualifying trips"
-            value={String(work.insurance.eligible_trips)}
-            note="Programme examples"
-          />
-          <Metric
-            label="Reward eligibility"
-            value={work.rewards.status}
-            note={work.rewards.benefit}
-          />
-        </div>
-        <div className="f-detail-grid">
-          <section className="f-card">
-            <h3>Driving & insurance review</h3>
-            <dl className="f-facts" style={{ marginTop: 16 }}>
-              <div>
-                <dt>Recorded braking events</dt>
-                <dd>{work.insurance.braking_events}</dd>
-              </div>
-              <div>
-                <dt>Recorded acceleration events</dt>
-                <dd>{work.insurance.acceleration_events}</dd>
-              </div>
-            </dl>
-            <Disclosure title="Recommendation basis">
-              <p>
-                {work.insurance.basis}. {work.insurance.status}.
-              </p>
-              <p>
-                At least {work.insurance.rule.min_trips} qualifying trips, at
-                most {work.insurance.rule.max_braking} braking events and{" "}
-                {work.insurance.rule.max_acceleration} acceleration events
-                qualify for an illustrative {work.insurance.rule.discount_pct}%
-                reduction.
-              </p>
-              <p>
-                This account: {work.insurance.eligible_trips} trips,{" "}
-                {work.insurance.braking_events} braking events,{" "}
-                {work.insurance.acceleration_events} acceleration events.
-                Applied illustrative reduction: {work.insurance.discount_pct}%.
-              </p>
-              <p>
-                {amount(work.insurance.current_premium, account.currency)} × (1
-                − {work.insurance.discount_pct}/100) ={" "}
-                {amount(work.insurance.illustrative_premium, account.currency)}.
-              </p>
-              <p>
-                Driving examples are separate from the imported vehicle history.
-                An insurer decision has not been recorded.
-              </p>
-            </Disclosure>
-          </section>
-          <section className="f-card">
-            <h3>Programme history</h3>
-            {work.rewards.events.map((e) => (
-              <div className="f-timeline-item" key={e.reference}>
-                <span>
-                  {e.action}
-                  <small>{day(e.date)}</small>
-                </span>
-                <Status value={work.rewards.status} />
-              </div>
-            ))}
-            <p className="f-source">
-              Benefits are subject to programme review.
-            </p>
-          </section>
-        </div>
-      </>
     );
   return (
     <>
@@ -837,15 +766,8 @@ function AssetRecord({
   history: HistoryPortfolio;
 }) {
   const { query, partner } = useFinance();
-  const [tab, setTab] = useState("Finance"),
-    [issuePage, setIssuePage] = useState(1);
-  useEffect(() => {
-    const t = new URLSearchParams(window.location.search).get("tab");
-    if (t === "work") setTab("Work & range");
-    else if (t === "usage") setTab("Usage");
-    else if (t === "quality") setTab("Data");
-    else if (t === "insurance") setTab("Insurance & rewards");
-  }, []);
+  const [tab, setTab] = useFinanceView("tab", {finance:"Finance",work:"Work & range",usage:"Usage",battery:"Battery & service",insurance:"Insurance & rewards",carbon:"Carbon",quality:"Data"}, "Finance");
+  const [issuePage, setIssuePage] = useState(1);
   const tabs = [
     "Finance",
     "Work & range",
@@ -964,10 +886,12 @@ function AssetRecord({
               />
               <Metric label="Due date" value={day(account.due_date)} />
             </div>
+            <EmiFundingOutlook account={account} />
             <div className="f-detail-grid">
               <Payments account={account} />
               <AccountEvidence account={account} />
             </div>
+            <LoanEstimate account={account} />
           </>
         )}
         {tab === "Work & range" && <WorkDetails account={account} />}
@@ -975,8 +899,9 @@ function AssetRecord({
           <>
             <div className="f-metrics">
               <Metric
-                label="Observed distance"
-                value={`${count(asset.distance_km)}${asset.distance_km == null ? "" : " km"}`}
+                label="Dataset distance"
+                value={historyDistance(asset)}
+                note={asset.distance_reason}
               />
               <Metric
                 label="Days with readings"
@@ -1005,6 +930,7 @@ function AssetRecord({
                 data={trace("soc")}
               />
             </div>
+            <DrivingScoreCard score={account.driving_score} />
             <ActivityCharts history={history} />
             <HourHeatmap asset={asset} />
             <div className="f-chart-grid">
@@ -1200,29 +1126,11 @@ export function DealerPage({
   oem?: string;
   assetId?: string;
 }) {
-  const { partnerId, partner, start, end, revision, query } = useFinance();
+  const { partner, revision, query, asOf } = useFinance();
   const { data, error } = useDealer(assetId, oem);
-  const [history, setHistory] = useState<HistoryPortfolio | null>(null),
-    [failure, setFailure] = useState(""),
-    [search, setSearch] = useState("");
-  useEffect(() => {
-    const c = new AbortController();
-    setHistory(null);
-    setFailure("");
-    const route = assetId
-      ? `/finance/assets/${assetId}/history`
-      : oem
-        ? `/finance/oems/${oem}`
-        : "/finance/oems";
-    financeRead<HistoryPortfolio>(`${route}?${query}`, c.signal)
-      .then((r) => {
-        if (!c.signal.aborted) setHistory(r);
-      })
-      .catch((e) => {
-        if (!c.signal.aborted) setFailure(e.message);
-      });
-    return () => c.abort();
-  }, [partnerId, start, end, revision, query, oem, assetId]);
+  const [search, setSearch] = useState("");
+  const route = assetId ? `/finance/assets/${assetId}/history` : oem ? `/finance/oems/${oem}` : "/finance/oems";
+  const { data: history, error: failure } = useFinanceRead<HistoryPortfolio>(`${route}?${query}`, revision, asOf);
   if (error || failure)
     return (
       <div role="alert" className="f-error">

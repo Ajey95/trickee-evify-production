@@ -1,0 +1,120 @@
+{
+  "services": {
+    "web": {
+      "url": "https://trickee-founder-web-pylmkxap6a-el.a.run.app",
+      "revision": "trickee-founder-web-00004-8p6",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-web@sha256:4734c0610341b3657ab14677570940b4f87c141f18bc06f3a8c6ad1d0b344a9d"
+    },
+    "api": {
+      "url": "https://trickee-founder-api-pylmkxap6a-el.a.run.app",
+      "revision": "trickee-founder-api-00005-rg9",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-api@sha256:66e6c2ecb1b4064ef7155d006313ffbc4afe94e4aabb2dd50eca75c8542410b9"
+    },
+    "soc5": {
+      "url": "https://trickee-founder-soc5-pylmkxap6a-el.a.run.app",
+      "revision": "trickee-founder-soc5-00002-qkf",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-soc5@sha256:b5f40ddc5268e79dd81ec314b847a32f791720ce85bc8f3f2a3bdfdf54bd4ff7"
+    }
+  },
+  "production_backend_revision_unchanged": "trickee-backend-charging1208b",
+  "cloud_checks": {
+    "website": "https://trickee-founder-web-pylmkxap6a-el.a.run.app",
+    "login_http": 200,
+    "dashboard_http": 200,
+    "accounts": 20,
+    "soc_http": 200,
+    "lead_status": "ok",
+    "shadow_status": "ok",
+    "piaggio_status": "unsupported",
+    "paired_count": 16,
+    "scheduled": 20,
+    "csv_http": 200
+  },
+  "archive_parity": {
+    "model_checksum": "ccb07f970f4c24e63c9593f191faed2a197a8d6e453e84496871bcc21536ee78",
+    "archive_rows": 5032,
+    "cohorts": {
+      "seen_vehicle_future_test": 4011,
+      "unseen_vehicle_test": 1021
+    },
+    "oems": {
+      "bajaj": 459,
+      "euler": 1314,
+      "jsa": 438,
+      "mahindra": 2183,
+      "montra": 638
+    },
+    "includes_3338": true,
+    "float_tolerance_pp": 1e-06,
+    "classification_2_and_3_preserved": true,
+    "lead_max_difference": 1.1921604681219833e-07,
+    "shadow_max_difference": 4.999911595859885e-11,
+    "public_input_cases": 16,
+    "originals_unchanged": true,
+    "retrospective_previously_inspected": true
+  },
+  "tests": {
+    "soc_contract_cases": 16,
+    "real_worker_integration_scenarios": 1,
+    "backend_gateway_and_finance_cases": 15,
+    "finance_emi_insurance_cases": 35,
+    "frontend_zoom_navigation_cases": 3
+  },
+  "browser": {
+    "signed_in": true,
+    "model_evidence": true,
+    "pilot_comparison": true,
+    "zoom": "49 to 25 points",
+    "csv_download_rows": 63,
+    "vehicle_3338_present": true,
+    "piaggio_unsupported": true,
+    "intraday_clock_ticks_verified": true
+  },
+  "modes": {
+    "founder": "isolated demo",
+    "production_forecasting": false,
+    "mobile_builds": false,
+    "live_profiles": 0,
+    "prospective_qualification": false
+  },
+  "journal": {
+    "private": true,
+    "restored_forecast_identity_verified": true,
+    "retention_days": 30
+  },
+  "source_merged_to_main": false,
+  "performance_followup": "founder-performance.json",
+  "mobile_driver_checks": {
+    "revision": "trickee-founder-api-00005-rg9",
+    "dashboard_status": 200,
+    "dashboard_ms": 578,
+    "own_assets": 1,
+    "asset": "cb3a911c-2a6f-5eb2-b746-83ce639a7b21",
+    "workdays": 9,
+    "latest_day": "2026-12-09",
+    "emi": "13625.82",
+    "score": 80.0,
+    "/battery": {
+      "status": 200,
+      "rows": 1
+    },
+    "/export.csv": {
+      "status": 200,
+      "rows": 1778
+    },
+    "other_driver_status": 403,
+    "latest_day_totals": {
+      "trip_count": 5,
+      "km": "122",
+      "gross": "2684.00",
+      "fees": "366.00",
+      "payout": "2318.00",
+      "consumed_energy_cost": "98.55",
+      "charging_cash": "121.38",
+      "other_cost": "244.00",
+      "operating_net": "1975.45",
+      "work_cash_surplus": "1952.62"
+    },
+    "qualification": "Native final APK walkthrough passed; see mobile-upgrade.json"
+  }
+}

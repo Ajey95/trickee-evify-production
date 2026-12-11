@@ -79,6 +79,16 @@
       "OPTIONS",
       "POST"
     ],
+    "path": "/api/v1/auth/demo-driver-login",
+    "regex": "^/api/v1/auth/demo\\-driver\\-login$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
     "path": "/api/v1/auth/firebase-login",
     "regex": "^/api/v1/auth/firebase\\-login$",
     "type": "http"
@@ -481,6 +491,56 @@
     ],
     "path": "/api/v1/telemetry/evify/bulk",
     "regex": "^/api/v1/telemetry/evify/bulk$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/soc5/vehicles/{vehicle_id}",
+    "regex": "^/api/v1/soc5/vehicles/(?P<vehicle_id>[^/]+)$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/soc5/vehicles/{vehicle_id}/telemetry",
+    "regex": "^/api/v1/soc5/vehicles/(?P<vehicle_id>[^/]+)/telemetry$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/soc5/vehicles/{vehicle_id}/forecast",
+    "regex": "^/api/v1/soc5/vehicles/(?P<vehicle_id>[^/]+)/forecast$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/soc5",
+    "regex": "^/api/v1/finance/soc5$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/soc5/metrics",
+    "regex": "^/api/v1/finance/soc5/metrics$",
     "type": "http"
   },
   {
@@ -1196,6 +1256,56 @@
   {
     "decision": false,
     "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/finance/dealer/loan-estimate",
+    "regex": "^/api/v1/finance/dealer/loan\\-estimate$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/finance/dealer/insurance-estimate",
+    "regex": "^/api/v1/finance/dealer/insurance\\-estimate$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/finance/dealer/emi-outlook",
+    "regex": "^/api/v1/finance/dealer/emi\\-outlook$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/finance/dealer/emi-outlook",
+    "regex": "^/api/v1/finance/dealer/emi\\-outlook$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/finance/dealer/renewal-outlook",
+    "regex": "^/api/v1/finance/dealer/renewal\\-outlook$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
       "GET",
       "OPTIONS"
     ],
@@ -1721,6 +1831,56 @@
     ],
     "path": "/api/v1/admin/finance/economics/trips/{job_id}/amount",
     "regex": "^/api/v1/admin/finance/economics/trips/(?P<job_id>[^/]+)/amount$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/insights",
+    "regex": "^/api/v1/mobile/finance/economics/insights$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "OPTIONS",
+      "POST"
+    ],
+    "path": "/api/v1/mobile/finance/economics/insights/preview",
+    "regex": "^/api/v1/mobile/finance/economics/insights/preview$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/insights/day",
+    "regex": "^/api/v1/mobile/finance/economics/insights/day$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/insights/battery",
+    "regex": "^/api/v1/mobile/finance/economics/insights/battery$",
+    "type": "http"
+  },
+  {
+    "decision": false,
+    "methods": [
+      "GET",
+      "OPTIONS"
+    ],
+    "path": "/api/v1/mobile/finance/economics/insights/export.csv",
+    "regex": "^/api/v1/mobile/finance/economics/insights/export\\.csv$",
     "type": "http"
   },
   {

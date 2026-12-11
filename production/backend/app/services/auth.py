@@ -412,8 +412,13 @@ def get_current_user(
     demo_session = bool(trickee_payload and trickee_payload.get("auth_provider") == "demo")
     if demo_session:
         from app.services.finance_demo import is_demo_user
-        if not is_demo_user(current_user):
+        from app.services.driver_demo import is_driver_demo
+        if not is_demo_user(current_user) and not is_driver_demo(current_user):
             raise credentials_error
+        if is_driver_demo(current_user) and request is not None:
+            path = request.url.path.removeprefix(settings.api_prefix)
+            permitted = path.startswith(('/mobile/finance/', '/mobile/programmes/')) or path in {'/mobile/me', '/mobile/alerts', '/auth/me', '/auth/logout'}
+            if not permitted: raise HTTPException(403, 'Driver demonstration cannot operate a live vehicle')
 
     if current_user.role == 'finance_partner':
         google_session = bool(trickee_payload and trickee_payload.get('auth_provider') == 'google')

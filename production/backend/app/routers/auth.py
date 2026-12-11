@@ -255,6 +255,21 @@ def demo_finance_login(
     return ok(_session_payload(user, auth_provider="demo"))
 
 
+@router.post('/demo-driver-login')
+def demo_driver_login(payload: LoginRequest, request: Request, db: Session = Depends(get_db),
+    _: None = Depends(ip_rate_limit('driver-demo-login', lambda: get_settings().auth_rate_limit_per_minute))):
+    from app.services.finance_demo import enabled
+    from app.services.driver_demo import is_driver_demo
+    if not enabled(): raise HTTPException(404, 'Driver demo login is unavailable')
+    key = _assert_login_allowed(request, payload.email)
+    user = db.query(User).filter(User.email == payload.email.lower()).first()
+    if not user or not is_driver_demo(user) or not user.password_hash or not verify_password(payload.password, user.password_hash):
+        _record_login_failure(key); raise HTTPException(401, 'Invalid demo email or password')
+    _login_failures.pop(key, None)
+    record_security_event(db, event_type='driver_demo_login', request=request, user=user); db.commit()
+    return ok(_session_payload(user, auth_provider='demo'))
+
+
 @router.post("/firebase-login")
 def firebase_login(
     payload: FirebaseLoginRequest,

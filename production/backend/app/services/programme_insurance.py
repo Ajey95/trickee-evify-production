@@ -6,6 +6,7 @@ from app.models.programmes import ProgrammeTrip
 from app.services.programme_views import owned, month_end
 from app.services.finance_ingest import digest
 from app.services.insurer_rules import supported, normalized, quote
+from app.services.driving_score import driving_score
 
 PLAN_SQL = """SELECT p.id,p.rules,p.premium,p.currency,p.source_reference,a.driver_verified FROM finance_insurance_plans p
     JOIN finance_assets a ON a.id=p.asset_id AND a.partner_id=p.partner_id WHERE p.partner_id=:partner AND p.asset_id=:asset
@@ -41,6 +42,7 @@ def assess_driver(db, sc, month, now):
         state="insufficient_data",
         purpose="driving_behaviour",
         proposed_premium=None,
+        driving_score=None,
         policy_id=plan["id"] if plan else None,
         approved=False,
         beneficiary_id=sc.beneficiary_id,
@@ -60,7 +62,7 @@ def assess_driver(db, sc, month, now):
     ):
         return result
     rules = normalized(rules)
-    pairs = seconds = events = 0
+    pairs = seconds = events = braking = acceleration = trips = considered = 0
     days = set()
     hashes = []
     for row in db.scalars(
@@ -72,12 +74,18 @@ def assess_driver(db, sc, month, now):
             return result
         p = row.snapshot or {}
         s = p.get("safety", {})
-        if not p.get("counted") or s.get("state") != "available":
+        if not p.get("counted"):
             continue
+        considered += 1
+        if s.get("state") != "available":
+            continue
+        trips += 1
         days.add(p["day"])
         pairs += s["pairs"]
         seconds += s["moving_seconds"]
         events += s["braking_events"] + s["acceleration_events"]
+        braking += s["braking_events"]
+        acceleration += s["acceleration_events"]
         hashes.append(row.digest)
     result.update(
         rule_version=rules["version"],
@@ -87,6 +95,7 @@ def assess_driver(db, sc, month, now):
         distinct_days=len(days),
         evidence_digest=digest(sorted(hashes)),
         currency=plan["currency"],
+        driving_score=driving_score(braking,acceleration,seconds,trips,qualified=bool(trips and trips*5>=4*considered),provenance='qualified_programme_trips'),
     )
     if (
         pairs < rules["min_samples"]

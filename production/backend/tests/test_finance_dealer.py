@@ -66,11 +66,14 @@ def test_earnings_use_known_revisions_local_month_and_do_not_resurrect_cancelled
         return FinanceRideEarnings(partner_id=company.id,asset_id=asset.id,source='dealer-demo-v1',ride_id=ride,revision=revision,payload_hash=f'{ride}-{revision}',completed_at=datetime(2026,11,30,20),created_at=created,currency=currency,payout=100,source_reference='demo',status=status,raw_payload={'work_km':'10','work_cost':'20','energy_kwh':'1'})
     earlier=datetime(2026,12,1);later=datetime(2026,12,5);future=datetime(2026,12,11)
     db.add_all([earning('cancel',1,earlier),earning('cancel',2,later,status='cancelled'),earning('currency',1,earlier),earning('currency',2,later,currency='USD'),earning('future',1,future),earning('valid',1,earlier)])
+    moved=earning('moved',1,earlier);moved.completed_at=datetime(2026,12,2)
+    correction=earning('moved',2,later);correction.completed_at=datetime(2026,10,1)
+    db.add_all([moved,correction])
     db.commit();scope=FinanceScope(admin.id,company.id)
     current=overview(db,scope,cutoff=cutoff)['accounts'][0]
     assert len(current['days'])==1 and current['days'][0]['date']=='2026-12-01'
     previous=overview(db,scope,cutoff=datetime(2026,12,3,tzinfo=timezone.utc))['accounts'][0]
-    assert len(previous['days'])==3
+    assert len(previous['days'])==4 and any(row['date']=='2026-12-02' for row in previous['days'])
     assert current['work'] is None
 
 
@@ -119,6 +122,10 @@ def test_daily_goal_is_explainable_and_respects_scope(db_session,monkeypatch):
     asset=db.query(FinanceAsset).filter_by(partner_id=DEALER_DEMO_PARTNER).one();scope=FinanceScope(admin.id,DEALER_DEMO_PARTNER)
     data=daily_details(db,scope,asset.id,today-timedelta(days=1),datetime.now(timezone.utc)+timedelta(seconds=1))
     assert data['totals']['trip_count']==5
+    assert Decimal(data['totals']['operating_net'])==Decimal(data['totals']['gross'])-Decimal(data['totals']['fees'])-Decimal(data['totals']['consumed_energy_cost'])-Decimal(data['totals']['other_cost'])
+    assert data['cost_scope']['included'][0]['amount']==data['totals']['fees']
+    assert 'EMI principal and interest repayments' in data['cost_scope']['excluded']
+    assert 'not deducted from work earnings' in daily_csv(data)
     assert Decimal(data['goal']['gap'])==max(Decimal(0),Decimal(data['goal']['target'])-Decimal(data['totals']['operating_net']))
     assert data['goal']['state']=='review_plan' and 'Not confirmed' in data['goal']['emi_cash_status']
     assert data['account_ref'] in daily_csv(data) and 'charging' in daily_csv(data)

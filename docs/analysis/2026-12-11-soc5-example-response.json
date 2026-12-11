@@ -1,0 +1,352 @@
+{
+  "success": true,
+  "data": {
+    "status": "ok",
+    "profile": {
+      "oem": "bajaj",
+      "profile_id": "BAJAJ GOGO P 7012",
+      "mapping_version": "frozen-retrospective-decoder-20261210",
+      "mode": "archived_replay",
+      "live_verified": false,
+      "source_vehicle": "ckiv000002217"
+    },
+    "forecasts": [
+      {
+        "forecast_id": "c56f497021b25b271679333c7ffd4f27070792f258e0851f78fdfcaa2147258a",
+        "tenant": "dealer-finance-demo",
+        "vehicle": "13134820-9e40-5386-b94c-23990667b82b",
+        "issued_at": "2026-11-29T01:00:46.874887+00:00",
+        "target_at": "2026-11-29T01:05:46.874887+00:00",
+        "horizon_min": 5,
+        "experimental": true,
+        "mode": "archived_replay",
+        "oem": "bajaj",
+        "profile": {
+          "live_verified": false,
+          "mapping_version": "frozen-retrospective-decoder-20261210",
+          "mode": "archived_replay",
+          "oem": "bajaj",
+          "profile_id": "BAJAJ GOGO P 7012",
+          "source_vehicle": "ckiv000002217"
+        },
+        "lead": {
+          "checksum": "ccb07f970f4c24e63c9593f191faed2a197a8d6e453e84496871bcc21536ee78",
+          "consumption_pp": 1.417217750072254,
+          "interval_high": 79.44157975583313,
+          "interval_low": 77.72398474402236,
+          "interval_note": "Separate-period empirical residual interval; future coverage is not guaranteed",
+          "model_id": "ensemble",
+          "model_version": "SOC5-retrospective-engineering-candidate-20261210",
+          "predicted_soc": 78.58278224992775,
+          "reason": null,
+          "status": "ok"
+        },
+        "shadow": {
+          "checksum": "0cf3d7588139408499bd86e8633529ae9a0079e01769b74a9ad81c3f1bb77f3c",
+          "consumption_pp": 1.417217750072254,
+          "interval_high": 79.74227740248118,
+          "interval_low": 77.42328709737431,
+          "interval_note": "Separate-period empirical residual interval; future coverage is not guaranteed",
+          "model_id": "guarded",
+          "model_version": "guarded-generalized-five-minute-SOC-experiment",
+          "predicted_soc": 78.58278224992775,
+          "reason": null,
+          "status": "ok"
+        },
+        "observed_start_soc": 80.0,
+        "persistence_soc": 80.0,
+        "preprocessing_version": "soc5-frozen-210-20261210",
+        "quality_flags": [],
+        "recent_trend_soc": 78.0959601224359,
+        "snapshot_digest": "5e6f8b75f8750f18464cb0ef5660a1e74c4ce56b7522d3bc55356a63bcb0c202",
+        "start_available_at": "2026-11-29T01:00:46.874887+00:00",
+        "start_event_time": "2026-11-29T00:58:42.546000+00:00",
+        "start_soc_age_s": 124.328887,
+        "input_snapshot_digest": "5a6b32075ba686e58e3eb7b38014794bd51cc96027b1c02084e349ada05c380f",
+        "score_records": [
+          {
+            "actual_soc": 79.5,
+            "available_at": "2026-11-29T01:08:45.874287+00:00",
+            "event_time": "2026-11-29T01:06:12.546000+00:00",
+            "label_identity": "4752a172ab3728b4f6d0658fefc7c6c01e529685c5df039a7b26d70941665ab2",
+            "late_label": true,
+            "models": {
+              "lead": {
+                "abs_error_pp": 0.917217750072254,
+                "error_pp": -0.917217750072254,
+                "within_2": true,
+                "within_3": true
+              },
+              "persistence": {
+                "abs_error_pp": 0.5,
+                "error_pp": 0.5,
+                "within_2": true,
+                "within_3": true
+              },
+              "recent_trend": {
+                "abs_error_pp": 1.4040398775641023,
+                "error_pp": -1.4040398775641023,
+                "within_2": true,
+                "within_3": true
+              },
+              "shadow": {
+                "abs_error_pp": 0.917217750072254,
+                "error_pp": -0.917217750072254,
+                "within_2": true,
+                "within_3": true
+              }
+            },
+            "offset_s": 25.671113,
+            "status": "scored",
+            "version": 1
+          }
+        ]
+      }
+    ],
+    "measurements": [
+      {
+        "available_at": "2026-11-29T00:12:47.429471+00:00",
+        "event_time": "2026-11-29T00:11:27.546000+00:00",
+        "soc": 89.5
+      },
+      {
+        "available_at": "2026-11-29T00:13:46.000940+00:00",
+        "event_time": "2026-11-29T00:12:27.546000+00:00",
+        "soc": 89.5
+      },
+      {
+        "available_at": "2026-11-29T00:14:47.044131+00:00",
+        "event_time": "2026-11-29T00:13:57.546000+00:00",
+        "soc": 89.5
+      },
+      {
+        "available_at": "2026-11-29T00:16:47.318875+00:00",
+        "event_time": "2026-11-29T00:14:57.546000+00:00",
+        "soc": 89.5
+      },
+      {
+        "available_at": "2026-11-29T00:17:46.978424+00:00",
+        "event_time": "2026-11-29T00:16:27.546000+00:00",
+        "soc": 89.0
+      },
+      {
+        "available_at": "2026-11-29T00:18:47.236780+00:00",
+        "event_time": "2026-11-29T00:16:57.546000+00:00",
+        "soc": 89.0
+      },
+      {
+        "available_at": "2026-11-29T00:19:46.265951+00:00",
+        "event_time": "2026-11-29T00:17:57.546000+00:00",
+        "soc": 89.0
+      },
+      {
+        "available_at": "2026-11-29T00:20:46.390795+00:00",
+        "event_time": "2026-11-29T00:18:57.546000+00:00",
+        "soc": 88.5
+      },
+      {
+        "available_at": "2026-11-29T00:21:46.395153+00:00",
+        "event_time": "2026-11-29T00:20:27.546000+00:00",
+        "soc": 88.0
+      },
+      {
+        "available_at": "2026-11-29T00:22:45.683313+00:00",
+        "event_time": "2026-11-29T00:20:57.546000+00:00",
+        "soc": 87.5
+      },
+      {
+        "available_at": "2026-11-29T00:23:46.644153+00:00",
+        "event_time": "2026-11-29T00:22:27.546000+00:00",
+        "soc": 87.5
+      },
+      {
+        "available_at": "2026-11-29T00:24:46.598516+00:00",
+        "event_time": "2026-11-29T00:22:57.546000+00:00",
+        "soc": 87.0
+      },
+      {
+        "available_at": "2026-11-29T00:25:46.791341+00:00",
+        "event_time": "2026-11-29T00:23:57.546000+00:00",
+        "soc": 86.5
+      },
+      {
+        "available_at": "2026-11-29T00:26:46.152520+00:00",
+        "event_time": "2026-11-29T00:24:27.546000+00:00",
+        "soc": 86.5
+      },
+      {
+        "available_at": "2026-11-29T00:27:45.525095+00:00",
+        "event_time": "2026-11-29T00:26:27.546000+00:00",
+        "soc": 86.0
+      },
+      {
+        "available_at": "2026-11-29T00:28:46.347685+00:00",
+        "event_time": "2026-11-29T00:26:57.546000+00:00",
+        "soc": 85.5
+      },
+      {
+        "available_at": "2026-11-29T00:29:46.572443+00:00",
+        "event_time": "2026-11-29T00:28:27.546000+00:00",
+        "soc": 85.0
+      },
+      {
+        "available_at": "2026-11-29T00:30:48.350763+00:00",
+        "event_time": "2026-11-29T00:28:57.546000+00:00",
+        "soc": 85.0
+      },
+      {
+        "available_at": "2026-11-29T00:31:47.568268+00:00",
+        "event_time": "2026-11-29T00:29:27.546000+00:00",
+        "soc": 85.0
+      },
+      {
+        "available_at": "2026-11-29T00:32:46.051773+00:00",
+        "event_time": "2026-11-29T00:30:27.546000+00:00",
+        "soc": 84.5
+      },
+      {
+        "available_at": "2026-11-29T00:33:45.601212+00:00",
+        "event_time": "2026-11-29T00:31:57.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:34:45.437900+00:00",
+        "event_time": "2026-11-29T00:32:27.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:35:46.314948+00:00",
+        "event_time": "2026-11-29T00:33:27.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:36:46.019054+00:00",
+        "event_time": "2026-11-29T00:34:27.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:37:45.546870+00:00",
+        "event_time": "2026-11-29T00:35:27.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:38:45.071895+00:00",
+        "event_time": "2026-11-29T00:35:57.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:39:45.281364+00:00",
+        "event_time": "2026-11-29T00:37:27.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:40:47.138399+00:00",
+        "event_time": "2026-11-29T00:38:27.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:41:45.561982+00:00",
+        "event_time": "2026-11-29T00:38:57.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:42:46.155802+00:00",
+        "event_time": "2026-11-29T00:39:27.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:43:45.747330+00:00",
+        "event_time": "2026-11-29T00:41:12.546000+00:00",
+        "soc": 84.0
+      },
+      {
+        "available_at": "2026-11-29T00:44:45.773295+00:00",
+        "event_time": "2026-11-29T00:42:42.546000+00:00",
+        "soc": 83.5
+      },
+      {
+        "available_at": "2026-11-29T00:45:46.305688+00:00",
+        "event_time": "2026-11-29T00:43:42.546000+00:00",
+        "soc": 83.5
+      },
+      {
+        "available_at": "2026-11-29T00:46:45.354149+00:00",
+        "event_time": "2026-11-29T00:44:42.546000+00:00",
+        "soc": 83.5
+      },
+      {
+        "available_at": "2026-11-29T00:47:45.086113+00:00",
+        "event_time": "2026-11-29T00:45:42.546000+00:00",
+        "soc": 83.5
+      },
+      {
+        "available_at": "2026-11-29T00:48:46.111103+00:00",
+        "event_time": "2026-11-29T00:46:42.546000+00:00",
+        "soc": 83.0
+      },
+      {
+        "available_at": "2026-11-29T00:49:45.775043+00:00",
+        "event_time": "2026-11-29T00:47:42.546000+00:00",
+        "soc": 83.0
+      },
+      {
+        "available_at": "2026-11-29T00:50:47.519670+00:00",
+        "event_time": "2026-11-29T00:48:12.546000+00:00",
+        "soc": 83.0
+      },
+      {
+        "available_at": "2026-11-29T00:51:46.912950+00:00",
+        "event_time": "2026-11-29T00:50:12.546000+00:00",
+        "soc": 82.5
+      },
+      {
+        "available_at": "2026-11-29T00:53:45.687825+00:00",
+        "event_time": "2026-11-29T00:51:12.546000+00:00",
+        "soc": 82.0
+      },
+      {
+        "available_at": "2026-11-29T00:54:45.823049+00:00",
+        "event_time": "2026-11-29T00:52:42.546000+00:00",
+        "soc": 81.5
+      },
+      {
+        "available_at": "2026-11-29T00:55:45.432458+00:00",
+        "event_time": "2026-11-29T00:53:12.546000+00:00",
+        "soc": 81.0
+      },
+      {
+        "available_at": "2026-11-29T00:56:46.198790+00:00",
+        "event_time": "2026-11-29T00:54:42.546000+00:00",
+        "soc": 80.5
+      },
+      {
+        "available_at": "2026-11-29T00:57:45.425318+00:00",
+        "event_time": "2026-11-29T00:55:42.546000+00:00",
+        "soc": 80.5
+      },
+      {
+        "available_at": "2026-11-29T00:58:46.285598+00:00",
+        "event_time": "2026-11-29T00:56:12.546000+00:00",
+        "soc": 80.5
+      },
+      {
+        "available_at": "2026-11-29T00:59:45.193360+00:00",
+        "event_time": "2026-11-29T00:57:12.546000+00:00",
+        "soc": 80.5
+      },
+      {
+        "available_at": "2026-11-29T01:00:46.874887+00:00",
+        "event_time": "2026-11-29T00:58:42.546000+00:00",
+        "soc": 80.0
+      },
+      {
+        "event_time": "2026-11-29T01:06:12.546000+00:00",
+        "available_at": "2026-11-29T01:08:45.874287+00:00",
+        "soc": 79.5
+      }
+    ],
+    "experimental": true,
+    "mode": "archived_replay",
+    "limitation": "Euler is below the retrospective 95% target. All OEMs await prospective verification. Measured BMS SOC remains the operational reference."
+  }
+}

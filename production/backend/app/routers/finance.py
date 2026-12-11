@@ -29,6 +29,9 @@ from app.services.finance_access import require_finance_scope, assert_finance_as
 from app.services.finance_ingest import import_records, utc_time, digest
 from app.services.finance_metrics import asset_metrics, SLOTS
 from app.services.finance_emi import StatementCsv
+from app.services.finance_loan_estimate import LoanTerms
+from app.services.finance_insurance_estimate import InsuranceTerms
+from app.services.finance_forecast import EmiForecastTerms, RenewalForecastTerms
 from app.services.finance_earnings import accept_bill, earnings_summary, amount
 from app.services.finance_insurance import assess, payment_summary
 
@@ -548,10 +551,11 @@ def attention(partner_id: str, start: str | None = None, end: str | None = None,
     titles={'overdue':'EMI overdue','due_today':'EMI due today','due_soon':'EMI due soon','verification':'Payment needs review'}
     payment_items=[]
     names={a.id:a.mapping.get('dealer_profile',{}).get('customer') for a in db.query(FinanceAsset).filter_by(partner_id=partner_id).all()} if partner_id=='dealer-finance-demo' else {}
+    demo_prefix='Demo · ' if payments.get('provenance')=='declared_scenario' else ''
     for row in payments['items']:
         due=date.fromisoformat(row['due_date']).strftime('%d %b %Y')
         balance=f"{'₹' if row['currency']=='INR' else row['currency']+' '}{Decimal(row['outstanding']):,.2f} recorded unpaid" if row['outstanding'] is not None else 'Payment amount needs confirmation'
-        payment_items.append(dict(id='payment:'+row['id'],title=f"{names.get(row['asset_id']) or row['account_ref']} · {titles.get(row['kind'],'Payment update')}",message=f"{row['account_ref']} · {balance}. Due {due}.",detail=row['suggestion'],href=row['href'],category='payment',basis=f"Repayment statement as of {row['source_as_of']}"))
+        payment_items.append(dict(id='payment:'+row['id'],title=f"{demo_prefix}{names.get(row['asset_id']) or row['account_ref']} · {titles.get(row['kind'],'Payment update')}",message=f"{row['account_ref']} · {balance}. Due {due}.",detail=row['suggestion'],href=row['href'],category='payment',basis=f"Repayment statement as of {row['source_as_of']}"))
     return ok(dict(items=payment_items+data["attention"], scope_fingerprint=digest([data["scope_fingerprint"],payments["revision"]]), as_of=data["as_of"],financial_as_of=payments["as_of"], evidence_basis=data["evidence_basis"]))
 
 
@@ -1363,13 +1367,13 @@ def payment_attention(partner_id:str,db:Session=Depends(get_db),user:User=Depend
 
 
 @router.get("/dealer")
-def dealer_workspace(partner_id:str,asset_id:str|None=None,oem:str|None=None,currency:Literal['INR','USD','EUR','GBP']='INR',db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+def dealer_workspace(partner_id:str,asset_id:str|None=None,oem:str|None=None,currency:Literal['INR','USD','EUR','GBP']='INR',start:date|None=None,end:date|None=None,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
     from app.services.finance_dealer import overview
     from app.services.demo_replay import replay_view
     scope=require_finance_scope(db,user,partner_id)
     replay=replay_view(db,partner_id)
     cutoff=datetime.fromisoformat(replay['cutoff']) if replay and replay.get('cutoff') else None
-    return ok(overview(db,scope,asset_id=asset_id,oem=oem,currency=currency,cutoff=cutoff))
+    return ok(overview(db,scope,asset_id=asset_id,oem=oem,currency=currency,cutoff=cutoff,work_start=start,work_end=end))
 
 
 @router.get("/dealer/day")
@@ -1381,6 +1385,53 @@ def dealer_day(partner_id:str,asset_id:str,local_date:date,db:Session=Depends(ge
     replay=replay_view(db,partner_id)
     cutoff=datetime.fromisoformat(replay['cutoff']) if replay and replay.get('cutoff') else None
     return ok(daily_details(db,scope,asset_id,local_date,cutoff))
+
+
+@router.post('/dealer/loan-estimate')
+def dealer_loan_estimate(terms:LoanTerms,partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_loan_estimate import calculate
+    scope=require_finance_scope(db,user,partner_id)
+    assert_finance_asset(db,scope,asset_id)
+    # A what-if calculation never changes the account's lender schedule or collections.
+    return ok(calculate(terms))
+
+
+@router.post('/dealer/insurance-estimate')
+def dealer_insurance_estimate(terms:InsuranceTerms,partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.services.finance_insurance_estimate import quote
+    account=dealer_workspace(partner_id,asset_id=asset_id,db=db,user=user)['data']['accounts'][0]
+    example=account.get('insurance_estimate')
+    if not example:raise HTTPException(422,'A declared insurance example and driving evidence are required')
+    return ok(quote(terms,example['driving_score'],qualifying_trips=example['qualifying_trips'],distinct_days=example['distinct_days']))
+
+
+def forecast_account(db,user,partner_id,asset_id,**terms):
+    from app.services.finance_dealer import overview
+    from app.services.demo_replay import replay_view
+    scope=require_finance_scope(db,user,partner_id)
+    assert_finance_asset(db,scope,asset_id)
+    replay=replay_view(db,partner_id)
+    cutoff=datetime.fromisoformat(replay['cutoff']) if replay and replay.get('cutoff') else None
+    account=overview(db,scope,asset_id=asset_id,cutoff=cutoff,forecast_detail=True,**terms)['accounts'][0]
+    if not account.get('emi_outlook'):raise HTTPException(422,'Complete shared work and repayment inputs are required for an outlook')
+    return account
+
+
+@router.get('/dealer/emi-outlook')
+def dealer_emi_outlook(partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    return ok(forecast_account(db,user,partner_id,asset_id)['emi_outlook'])
+
+
+@router.post('/dealer/emi-outlook')
+def dealer_emi_preview(terms:EmiForecastTerms,partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    return ok(forecast_account(db,user,partner_id,asset_id,emi_terms=terms)['emi_outlook'])
+
+
+@router.post('/dealer/renewal-outlook')
+def dealer_renewal_preview(terms:RenewalForecastTerms,partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    insurance=forecast_account(db,user,partner_id,asset_id,renewal_terms=terms).get('insurance_estimate')
+    if not insurance:raise HTTPException(422,'Qualified driving inputs and a policy example are required')
+    return ok(insurance['renewal_outlook'])
 
 
 @router.get("/dealer/day.csv")
