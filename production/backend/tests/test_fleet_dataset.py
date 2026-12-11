@@ -91,3 +91,24 @@ def test_legacy_fleet_records_remain_stored_but_are_not_selected(db_session):
     result=dataset_view(db_session,User(id='u',role='fleet_operator',fleet_id='mine'),date(2026,12,1),date(2026,12,6))
     assert [v['source_vehicle'] for v in result['vehicles']]==['provider0']
     assert db_session.get(FinanceAsset,'legacy') is not None
+
+
+@pytest.mark.parametrize('encoding,compressed',[('gzip, deflate',True),('gzip;q=0',False),('identity',False)])
+def test_fleet_response_compression_preserves_contract_and_no_store(db_session,encoding,compressed):
+    import gzip,json
+    from fastapi import Request,Response
+    from app.routers.fleet import fleet_dataset
+    fixture(db_session)
+    user=User(id='u',role='fleet_operator',fleet_id='mine')
+    request=Request({'type':'http','headers':[(b'accept-encoding',encoding.encode())]})
+    response=Response()
+    result=fleet_dataset(request,response,date(2026,12,1),date(2026,12,6),db_session,user)
+    expected=dataset_view(db_session,user,date(2026,12,1),date(2026,12,6))
+    if compressed:
+        assert result.headers['content-encoding']=='gzip'
+        assert result.headers['cache-control']=='no-store'
+        assert result.headers['vary']=='Accept-Encoding'
+        assert json.loads(gzip.decompress(result.body))['data']==expected
+    else:
+        assert result['data']==expected
+        assert response.headers['cache-control']=='no-store'
