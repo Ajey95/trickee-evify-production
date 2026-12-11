@@ -8,6 +8,8 @@ import { resolveBrowserBackendUrl } from '../lib/backend-url.mjs';
 function client(handler, initial = { refresh_token: 'refresh-old' }) {
   let session = initial;
   const storage = {
+    readCachedProfile:()=>null,
+    isReadOnlyAccount:()=>false,
     readAccessToken: () => session?.access_token,
     readRefreshToken: () => session?.refresh_token,
     writeAuthSession: (value) => { session = value; },
@@ -18,7 +20,7 @@ function client(handler, initial = { refresh_token: 'refresh-old' }) {
   }).outputText;
   vm.runInNewContext(source, {
     exports,
-    require: (specifier) => specifier.includes('backend-url')
+    require: (specifier) => specifier.includes('fleet-workspace-session') ? {fleetWorkspaceRequest:()=>null} : specifier.includes('backend-url')
       ? { resolveBrowserBackendUrl }
       : storage,
     process: { env: {} },

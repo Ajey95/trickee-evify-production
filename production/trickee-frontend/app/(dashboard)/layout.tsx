@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import {FleetWorkspaceBoundary} from "@/fleet-release/components/fleet/FleetWorkspaceBoundary";
+import {FleetScreen} from "@/fleet-release/FleetScreen";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Topbar } from "@/components/layout/Topbar";
 import { RoleGuard } from "@/components/layout/RoleGuard";
@@ -21,6 +23,7 @@ export default function DashboardLayout({
   const route = ROLE_ROUTES.find(item => pathname === item.href || (item.activePrefix && pathname.startsWith(`${item.activePrefix}/`)));
   return (
     <RoleGuard allowedRoles={route?.roles}>
+      <FleetWorkspaceBoundary>
       <div className="dashboard-shell min-h-screen bg-bg-primary text-text-primary">
         <Sidebar />
         <div className="pl-0 md:pl-[240px]">
@@ -33,11 +36,12 @@ export default function DashboardLayout({
                   View-only administrator: dashboard data is available, but operational changes are disabled. The red SOS control is an audited simulation only.
                 </div>
               ) : null}
-              {children}
+              <FleetScreen>{children}</FleetScreen>
             </div>
           </main>
         </div>
       </div>
+      </FleetWorkspaceBoundary>
     </RoleGuard>
   );
 }

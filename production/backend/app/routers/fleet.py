@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -49,3 +49,10 @@ async def create_fleet_summary(
     result = fleet_summary(db, current_user, fleet_id, payload.summary_type)
     db.commit()
     return ok(result)
+
+
+@router.get('/dataset')
+def fleet_dataset(response: Response, start: date, end: date, db: Session = Depends(get_db), current_user: User = Depends(require_roles('trickee_admin', 'fleet_operator'))):
+    from app.services.fleet_dataset import dataset_view
+    response.headers['Cache-Control'] = 'no-store'
+    return ok(dataset_view(db, current_user, start, end))

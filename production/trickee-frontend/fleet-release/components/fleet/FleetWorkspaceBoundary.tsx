@@ -1,0 +1,45 @@
+"use client";
+import React,{createContext,useContext,useEffect,useLayoutEffect,useMemo,useState} from 'react';
+import {usePathname} from 'next/navigation';
+import {useAuth} from '@/fleet-release/components/FleetAuthBridge';
+import {api} from '@/lib/api';
+import {createFleetWorkspace} from '@/fleet-release/lib/fleet-workspace';
+import {installFleetWorkspace} from '@/fleet-release/lib/fleet-workspace-session';
+import {readAuthSessionVersion,AUTH_SESSION_EVENT} from '@/lib/auth-storage';
+import type {FleetDataset} from '@/fleet-release/types/fleet-dataset';
+const routes=['/fleet','/vehicle','/trips','/map','/ai','/decisions','/routes','/schedule','/impact','/scorecards','/reports','/alerts','/data-quality'];
+const Context=createContext<{data:FleetDataset;setWindow:(start:string,end:string)=>void}|null>(null);
+export const useFleetWorkspace=()=>useContext(Context);
+
+export function FleetWorkspaceBoundary({children}:{children:React.ReactNode}){
+ const {user,status,reauthorizing}=useAuth();const path=usePathname();
+ const selected=(user?.role==='fleet_operator'||user?.role==='trickee_admin')&&routes.some(r=>path===r||path.startsWith(r+'/'));
+ const enabled=selected&&status==='authenticated'&&!reauthorizing;
+ const [epoch,changeEpoch]=useState(0);
+ useEffect(()=>{const update=()=>changeEpoch(n=>n+1);window.addEventListener(AUTH_SESSION_EVENT,update);window.addEventListener('storage',update);return()=>{window.removeEventListener(AUTH_SESSION_EVENT,update);window.removeEventListener('storage',update);};},[]);
+ const [range,setRange]=useState({start:'2026-10-26',end:'2026-12-06'});
+ const [draft,setDraft]=useState(range);const [retry,setRetry]=useState(0);
+ const scope=JSON.stringify([enabled,user?.id,user?.role,user?.fleet_id,readAuthSessionVersion(),epoch,range,retry]);
+ const [loaded,setLoaded]=useState<{scope:string;data:FleetDataset|null;error:string}|null>(null);
+ const [installed,setInstalled]=useState('');
+ useEffect(()=>{if(!enabled)return;let active=true;api.fleet.dataset(range.start,range.end).then(r=>{if(active)setLoaded({scope,data:r.success?r.data:null,error:r.success?'':r.error||'Unable to load the Finance dataset'});}).catch(()=>{if(active)setLoaded({scope,data:null,error:'Unable to load the Finance dataset. Retry this period.'});});return()=>{active=false;};},[enabled,scope,range]);
+ const data=loaded?.scope===scope?loaded.data:null;
+ const adapter=useMemo(()=>data?createFleetWorkspace(data,scope):null,[data,scope]);
+ useLayoutEffect(()=>{if(!enabled||!adapter||!user)return;const remove=installFleetWorkspace({workspace:adapter,user,version:readAuthSessionVersion()});setInstalled(scope);return remove;},[enabled,adapter,user,scope]);
+ if(!selected)return children;
+ if(!enabled)return <p role="status" className="p-6">Checking fleet access…</p>;
+ const update=(start:string,end:string)=>{setDraft({start,end});setRange({start,end});};
+ return <div>
+  <aside className="border-b border-bg-border bg-bg-card px-4 pb-3 pt-[80px] text-xs text-text-dim md:pl-[256px] 2xl:pr-[280px]" aria-label="Fleet data source">
+   <p><strong>Finance dataset fleet · demo workspace.</strong> All fleet screens use the same dated vehicle history and seeded work ledger. Illustrated positions, profiles, planning and forecasts are simulations; no live dispatch or vehicle command is sent. Sensor illustrations assume 72 V, 30°C, 95% SOH and 80 mΩ; provider evidence remains separate.</p>
+   <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();update(draft.start,draft.end);}}>
+    <label>Fleet period from <input aria-label="Fleet period start" type="date" required value={draft.start} max={draft.end} onChange={e=>setDraft({...draft,start:e.target.value})} className="rounded border border-bg-border bg-bg-primary p-1"/></label>
+    <label>to <input aria-label="Fleet period end" type="date" required value={draft.end} min={draft.start} onChange={e=>setDraft({...draft,end:e.target.value})} className="rounded border border-bg-border bg-bg-primary p-1"/></label>
+    <button className="rounded border border-bg-border p-1" type="submit">Apply across fleet screens</button>
+    <button className="rounded border border-bg-border p-1" type="button" onClick={()=>setRetry(n=>n+1)}>Refresh dataset</button>
+   </form>
+   {loaded?.scope===scope&&loaded.error&&<p role="alert">{loaded.error} · Older fleet records remain excluded.</p>}
+  </aside>
+  {data&&adapter&&installed===scope?<Context.Provider value={{data,setWindow:update}}><React.Fragment key={scope}>{children}</React.Fragment></Context.Provider>:<p role="status" className="p-6">Loading the shared Finance fleet dataset…</p>}
+ </div>;
+}
