@@ -52,7 +52,9 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
       : socValues.length >= 2
       ? socValues[0] - socValues[socValues.length - 1]
       : null;
-  const avgSpeed = speedValues.length ? speedValues.reduce((sum: number, value: number) => sum + value, 0) / speedValues.length : null;
+  const avgSpeed = selectedTrip?.demo_only && Number(selectedTrip.moving_minutes) > 0
+    ? Number(selectedTrip.distance_km) / Number(selectedTrip.moving_minutes) * 60
+    : speedValues.length ? speedValues.reduce((sum: number, value: number) => sum + value, 0) / speedValues.length : null;
   const distanceKm = Number(selectedTrip?.distance_km);
   const energyKwh = Number(selectedTrip?.kwh_used);
   const hasDistance = Number.isFinite(distanceKm) && distanceKm > 0;
