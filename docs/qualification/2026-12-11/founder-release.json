@@ -2,13 +2,13 @@
   "services": {
     "web": {
       "url": "https://trickee-founder-web-pylmkxap6a-el.a.run.app",
-      "revision": "trickee-founder-web-00004-8p6",
-      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-web@sha256:4734c0610341b3657ab14677570940b4f87c141f18bc06f3a8c6ad1d0b344a9d"
+      "revision": "trickee-founder-web-00006-rur",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-web@sha256:3be0227039781c2dff1eb624a905ed82ff23601c63ce2c2dd1f9d755f2ba60f8"
     },
     "api": {
       "url": "https://trickee-founder-api-pylmkxap6a-el.a.run.app",
-      "revision": "trickee-founder-api-00005-rg9",
-      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-api@sha256:66e6c2ecb1b4064ef7155d006313ffbc4afe94e4aabb2dd50eca75c8542410b9"
+      "revision": "trickee-founder-api-00006-tam",
+      "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/founder-api@sha256:ff90016bf3c15793d16dc5033a306a1bf7e45003b5ff78d400ddfb95989ff796"
     },
     "soc5": {
       "url": "https://trickee-founder-soc5-pylmkxap6a-el.a.run.app",
@@ -116,5 +116,6 @@
       "work_cash_surplus": "1952.62"
     },
     "qualification": "Native final APK walkthrough passed; see mobile-upgrade.json"
-  }
+  },
+  "finance_alignment_deployment": "finance-cloud-deployment.json"
 }

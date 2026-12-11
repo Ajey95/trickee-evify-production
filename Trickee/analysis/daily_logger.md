@@ -776,3 +776,13 @@ Focused backend63passed; final alignment6passed and affected19passed overlap pri
 ## 11 December 2026 — scrollable priority accounts
 
 The dashboard Accounts needing attention list now shows every matching account in a bounded internal scroll region, with keyboard focus and stable scrollbar space. Heading, View all, forecast links and source timestamp remain outside the scrolling rows. Existing priority order/data are unchanged. Verified the local rendered15-row panel:324px viewport,1069px content; PageDown moved internal scrollTop from0 to283px. Local only; no deployment or mobile build.
+
+
+## 11 December 2026 — Dashboard pilot documentation
+
+Created two source-reviewed collaboration documents at `E:/vab-downloads/trickeeomen/outputs/six-month-pilot-20261211/`: `01-financial-dashboard.md` and `02-fleet-role-based-dashboard.md`, with standalone printable HTML copies and a README. Covers eight finance navigation pages, OEM/account drill-downs, showcase versus ordinary-account differences, all 23 role-configured routes, components, formulas, evidence boundaries, access, six-month milestones, partner responsibilities and proposed measures. Records fleet scorecard missing-input defaults and distinct scoring contracts as limitations; no implementation fix is claimed. Source snapshot is HEAD3026086 plus current dirty work. HTML structure/contents anchors and route coverage checked; no new visual/browser/cloud/application-test qualification, deployment, email, mobile work or application change. Existing held release/load/security gates remain.
+
+
+## 11 December 2026 — finance source pushed and founder deployment completed
+
+User authorized cloud publication. Pushed application809c916 and test-lint follow-up5102b8a to codex/voice-pilot-integration. Founder API trickee-founder-api-00006-tam and web trickee-founder-web-00006-rur now serve100%traffic at the same website URL. Deployed the audited20account/1220day aligned snapshot with repayment revision5 unchanged. Candidate and served-proxy checks matched all20work/loan/payment/balance/policy/premium records to local;656costCSV/JSON/day-ledger estimates agree at₹52837.73. Actual cloud-browser sign-in and15account internal scroll verified (324px viewport/1069px content/PageDown283px). Local70backend/12frontend passed; fullCI48768355033 passed all4jobs, including838backend tests with realPostgreSQL/Redis; frontend lint/build and secret/env checks passed. ExistingSOCservice, production backend, service identities/secrets/resource limits and unrelatedAndroid work preserved. No mobile build/email/main merge. Full evidence and rollback: docs/analysis/2026-12-11-finance-cloud-deployment.md and docs/qualification/2026-12-11/finance-cloud-deployment.json.
