@@ -1,5 +1,6 @@
 "use client";
 import React,{createContext,useContext,useEffect,useLayoutEffect,useMemo,useState} from 'react';
+import {evifyChoiceKey} from '@/lib/workspaces';
 import {usePathname} from 'next/navigation';
 import {useAuth} from '@/fleet-release/components/FleetAuthBridge';
 import {api} from '@/lib/api';
@@ -13,7 +14,8 @@ export const useFleetWorkspace=()=>useContext(Context);
 
 export function FleetWorkspaceBoundary({children}:{children:React.ReactNode}){
  const {user,status,reauthorizing}=useAuth();const path=usePathname();
- const selected=(user?.role==='fleet_operator'||user?.role==='trickee_admin')&&routes.some(r=>path===r||path.startsWith(r+'/'));
+ const evify=!!user && typeof window!=='undefined' && sessionStorage.getItem(evifyChoiceKey(user.id))==='1';
+ const selected=!evify&&(user?.role==='fleet_operator'||user?.role==='trickee_admin')&&routes.some(r=>path===r||path.startsWith(r+'/'));
  const enabled=selected&&status==='authenticated'&&!reauthorizing;
  const [epoch,changeEpoch]=useState(0);
  useEffect(()=>{const update=()=>changeEpoch(n=>n+1);window.addEventListener(AUTH_SESSION_EVENT,update);window.addEventListener('storage',update);return()=>{window.removeEventListener(AUTH_SESSION_EVENT,update);window.removeEventListener('storage',update);};},[]);
