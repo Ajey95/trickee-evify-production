@@ -1191,3 +1191,10 @@
 .f-input option {color:var(--text-primary);background:var(--bg-card);}
 .f-card input,.f-card select {color-scheme:inherit;}
 .f-heat-cell.unknown {background:var(--bg-primary);color:var(--text-dim);}
+html[data-theme="light"] .f-demo,
+html[data-theme="light"] .f-status-due_today,
+html[data-theme="light"] .f-status-tight,
+html[data-theme="light"] .f-status-verification,
+html[data-theme="light"] .f-alert-note,
+html[data-theme="light"] .f-seed-label,
+html[data-theme="light"] .f-heat-cell.review {color:#785600;}

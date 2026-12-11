@@ -426,7 +426,7 @@ export function DataChart({
   const brush = data.length > 1 ? <Brush ariaLabel={`${title} zoom range`} dataKey="label" height={26} travellerWidth={10} stroke="#07877b" fill="var(--bg-primary)" startIndex={bounds.start} endIndex={bounds.end} onChange={({ startIndex, endIndex }) => {
     if (startIndex != null && endIndex != null) setWindow(startIndex === 0 && endIndex === data.length - 1 ? null : { start: startIndex, end: endIndex });
   }} /> : null;
-  const colors = ["var(--accent-teal)", "var(--text-dim)", "var(--accent-gold)", "var(--accent-red)"];
+  const colors = ["var(--accent-teal)", "var(--text-dim)", "var(--accent-amber)", "var(--accent-red)"];
   const valid = data.some((d) => keys.some((k) => d[k.key] != null));
   return (
     <section className="f-card f-chart">

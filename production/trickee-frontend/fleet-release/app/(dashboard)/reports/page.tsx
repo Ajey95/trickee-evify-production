@@ -39,7 +39,7 @@ const chartStroke = "var(--bg-border)";
 const muted = "var(--text-dim)";
 const teal = "var(--accent-teal)";
 const green = "var(--accent-green)";
-const amber = "var(--accent-gold)";
+const amber = "var(--accent-amber)";
 const red = "var(--accent-red)";
 
 const dateTick=(value:string)=>new Date(value+'T12:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short'});
