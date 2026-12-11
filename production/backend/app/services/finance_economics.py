@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
-from app.models import FinanceChargingCost, MobileTripSession, User
+from app.models import FinanceChargingCost, MobileTripSession
 from app.models.finance import (
     FinancePartner,
     FinanceAsset,
@@ -15,7 +15,7 @@ from app.models.finance_economics import (
     FinanceExpense,
     FinanceDayCoverage,
 )
-from app.services.finance_access import FinanceScope, assert_finance_asset
+from app.services.finance_access import FinanceScope
 from app.services.finance_ingest import digest
 from app.services.finance_metrics import accepted_events
 from app.services.finance_earnings import accept_bill
@@ -23,7 +23,6 @@ from app.services.finance_energy import (
     integrate_energy,
     price_fare,
     energy_cost,
-    money,
     dec,
     reported_fare,
 )
@@ -235,7 +234,7 @@ def trip_distance(rows, start, end):
 
 
 def calculate_trip(db, scope, asset, trip, command, card):
-    rows = accepted_events(db, scope, asset.id)
+    rows = accepted_events(db, scope, asset.id, trip_id=trip.id)
     relevant = [
         r
         for r in rows

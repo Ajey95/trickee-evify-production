@@ -15,7 +15,7 @@ export const ROLE_HOME: Record<UserRole, string> = {
 };
 
 export const ROLE_ROUTES: RoleRoute[] = [
-  { label: "Finance", href: "/finance", roles: ["finance_partner", "trickee_admin"] },
+  { label: "Finance", href: "/finance", activePrefix: "/finance", roles: ["finance_partner", "trickee_admin", "fleet_operator"] },
   { label: "Fleet Overview", href: "/fleet", roles: ["trickee_admin", "fleet_operator"] },
   { label: "Vehicle Forecasts", href: "/vehicle", activePrefix: "/vehicle", roles: ["trickee_admin", "fleet_operator"] },
   { label: "My Profile", href: "/driver", roles: ["driver"] },

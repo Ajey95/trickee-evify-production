@@ -1,6 +1,7 @@
 "use client";
 
 import {activeFleetWorkspace,fleetDemoOrder} from '@/fleet-release/lib/fleet-workspace-session';
+import {SocEnergyPlanning} from "@/components/finance/SocEnergyPlanning";
 import React, { useEffect, useMemo, useState } from "react";
 import { BatteryCharging, Clock, History, PackageCheck, Sparkles } from "lucide-react";
 import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
@@ -230,6 +231,7 @@ export default function DecisionsPage() {
   return (
     <RoleGuard allowedRoles={["trickee_admin", "fleet_operator"]}>
       <div className="space-y-8 pb-12">
+        {selectedVehicle && <div className="finance-product"><SocEnergyPlanning vehicleId={selectedVehicle.id} routeKm={Math.max(0,Math.min(500,Number(orderInput.distanceKm)||0))} end={activeFleetWorkspace()?.data.end} /></div>}
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="page-title mb-1">Wait, Order, Charging Decisions</h1>

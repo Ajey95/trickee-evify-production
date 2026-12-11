@@ -1,5 +1,6 @@
 'use client';
 import React from 'react';
+import {FleetEnergyPlanning} from './components/fleet/FleetEnergyPlanning';
 import {useFleetWorkspace} from './components/fleet/FleetWorkspaceBoundary';
 import {usePathname} from 'next/navigation';
 import Screen0 from './app/(dashboard)/fleet/page';
@@ -16,4 +17,4 @@ import Screen10 from './app/(dashboard)/scorecards/page';
 import Screen11 from './app/(dashboard)/reports/page';
 import Screen12 from './app/(dashboard)/alerts/page';
 import Screen13 from './app/(dashboard)/data-quality/page';
-export function FleetScreen({children}:{children:React.ReactNode}){const path=usePathname();const workspace=useFleetWorkspace();if(!workspace)return children;if(path==='/fleet')return <Screen0/>;if(path==='/vehicle')return <Screen1/>;if(path.startsWith('/vehicle/'))return <Screen2/>;if(path==='/trips')return <Screen3/>;if(path==='/map')return <Screen4/>;if(path==='/ai')return <Screen5/>;if(path==='/decisions')return <Screen6/>;if(path==='/routes')return <Screen7/>;if(path==='/schedule')return <Screen8/>;if(path==='/impact')return <Screen9/>;if(path==='/scorecards')return <Screen10/>;if(path==='/reports')return <Screen11/>;if(path==='/alerts')return <Screen12/>;if(path==='/data-quality')return <Screen13/>;return children;}
+export function FleetScreen({children}:{children:React.ReactNode}){const path=usePathname();const workspace=useFleetWorkspace();if(!workspace)return children;if(path==='/fleet')return <Screen0/>;if(path==='/vehicle')return <><FleetEnergyPlanning/><Screen1/></>;if(path.startsWith('/vehicle/'))return <><FleetEnergyPlanning/><Screen2/></>;if(path==='/trips')return <Screen3/>;if(path==='/map')return <Screen4/>;if(path==='/ai')return <Screen5/>;if(path==='/decisions')return <Screen6/>;if(path==='/routes')return <><FleetEnergyPlanning/><Screen7/></>;if(path==='/schedule')return <Screen8/>;if(path==='/impact')return <Screen9/>;if(path==='/scorecards')return <Screen10/>;if(path==='/reports')return <Screen11/>;if(path==='/alerts')return <Screen12/>;if(path==='/data-quality')return <Screen13/>;return children;}
