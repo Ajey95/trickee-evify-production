@@ -8,6 +8,16 @@ DEFAULT_SECRET_KEY = "change-me-generate-with-secrets-token-hex"
 
 
 class Settings(BaseSettings):
+    oem_showcase_enabled: bool = False
+    finance_demo_login_enabled: bool = False
+    soc5_service_url: str | None = None
+    soc5_internal_key: str | None = None
+    soc5_enabled: bool = False
+    soc5_demo_comparison_enabled: bool = False
+    report_email_provider: str = 'resend'
+    report_gmail_client_id: str | None = None
+    report_gmail_client_secret: str | None = None
+    report_gmail_refresh_token: str | None = None
     app_name: str = "Trickee EV Intelligence API"
     api_prefix: str = "/api/v1"
     database_url: str = "sqlite:///./trickee.db"

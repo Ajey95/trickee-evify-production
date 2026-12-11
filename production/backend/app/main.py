@@ -81,3 +81,11 @@ def health():
         "finance_enabled": settings.finance_enabled,
         "automatic_bill_collection": "blocked",
     }
+
+from app.routers import energy_planning, soc5
+app.include_router(energy_planning.router, prefix=settings.api_prefix)
+app.include_router(soc5.router, prefix=settings.api_prefix)
+app.include_router(soc5.finance_router, prefix=settings.api_prefix)
+
+from app.services.finance_compression import FinanceCompression
+app.add_middleware(FinanceCompression)

@@ -1,0 +1,359 @@
+"use client";
+
+import {activeFleetWorkspace,fleetDemoOrder} from '@/fleet-release/lib/fleet-workspace-session';
+import {SocEnergyPlanning} from "@/components/finance/SocEnergyPlanning";
+import React, { useEffect, useMemo, useState } from "react";
+import { BatteryCharging, Clock, History, PackageCheck, Sparkles } from "lucide-react";
+import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
+import { Button } from "@/fleet-release/components/ui/Button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
+import { Badge } from "@/fleet-release/components/ui/Badge";
+import { PitchTelemetryCharts } from "@/fleet-release/components/intelligence/PitchTelemetryCharts";
+import { api } from "@/lib/api";
+import { Driver, Vehicle } from "@/fleet-release/types";
+import { buildDriverContext, parseOrderInput } from "@/fleet-release/lib/operational-inputs.mjs";
+import { createDecisionRunCache, runCachedDecisionSteps } from "@/fleet-release/lib/decision-run-cache.mjs";
+import { useAuth } from '@/fleet-release/components/FleetAuthBridge';
+import { useOperationalResult } from '@/fleet-release/hooks/useOperationalResult';
+import { useSupervisorStatus } from '@/fleet-release/hooks/useSupervisorStatus';
+import { SupervisorPanel } from '@/fleet-release/components/vehicle/SupervisorPanel';
+import { subscribeOperationalWithdrawals } from '@/fleet-release/lib/supervisor-state';
+
+const orderFields = [
+  ["orderId", "Order ID", "text", undefined, undefined],
+  ["waitMinutes", "Preparation time (minutes)", "number", 0, 180],
+  ["distanceKm", "Delivery distance (km)", "number", 0.01, 200],
+  ["requiredRangeKm", "Required range (km)", "number", 0.01, 500],
+  ["pickupLat", "Pickup latitude", "number", -90, 90],
+  ["pickupLng", "Pickup longitude", "number", -180, 180],
+  ["dropLat", "Drop-off latitude", "number", -90, 90],
+  ["dropLng", "Drop-off longitude", "number", -180, 180],
+] as const;
+
+function fmt(value: any, digits = 1) {
+  if (value == null) return 'Unavailable';
+  const num = Number(value);
+  return Number.isFinite(num) ? num.toFixed(digits) : "-";
+}
+
+function shortDate(value?: string) {
+  return value ? new Date(value).toLocaleString() : "-";
+}
+
+export default function DecisionsPage() {
+  const auth = useAuth();
+  const accountScope = JSON.stringify([auth.status, auth.reauthorizing, auth.user?.id, auth.user?.role, auth.user?.fleet_id]);
+  const accountRef = React.useRef(accountScope); accountRef.current = accountScope;
+  const [drivers, setDrivers] = useState<Driver[]>([]);
+  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
+  const [liveMap, setLiveMap] = useState<any | null>(null);
+  const [fleetLive, setFleetLive] = useState<any | null>(null);
+  const [selectedDriverId, setSelectedDriverId] = useState("");
+  const [loadedScope, setLoadedScope] = useState('');
+  const [history, setHistory] = useState<{ waits: any[]; orders: any[]; charging: any[]; nudges: any[] }>({
+    waits: [],
+    orders: [],
+    charging: [],
+    nudges: [],
+  });
+  const [isRunning, setIsRunning] = useState(false);
+  const [error, setError] = useState("");
+  const [runSummary, setRunSummary] = useState("");
+  const [failedStepIds, setFailedStepIds] = useState<string[]>([]);
+  const runningRef = React.useRef(false);
+  const decisionCacheRef = React.useRef(createDecisionRunCache());
+  useEffect(() => subscribeOperationalWithdrawals(reason => {
+    if (reason !== 'current_snapshot') decisionCacheRef.current.clear();
+  }), []);
+  const [orderInput, setOrderInput] = useState(()=>fleetDemoOrder()||{ orderId: "", waitMinutes: "", distanceKm: "", requiredRangeKm: "", pickupLat: "", pickupLng: "", dropLat: "", dropLng: "" });
+
+  useEffect(() => {
+    setRunSummary("");
+    setFailedStepIds([]);
+    decisionCacheRef.current.clear();
+    runningRef.current = false; setIsRunning(false);
+  }, [selectedDriverId, orderInput, accountScope]);
+
+  const loadHistory = React.useCallback(async () => {
+    const requestedScope = accountScope;
+    const [waits, orders, charging, nudges] = await Promise.all([
+      api.intelligence.waits(20),
+      api.intelligence.orderAssignments(20),
+      api.intelligence.chargingDecisions(20),
+      api.intelligence.nudges(20),
+    ]);
+    if (requestedScope !== accountRef.current) return false;
+    setHistory({
+      waits: waits.success ? waits.data : [],
+      orders: orders.success ? orders.data : [],
+      charging: charging.success ? charging.data : [],
+      nudges: nudges.success ? nudges.data : [],
+    });
+    return waits.success && orders.success && charging.success && nudges.success;
+  }, [accountScope]);
+
+  useEffect(() => {
+    let retired = false;
+    async function load() {
+      if (auth.status !== 'authenticated' || auth.reauthorizing) return;
+      const [driversResult, vehiclesResult, mapResult, fleetResult] = await Promise.all([
+        api.drivers.list(),
+        api.vehicles.list(),
+        api.intelligence.liveMap(),
+        api.intelligence.fleetLive(),
+        loadHistory(),
+      ]);
+      if (retired) return;
+      if (driversResult.success) {
+        setDrivers(driversResult.data);
+        setSelectedDriverId(driversResult.data[0]?.id || "");
+      }
+      if (vehiclesResult.success) setVehicles(vehiclesResult.data);
+      if (mapResult.success) setLiveMap(mapResult.data);
+      if (fleetResult.success) setFleetLive(fleetResult.data);
+      setLoadedScope(accountScope);
+      if (!driversResult.success || !vehiclesResult.success) {
+        setError(driversResult.error || vehiclesResult.error || "Unable to load decision context.");
+      }
+    }
+    load();
+    return () => { retired = true; };
+  }, [loadHistory, accountScope, auth.status, auth.reauthorizing]);
+
+  const selectedDriver = useMemo(() => loadedScope === accountScope ? drivers.find((driver) => driver.id === selectedDriverId) : undefined, [drivers, selectedDriverId, loadedScope, accountScope]);
+  const selectedLiveDriver = useMemo(
+    () => (fleetLive?.drivers || []).find((row: any) => row.driver_id === selectedDriverId),
+    [fleetLive, selectedDriverId]
+  );
+  const selectedVehicle = useMemo(() => {
+    return loadedScope === accountScope ? vehicles.find((vehicle) => ((vehicle.latest_telemetry || vehicle.latest)?.driver_id ?? vehicle.latest_driver?.id) === selectedDriverId) : undefined;
+  }, [selectedDriverId, vehicles, loadedScope, accountScope]);
+  const selectedPoint = useMemo(() => {
+    return (liveMap?.vehicle_points || []).find((point: any) => point.driver_id === selectedDriverId);
+  }, [liveMap, selectedDriverId]);
+  const decisionScope = JSON.stringify([accountScope, selectedDriverId, selectedVehicle?.id, orderInput]);
+  const currentDecision = React.useRef(decisionScope); currentDecision.current = decisionScope;
+  const wait = useOperationalResult<any>(decisionScope + '/wait', selectedVehicle?.id);
+  const order = useOperationalResult<any>(decisionScope + '/order', null, true);
+  const charging = useOperationalResult<any>(decisionScope + '/charging', selectedVehicle?.id, true);
+  const waitResult = wait.data, orderResult = order.data, chargingResult = charging.data;
+  const { supervision } = useSupervisorStatus(selectedVehicle?.id);
+
+  const runDecisionStack = async () => {
+    if (runningRef.current) return;
+    setError("");
+    setRunSummary("");
+    if (!selectedDriver) {
+      setError("Select a driver before running the decision stack.");
+      return;
+    }
+    const driverPayload = buildDriverContext(selectedDriver, selectedVehicle, selectedLiveDriver, selectedPoint);
+    const latest = selectedVehicle?.latest_telemetry ?? selectedVehicle?.latest;
+    if (!driverPayload || !latest || !Number.isFinite(latest.speed)) {
+      setError("The selected driver needs an assigned vehicle with battery, GPS, speed, and range telemetry. Restore telemetry or select another driver.");
+      return;
+    }
+    let orderPayload;
+    try { orderPayload = parseOrderInput(orderInput); }
+    catch (error) { setError(error instanceof Error ? error.message : "Enter valid order details."); return; }
+    const availableDrivers = drivers.map((driver) => {
+      const vehicle = vehicles.find((row) => ((row.latest_telemetry ?? row.latest)?.driver_id ?? row.latest_driver?.id) === driver.id);
+      const liveDriver = fleetLive?.drivers?.find((row: any) => row.driver_id === driver.id);
+      const point = liveMap?.vehicle_points?.find((row: any) => row.driver_id === driver.id);
+      return buildDriverContext(driver, vehicle, liveDriver, point);
+    }).filter(Boolean);
+    runningRef.current = true;
+    setIsRunning(true);
+    const requestedScope = decisionScope;
+    const requests = { wait: wait.begin(), order: order.begin(), charging: charging.begin() };
+
+    try {
+    const waitPayload = { ...(activeFleetWorkspace()?{vehicle_id:selectedVehicle?.id,driver_id:selectedDriverId}:{}),
+        driver_location: driverPayload.current_location,
+        restaurant_location: orderPayload.pickup_location,
+        prep_min: orderPayload.restaurant_wait_min,
+        current_speed_kmph: latest.speed,
+        ignition_on: latest.ignition_on,
+        charge_plug: latest.charge_plug,
+        current_stop_duration_min: selectedLiveDriver?.wait?.current_stop_duration_min,
+      };
+    const assignmentPayload = { ...(activeFleetWorkspace()?{vehicle_id:selectedVehicle?.id,driver_id:selectedDriverId}:{}),
+        available_drivers: availableDrivers,
+        order: orderPayload,
+      };
+    const chargingPayload = { ...(activeFleetWorkspace()?{vehicle_id:selectedVehicle?.id,driver_id:selectedDriverId}:{}), driver: driverPayload, order: orderPayload };
+    const steps = [
+      { id: "wait", label: "Wait Decision", payload: waitPayload, run: () => api.intelligence.waitTime(waitPayload) },
+      { id: "order", label: "Order Assignment", payload: assignmentPayload, run: () => api.intelligence.assignOrder(assignmentPayload) },
+      { id: "charging", label: "Charging Decision", payload: chargingPayload, run: () => api.intelligence.chargingDecision(chargingPayload) },
+    ];
+    const outcomes = await runCachedDecisionSteps(decisionCacheRef.current, steps);
+    if (requestedScope !== currentDecision.current) return;
+    wait.receive(requests.wait, outcomes.wait.result);
+    order.receive(requests.order, outcomes.order.result);
+    charging.receive(requests.charging, outcomes.charging.result);
+
+    const failedSteps = steps.filter((step) => !outcomes[step.id].result?.success);
+    const newSuccesses = steps.filter((step) => outcomes[step.id].result?.success && !outcomes[step.id].cached);
+    const historyRefreshed = newSuccesses.length ? await loadHistory() : true;
+    if (requestedScope !== currentDecision.current) return;
+    const successfulCount = steps.length - failedSteps.length;
+    setFailedStepIds(failedSteps.map((step) => step.id));
+
+    if (failedSteps.length) {
+      const names = failedSteps.map((step) => step.label).join(", ");
+      setRunSummary(`Partial result: ${successfulCount} of ${steps.length} decisions completed. Retry will run only ${names}.`);
+      setError(failedSteps.map((step) => `${step.label}: ${outcomes[step.id].result?.error || "request failed"}`).join(" "));
+    } else {
+      const cachedCount = steps.filter((step) => outcomes[step.id].cached).length;
+      setRunSummary(cachedCount
+        ? `Request receipt: ${cachedCount} previous response${cachedCount === 1 ? '' : 's'} reused within their evidence lifetime. Current guidance is shown separately below.`
+        : `Request receipt: ${steps.length} requests completed. Current guidance is shown separately below.`);
+    }
+    if (!historyRefreshed) {
+      setError((current) => `${current ? `${current} ` : ""}Decision history could not be refreshed.`);
+    }
+    } catch {
+      if (requestedScope !== currentDecision.current) return;
+      setError("Unable to complete the decision requests. Please try again.");
+      setRunSummary("No new decisions completed. Retry the decision requests.");
+    } finally {
+      if (requestedScope === currentDecision.current) { runningRef.current = false; setIsRunning(false); }
+    }
+  };
+
+  useEffect(()=>{
+    if(activeFleetWorkspace()&&selectedDriver&&selectedVehicle)void runDecisionStack();
+    // Re-seed the selected vehicle only; editing the order retains the explicit Run control.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[accountScope,selectedDriverId,selectedVehicle?.id]);
+
+  return (
+    <RoleGuard allowedRoles={["trickee_admin", "fleet_operator"]}>
+      <div className="space-y-8 pb-12">
+        {selectedVehicle && <div className="finance-product"><SocEnergyPlanning vehicleId={selectedVehicle.id} routeKm={Math.max(0,Math.min(500,Number(orderInput.distanceKm)||0))} end={activeFleetWorkspace()?.data.end} /></div>}
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div>
+            <h1 className="page-title mb-1">Wait, Order, Charging Decisions</h1>
+            <p className="text-text-dim">Single operator console for dispatch timing, assignment, and opportunistic charging calls.</p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <select
+              aria-label="Decision driver"
+              disabled={isRunning}
+              value={selectedDriverId}
+              onChange={(event) => setSelectedDriverId(event.target.value)}
+              className="h-10 min-w-[240px] rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none focus:border-accent-teal"
+            >
+              {drivers.map((driver) => (
+                <option key={driver.id} value={driver.id}>{driver.driver_code} - {driver.full_name}</option>
+              ))}
+            </select>
+            <Button type="submit" form="decision-order" isLoading={isRunning} className="gap-2">
+              <Sparkles className="w-4 h-4" />
+              {failedStepIds.length ? "Retry failed decisions" : "Run Decisions"}
+            </Button>
+          </div>
+        </div>
+
+        {error && <Card className="border-accent-red/30 bg-accent-red/5"><p className="text-sm text-accent-red">{error}</p></Card>}
+        <SupervisorPanel status={supervision} />
+        {(order.error || charging.error) && <p role="status">{order.error || charging.error}</p>}
+        {runSummary && <Card className="border-accent-teal/30 bg-accent-teal/5"><p className="text-sm text-text-primary">{runSummary}</p></Card>}
+
+        <Card>
+          <CardHeader><CardTitle>Order details</CardTitle></CardHeader>
+          <CardContent>
+            <p className="mb-4 text-sm text-text-dim">Enter the order to evaluate. Assignment candidates use only their own available vehicle telemetry. Drivers with missing telemetry are excluded.</p>
+            <form id="decision-order" onSubmit={(event) => { event.preventDefault(); void runDecisionStack(); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {orderFields.map(([key, label, type, min, max]) => <label key={key} className="space-y-2 text-xs text-text-dim">
+                <span>{label}</span>
+                <input type={type} min={min} max={max} step={type === "number" ? "any" : undefined} maxLength={key === "orderId" ? 100 : undefined} required value={orderInput[key]} disabled={isRunning} onChange={(event) => setOrderInput((current) => ({...current, [key]: event.target.value}))} className="h-10 w-full rounded-lg border border-bg-border bg-bg-primary px-3 text-sm text-text-primary focus-visible:outline-accent-teal" />
+              </label>)}
+            </form>
+          </CardContent>
+        </Card>
+
+        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Clock className="w-4 h-4 text-accent-teal" />
+                Wait Decision
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Badge variant="outline">{waitResult?.wait_type || "unavailable"}</Badge>
+              <p className="text-3xl font-bold text-text-primary">{fmt(waitResult?.estimated_wait_min ?? waitResult?.wait_min)} min</p>
+              <p className="text-sm text-text-dim">{waitResult?.message || "Run decisions to review pickup wait and charging opportunity."}</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <PackageCheck className="w-4 h-4 text-accent-teal" />
+                Order Assignment
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Badge variant={orderResult ? 'success' : 'outline'}>{orderResult?.strategy || "unavailable"}</Badge>
+              <p className="text-3xl font-bold text-text-primary">{orderResult?.assigned_driver_id || "Unavailable"}</p>
+              <p className="text-sm text-text-dim">Score {fmt(orderResult?.assignment_score ?? orderResult?.score, 2)}</p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <BatteryCharging className="w-4 h-4 text-accent-teal" />
+                Charging Decision
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <Badge variant={chargingResult?.chosen_option === "charge_now" ? "warning" : "info"}>
+                {chargingResult?.chosen_option || "pending"}
+              </Badge>
+              <p className="text-xl font-bold text-text-primary">{chargingResult?.selected_charger?.name || "No charger selected"}</p>
+              <p className="text-sm text-text-dim">{chargingResult?.message || "Run decisions to compare charging now vs continuing."}</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        <PitchTelemetryCharts compact />
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <History className="w-4 h-4 text-accent-teal" />
+              Nudge and Outcome History
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-1 xl:grid-cols-4 gap-4">
+              {[
+                ["Waits", history.waits, "wait_type"],
+                ["Orders", history.orders, "assigned_driver_id"],
+                ["Charging", history.charging, "chosen_option"],
+                ["Nudges", history.nudges, "nudge_type"],
+              ].map(([title, rows, key]) => (
+                <div key={String(title)} className="rounded-lg border border-bg-border bg-bg-primary/40 p-4">
+                  <p className="text-sm font-bold text-text-primary mb-3">{String(title)}</p>
+                  <div className="space-y-3">
+                    {(rows as any[]).slice(0, 5).map((row) => (
+                      <div key={row.id} className="border-b border-bg-border/60 pb-2 last:border-b-0">
+                        <p className="text-xs font-semibold text-text-primary capitalize">{String(row[String(key)] || row.outcome || "record").replaceAll("_", " ")}</p>
+                        <p className="text-[11px] text-text-dim">{shortDate(row.created_at || row.started_at)}</p>
+                      </div>
+                    ))}
+                    {!(rows as any[]).length && <p className="text-xs text-text-dim">No records yet.</p>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </RoleGuard>
+  );
+}

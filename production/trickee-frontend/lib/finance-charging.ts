@@ -12,11 +12,12 @@ export const chargingStatusLabels = {
   pending: "Estimate pending",
   unavailable: "Cost unavailable",
   estimated: "Estimated purchase",
-  manual: "Recorded payment",
+  manual: "Driver-reported amount",
   excluded: "Excluded from purchases",
 };
 
 const energyLabels = {
+  engineering_model: "Declared energy estimate",
   driver_reported: "Reported meter reading",
   battery_capacity_soc: "Battery capacity and charge level",
   charging_telemetry: "Charging telemetry",

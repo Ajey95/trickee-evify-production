@@ -1,0 +1,22 @@
+export type FleetTotals = Record<'observed_km' | 'estimated_km' | 'aligned_km' | 'payout' | 'operating_net' | 'charging_cash' | 'work_cash_surplus', string | null>;
+export interface FleetDay {
+  date: string; observed_km: string | null; estimated_km: string | null; aligned_km: string | null;
+  payout: string | null; operating_net: string | null; charging_cash: string | null; work_cash_surplus: string | null; trip_count: number | null;
+  trips: {reference: string; time: string; route: string; km: string; payout: string; energy_cost: string; operating_net: string}[];
+  charges: {time: string; kwh: string; cost: string; source: string}[];
+  expenses: {category: string; amount: string}[];
+}
+export interface FleetDatasetVehicle {
+  presentation?: {location_date?: string; date?: string; estimated_soc?: number|null; charging_stops?: number; style?: string; location?: {name?: string; latitude: number; longitude: number}; maintenance?: {status?: string}; provenance: string};
+  vehicle_id: string; vehicle_code: string; source_vehicle: string; oem: string;
+  observed_km: string | null; distance_status: string; distance_reason: string | null; source_as_of: string | null;
+  fields: Record<string, {unit: string; observed: number; total: number; states: string[]; mean: number | null}>;
+  issues: string[]; history_days: {date: string; distance_km: number | null; sample_count: number | null}[];
+  days: FleetDay[]; totals: FleetTotals;
+}
+export interface FleetDataset {
+  start: string; end: string; currency: string; vehicles: FleetDatasetVehicle[];
+  totals: FleetTotals; eligible_vehicles: number; evidence: string;
+}
+
+

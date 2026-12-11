@@ -1,0 +1,72 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,existsSync} from 'node:fs';
+import path from 'node:path';
+import {createRequire} from 'node:module';
+import React,{act} from 'react';
+import {JSDOM} from 'jsdom';
+import ts from 'typescript';
+const dom=new JSDOM('<html><body></body></html>',{url:'https://dataset.example/fleet'});
+globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+Object.defineProperty(globalThis,'navigator',{value:dom.window.navigator,configurable:true});
+Object.defineProperty(document,'visibilityState',{value:'visible',configurable:true});
+Object.defineProperty(navigator,'onLine',{value:true,configurable:true});
+const {render,cleanup,fireEvent}=await import('@testing-library/react');
+const local=createRequire(import.meta.url);const root=path.resolve(new URL('..',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1'));
+const seed=JSON.parse(readFileSync(new URL('./fixtures/fleet-workspace.json',import.meta.url),'utf8'));
+const Auth=React.createContext({status:'authenticated',reauthorizing:false,user:{id:'fleet-user',role:'fleet_operator',fleet_id:'dataset-fleet-demo'}});
+const child=({children})=>React.createElement('section',null,children);
+const button=({children,isLoading,variant,...props})=>React.createElement('button',{...props,disabled:props.disabled||isLoading},children);
+test.afterEach(cleanup);test.after(()=>dom.window.close());
+function harness(route){
+ const router={destination:null,replace(value){this.destination=value;},push(value){this.destination=value;}};let version=0;const user={id:'fleet-user',role:'fleet_operator',fleet_id:'dataset-fleet-demo'};let calls=0;
+ const mods={react:React,'@/components/AuthProvider':{useAuth:()=>React.useContext(Auth)},'next/navigation':{useParams:()=>({id:'fixture-v'}),useRouter:()=>router,usePathname:()=>route},'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
+ '@/lib/auth-storage':{readCachedProfile:()=>user,readAuthSessionVersion:()=>version,readAccessToken:()=>`private-${version}`,readRefreshToken:()=>null,AUTH_SESSION_EVENT:'auth-session-changed',isAuthSessionEvent:()=>true},
+ '@/fleet-release/components/ui/Card':{Card:child,CardHeader:child,CardTitle:child,CardContent:child,CardDescription:child},'@/fleet-release/components/ui/Badge':{Badge:child},'@/fleet-release/components/ui/Button':{Button:button},'@/fleet-release/components/ui/Spinner':{Spinner:()=>null},'@/components/layout/RoleGuard':{RoleGuard:({children})=>children},
+ '@/fleet-release/hooks/useVisibilityPolling':{useVisibilityPolling(){}},'@/fleet-release/hooks/useSpeechRecognition':{useSpeechRecognition:()=>({isSupported:true,isListening:false,start(){},stop(){},cancel(){}})},
+ '@/fleet-release/hooks/useSupervisorStatus':{useSupervisorStatus:()=>({supervision:null})},'@/fleet-release/hooks/useDriverLocationWS':{useDriverLocationWS:()=>({data:null,connected:false})},
+ '@/fleet-release/components/map/LiveMapPanel':{LiveMapPanel:({data})=>React.createElement('div',{'data-testid':'map'},JSON.stringify(data))},
+ '@/fleet-release/components/intelligence/MapPicker':{mapPresets:[],MapPicker:()=>React.createElement('div',null,'Map selection control retained')},
+ 'react-markdown':{__esModule:true,default:child},'lucide-react':new Proxy({},{get:()=>()=>null}),
+ recharts:new Proxy({},{get:()=>({children,data})=>React.createElement('div',{'data-chart':data?JSON.stringify(data):undefined},children)})};
+ const cache=new Map();
+ function load(file){if(cache.has(file))return cache.get(file);const exports={};cache.set(file,exports);const js=ts.transpileModule(readFileSync(file,'utf8'),{fileName:file,compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ new Function('exports','require',js)(exports,s=>{if(mods[s])return mods[s];if(s.startsWith('@/')||s.startsWith('.')){const base=s.startsWith('@/')?path.join(root,s.slice(2)):path.resolve(path.dirname(file),s);const resolved=['','.ts','.tsx','.mjs'].map(ext=>base+ext).find(existsSync);if(!resolved)throw Error(s);return resolved.endsWith('.mjs')?local(resolved):load(resolved);}return local(s);});return exports;}
+ const workspace=load(path.join(root,'fleet-release/lib/fleet-workspace.ts')).createFleetWorkspace(seed,'test');
+ const session=load(path.join(root,'fleet-release/lib/fleet-workspace-session.ts'));
+ const remove=session.installFleetWorkspace({workspace,user,version});
+ const api=load(path.join(root,'lib/api.ts')).api;
+ for(const group of Object.values(api))for(const [name,fn]of Object.entries(group))if(typeof fn==='function')group[name]=(...args)=>{calls++;return fn(...args);};
+ return {router,load:relative=>load(path.join(root,relative)),api,workspace,session,remove,changeSession:()=>{version++;},user,calls:()=>calls};
+}
+for(const name of ['vehicle','vehicle/[id]','trips','map','ai','decisions','routes','schedule','impact','scorecards','reports','alerts','data-quality'])test(`actual ${name} screen renders only Finance seed data`,async()=>{
+ const h=harness('/'+name.replace('/[id]','/fixture-v'));
+ const Page=h.load(`fleet-release/app/(dashboard)/${name}/page.tsx`).default;let view;
+ try{
+  await act(async()=>{view=render(React.createElement(Page));});
+  assert.ok(h.calls()>0,'existing page API calls run');
+  assert.ok(!view.container.textContent.includes('OLD-SECRET'));
+  assert.ok(!view.container.textContent.includes('Unable to load'),view.container.textContent.slice(0,700));
+  assert.ok(view.container.querySelectorAll('[data-chart]').length||view.container.textContent.includes('fixture-source')||name==='alerts'||name==='data-quality'||(name==='vehicle'&&h.router.destination==='/vehicle/fixture-v'),'seeded data is visible');
+  if(name==='trips'){await act(async()=>fireEvent.click(view.container.querySelector('tbody tr')));await act(async()=>fireEvent.click(view.getByText('Large view')));assert.ok(view.container.textContent.includes('Estimated energy cost'),view.container.textContent.slice(-2500));}
+  if(name==='routes'){await act(async()=>fireEvent.click(view.getByText(/^Score$/)));assert.ok(view.container.textContent.includes('Demo'),'comparison result is labelled demo');}
+  if(name==='schedule'){await act(async()=>fireEvent.click(view.getByText('Build Schedule')));assert.equal(view.getAllByText('ETA').length,7,'seven planning scenarios remain');}
+  if(name==='alerts'){const resolve=view.queryAllByText(/Resolve/)[0];if(resolve)await act(async()=>fireEvent.click(resolve));}
+ }finally{cleanup();h.remove();}
+});
+test('session withdrawal blocks legacy reads and demo results never grant authority',async()=>{
+ const h=harness('/routes');try{const r=await h.api.routes.score({vehicle_id:'fixture-v',driver_id:'fixture-v',soc_start:50,day_type:'weekday',slot:'morning',origin_label:'A',dest_label:'B'});assert.equal(r.data.decision_authorized,false);assert.equal(h.session.ownsFleetDemoResult(r.data,'fixture-v'),true);assert.equal(h.session.ownsFleetDemoResult({...r.data},'fixture-v'),false);h.changeSession();assert.equal(h.session.ownsFleetDemoResult(r.data,'fixture-v'),false);const blocked=await h.api.vehicles.list();assert.equal(blocked.status,403);}finally{h.remove();}
+});
+
+
+test('workspace boundary gates children during load, error and source-period changes',async()=>{
+ const h=harness('/fleet');h.remove();let finish;
+ h.api.fleet.dataset=()=>new Promise(resolve=>{finish=resolve;});
+ const Boundary=h.load('fleet-release/components/fleet/FleetWorkspaceBoundary.tsx').FleetWorkspaceBoundary;
+ let view;await act(async()=>{view=render(React.createElement(Boundary,null,React.createElement('p',null,'GATED CHILD')));});
+ assert.equal(view.queryByText('GATED CHILD'),null);
+ await act(async()=>finish({success:true,data:seed}));assert.ok(view.queryByText('GATED CHILD'));
+ await act(async()=>fireEvent.click(view.getByText('Refresh dataset')));assert.equal(view.queryByText('GATED CHILD'),null);
+ await act(async()=>finish({success:false,error:'Access revoked'}));assert.equal(view.queryByText('GATED CHILD'),null);assert.match(view.getByRole('alert').textContent,/Access revoked/);
+ cleanup();h.remove();
+});

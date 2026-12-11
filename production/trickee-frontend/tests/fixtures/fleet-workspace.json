@@ -1,0 +1,655 @@
+{
+  "start": "2026-12-05",
+  "end": "2026-12-06",
+  "currency": "INR",
+  "evidence": "Provider history is dated and partial. Aligned trips, fares, charging, expenses and locations are demo estimates, not confirmed transactions or live telemetry.",
+  "eligible_vehicles": 0,
+  "vehicles": [
+    {
+      "vehicle_id": "fixture-v",
+      "vehicle_code": "FIXTURE",
+      "source_vehicle": "fixture-source",
+      "oem": "piaggio",
+      "observed_km": null,
+      "distance_status": "needs_verification",
+      "distance_reason": "No eligible distance evidence; missing or unconfirmed readings are not zero",
+      "source_as_of": "2026-12-06T18:30:00+00:00",
+      "fields": {
+        "odometer_km": {
+          "unit": "km",
+          "observed": 0,
+          "total": 7437,
+          "states": [
+            "unknown_semantics"
+          ],
+          "present": 7437,
+          "eligible": 0,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "soc": {
+          "unit": "%",
+          "observed": 0,
+          "total": 7437,
+          "states": [
+            "empty"
+          ],
+          "present": 0,
+          "eligible": 0,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "speed": {
+          "unit": "km/h",
+          "observed": 7268,
+          "total": 7437,
+          "states": [
+            "observed",
+            "partial"
+          ],
+          "present": 7437,
+          "eligible": 7268,
+          "mean": 3.0605393505778755,
+          "min": 0.0,
+          "max": 38.0
+        },
+        "temp_max": {
+          "unit": "degC",
+          "observed": 0,
+          "total": 7437,
+          "states": [
+            "empty"
+          ],
+          "present": 0,
+          "eligible": 0,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "soh": {
+          "unit": "%",
+          "observed": 0,
+          "total": 0,
+          "states": [
+            "absent"
+          ],
+          "present": 0,
+          "eligible": 0,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "cycles": {
+          "unit": "count",
+          "observed": 0,
+          "total": 0,
+          "states": [
+            "absent"
+          ],
+          "present": 0,
+          "eligible": 0,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "current": {
+          "unit": "A",
+          "observed": 0,
+          "total": 7437,
+          "states": [
+            "empty"
+          ],
+          "present": 0,
+          "eligible": 0,
+          "mean": null,
+          "min": null,
+          "max": null
+        },
+        "battery_voltage": {
+          "unit": "V",
+          "observed": 7344,
+          "total": 7437,
+          "states": [
+            "observed",
+            "partial"
+          ],
+          "present": 7437,
+          "eligible": 7344,
+          "mean": 38.41816448801743,
+          "min": 0.0,
+          "max": 1496.2
+        }
+      },
+      "issues": [
+        "profile_conflict"
+      ],
+      "history_days": [
+        {
+          "date": "2026-12-05",
+          "covered_seconds": 0,
+          "sample_count": 1416,
+          "as_of": "2026-12-05T18:30:00+00:00",
+          "distance_km": null
+        },
+        {
+          "date": "2026-12-06",
+          "covered_seconds": 0,
+          "sample_count": 1428,
+          "as_of": "2026-12-06T18:30:00+00:00",
+          "distance_km": null
+        }
+      ],
+      "days": [
+        {
+          "date": "2026-12-05",
+          "battery_ledger": {
+            "usable_kwh": "8.4",
+            "opening_kwh": "4.873318",
+            "closing_kwh": "3.520088",
+            "net_consumed_kwh": "1.353230",
+            "wall_purchased_kwh": "0.000000",
+            "consumed_energy_value": "19.55"
+          },
+          "observed_km": null,
+          "estimated_km": "23.97",
+          "aligned_km": "23.97",
+          "payout": "455.43",
+          "operating_net": "387.94",
+          "charging_cash": "0.00",
+          "work_cash_surplus": "407.49",
+          "trip_count": 2,
+          "trips": [
+            {
+              "reference": "fixture-2026-12-05-T0",
+              "time": "06:00",
+              "route": "Fort Kochi to Ernakulam market",
+              "km": "11.99",
+              "payout": "227.81",
+              "energy_cost": "9.78",
+              "operating_net": "194.05",
+              "origin": {
+                "name": "Fort Kochi",
+                "latitude": 9.9658,
+                "longitude": 76.2421
+              },
+              "destination": {
+                "name": "Ernakulam market",
+                "latitude": 9.9833,
+                "longitude": 76.2823
+              },
+              "moving_minutes": "32.70",
+              "starting_battery_kwh": "4.873318",
+              "ending_battery_kwh": "4.196418",
+              "energy": {
+                "version": "energy-cost-v1",
+                "basis": "declared_engineering_estimate",
+                "baseline_kwh": "0.539550",
+                "gross_traction_kwh": "0.679444",
+                "regen_kwh": "0.067944",
+                "auxiliary_kwh": "0.065400",
+                "net_battery_kwh": "0.676900",
+                "wall_equivalent_kwh": "0.752111",
+                "charging_loss_kwh": "0.075211",
+                "adjustments": [
+                  {
+                    "label": "Driving style",
+                    "factor": "1.1",
+                    "kwh": "0.053955"
+                  },
+                  {
+                    "label": "Traffic",
+                    "factor": "1.08",
+                    "kwh": "0.047480"
+                  },
+                  {
+                    "label": "Payload",
+                    "factor": "1.060",
+                    "kwh": "0.038459"
+                  },
+                  {
+                    "label": "Terrain",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  },
+                  {
+                    "label": "Wet weather",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  },
+                  {
+                    "label": "Tyre condition",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  }
+                ],
+                "inputs": {
+                  "distance_km": "11.99",
+                  "baseline_wh_per_km": "45",
+                  "driving_style": "mixed",
+                  "traffic": "mixed",
+                  "load_fraction": "0.5",
+                  "terrain": "flat",
+                  "weather": "dry",
+                  "tyres": "normal",
+                  "auxiliary_kw": "0.12",
+                  "duration_minutes": "32.70",
+                  "regen_fraction": "0.10",
+                  "charging_efficiency": "0.9",
+                  "measured_net_kwh": null,
+                  "measured_discharge_kwh": null,
+                  "measured_regen_kwh": null
+                },
+                "source_url": "https://fueleconomy.gov/FEG/atv-ev.shtml",
+                "assumption_note": "Declared scenario coefficients; not a calibrated vehicle model. Measured net includes regen, driving and auxiliary effects, so these are not applied again.",
+                "method": "Reference traction energy \u00d7 declared factors + auxiliaries \u2212 recovered traction energy; positive net battery energy \u00f7 charging efficiency"
+              },
+              "other_cost": "23.98",
+              "gross": "263.78",
+              "fees": "35.97"
+            },
+            {
+              "reference": "fixture-2026-12-05-T1",
+              "time": "06:35",
+              "route": "Ernakulam market to Kaloor",
+              "km": "11.98",
+              "payout": "227.62",
+              "energy_cost": "9.77",
+              "operating_net": "193.89",
+              "origin": {
+                "name": "Ernakulam market",
+                "latitude": 9.9833,
+                "longitude": 76.2823
+              },
+              "destination": {
+                "name": "Kaloor",
+                "latitude": 9.9973,
+                "longitude": 76.3005
+              },
+              "moving_minutes": "32.67",
+              "starting_battery_kwh": "4.196418",
+              "ending_battery_kwh": "3.520088",
+              "energy": {
+                "version": "energy-cost-v1",
+                "basis": "declared_engineering_estimate",
+                "baseline_kwh": "0.539100",
+                "gross_traction_kwh": "0.678878",
+                "regen_kwh": "0.067888",
+                "auxiliary_kwh": "0.065340",
+                "net_battery_kwh": "0.676330",
+                "wall_equivalent_kwh": "0.751478",
+                "charging_loss_kwh": "0.075148",
+                "adjustments": [
+                  {
+                    "label": "Driving style",
+                    "factor": "1.1",
+                    "kwh": "0.053910"
+                  },
+                  {
+                    "label": "Traffic",
+                    "factor": "1.08",
+                    "kwh": "0.047441"
+                  },
+                  {
+                    "label": "Payload",
+                    "factor": "1.060",
+                    "kwh": "0.038427"
+                  },
+                  {
+                    "label": "Terrain",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  },
+                  {
+                    "label": "Wet weather",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  },
+                  {
+                    "label": "Tyre condition",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  }
+                ],
+                "inputs": {
+                  "distance_km": "11.98",
+                  "baseline_wh_per_km": "45",
+                  "driving_style": "mixed",
+                  "traffic": "mixed",
+                  "load_fraction": "0.5",
+                  "terrain": "flat",
+                  "weather": "dry",
+                  "tyres": "normal",
+                  "auxiliary_kw": "0.12",
+                  "duration_minutes": "32.67",
+                  "regen_fraction": "0.10",
+                  "charging_efficiency": "0.9",
+                  "measured_net_kwh": null,
+                  "measured_discharge_kwh": null,
+                  "measured_regen_kwh": null
+                },
+                "source_url": "https://fueleconomy.gov/FEG/atv-ev.shtml",
+                "assumption_note": "Declared scenario coefficients; not a calibrated vehicle model. Measured net includes regen, driving and auxiliary effects, so these are not applied again.",
+                "method": "Reference traction energy \u00d7 declared factors + auxiliaries \u2212 recovered traction energy; positive net battery energy \u00f7 charging efficiency"
+              },
+              "other_cost": "23.96",
+              "gross": "263.56",
+              "fees": "35.94"
+            }
+          ],
+          "charges": [],
+          "expenses": [
+            {
+              "category": "Parking",
+              "amount": "9.59"
+            },
+            {
+              "category": "Tolls",
+              "amount": "4.79"
+            },
+            {
+              "category": "Maintenance and tyres allowance",
+              "amount": "33.56"
+            }
+          ]
+        },
+        {
+          "date": "2026-12-06",
+          "battery_ledger": {
+            "usable_kwh": "8.4",
+            "opening_kwh": "3.520088",
+            "closing_kwh": "2.639946",
+            "net_consumed_kwh": "0.880142",
+            "wall_purchased_kwh": "0.000000",
+            "consumed_energy_value": "12.71"
+          },
+          "observed_km": null,
+          "estimated_km": "15.59",
+          "aligned_km": "15.59",
+          "payout": "296.21",
+          "operating_net": "252.32",
+          "charging_cash": "0.00",
+          "work_cash_surplus": "265.03",
+          "trip_count": 2,
+          "trips": [
+            {
+              "reference": "fixture-2026-12-06-T0",
+              "time": "06:00",
+              "route": "Fort Kochi to Ernakulam market",
+              "km": "7.80",
+              "payout": "148.20",
+              "energy_cost": "6.36",
+              "operating_net": "126.24",
+              "origin": {
+                "name": "Fort Kochi",
+                "latitude": 9.9658,
+                "longitude": 76.2421
+              },
+              "destination": {
+                "name": "Ernakulam market",
+                "latitude": 9.9833,
+                "longitude": 76.2823
+              },
+              "moving_minutes": "21.27",
+              "starting_battery_kwh": "3.520088",
+              "ending_battery_kwh": "3.079742",
+              "energy": {
+                "version": "energy-cost-v1",
+                "basis": "declared_engineering_estimate",
+                "baseline_kwh": "0.351000",
+                "gross_traction_kwh": "0.442007",
+                "regen_kwh": "0.044201",
+                "auxiliary_kwh": "0.042540",
+                "net_battery_kwh": "0.440346",
+                "wall_equivalent_kwh": "0.489273",
+                "charging_loss_kwh": "0.048927",
+                "adjustments": [
+                  {
+                    "label": "Driving style",
+                    "factor": "1.1",
+                    "kwh": "0.035100"
+                  },
+                  {
+                    "label": "Traffic",
+                    "factor": "1.08",
+                    "kwh": "0.030888"
+                  },
+                  {
+                    "label": "Payload",
+                    "factor": "1.060",
+                    "kwh": "0.025019"
+                  },
+                  {
+                    "label": "Terrain",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  },
+                  {
+                    "label": "Wet weather",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  },
+                  {
+                    "label": "Tyre condition",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  }
+                ],
+                "inputs": {
+                  "distance_km": "7.80",
+                  "baseline_wh_per_km": "45",
+                  "driving_style": "mixed",
+                  "traffic": "mixed",
+                  "load_fraction": "0.5",
+                  "terrain": "flat",
+                  "weather": "dry",
+                  "tyres": "normal",
+                  "auxiliary_kw": "0.12",
+                  "duration_minutes": "21.27",
+                  "regen_fraction": "0.10",
+                  "charging_efficiency": "0.9",
+                  "measured_net_kwh": null,
+                  "measured_discharge_kwh": null,
+                  "measured_regen_kwh": null
+                },
+                "source_url": "https://fueleconomy.gov/FEG/atv-ev.shtml",
+                "assumption_note": "Declared scenario coefficients; not a calibrated vehicle model. Measured net includes regen, driving and auxiliary effects, so these are not applied again.",
+                "method": "Reference traction energy \u00d7 declared factors + auxiliaries \u2212 recovered traction energy; positive net battery energy \u00f7 charging efficiency"
+              },
+              "other_cost": "15.60",
+              "gross": "171.60",
+              "fees": "23.40"
+            },
+            {
+              "reference": "fixture-2026-12-06-T1",
+              "time": "06:24",
+              "route": "Ernakulam market to Kaloor",
+              "km": "7.79",
+              "payout": "148.01",
+              "energy_cost": "6.35",
+              "operating_net": "126.08",
+              "origin": {
+                "name": "Ernakulam market",
+                "latitude": 9.9833,
+                "longitude": 76.2823
+              },
+              "destination": {
+                "name": "Kaloor",
+                "latitude": 9.9973,
+                "longitude": 76.3005
+              },
+              "moving_minutes": "21.25",
+              "starting_battery_kwh": "3.079742",
+              "ending_battery_kwh": "2.639946",
+              "energy": {
+                "version": "energy-cost-v1",
+                "basis": "declared_engineering_estimate",
+                "baseline_kwh": "0.350550",
+                "gross_traction_kwh": "0.441440",
+                "regen_kwh": "0.044144",
+                "auxiliary_kwh": "0.042500",
+                "net_battery_kwh": "0.439796",
+                "wall_equivalent_kwh": "0.488662",
+                "charging_loss_kwh": "0.048866",
+                "adjustments": [
+                  {
+                    "label": "Driving style",
+                    "factor": "1.1",
+                    "kwh": "0.035055"
+                  },
+                  {
+                    "label": "Traffic",
+                    "factor": "1.08",
+                    "kwh": "0.030848"
+                  },
+                  {
+                    "label": "Payload",
+                    "factor": "1.060",
+                    "kwh": "0.024987"
+                  },
+                  {
+                    "label": "Terrain",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  },
+                  {
+                    "label": "Wet weather",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  },
+                  {
+                    "label": "Tyre condition",
+                    "factor": "1",
+                    "kwh": "0.000000"
+                  }
+                ],
+                "inputs": {
+                  "distance_km": "7.79",
+                  "baseline_wh_per_km": "45",
+                  "driving_style": "mixed",
+                  "traffic": "mixed",
+                  "load_fraction": "0.5",
+                  "terrain": "flat",
+                  "weather": "dry",
+                  "tyres": "normal",
+                  "auxiliary_kw": "0.12",
+                  "duration_minutes": "21.25",
+                  "regen_fraction": "0.10",
+                  "charging_efficiency": "0.9",
+                  "measured_net_kwh": null,
+                  "measured_discharge_kwh": null,
+                  "measured_regen_kwh": null
+                },
+                "source_url": "https://fueleconomy.gov/FEG/atv-ev.shtml",
+                "assumption_note": "Declared scenario coefficients; not a calibrated vehicle model. Measured net includes regen, driving and auxiliary effects, so these are not applied again.",
+                "method": "Reference traction energy \u00d7 declared factors + auxiliaries \u2212 recovered traction energy; positive net battery energy \u00f7 charging efficiency"
+              },
+              "other_cost": "15.58",
+              "gross": "171.38",
+              "fees": "23.37"
+            }
+          ],
+          "charges": [],
+          "expenses": [
+            {
+              "category": "Parking",
+              "amount": "6.24"
+            },
+            {
+              "category": "Tolls",
+              "amount": "3.12"
+            },
+            {
+              "category": "Maintenance and tyres allowance",
+              "amount": "21.82"
+            }
+          ]
+        }
+      ],
+      "totals": {
+        "estimated_km": "39.56",
+        "aligned_km": "39.56",
+        "payout": "751.64",
+        "operating_net": "640.26",
+        "charging_cash": "0.00",
+        "work_cash_surplus": "672.52",
+        "observed_km": null
+      },
+      "presentation": {
+        "date": "2026-12-06",
+        "estimated_soc": 31.42792857142857,
+        "charging_stops": 0,
+        "location": {
+          "name": "Kaloor",
+          "latitude": 9.9973,
+          "longitude": 76.3005
+        },
+        "driving_score": {
+          "version": "driving-smoothness-v1",
+          "value": 71.1,
+          "out_of": 100,
+          "style": "Normal",
+          "provenance": "declared_scenario",
+          "state": "available",
+          "reason": "Qualified braking and acceleration exposure.",
+          "moving_seconds": 6480,
+          "eligible_trips": 9,
+          "braking_events": 3,
+          "acceleration_events": 2,
+          "components": [
+            {
+              "label": "Braking",
+              "per_hour": "1.6667",
+              "weight": 12,
+              "cap": 60,
+              "penalty": "20.00",
+              "events": 3
+            },
+            {
+              "label": "Acceleration",
+              "per_hour": "1.1111",
+              "weight": 8,
+              "cap": 40,
+              "penalty": "8.89",
+              "events": 2
+            }
+          ],
+          "method": "100 \u2212 braking penalty \u2212 acceleration penalty, rounded to one decimal. Braking penalty = min(60, braking events/hour \u00d7 12). Acceleration penalty = min(40, acceleration events/hour \u00d7 8).",
+          "limitations": "Pilot smoothness indicator from braking and acceleration only; not an accident probability, overspeed judgement or insurer rating."
+        },
+        "style": "Normal",
+        "maintenance": {
+          "interval_days": 72,
+          "status": "Scheduled",
+          "next_date": "2026-12-22",
+          "last_service": "2026-10-11",
+          "service": "Battery and brake inspection",
+          "history": [
+            {
+              "date": "2026-10-11",
+              "work": "Brake inspection",
+              "status": "Completed"
+            },
+            {
+              "date": "2026-09-11",
+              "work": "Scheduled service",
+              "status": "Completed"
+            }
+          ]
+        },
+        "provenance": "declared_scenario",
+        "location_date": "2026-12-06"
+      }
+    }
+  ],
+  "totals": {
+    "estimated_km": "39.56",
+    "aligned_km": "39.56",
+    "payout": "751.64",
+    "operating_net": "640.26",
+    "charging_cash": "0.00",
+    "work_cash_surplus": "672.52",
+    "observed_km": null
+  }
+}

@@ -1,16 +1,7 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-} from "recharts";
+import { DataChart } from "./dealer";
 import { useAuth } from "@/components/AuthProvider";
 import { isReadOnlyAccount } from "@/lib/account-access.mjs";
 import {
@@ -35,11 +26,6 @@ import type {
 } from "@/types/finance-economics";
 const button =
   "rounded-lg border border-bg-border px-4 py-2.5 text-sm disabled:opacity-40";
-const tooltip = {
-  background: "#101820",
-  borderColor: "#23303a",
-  borderRadius: 8,
-};
 export function FinanceEarningsView({
   partnerId,
   timezone,
@@ -336,63 +322,8 @@ export function FinanceEarningsView({
             <span>{totals?.incomplete_rows || 0} incomplete day records</span>
           </div>
           <div className="grid gap-5 lg:grid-cols-2">
-            <section className={panelClass}>
-              <h3 className="mb-5 font-semibold">Payouts and net earnings</h3>
-              {chart.length ? (
-                <ResponsiveContainer width="100%" height={260}>
-                  <BarChart data={chart}>
-                    <CartesianGrid stroke="#23303a" vertical={false} />
-                    <XAxis
-                      dataKey="date"
-                      tick={{ fill: "#94a3b8", fontSize: 10 }}
-                    />
-                    <YAxis tick={{ fill: "#94a3b8", fontSize: 10 }} />
-                    <Tooltip contentStyle={tooltip} />
-                    <Legend />
-                    <Bar
-                      name="Known payouts"
-                      dataKey="recorded_payout"
-                      fill="#7fa8ed"
-                    />
-                    <Bar
-                      name="Operating take-home"
-                      dataKey="net"
-                      fill="#56d4b1"
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : (
-                <EmptyChart message="No trip amounts or day declarations in this period." />
-              )}
-            </section>
-            <section className={panelClass}>
-              <h3 className="mb-5 font-semibold">Work expenses</h3>
-              {chart.length ? (
-                <ResponsiveContainer width="100%" height={260}>
-                  <BarChart data={chart}>
-                    <XAxis
-                      dataKey="date"
-                      tick={{ fill: "#94a3b8", fontSize: 10 }}
-                    />
-                    <YAxis tick={{ fill: "#94a3b8", fontSize: 10 }} />
-                    <Tooltip contentStyle={tooltip} />
-                    <Legend />
-                    <Bar
-                      name="Consumed energy"
-                      dataKey="energy_cost"
-                      fill="#edbd67"
-                    />
-                    <Bar
-                      name="Other work expenses"
-                      dataKey="other_expenses"
-                      fill="#b08dec"
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : (
-                <EmptyChart />
-              )}
-            </section>
+            <DataChart title="Payouts and earnings before EMI" unit={currency} bar data={chart.map(row => ({label:row.date,recorded_payout:row.recorded_payout,net:row.net}))} keys={[{key:"recorded_payout",name:"Known payouts"},{key:"net",name:"Earnings before EMI"}]} />
+            <DataChart title="Work expenses" unit={currency} bar data={chart.map(row => ({label:row.date,energy_cost:row.energy_cost,other_expenses:row.other_expenses}))} keys={[{key:"energy_cost",name:"Consumed energy"},{key:"other_expenses",name:"Other work expenses"}]} />
           </div>
           <ChargingPurchases chart={chart} totals={totals} currency={currency} />
           <ChargingReceiptList

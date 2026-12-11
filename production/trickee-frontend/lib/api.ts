@@ -1,3 +1,4 @@
+import {fleetWorkspaceRequest} from '@/fleet-release/lib/fleet-workspace-session';
 import {
   AccessRequest,
   Fleet,
@@ -178,6 +179,8 @@ export async function fetcher<T>(
       status: 403,
     };
   }
+  const datasetResponse=fleetWorkspaceRequest(endpoint,options,readCachedProfile());
+  if(datasetResponse)return datasetResponse as ApiResult<T>;
   const generation = sessionGeneration;
   const token = publicAuth ? undefined : await getAccessToken();
   const requestWithRefresh = async () => {
@@ -371,7 +374,7 @@ export const api = {
         body: JSON.stringify(data),
         cacheTtlMs: 0,
       }),
-    wsTicket: () =>
+    wsTicket: (signal?:AbortSignal) =>
       fetcher<{ ticket: string; expires_in_seconds: number }>(
         "/auth/ws-ticket",
         { cacheTtlMs: 0 },
@@ -389,6 +392,7 @@ export const api = {
 
   // 6.3 Predictions
   predictions: {
+    status:(id:string,signal?:AbortSignal)=>fetcher<unknown>(`/predictions/${encodeURIComponent(id)}/status`,{signal,cacheTtlMs:0,cache:"no-store"}),
     infer: (vehicle_id: string) =>
       fetcher<Prediction>(`/predictions/infer/${vehicle_id}`, {
         method: "POST",
@@ -421,7 +425,11 @@ export const api = {
 
   // 6.5 Routes
   routes: {
+    prepareJourney:(body:import('@/fleet-release/product/journey').JourneyRequest)=>fetcher<import('@/fleet-release/product/journey').JourneyStatus>('/routes/journeys',{method:'POST',body:JSON.stringify(body),cacheTtlMs:0}),
+    journeyStatus:(id:string)=>fetcher<import('@/fleet-release/product/journey').JourneyStatus>(`/routes/journeys/${encodeURIComponent(id)}`,{cacheTtlMs:0}),
+    cancelJourney:(id:string)=>fetcher<{state:string}>(`/routes/journeys/${encodeURIComponent(id)}`,{method:'DELETE',cacheTtlMs:0}),
     score: (data: {
+      vehicle_id?: string;
       driver_id: string;
       soc_start: number;
       day_type: string;
@@ -430,7 +438,7 @@ export const api = {
       destination?: { lat: number; lng: number };
       origin_label: string;
       dest_label: string;
-    }) =>
+    }, signal?: AbortSignal) =>
       fetcher<{
         ranked_routes: Route[];
         departure_nudge?: Nudge;
@@ -444,8 +452,10 @@ export const api = {
       }>("/routes/score", {
         method: "POST",
         body: JSON.stringify(data),
+        signal,
       }),
     reroute: (data: {
+      destination?: {lat:number;lng:number};
       vehicle_id?: string;
       driver_id?: string;
       incident_route_id: string;
@@ -583,7 +593,7 @@ export const api = {
       fetcher<any>(`/intelligence/fleet/live?window_minutes=${window_minutes}`),
     liveMap: (
       driver_id?: string,
-      options?: { timeoutMs?: number; cacheTtlMs?: number },
+      options?: { timeoutMs?: number; cacheTtlMs?: number; signal?: AbortSignal; cache?: RequestCache },
     ) =>
       fetcher<any>(
         `/intelligence/live-map${driver_id ? `?driver_id=${encodeURIComponent(driver_id)}` : ""}`,
@@ -660,6 +670,7 @@ export const api = {
       }),
   },
   fleet: {
+    dataset:(start:string,end:string)=>fetcher<import('@/fleet-release/types/fleet-dataset').FleetDataset>(`/fleet/dataset?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,{cacheTtlMs:0,cache:"no-store"}),
     summary: (data: any) =>
       fetcher<any>("/fleet/summary", {
         method: "POST",
@@ -668,9 +679,10 @@ export const api = {
   },
 };
 
-export async function downloadAuthenticated(endpoint: string, filename: string) {
+export async function downloadAuthenticated(endpoint: string, filename: string, current:()=>boolean=()=>true) {
+  if(!current())return;
   const token=await getAccessToken();
   const response=await fetch(`${BASE_URL}${endpoint}`,{cache:'no-store',headers:token?{Authorization:`Bearer ${token}`}:{}});
   if(!response.ok)throw new Error('Export unavailable. Check your finance company access.');
-  const url=URL.createObjectURL(await response.blob());const link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  const blob=await response.blob();if(!current())return;const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
