@@ -9,7 +9,7 @@ import { GoogleSignInButton } from "@/components/GoogleSignInButton";
 import { Button } from "@/components/ui/Button";
 import { api, resetApiClientState } from "@/lib/api";
 import { writeAuthSession } from "@/lib/auth-storage";
-import { homeForRole } from "@/lib/roles";
+import { afterLogin } from "@/lib/workspaces";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 export default function LoginPage() {
@@ -33,7 +33,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (status === "authenticated" && user) {
-      router.replace(homeForRole(user.role));
+      router.replace(afterLogin(user));
     }
   }, [router, status, user]);
 
@@ -63,7 +63,7 @@ export default function LoginPage() {
       const mappedUser = await refreshUser();
       if (!isCurrent()) return;
       if (mappedUser) {
-        router.replace(homeForRole(mappedUser.role));
+        router.replace(afterLogin(mappedUser));
       } else {
         setError(
           "Signed in, but your workspace could not be loaded. Retry workspace access.",
@@ -91,7 +91,7 @@ export default function LoginPage() {
       const mappedUser = await refreshUser();
       if (!isCurrent()) return;
       if (mappedUser) {
-        router.replace(homeForRole(mappedUser.role));
+        router.replace(afterLogin(mappedUser));
       } else {
         setError("Workspace is still unavailable. Please try again.");
         setWorkspaceRetryAvailable(true);
@@ -211,6 +211,7 @@ export default function LoginPage() {
               </div>
             )}
 
+            <Link href="/finance-demo/login" className="mt-5 block rounded-lg border border-accent-teal/40 py-3 text-center text-sm font-semibold text-accent-teal">Finance demo sign-in</Link>
             <div className="mt-6 flex items-start gap-2 rounded-lg border border-white/[0.08] bg-white/[0.03] p-3">
               <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-accent-green" />
               <p className="text-xs leading-5 text-text-dim">

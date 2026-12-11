@@ -35,7 +35,7 @@ const nextConfig = {
           "img-src 'self' data: blob: https://*.openstreetmap.org",
           "font-src 'self' data:",
           `connect-src 'self' https: wss: ws:${isDevelopment ? " http:" : ""}`,
-          "frame-src https://www.openstreetmap.org https://accounts.google.com/gsi/",
+          "frame-src https://trickee-finance-workspace.vercel.app https://www.openstreetmap.org https://accounts.google.com/gsi/",
           "object-src 'none'",
           "base-uri 'self'",
           "frame-ancestors 'none'",

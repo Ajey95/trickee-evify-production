@@ -1,6 +1,8 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
+import { canChooseWorkspace } from "@/lib/workspaces";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { LogOut, Radio, User as UserIcon } from "lucide-react";
@@ -53,6 +55,7 @@ export const Topbar = () => {
       </div>
 
       <div className="flex items-center gap-2 sm:gap-4 md:gap-6">
+        {canChooseWorkspace(user) && <Link href="/workspaces" className="text-xs font-semibold text-accent-teal">Workspaces</Link>}
         {showMockSos ? <MockSosControl /> : null}
         <ThemeToggle />
         <div className="flex items-center gap-2 sm:gap-3">
