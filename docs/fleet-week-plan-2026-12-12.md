@@ -71,3 +71,19 @@ Release is prepared for production. Live rollout verification follows below; can
 ## Defect-focused self-review
 
 Reviewed date/Decimal boundaries, tenant ownership, deleted/inactive bindings, immutable saved-plan IDs and duplicate-save recovery, view-only enforcement, stale async responses, partial/unknown input behavior, map evidence, conservation and distance allocation, report serialization and compatibility. No unresolved critical/high finding remains in this scope. The documented engineering/geography/overnight limitations remain. The isolated QA database alone excluded unpublished v3 heads to match the published v2 baseline; original files, previous revisions and production history were preserved.
+
+## Production release — 13 December 2026 (IST)
+
+- Application commit: `b9f2d857aee77d385a219708a242f8e6a911e230`, branch `codex/fleet-week-plan-1212` (pushed; main and the original dirty worktree were preserved).
+- Vercel production deployment `dpl_B9eaaCQXYVFpHhMR9Np1EWEK3A97` is READY and serves both `www.trickee.co.in` and `trickee.co.in` from that exact commit.
+- Cloud Run `trickee-backend-weekplan1212` receives 100% traffic, using the qualified immutable image above. Four live API spot checks cover Euler, Piaggio, Montra and GPS-less Mahindra; catalog includes all 20 vehicles. Server-supplied planning date is 13 December in Asia/Kolkata. Provider cutoff and financial reporting dates remain unchanged.
+- Actual live browser checks pass at 1440, 1280, 1024 and 390 px with no page overflow, three plotted map paths (two endpoints and a clearly labelled connector), one selected day, one model/number vehicle selector, preserved vehicle/rotation/day on refresh, known-zero work and short-shift deficits, and estimated-only locations for `ckiv000001691`. No page exceptions or unexpected application writes occurred.
+- Actual live CSV download and parsing reconcile all seven daily rows, 175 hourly values and 242 activity rows to the API. Source identity, dates and evidence status are retained.
+- First visit in a fresh authenticated browser took 9.66 seconds, including application/authentication/data loading. Catalog transfer was 6,239 encoded / 54,311 decoded bytes in 989 ms; selected context 961 ms and initial preview 1,330 ms. The complete 19 MB history was not downloaded. These are bounded single-user observations, not a load or no-lag guarantee for all pages.
+- No production seeding, migration, original-file mutation, historical payment change, message/notification sending, hosted load test or APK release was performed.
+
+Rollback: promote the previous Vercel production deployment `dpl_8w2hDa1TEWLZ77vm92pgw2S8PWjR` first, then return Cloud Run traffic to `trickee-backend-emiinfo1212b`. Previous revisions and immutable data remain available; no schema rollback is needed.
+
+Commands run: `python -m pytest tests/test_fleet_week_plan.py tests/test_fleet_dataset.py tests/test_activity_projections.py tests/test_soc_energy_planning.py tests/test_finance_emi_explanation.py -q`; frontend `npm test`, `npm run test:fleet`, `tsc --noEmit`, targeted `eslint`, and `next build --webpack` under Node 24. Live API, rendered browser and CSV checks used the existing authorized Fleet actor; no users or roles were created in production.
+
+Live navigation qualification also passes: keyboard Space selects only one day; battery zoom survives source refresh; Fleet Overview and Route Intel render (three plotted Route Intel map paths); returning to Schedule preserves vehicle/day and takes 2.98 seconds in the observed journey; Finance renders its priority-account region. Browser page exceptions, console errors and failed API responses: zero. Owned local QA servers were stopped.

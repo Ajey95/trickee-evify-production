@@ -1623,3 +1623,10 @@ Route picker release complete: e7402a5 / dpl_8w2hDa1TEWLZ77vm92pgw2S8PWjR READY 
 ## 12 December 2026 — seven-day Fleet plan correction
 
 Branch `codex/fleet-week-plan-1212` replaces repeated route scenarios with the shared full-day planner, a small scoped catalog, one model/number selector, hourly battery carry, explicit charging assumptions and deficits, compact plotted maps, CSV and immutable saved snapshots. Existing Finance/EMI/payment inputs and published v2 activity remain unchanged. See `docs/fleet-week-plan-2026-12-12.md` for rules, all-20 mapping, checks and release status. Hosted candidate verification passes all 20 vehicles, unchanged Finance/Fleet financial responses and existing API contracts. Final build, TypeScript, ESLint, 44 backend and 127 frontend checks pass. The release is prepared; production traffic has not yet switched.
+
+
+### 13 December 2026 — live release verified
+
+Application `b9f2d857aee77d385a219708a242f8e6a911e230` is live on both Trickee domains via Vercel `dpl_B9eaaCQXYVFpHhMR9Np1EWEK3A97`. Cloud Run `trickee-backend-weekplan1212` serves 100% traffic. The qualified image preserves all prior API/Finance outputs. Live all-20 catalog, selected vehicle APIs, responsive page, map plotting, refresh preservation and downloaded CSV checks pass; 44 backend and 127 frontend checks plus build/type/lint checks pass. Fresh authenticated browser first-ready was 9.66 s; previews were about one second, with no full-history download on Schedule. Future plans remain Estimated; source geography and intervening activity remain uncertain. See the detailed release/rollback report in `docs/fleet-week-plan-2026-12-12.md`.
+
+Final live navigation check passes Fleet Overview → Route Intel → Schedule and Finance, including keyboard day selection and preserved chart zoom. Return to Schedule: 2.98 s in this single-user check; page/console/API errors: zero. Local QA helpers stopped; release is complete.
