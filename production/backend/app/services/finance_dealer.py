@@ -153,6 +153,8 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
         aligned_days=[d for d in account['days'] if d.get('alignment')]
         if aligned_days:
             account['alignment']=dict(version=aligned_days[0]['alignment']['version'],observed_days=sum(bool(d['alignment']['observed_available']) for d in aligned_days),start=str(work_first),end=str(work_last),observed_km=money(sum((decimal(d['alignment']['observed_km']) for d in aligned_days),ZERO)),estimated_km=money(sum((decimal(d['alignment']['estimated_km']) for d in aligned_days),ZERO)),total_km=money(sum((decimal(d['km']) for d in aligned_days),ZERO)),dataset_as_of=aligned_days[0]['alignment'].get('dataset_as_of'),rates=profiles[account['asset_id']].get('work_alignment',{}).get('rates'))
+            selected_alignment=profiles[account['asset_id']].get('work_alignment') or {}
+            account['alignment'].update(activity_revision=selected_alignment.get('manifest'),reporting_at=selected_alignment.get('recorded_at'),source_period=selected_alignment.get('source_period'))
         if account['demo']:
             account['evidence']=dict(identity='synthetic_demo',repayments='synthetic_demo',earnings='synthetic_demo',driving_score='synthetic_demo',insurance='synthetic_demo',vehicle_history='provider_history' if by_id[account['asset_id']].mapping.get('oem_history') else 'not_supplied',driver_attribution='unverified',earnings_through=max((r['date'] for r in forecast_days[account['asset_id']]),default=None),history_as_of=by_id[account['asset_id']].mapping.get('oem_history',{}).get('as_of'))
         if account.get('alignment'):account['evidence']['earnings']='dataset_anchored_demo_estimates'

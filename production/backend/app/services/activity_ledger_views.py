@@ -6,6 +6,20 @@ from statistics import mean
 def num(value):return D(str(value)) if value is not None else D(0)
 def cash(value):return str(value.quantize(D('.01')))
 
+FINANCIAL_EXPORT_FIELDS=('account_ref','activity_revision','financial_reporting_at','work_start','work_end','work_days','work_distance_km','work_gross','work_fees','work_payout','work_consumed_energy_cost','work_other_cost','work_operating_contribution','work_charging_purchases','work_cash_surplus','work_evidence','repayment_evidence')
+
+def account_financial_export(account,reporting_at):
+    """Aggregate the existing daily rows without replacing provider-history columns."""
+    days=account.get('days') or [];alignment=account.get('alignment') or {}
+    result=dict(account_ref=account.get('account_ref'),activity_revision=alignment.get('activity_revision'),financial_reporting_at=reporting_at,work_evidence='estimated',repayment_evidence='assumed')
+    result.update(work_start=min((d['date'] for d in days if d.get('date')),default=None),work_end=max((d['date'] for d in days if d.get('date')),default=None),work_days=len(days))
+    for name,field in [('work_gross','gross'),('work_fees','fees'),('work_payout','payout'),('work_consumed_energy_cost','consumed_energy_cost'),('work_other_cost','other_cost'),('work_operating_contribution','operating_net'),('work_charging_purchases','charging_cash'),('work_cash_surplus','work_cash_surplus')]:
+        values=[(d.get('summary') or {}).get(field) for d in days]
+        result[name]=cash(sum((num(v) for v in values),D(0))) if values and all(v is not None for v in values) else None
+    distances=[d.get('km') for d in days]
+    result['work_distance_km']=cash(sum((num(v) for v in distances),D(0))) if distances and all(v is not None for v in distances) else None
+    return result
+
 def inventory_context(days,profile):
     days=sorted(days,key=lambda d:d['date']);latest=days[-1] if days else {};ledger=latest.get('battery_ledger') or {}
     first=str(date.fromisoformat(latest['date'])-timedelta(days=14)) if latest else ''

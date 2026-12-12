@@ -570,6 +570,12 @@ def showcase_report(format: Literal["csv", "json"], partner_id: str, start: str 
     import json
     data = history_view(db, user, partner_id, start, end, oem=oem, asset_id=asset_id,
                         vehicle_class=vehicle_class, variant=variant, city=city, search=search, include_series=bool(asset_id))
+    if partner_id=='dealer-finance-demo':
+        from app.services.activity_ledger_views import account_financial_export
+        ledger=dealer_workspace(partner_id,start=date.fromisoformat(data['window_start']),end=date.fromisoformat(data['window_end']),db=db,user=user)['data']
+        accounts={a['asset_id']:a for a in ledger['accounts'] if (a.get('alignment') or {}).get('version')=='dataset-activity-v2'}
+        for asset in data['assets']:
+            if asset['id'] in accounts:asset['financial_activity']=account_financial_export(accounts[asset['id']],ledger['as_of'])
     if format == "json":
         content = json.dumps(data, indent=2, allow_nan=False)
     else:
