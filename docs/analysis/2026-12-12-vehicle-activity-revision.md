@@ -73,7 +73,7 @@ The local seed changed only the twenty activation mappings and appended earnings
 
 Provider location masking/shift and actual passenger/payment evidence need external confirmation. Battery hardware/consumption, paid-work rates and unrecorded expenses remain assumptions; a calculated range does not authorize driving. Dedicated five-minute model evidence stays separate from the inventory outlook. Local PostgreSQL-only rehearsals without a configured disposable QA database remain unrun; production dry run checks the actual deployed schema and protected terms before activation.
 
-The backend release overlays the exact existing image and checks all prior API paths/methods. Existing role checks, schema, environment and secret references remain unchanged. Fresh Cloud SQL backup `1797046986412` completed SUCCESSFUL before any production activation. Frontend rollback target: `dpl_H1pdA4egHEnVbpGnTq7ttjj15uDL`; backend rollback target: `trickee-backend-finance-soc1211d`. Retain appended history on rollback.
+The backend release overlays the exact existing image and checks all prior API paths/methods. Existing role checks, schema, environment and secret references remain unchanged. Fresh Cloud SQL backup `1797046986412` completed SUCCESSFUL before activation. Previous application revisions remain retained. After activation, any application rollback must remain compatible with the active v2 ledger and preserve appended history; a data rollback requires a separately audited appended revision, rather than deletion or restoration of the pre-activation database.
 
 ## Production verification and review
 
