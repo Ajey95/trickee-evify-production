@@ -58,8 +58,11 @@ export function createFleetWorkspace(dataset: FleetDataset, fingerprint: string)
     const notice=demo({id:`seed-notice-${v.vehicle_id}`,vehicle_id:v.vehicle_id,driver_id:v.vehicle_id,vehicle_code:v.source_vehicle,driver_name:profile.full_name,alert_type:latest?.soc<25?'low_soc_parked':v.issues.length?'driver_risk':'charging_opportunity',message:`${v.source_vehicle}: ${v.issues.length?v.issues.join(', '):`battery inventory ${round(latest?.soc||0)}%; review the next charging allowance and ${presentation.maintenance?.status||'scheduled maintenance'}`}`,soc_at_alert:latest?.soc||0,is_resolved:false,created_at:latest?.recorded_at||stamp(data.end),nearest_charger:'Assumed charging area',charger_distance_m:0});alerts.push(notice);
     history.behavior.push(profile);history.nudges.push(demo({id:`nudge-${v.vehicle_id}`,driver_id:v.vehicle_id,vehicle_id:v.vehicle_id,created_at:latest?.recorded_at,message:notice.message,alert_type:notice.alert_type,acknowledged:false}));
   }
-  const placeMap=new Map<string,{label:string;lat:number;lng:number}>();
-  for(const trip of trips)for(const p of traces.get(trip.id)?.path||[])if(Number.isFinite(p.lat)&&Number.isFinite(p.lng))placeMap.set(`${p.lat},${p.lng}`,{label:String(p.name||'Estimated area'),lat:p.lat,lng:p.lng});
+  const placeMap=new Map<string,{label:string;lat:number;lng:number;vehicle_id:string}>();
+  for(const trip of trips)for(const p of traces.get(trip.id)?.path||[])if(Number.isFinite(p.lat)&&Number.isFinite(p.lng)){
+    const vehicle=vehicles.find(v=>v.id===trip.vehicle_id);
+    placeMap.set(`${trip.vehicle_id}:${p.lat},${p.lng}`,{label:`${vehicle?.vehicle_code||'Vehicle'} · ${p.evidence_status==='estimated'?'Estimated ':''}${String(p.name||'Planning location')}`,lat:p.lat,lng:p.lng,vehicle_id:trip.vehicle_id});
+  }
   const places=[...placeMap.values()];
   const byId=(id:string)=>vehicles.find(v=>v.id===id||v.vehicle_code===id);
   const assertId=(id:string|null)=>!id||!!byId(id);

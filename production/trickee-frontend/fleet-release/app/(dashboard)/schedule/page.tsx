@@ -18,10 +18,6 @@ const defaultDestination: PickedPoint = { label: "Varachha Pickup", lat: 21.2131
 const slots = ["morning", "lunch_peak", "evening", "night"];
 const legacyDestinationPlan = mapPresets.filter((point) => point.label !== defaultOrigin.label);
 
-function isSamePoint(a: PickedPoint, b: PickedPoint) {
-  return Math.abs(a.lat - b.lat) < 0.0001 && Math.abs(a.lng - b.lng) < 0.0001;
-}
-
 function dateLabel(offset: number) {
   const date = new Date();
   date.setDate(date.getDate() + offset);
@@ -37,10 +33,13 @@ export default function RouteSchedulePage() {
   const [origin, setOrigin] = useState<PickedPoint>(()=>fleetDemoPoint(0)||defaultOrigin);
   const [originAuto, setOriginAuto] = useState(true);
   const [destination, setDestination] = useState<PickedPoint>(()=>fleetDemoPoint(1)||defaultDestination);
+  const [useRotatingDestinations,setRotatingDestinations]=useState(false);
+  const previousVehicle=React.useRef('');
   const [schedule, setSchedule] = useState<any[]>([]);
   const [isBuilding, setIsBuilding] = useState(false);
   const [error, setError] = useState("");
   const buildingRef = React.useRef(false);
+  const buildGeneration=React.useRef(0);
 
   useEffect(() => {
     async function load() {
@@ -82,12 +81,18 @@ export default function RouteSchedulePage() {
       lng,
     };
   }, [selectedVehicle]);
-  const scheduleDestinationPlan = activeFleetWorkspace()?.places || legacyDestinationPlan;
-  const useRotatingDestinations = isSamePoint(destination, fleetDemoPoint(1)||defaultDestination);
+  const scheduleDestinationPlan = activeFleetWorkspace()?.places.filter(p=>p.vehicle_id===selectedVehicle?.id) || legacyDestinationPlan;
+
+  useEffect(()=>{if(selectedVehicle?.id&&previousVehicle.current!==selectedVehicle.id){previousVehicle.current=selectedVehicle.id;setOriginAuto(true);const point=fleetDemoPoint(1,selectedVehicle.id);if(point)setDestination(point);}},[selectedVehicle?.id]);
 
   useEffect(() => {
+    const requests=buildGeneration;
+    requests.current++;
+    buildingRef.current=false;
+    setIsBuilding(false);
     setSchedule([]);
-  }, [selectedDriverId, selectedVehicleId, origin, destination, socStart]);
+    return()=>{requests.current++;};
+  }, [selectedDriverId, selectedVehicleId, origin, destination, socStart,useRotatingDestinations]);
 
   useEffect(() => {
     if (originAuto && selectedVehiclePoint) {
@@ -111,6 +116,7 @@ export default function RouteSchedulePage() {
       return;
     }
     buildingRef.current = true;
+    const generation=++buildGeneration.current;
     setIsBuilding(true);
     setError("");
     setSchedule([]);
@@ -123,6 +129,7 @@ export default function RouteSchedulePage() {
         : destination;
       const slot = slots[day % slots.length];
       const result = await api.routes.score({
+        vehicle_id:selectedVehicle.id,
         driver_id: selectedDriverId,
         soc_start: socStart,
         day_type: scheduleDayType(startedAt, day),
@@ -132,6 +139,7 @@ export default function RouteSchedulePage() {
         origin_label: origin.label,
         dest_label: dayDestination.label,
       });
+      if(generation!==buildGeneration.current)return;
       const best: any = result.success ? result.data.ranked_routes?.[0] : null;
       rows.push({
         day,
@@ -148,17 +156,16 @@ export default function RouteSchedulePage() {
     }
     setSchedule(rows);
     } catch {
-      setError("Unable to complete the schedule. Please try again.");
+      if(generation===buildGeneration.current)setError("Unable to complete the schedule. Please try again.");
     } finally {
-      buildingRef.current = false;
-      setIsBuilding(false);
+      if(generation===buildGeneration.current){buildingRef.current = false;setIsBuilding(false);}
     }
   };
 
   useEffect(()=>{if(activeFleetWorkspace()&&selectedDriverId&&selectedVehicle)void buildSchedule();
-    // Keep the seven seeded scenarios populated when the vehicle selection changes.
+    // Refresh the planning rows when the selected vehicle changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[selectedDriverId,selectedVehicle?.id]);
+  },[selectedDriverId,selectedVehicle?.id,origin,destination,socStart,useRotatingDestinations]);
 
   return (
     <RoleGuard allowedRoles={["trickee_admin", "fleet_operator", "driver"]}>
@@ -226,7 +233,8 @@ export default function RouteSchedulePage() {
           </CardHeader>
           <CardContent>
             <fieldset disabled={isBuilding} className={isBuilding ? "pointer-events-none opacity-60" : ""}>
-              <MapPicker origin={origin} destination={destination} onOriginChange={handleOriginChange} onDestinationChange={setDestination} />
+              <MapPicker key={selectedVehicle?.id} vehicleId={selectedVehicle?.id} origin={origin} destination={destination} onOriginChange={handleOriginChange} onDestinationChange={setDestination} />
+              <label className="mt-3 flex items-center gap-2 text-sm text-text-dim"><input type="checkbox" checked={useRotatingDestinations} onChange={e=>setRotatingDestinations(e.target.checked)}/>Use a different saved destination each day</label>
             </fieldset>
           </CardContent>
         </Card>
@@ -284,7 +292,7 @@ export default function RouteSchedulePage() {
           <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {[
               ["Origin", origin.label],
-              ["Destination", useRotatingDestinations ? "7-day pilot zone rotation" : destination.label],
+              ["Destination", useRotatingDestinations ? "Different saved destination each day" : destination.label],
               ["Vehicle SOC", socStart === null ? "Unavailable" : `${socStart}%`],
             ].map(([label, value]) => (
               <div key={label} className="rounded-lg border border-bg-border bg-bg-primary/40 p-4">

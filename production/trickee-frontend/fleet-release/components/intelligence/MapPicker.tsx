@@ -16,6 +16,7 @@ type MapPickerProps = {
   destination: PickedPoint;
   onOriginChange: (point: PickedPoint) => void;
   onDestinationChange: (point: PickedPoint) => void;
+  vehicleId?: string;
 };
 
 export const mapPresets = [
@@ -35,9 +36,8 @@ export const mapPresets = [
   { label: "Pal", lat: 21.1806, lng: 72.7669 },
 ];
 
-function isPicked(a: PickedPoint, b: PickedPoint) {
-  return Math.abs(a.lat - b.lat) < 0.0001 && Math.abs(a.lng - b.lng) < 0.0001;
-}
+const pointKey=(p:PickedPoint)=>`${p.lat},${p.lng}`;
+const validPoint=(p:PickedPoint)=>Number.isFinite(p.lat)&&Number.isFinite(p.lng)&&Math.abs(p.lat)<=90&&Math.abs(p.lng)<=180;
 
 type LeafletModule = typeof import("leaflet");
 
@@ -109,8 +109,9 @@ function scheduleInvalidate(map: { invalidateSize: () => void }) {
   return () => {cancelled=true;timers.forEach((timer) => window.clearTimeout(timer));frames.forEach(frame=>window.cancelAnimationFrame(frame));};
 }
 
-export function MapPicker({ origin, destination, onOriginChange, onDestinationChange }: MapPickerProps) {
-  const presets = activeFleetWorkspace()?.places || mapPresets;
+export function MapPicker({ origin, destination, onOriginChange, onDestinationChange,vehicleId }: MapPickerProps) {
+  const allPresets = activeFleetWorkspace()?.places || mapPresets;
+  const presets=React.useMemo(()=>allPresets.filter(p=>validPoint(p)&&(!vehicleId||!('vehicle_id' in p)||p.vehicle_id===vehicleId)),[allPresets,vehicleId]);
   const [search,setSearch]=React.useState('');
   const [presetIndex,setPresetIndex]=React.useState(0);
   const shown=React.useMemo(()=>presetPage(presets,search,presetIndex),[presets,search,presetIndex]);
@@ -120,8 +121,10 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
   const mapObjRef = React.useRef<any>(null);
   const originMarkerRef = React.useRef<any>(null);
   const destMarkerRef = React.useRef<any>(null);
+  const connectorRef=React.useRef<import('leaflet').Polyline|null>(null);
   const [target, setTarget] = React.useState<"origin" | "destination">("origin");
   const [mode, setMode] = React.useState<"map" | "fallback">("fallback");
+  const [mapIssue,setMapIssue]=React.useState('');
   const selection=React.useRef({target,onOriginChange,onDestinationChange});
   selection.current={target,onOriginChange,onDestinationChange};
 
@@ -151,7 +154,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
         mapObjRef.current = map;
         cancelInvalidate=scheduleInvalidate(map);
       })
-      .catch(() => {if(!cancelled)setMode("fallback");});
+      .catch(() => {if(!cancelled){setMode("fallback");setMapIssue('Interactive map could not load. Choose a saved location or enter coordinates.');}});
 
     return () => {
       cancelled = true;
@@ -161,6 +164,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
       leafletRef.current = null;
       originMarkerRef.current = null;
       destMarkerRef.current = null;
+      connectorRef.current=null;
     };
   }, []);
 
@@ -168,23 +172,26 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
     const L = leafletRef.current;
     const map = mapObjRef.current;
     if (!L || !map) return;
+    if(!validPoint(origin)||!validPoint(destination))return;
     const cancelInvalidate = scheduleInvalidate(map);
 
     const originLatLng: [number, number] = [origin.lat, origin.lng];
     const destLatLng: [number, number] = [destination.lat, destination.lng];
 
     if (!originMarkerRef.current) {
-      originMarkerRef.current = L.marker(originLatLng, { title: "Origin" }).addTo(map).bindTooltip("Origin");
+      originMarkerRef.current = L.circleMarker(originLatLng, {radius:11,color:'#fff',weight:2,fillColor:'#0d9488',fillOpacity:1}).addTo(map).bindTooltip("Origin",{permanent:true,direction:'left'});
     } else {
       originMarkerRef.current.setLatLng(originLatLng);
     }
     if (!destMarkerRef.current) {
-      destMarkerRef.current = L.marker(destLatLng, { title: "Destination" }).addTo(map).bindTooltip("Destination");
+      destMarkerRef.current = L.circleMarker(destLatLng, {radius:7,color:'#fff',weight:2,fillColor:'#e11d48',fillOpacity:1}).addTo(map).bindTooltip("Destination",{permanent:true,direction:'right'});
     } else {
       destMarkerRef.current.setLatLng(destLatLng);
     }
 
-    map.fitBounds(L.latLngBounds([originLatLng, destLatLng]), { padding: [42, 42], maxZoom: 14 });
+    if(connectorRef.current)connectorRef.current.setLatLngs([originLatLng,destLatLng]);
+    else connectorRef.current=L.polyline([originLatLng,destLatLng],{color:'#0d9488',weight:3,dashArray:'7 7',opacity:.8}).addTo(map);
+    map.fitBounds(L.latLngBounds([originLatLng, destLatLng]), { padding: [60, 60], maxZoom: 16,animate:false });
 
     return cancelInvalidate;
   }, [origin, destination,mode]);
@@ -193,6 +200,8 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
     if (target === "origin") onOriginChange(preset);
     else onDestinationChange(preset);
   };
+  const selectedPoint=target==='origin'?origin:destination;
+  const selectedKey=pointKey(selectedPoint);
 
   return (
     <div className="space-y-4">
@@ -202,6 +211,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
             <button
               key={key}
               type="button"
+              aria-pressed={target===key}
               onClick={() => setTarget(key)}
               className={`h-8 px-3 rounded-md text-xs font-bold uppercase tracking-wider transition-colors ${
                 target === key ? "bg-accent-teal text-bg-primary" : "text-text-dim"
@@ -212,13 +222,13 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
           ))}
         </div>
         <div className="text-xs text-text-dim">
-          {mode === "map" ? "Click map to set the active point" : "Use presets or lat/lng fields"}
+          {mode === "map" ? `Click the map to set ${target}` : "Choose a saved location or enter coordinates"}
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-4">
         <div className="relative min-h-[340px] overflow-hidden rounded-lg border border-bg-border bg-[#101722]">
-          <div ref={mapRef} className={`absolute inset-0 ${mode === "map" ? "" : "opacity-0"}`} />
+          <div ref={mapRef} aria-label="Selected origin and destination map" className={`isolate absolute inset-0 z-0 ${mode === "map" ? "" : "opacity-0"}`} />
           {mode !== "map" && (
             <div className="absolute inset-0">
               <iframe
@@ -229,7 +239,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
                 referrerPolicy="no-referrer-when-downgrade"
               />
               <div className="absolute inset-x-4 bottom-4 rounded-lg border border-bg-border bg-bg-card/90 p-3 text-xs text-text-dim">
-                Select origin/destination from presets. Interactive map controls load when Leaflet is available.
+                {mapIssue||'Interactive map is loading. The saved-location and coordinate controls remain usable.'}
               </div>
             </div>
           )}
@@ -251,29 +261,28 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
             <label className="text-xs text-text-dim">Search saved locations
               <input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPresetIndex(0);}} className="mt-1 w-full rounded border border-bg-border bg-bg-card p-2" placeholder="Name or coordinates"/>
             </label>
-            <p className="text-xs text-text-dim" role="status">{shown.total} locations · page {shown.page+1} of {Math.max(1,shown.pages)}</p>
-            {shown.rows.map((preset:PickedPoint) => (
-              <button
-                key={`${preset.lat},${preset.lng}`}
-                type="button"
-                onClick={() => choosePreset(preset)}
-                className={`text-left rounded-lg border px-3 py-2 text-xs transition-colors ${
-                  isPicked(origin, preset) || isPicked(destination, preset)
-                    ? "border-accent-teal/40 bg-accent-teal/10 text-accent-teal"
-                    : "border-bg-border bg-bg-card text-text-dim hover:text-text-primary"
-                }`}
-              >
-                {preset.label}
-                <span className="block text-[10px]">{preset.lat.toFixed(5)}, {preset.lng.toFixed(5)}</span>
-              </button>
-            ))}
-            <div className="flex gap-2">
-              <button type="button" className="rounded border border-bg-border px-3 py-2 text-xs" disabled={shown.page===0} onClick={()=>setPresetIndex(shown.page-1)}>Previous locations</button>
-              <button type="button" className="rounded border border-bg-border px-3 py-2 text-xs" disabled={shown.page+1>=shown.pages} onClick={()=>setPresetIndex(shown.page+1)}>Next locations</button>
-            </div>
+            <label className="text-xs text-text-dim">Saved {target} location
+              <select aria-label={`Saved ${target} location`} value={selectedKey} onChange={e=>{const point=shown.rows.find((p:PickedPoint)=>pointKey(p)===e.target.value);if(point)choosePreset(point);}} className="mt-1 w-full min-w-0 rounded border border-bg-border bg-bg-card p-2 text-text-primary">
+                {!shown.rows.some((p:PickedPoint)=>pointKey(p)===selectedKey)&&<option value={selectedKey}>{selectedPoint.label} · {selectedPoint.lat.toFixed(6)}, {selectedPoint.lng.toFixed(6)} · current</option>}
+                {shown.rows.map((p:PickedPoint)=><option key={pointKey(p)} value={pointKey(p)}>{p.label} · {p.lat.toFixed(6)}, {p.lng.toFixed(6)}</option>)}
+              </select>
+            </label>
+            <p className="text-xs text-text-dim" role="status">{shown.total} matching locations{vehicleId?' for this vehicle':''} · {shown.total?`${shown.page*24+1}–${Math.min(shown.total,(shown.page+1)*24)}`:'0'} shown. Search covers every saved point.</p>
+            {shown.pages>1&&<div className="flex gap-2">
+              <button type="button" className="rounded border border-bg-border px-3 py-2 text-xs" disabled={shown.page===0} onClick={()=>setPresetIndex(shown.page-1)}>Previous results</button>
+              <button type="button" className="rounded border border-bg-border px-3 py-2 text-xs" disabled={shown.page+1>=shown.pages} onClick={()=>setPresetIndex(shown.page+1)}>Next results</button>
+            </div>}
+            <details><summary className="cursor-pointer text-xs text-text-dim">Enter coordinates</summary>
+              <form key={`${target}:${selectedKey}`} className="mt-2 grid grid-cols-2 gap-2" onSubmit={e=>{e.preventDefault();if(!e.currentTarget.checkValidity())return;const values=new FormData(e.currentTarget);const point={lat:Number(values.get('latitude')),lng:Number(values.get('longitude')),label:`Entered ${target}`};if(validPoint(point))choosePreset(point);}}>
+                <label className="text-xs">Latitude<input className="mt-1 w-full rounded border border-bg-border bg-bg-card p-2" name="latitude" type="number" required min={-90} max={90} step="any" defaultValue={selectedPoint.lat}/></label>
+                <label className="text-xs">Longitude<input className="mt-1 w-full rounded border border-bg-border bg-bg-card p-2" name="longitude" type="number" required min={-180} max={180} step="any" defaultValue={selectedPoint.lng}/></label>
+                <button className="col-span-2 rounded border border-bg-border p-2 text-xs" type="submit">Apply coordinates</button>
+              </form>
+            </details>
           </div>
         </div>
       </div>
+      <p className="text-xs text-text-dim">Teal: origin · Red: destination. The dashed line connects selected endpoints; it is not a road route or a recorded trip path. Saved coordinates retain their source uncertainty.</p>
     </div>
   );
 }

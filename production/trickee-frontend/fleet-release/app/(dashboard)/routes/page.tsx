@@ -39,6 +39,7 @@ export default function RouteIntelligencePage() {
   const [origin, setOrigin] = useState<PickedPoint>(()=>fleetDemoPoint(0)||defaultOrigin);
   const [originAuto, setOriginAuto] = useState(true);
   const [destination, setDestination] = useState<PickedPoint>(()=>fleetDemoPoint(1)||defaultDestination);
+  const previousVehicle=React.useRef('');
   const [isLoading, setIsLoading] = useState(false);
   const [isCalculating, setIsCalculating] = useState(false);
   const [error, setError] = useState("");
@@ -112,13 +113,15 @@ export default function RouteIntelligencePage() {
     const latest: any = selectedVehicle?.latest_telemetry || selectedVehicle?.latest;
     const lat = Number(latest?.lat);
     const lng = Number(latest?.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) return null;
+    if (latest?.lat==null||latest?.lng==null||!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat)>90 || Math.abs(lng)>180) return null;
     return {
-      label: `${selectedVehicle?.vehicle_code || "Vehicle"} reported position`,
+      label: `${selectedVehicle?.vehicle_code || "Vehicle"} ${latest?.location_evidence==='estimated'?'estimated planning location':'dated position'}`,
       lat,
       lng,
     };
   }, [selectedVehicle]);
+
+  useEffect(()=>{if(selectedVehicleId&&previousVehicle.current!==selectedVehicleId){previousVehicle.current=selectedVehicleId;setOriginAuto(true);const point=fleetDemoPoint(1,selectedVehicleId);if(point)setDestination(point);}},[selectedVehicleId]);
 
   useEffect(() => {
     if (originAuto && selectedVehiclePoint) {
@@ -159,11 +162,14 @@ export default function RouteIntelligencePage() {
   });
   const routes = normalizeRoutes(publication.data?.ranked_routes || []);
   const best = routes.find(route => route.is_feasible === true);
+  const informational=routes.find(route=>route.route_id===publication.data?.best_informational_route?.route_id)||routes[0];
+  const shownRoute=best||informational;
+  const rawNudge=publication.data?.nudge||publication.data?.departure_nudge||{};
   const nudge = publication.data ? {
-    ...(publication.data.nudge || publication.data.departure_nudge || {}),
-    route_name: best?.route_name, soc_start: socStart,
-    soc_end: typeof best?.soc_end_pct === 'number' ? best.soc_end_pct : undefined,
-    range_remaining_km: typeof best?.range_remaining_km === 'number' ? best.range_remaining_km : undefined,
+    ...rawNudge,buffer_applied_min:rawNudge.buffer_applied_min??rawNudge.buffer_min,
+    route_name: shownRoute?.route_name, soc_start: socStart,
+    soc_end: typeof shownRoute?.soc_end_pct === 'number' ? shownRoute.soc_end_pct : undefined,
+    range_remaining_km: typeof shownRoute?.range_remaining_km === 'number' ? shownRoute.range_remaining_km : undefined,
     destination_charge_plan: best?.destination_charge_plan || publication.data.nudge?.destination_charge_plan,
   } : null;
   const routeStatus = publication.data?.route_status || 'idle';
@@ -309,7 +315,7 @@ export default function RouteIntelligencePage() {
             ["Vehicle", selectedVehicle?.vehicle_code || "No vehicle selected"],
             ["Origin", origin.label],
             ["Destination", destination.label],
-            ["Route basis", "Current engineering road evidence; traffic and closures unknown"],
+            ["Route basis", publication.data?.route_source||"Select endpoints and score routes"],
           ].map(([label, value]) => (
             <div key={label} className="rounded-lg border border-bg-border bg-bg-primary/40 p-3">
               <p className="text-[10px] uppercase tracking-wider text-text-dim">{label}</p>
@@ -322,6 +328,8 @@ export default function RouteIntelligencePage() {
       <Card>
         <CardContent className="p-4">
           <MapPicker
+            key={selectedVehicleId}
+            vehicleId={selectedVehicleId}
             origin={origin}
             destination={destination}
             onOriginChange={handleOriginChange}
@@ -335,7 +343,8 @@ export default function RouteIntelligencePage() {
           <RouteIcon className="w-5 h-5 text-accent-teal" />
           <h2 className="section-title mb-0">Ranked Alternatives</h2>
         </div>
-        {routes.length ? <RouteCompareCards routes={routes} /> : <Card><p className="text-sm text-text-dim">Score routes to compare ranked alternatives.</p></Card>}
+        {routes.length ? <RouteCompareCards routes={routes} planning={publication.data?.decision_authorized!==true}/> : <Card><p className="text-sm text-text-dim">Score routes to compare ranked alternatives.</p></Card>}
+        {publication.data?.message&&<p className="text-xs text-text-dim">{publication.data.message}</p>}
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -354,7 +363,7 @@ export default function RouteIntelligencePage() {
             <Clock className="w-5 h-5 text-accent-teal" />
             <h2 className="section-title mb-0">Departure Nudge Engine</h2>
           </div>
-          <NudgeCard nudge={nudge} />
+          <NudgeCard nudge={nudge} planning={publication.data?.decision_authorized!==true}/>
         </section>
       </div>
 

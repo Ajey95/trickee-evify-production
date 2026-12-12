@@ -274,3 +274,30 @@ test('late previous report windows cannot replace the selected waiting-duration 
   await act(async()=>pending[1].resolve({success:true,data:{waiting_time:waitingFixture,period:{start:'2026-12-06',end:'2026-12-06'}}}));await act(async()=>pending[0].resolve({success:true,data:{waiting_time:{...waitingFixture,total_minutes:'99999.00'},period:{start:'OLD-PERIOD',end:'OLD-PERIOD'}}}));const region=ui.getByRole('region',{name:'Waiting time and frequency'});assert.match(region.textContent,/306 min/);assert.match(region.textContent,/2026-12-06 to 2026-12-06/);assert.doesNotMatch(region.textContent,/OLD-PERIOD|99,999/);
  }finally{cleanup();h.remove();}
 });
+
+
+test('departure card presents the available informational route and SOC without granting driving authority',async()=>{
+ const h=harness('/routes');const Page=h.load('fleet-release/app/(dashboard)/routes/page.tsx').default;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Score',exact:true})));
+  const card=ui.getByText('Departure planning outlook',{exact:true}).closest('section');assert.match(card.textContent,/Planning route/);assert.ok(card.textContent.includes(seed.vehicles[0].days.at(-1).trips.at(-1).route));assert.doesNotMatch(card.textContent,/Route pending|Run route scoring/);assert.match(card.textContent,/Not scheduled/);assert.match(card.textContent,/Exact departure timing is not calculated/);assert.match(card.textContent,/%/);
+  const response=await h.api.routes.score({vehicle_id:'fixture-v',driver_id:'fixture-v',soc_start:50});assert.equal(response.data.decision_authorized,false);
+ }finally{cleanup();h.remove();}
+});
+
+test('seven-day schedule uses the selected vehicle and fixed destination unless rotation is explicitly selected',async()=>{
+ const data=structuredClone(seed);const second=structuredClone(data.vehicles[0]);second.vehicle_id='fixture-second';second.source_vehicle='SECOND';for(const day of second.days)for(const trip of day.trips)trip.reference='second-'+trip.reference;data.vehicles.push(second);
+ const h=harness('/schedule',data);const Page=h.load('fleet-release/app/(dashboard)/schedule/page.tsx').default;const score=h.api.routes.score;const calls=[];h.api.routes.score=async body=>{calls.push(body);return score(body)};let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});assert.equal(ui.getByRole('checkbox',{name:'Use a different saved destination each day'}).checked,false);
+  await act(async()=>fireEvent.change(ui.getByLabelText('Schedule vehicle'),{target:{value:'fixture-second'}}));assert.equal(ui.getAllByText('ETA').length,7);
+  const selected=calls.filter(b=>b.vehicle_id==='fixture-second');assert.ok(selected.length>=7);assert.equal(new Set(selected.slice(-7).map(b=>JSON.stringify(b.destination))).size,1);
+  await act(async()=>fireEvent.click(ui.getByRole('checkbox',{name:'Use a different saved destination each day'})));assert.equal(ui.getAllByText('ETA').length,7);assert.equal(calls.at(-1).vehicle_id,'fixture-second');
+  assert.ok(h.workspace.places.every(p=>p.vehicle_id==='fixture-v'||p.vehicle_id==='fixture-second'));
+ }finally{cleanup();h.remove();}
+});
+
+
+test('route energy comparison keeps values and known zero while using readable route labels',()=>{
+ const h=harness('/routes');try{const Chart=h.load('fleet-release/components/charts/EnergyBarChart.tsx').EnergyBarChart;const result=Chart({data:[{route_id:'INTERNAL-ID-1',route_name:'North work leg',ev_kwh_used:0,rank:1},{route_id:'INTERNAL-ID-2',ev_kwh_used:1.25,rank:2},{route_id:'INTERNAL-ID-3',ev_kwh_used:null,rank:3}]});const chart=result.props.children;
+  assert.deepEqual(chart.props.data.map(r=>[r.label,r.ev_kwh_used]),[['North work leg',0],['Route 2',1.25]]);assert.ok(!chart.props.data.some(r=>r.label.includes('INTERNAL-ID')));
+ }finally{h.remove();}
+});

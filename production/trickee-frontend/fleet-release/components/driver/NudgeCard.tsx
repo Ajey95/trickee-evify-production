@@ -3,6 +3,7 @@ import { Card } from "@/fleet-release/components/ui/Card";
 import { Bell, Clock, Navigation, Zap } from "lucide-react";
 
 interface NudgeCardProps {
+  planning?:boolean;
   nudge?: {
     recommended_departure?: string;
     buffer_applied_min?: number;
@@ -25,13 +26,13 @@ interface NudgeCardProps {
   } | null;
 }
 
-export const NudgeCard = ({ nudge }: NudgeCardProps) => {
+export const NudgeCard = ({ nudge,planning=false }: NudgeCardProps) => {
   if (!nudge) {
     return (
       <Card className="border-bg-border/60">
         <div className="flex items-center gap-3">
           <Bell className="w-5 h-5 text-text-dim" />
-          <p className="text-sm text-text-dim">No active recommendation is available.</p>
+          <p className="text-sm text-text-dim">Select origin and destination, then use Score to calculate the departure outlook.</p>
         </div>
       </Card>
     );
@@ -48,8 +49,8 @@ export const NudgeCard = ({ nudge }: NudgeCardProps) => {
           <Bell className="w-6 h-6 text-accent-teal" />
         </div>
         <div>
-          <h3 className="section-title mb-1 text-accent-teal">Departure Recommendation</h3>
-          <p className="text-sm text-text-dim">Recommended timing for the next trip.</p>
+          <h3 className="section-title mb-1 text-accent-teal">{planning?'Departure planning outlook':'Departure Recommendation'}</h3>
+          <p className="text-sm text-text-dim">{planning?'Estimated battery comparison. Exact departure timing is not calculated from these records.':'Recommended timing for the next trip.'}</p>
         </div>
       </div>
 
@@ -89,13 +90,13 @@ export const NudgeCard = ({ nudge }: NudgeCardProps) => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
         <div className="p-4 rounded-xl bg-bg-primary/50 border border-bg-border/40">
           <div className="flex items-center gap-2 mb-2 text-text-dim uppercase text-[10px] font-bold tracking-widest">
             <Navigation className="w-3 h-3" />
-            Recommended Route
+            {planning?'Planning route':'Recommended Route'}
           </div>
-          <p className="text-lg font-bold text-text-primary">{nudge.route_name || "Route pending"}</p>
+          <p className="text-lg font-bold text-text-primary">{nudge.route_name || "No route returned; review the scoring result"}</p>
         </div>
 
         <div className="p-4 rounded-xl bg-bg-primary/50 border border-bg-border/40">
@@ -103,18 +104,18 @@ export const NudgeCard = ({ nudge }: NudgeCardProps) => {
             <Clock className="w-3 h-3" />
             Departure Window
           </div>
-          <div className="flex items-baseline gap-2">
-            <p className="text-2xl font-bold text-accent-teal">{nudge.recommended_departure || "--:--"}</p>
+          <div className="flex flex-col items-start gap-1">
+            <p className="break-words text-lg font-bold text-accent-teal">{planning&&nudge.recommended_departure==='Scenario start'?'Not scheduled':nudge.recommended_departure || 'Timing needs verification'}</p>
             {typeof nudge.buffer_applied_min === "number" && (
-              <span className="text-xs text-text-dim">+{nudge.buffer_applied_min} min buffer</span>
+              <span className="text-xs text-text-dim">{planning?'Assumed ':''}+{nudge.buffer_applied_min} min buffer</span>
             )}
           </div>
         </div>
 
-        <div className="p-4 rounded-xl bg-bg-primary/50 border border-bg-border/40">
+        <div className="p-4 rounded-xl bg-bg-primary/50 border border-bg-border/40 sm:col-span-2">
           <div className="flex items-center gap-2 mb-2 text-text-dim uppercase text-[10px] font-bold tracking-widest">
             <Zap className="w-3 h-3" />
-            Battery Forecast
+            {planning?'Estimated battery change':'Battery Forecast'}
           </div>
           {typeof nudge.soc_start === "number" && typeof nudge.soc_end === "number" ? (
             <>

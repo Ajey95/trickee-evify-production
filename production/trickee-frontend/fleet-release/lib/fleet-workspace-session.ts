@@ -19,6 +19,6 @@ export function ownsFleetDemoResult(value:unknown,vehicle?:string|null){
  const row=value as Record<string,unknown>;
  return row.demo_only===true&&row.decision_authorized===false&&(!vehicle||!row.vehicle_id||row.vehicle_id===vehicle);
 }
-export function fleetDemoPoint(index=0){return activeFleetWorkspace()?.places[index];}
+export function fleetDemoPoint(index=0,vehicleId?:string){const places=activeFleetWorkspace()?.places;return (vehicleId?places?.filter(p=>p.vehicle_id===vehicleId):places)?.[index];}
 
 export function fleetDemoOrder(vehicleId?:string){const workspace=activeFleetWorkspace();return workspace?makeSeedOrder(workspace.data,vehicleId):null;}

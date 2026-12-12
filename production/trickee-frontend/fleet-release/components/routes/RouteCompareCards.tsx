@@ -12,9 +12,10 @@ function cn(...inputs: ClassValue[]) {
 
 interface RouteCompareCardsProps {
   routes: RouteType[];
+  planning?:boolean;
 }
 
-export const RouteCompareCards = ({ routes }: RouteCompareCardsProps) => {
+export const RouteCompareCards = ({ routes,planning=false }: RouteCompareCardsProps) => {
   const format = (value: number | null | undefined, digits: number) =>
     typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : 'Unavailable';
   return (
@@ -70,7 +71,7 @@ export const RouteCompareCards = ({ routes }: RouteCompareCardsProps) => {
             <div className="space-y-4">
               <div className="flex justify-between items-end">
                 <div>
-                  <p className="kpi-label">Road ETA estimate</p>
+                  <p className="kpi-label">{planning?'Estimated work duration':'Road ETA estimate'}</p>
                   <div className="flex items-baseline gap-1">
                     <span className="text-xl font-bold font-mono text-text-primary">
                       {format(route.personalized_eta_min, 1)}
