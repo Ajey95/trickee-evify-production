@@ -54,7 +54,6 @@ async def create_fleet_summary(
 @router.get('/dataset')
 def fleet_dataset(request: Request, response: Response, start: date, end: date, db: Session = Depends(get_db), current_user: User = Depends(require_roles('trickee_admin', 'fleet_operator'))):
     from app.services.fleet_dataset import dataset_view
-    from fastapi.encoders import jsonable_encoder
     from starlette.responses import JSONResponse
     import gzip
     response.headers['Cache-Control'] = 'no-store'
@@ -70,9 +69,9 @@ def fleet_dataset(request: Request, response: Response, start: date, end: date, 
         except ValueError:
             quality = 0
         if quality > 0:
-            body = gzip.compress(JSONResponse(jsonable_encoder(data)).body, compresslevel=5)
+            body = gzip.compress(JSONResponse(data).body, compresslevel=5)
             return Response(body, media_type='application/json', headers={'Cache-Control':'no-store','Vary':'Accept-Encoding','Content-Encoding':'gzip'})
-    return data
+    return JSONResponse(data, headers={'Cache-Control':'no-store','Vary':'Accept-Encoding'})
 
 
 @router.get('/dataset/activity/{vehicle_id}')

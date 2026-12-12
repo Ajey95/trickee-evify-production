@@ -5,7 +5,7 @@ import io
 from datetime import datetime, timedelta, date
 from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
-from typing import Literal
+from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Response, Query
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
@@ -1375,7 +1375,7 @@ def payment_attention(partner_id:str,db:Session=Depends(get_db),user:User=Depend
     return ok(servicing_view(db,user,partner_id))
 
 
-@router.get("/dealer")
+@router.get("/dealer", response_model=Any)
 def dealer_workspace(partner_id:str,asset_id:str|None=None,oem:str|None=None,currency:Literal['INR','USD','EUR','GBP']='INR',start:date|None=None,end:date|None=None,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
     from app.services.finance_dealer import overview
     from app.services.demo_replay import replay_view
