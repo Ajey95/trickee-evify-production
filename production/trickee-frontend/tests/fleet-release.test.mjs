@@ -267,3 +267,10 @@ for(const name of ['decisions','reports'])test(`${name} uses the shared waiting-
  try{await act(async()=>{ui=render(React.createElement(Page));});const region=ui.getByRole('region',{name:'Waiting time and frequency'});assert.match(region.textContent,/306 min/);assert.equal(region.querySelectorAll('[data-chart]').length,1);const calls=reads;await act(async()=>fireEvent.click(within(region).getByRole('button',{name:'Total waiting minutes',exact:true})));assert.equal(reads,calls);assert.deepEqual(JSON.parse(region.querySelector('[data-chart]').dataset.chart).map(row=>row.minutes),[4,19,44,89,150]);assert.doesNotMatch(region.querySelector('[data-chart]').textContent,/2032/);
  }finally{cleanup();h.remove();}
 });
+
+test('late previous report windows cannot replace the selected waiting-duration period',async()=>{
+ const h=harness('/reports');const Page=h.load('fleet-release/app/(dashboard)/reports/page.tsx').default;const pending=[];h.api.intelligence.reportCharts=days=>new Promise(resolve=>pending.push({days,resolve}));let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});assert.equal(pending[0].days,7);await act(async()=>fireEvent.change(ui.getByRole('combobox'),{target:{value:'1'}}));assert.equal(pending[1].days,1);
+  await act(async()=>pending[1].resolve({success:true,data:{waiting_time:waitingFixture,period:{start:'2026-12-06',end:'2026-12-06'}}}));await act(async()=>pending[0].resolve({success:true,data:{waiting_time:{...waitingFixture,total_minutes:'99999.00'},period:{start:'OLD-PERIOD',end:'OLD-PERIOD'}}}));const region=ui.getByRole('region',{name:'Waiting time and frequency'});assert.match(region.textContent,/306 min/);assert.match(region.textContent,/2026-12-06 to 2026-12-06/);assert.doesNotMatch(region.textContent,/OLD-PERIOD|99,999/);
+ }finally{cleanup();h.remove();}
+});

@@ -1,7 +1,7 @@
 "use client";
 
 import {activeFleetWorkspace} from '@/fleet-release/lib/fleet-workspace-session';
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -72,10 +72,14 @@ export default function ReportsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastSync, setLastSync] = useState<Date | null>(null);
+  const requestVersion=useRef(0);
+  const retireRequests=useCallback(()=>{requestVersion.current++;},[]);
 
   const load = useCallback(async (showLoading = false) => {
+    const request=++requestVersion.current;
     if (showLoading) setIsLoading(true);
     const result = await api.intelligence.reportCharts(days);
+    if(request!==requestVersion.current)return;
     if (result.success) {
       setReportData(result.data);
       setLastSync(new Date());
@@ -88,7 +92,8 @@ export default function ReportsPage() {
 
   useEffect(() => {
     load(true);
-  }, [load]);
+    return retireRequests;
+  }, [load,retireRequests]);
 
   useVisibilityPolling(() => load(false), { intervalMs: 30_000 });
 
@@ -118,6 +123,7 @@ export default function ReportsPage() {
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <select
+              aria-label="Report period"
               value={days}
               onChange={(event) => setDays(Number(event.target.value))}
               className="h-10 min-w-[160px] rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none transition-colors focus:border-accent-teal"
