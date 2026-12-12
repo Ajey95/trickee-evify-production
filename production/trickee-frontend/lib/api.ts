@@ -168,6 +168,7 @@ export async function fetcher<T>(
 ): Promise<ApiResult<T>> {
   const url = `${BASE_URL}${endpoint}`;
   const { cacheTtlMs, timeoutMs, ...requestOptions } = options;
+  const requestDeadline = timeoutMs ?? (endpoint.startsWith('/fleet/dataset') ? 60_000 : REQUEST_TIMEOUT_MS);
   const method = (requestOptions.method || "GET").toUpperCase();
   const publicAuth = ['/auth/google-login', '/auth/refresh', '/auth/logout', '/auth/access-request', '/auth/signup-options'].includes(endpoint);
   const mockSosRequest = endpoint === "/admin/mock-sos";
@@ -184,13 +185,13 @@ export async function fetcher<T>(
   const generation = sessionGeneration;
   const token = publicAuth ? undefined : await getAccessToken();
   const requestWithRefresh = async () => {
-    let result = await runNetworkRequest<T>(url, requestOptions, method, token, timeoutMs);
+    let result = await runNetworkRequest<T>(url, requestOptions, method, token, requestDeadline);
     if (result.status === 401 && !publicAuth && generation === sessionGeneration) {
       // Another concurrent request may already have rotated this token.
       const current = readAccessToken();
       const freshToken = current && current !== token ? current : await getAccessToken(true);
       if (freshToken && generation === sessionGeneration) {
-        result = await runNetworkRequest<T>(url, requestOptions, method, freshToken, timeoutMs);
+        result = await runNetworkRequest<T>(url, requestOptions, method, freshToken, requestDeadline);
       }
     }
     if (generation !== sessionGeneration) {
