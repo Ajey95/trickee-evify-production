@@ -26,3 +26,12 @@ test('failed fleet load stops loading, offers a retry, and recovers using the sa
   assert.ok(ui.getByText('Fleet cards rendered'));
   assert.equal(Boolean(ui.queryByRole('alert')),false);
 });
+
+
+test('a fleet without dataset-linked accounts keeps its application dashboard and installs no example workspace',async()=>{
+ const user={id:'application-user',role:'fleet_operator',fleet_id:'application-fleet'};
+ const modules={'@/components/activity/ActivityEvidence':{SourceDetails:()=>null},react:React,'next/navigation':{usePathname:()=>'/impact'},'@/fleet-release/components/FleetAuthBridge':{useAuth:()=>({user,status:'authenticated',reauthorizing:false})},'@/lib/api':{api:{fleet:{dataset:async()=>({success:true,data:{vehicles:[],totals:{}}})}}},'@/fleet-release/lib/fleet-workspace':{createFleetWorkspace:()=>{throw Error('Empty dataset must not replace application records')}},'@/fleet-release/lib/fleet-workspace-session':{installFleetWorkspace:()=>{throw Error('No workspace may be installed')}},'@/lib/auth-storage':{readAuthSessionVersion:()=>1,AUTH_SESSION_EVENT:'qa:auth-session'}};
+ const source=ts.transpileModule(readFileSync(new URL('../fleet-release/components/fleet/FleetWorkspaceBoundary.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
+ const exports={};new Function('require','exports',source)(name=>{assert.ok(modules[name],name);return modules[name];},exports);let ui;
+ await act(async()=>{ui=render(React.createElement(exports.FleetWorkspaceBoundary,null,React.createElement('p',null,'Existing application activity preserved')));});assert.ok(ui.getByText('Existing application activity preserved'));assert.equal(ui.queryByLabelText('Fleet data source'),null);
+});

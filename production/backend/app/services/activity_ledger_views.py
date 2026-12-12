@@ -1,5 +1,5 @@
 """Shared read projections over immutable activity/financial workdays."""
-from datetime import date,timedelta
+from datetime import date,timedelta,datetime,timezone
 from decimal import Decimal as D
 from statistics import mean
 
@@ -49,23 +49,38 @@ def day_projection(day):
     trips=day.get('trips',[]);minutes=sum((num(t.get('moving_minutes')) for t in trips),D(0));km=num(day.get('totals',{}).get('km'));energy=num(day.get('battery_ledger',{}).get('net_consumed_kwh'))
     return dict(travel_minutes=float(minutes),average_speed_kmh=float(km/minutes*60) if minutes else 0,modelled_power_kw=float(energy/minutes*60) if minutes else 0,turnaround_minutes=float(sum((num(t.get('turnaround_minutes',3)) for t in trips),D(0))),evidence_status='calculated')
 
-def impact_projection(vehicles,report_date,pace=18):
-    pace=D(str(pace))
-    if not 1<=pace<=60:raise ValueError('Choose a comparison pace between 1 and 60 km/h')
+def impact_projection(vehicles,report_date,pace=18,db=None):
+    from app.services.activity_metrics import dataset_metrics,legacy_values,COMPATIBILITY,application_intervals
+    if not 1<=D(str(pace))<=60:raise ValueError('Choose a comparison pace between 1 and 60 km/h')
+    app=application_intervals(db,[v['vehicle_id'] for v in vehicles],report_date,report_date) if db is not None else dict(charging=[],waiting=[])
     reports=[]
     for vehicle in vehicles:
-        day=next((d for d in vehicle['days'] if d['date']==str(report_date)),None)
+        selected={**vehicle,'days':[d for d in vehicle['days'] if d['date']==str(report_date)]}
+        day=next(iter(selected['days']),None)
         if not day:continue
-        trips=day['trips'];travel=num(day['calculated']['travel_minutes']);km=num(day['aligned_km']);opportunity=max(D(0),km/pace*60-travel);turnaround=num(day['calculated']['turnaround_minutes']);charges=day['charges'];capacity=num(day['battery_ledger']['usable_kwh'])
-        topups=sum(num(c.get('starting_battery_kwh'))<capacity*D('.25')<=num(c.get('ending_battery_kwh')) for c in charges)
-        reports.append(dict(driver_id=vehicle['vehicle_id'],driver_code=vehicle['source_vehicle'],driver_name=vehicle['source_vehicle']+' · '+vehicle['oem'].title(),headline=f'{len(trips)} estimated work trips · {cash(km)} km' if trips else 'Zero-work day in the selected ledger',confidence='low',metrics=dict(operating_value_inr=float(num(day['operating_net'])),time_saved_min=round(float(opportunity),2),travel_minutes=float(travel),distance_km=float(km),delivered_orders=len(trips),charge_value_captured_inr=float(num(day['charging_cash'])),optimized_charging_sessions=len(charges),acknowledged_nudges=0,planning_prompts=len(charges),telemetry_rows=day.get('activity',{}).get('coordinate_count',0),wait_minutes=float(turnaround),charge_minutes_captured=sum(float(c.get('duration_minutes') or 0) for c in charges),extra_orders_enabled=int(opportunity/(travel/len(trips)+turnaround/len(trips))) if trips and travel+turnaround else 0,low_soc_risks_avoided=topups),source_minutes=day.get('activity',{}).get('minutes',{})))
-    fields=reports[0]['metrics'].keys() if reports else []
-    summary={key:round(sum(r['metrics'][key] for r in reports),2) for key in fields};summary.update(confidence='low',active_vehicles=sum(r['metrics']['delivered_orders']>0 for r in reports))
-    return dict(generated_at=str(report_date)+'T23:59:00+05:30',period=dict(date=str(report_date)),headline='Daily work ledger and planning opportunities',comparison_basis=f'Calculated from the same activity revision. Time opportunity compares estimated work durations with an editable {pace} km/h pace; it is not measured time saved. Source gaps and inferred movement remain separate from paid-work assumptions.',summary=summary,driver_reports=reports,tool_evidence=[dict(tool='Shared daily work ledger',records=len(reports),source='declared_scenario')],demo_only=True,decision_authorized=False,provenance='declared_scenario')
+        evidence=dataset_metrics([selected],report_date,report_date,app={k:[r for r in rows if r['vehicle_id']==vehicle['vehicle_id']] for k,rows in app.items()})
+        values=legacy_values(evidence)
+        values.update(operating_contribution_inr=float(num(day['operating_net'])) if day.get('operating_net') is not None else None,charging_purchases_inr=float(num(day['charging_cash'])) if day.get('charging_cash') is not None else None,
+            estimated_work_allocations=len(day['trips']),delivered_orders=None,distance_km=float(num(day['aligned_km'])) if day.get('aligned_km') is not None else None,
+            travel_minutes=float(num(day['calculated']['travel_minutes'])),acknowledged_nudges=None,
+            telemetry_rows=day.get('activity',{}).get('coordinate_count',0))
+        reports.append(dict(driver_id=vehicle['vehicle_id'],driver_code=vehicle['source_vehicle'],driver_name=vehicle['source_vehicle']+' · '+vehicle['oem'].title(),
+            headline=f"{len(day['trips'])} estimated work allocations; stationary purpose unknown",confidence='low',metrics=values,metric_evidence=evidence,source_minutes=day.get('activity',{}).get('minutes',{})))
+    evidence=dataset_metrics(vehicles,report_date,report_date,app=app)
+    summary=legacy_values(evidence)
+    for key in ('operating_contribution_inr','charging_purchases_inr','estimated_work_allocations','distance_km','travel_minutes','telemetry_rows'):
+        values=[row['metrics'][key] for row in reports]
+        summary[key]=round(sum(values),2) if values and all(v is not None for v in values) else None
+    summary.update(confidence='low',delivered_orders=None,acknowledged_nudges=None,active_vehicles=sum(bool(r['metrics']['estimated_work_allocations']) for r in reports))
+    return dict(generated_at=datetime.now(timezone.utc).isoformat(),period=dict(date=str(report_date),start=str(report_date),end=str(report_date),timezone='Asia/Kolkata'),
+        headline='Daily activity evidence and work planning',comparison_basis='Durations are distinct from benefits. No counterfactual or recorded intervention outcome establishes savings or avoided incidents.',
+        summary=summary,metric_evidence=evidence,driver_reports=reports,compatibility=COMPATIBILITY,
+        tool_evidence=[dict(tool='Shared daily work ledger',records=len(reports),source='declared_scenario')],demo_only=True,decision_authorized=False,provenance='declared_scenario')
 
 
-def chart_projection(vehicles,start,end,days=7):
+def chart_projection(vehicles,start,end,days=7,db=None):
     from app.services.waiting_time import waiting_summary
+    from app.services.activity_metrics import dataset_metrics,COMPATIBILITY
     from app.services.charging_activity import charging_projection
     first=max(str(start),str(date.fromisoformat(str(end))-timedelta(days=days-1)))
     work=[d for v in vehicles for d in v['days'] if first<=d['date']<=str(end)];dates=sorted({d['date'] for d in work});series=[];activity=[];energy_bins={};speed_bins={}
@@ -87,4 +102,4 @@ def chart_projection(vehicles,start,end,days=7):
     # Deployed charts still consume name/value rows; keep their shape and correct the waiting basis.
     wait_counts=[dict(name=b['band'],value=b['count'],minutes=b['minutes'],evidence_status='inferred') for b in waiting['bins']] if waiting['count'] is not None else []
     if waiting['unknown_duration_count']:wait_counts.append(dict(name='Duration unknown',value=waiting['unknown_duration_count'],minutes=None,evidence_status='inferred'))
-    return dict(summary=summary,telemetry_series=series,range_accuracy=[dict(time=s['time'],actual_soc=s['avg_soc'],predicted_soc=None,true_next_soc=series[i+1]['avg_soc'] if i+1<len(series) else None) for i,s in enumerate(series)],daily_activity=activity,speed_energy=speed_energy,energy_distribution=distribution,waiting_time=waiting,wait_type_counts=wait_counts,assumed_turnaround_counts=[dict(name='Assumed turnaround',value=waiting['assumed_turnaround_count'])],charging_activity=charging_projection(vehicles,first,end),charging_decisions=[dict(name=d['time'],value=d['charging_sessions'],count=d['charging_sessions'],cost=d['charging_cash'],evidence_type='estimated') for d in activity],period=dict(start=first,end=str(end)),source='Calculated from the shared activity ledger; waiting intervals are inferred, while battery, fares and paid work are estimated. Recorded charging-status periods are separate.',demo_only=True,decision_authorized=False,provenance='declared_scenario')
+    return dict(metric_evidence=dataset_metrics(vehicles,first,end,db),compatibility=COMPATIBILITY,summary=summary,telemetry_series=series,range_accuracy=[dict(time=s['time'],actual_soc=s['avg_soc'],predicted_soc=None,true_next_soc=series[i+1]['avg_soc'] if i+1<len(series) else None) for i,s in enumerate(series)],daily_activity=activity,speed_energy=speed_energy,energy_distribution=distribution,waiting_time=waiting,wait_type_counts=wait_counts,assumed_turnaround_counts=[dict(name='Assumed turnaround',value=waiting['assumed_turnaround_count'])],charging_activity=charging_projection(vehicles,first,end),charging_decisions=[dict(name=d['time'],value=d['charging_sessions'],count=d['charging_sessions'],cost=d['charging_cash'],evidence_type='estimated') for d in activity],period=dict(start=first,end=str(end)),source='Calculated from the shared activity ledger; waiting intervals are inferred, while battery, fares and paid work are estimated. Recorded charging-status periods are separate.',demo_only=True,decision_authorized=False,provenance='declared_scenario')

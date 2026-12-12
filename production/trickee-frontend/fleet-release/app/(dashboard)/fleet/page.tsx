@@ -1,4 +1,5 @@
 "use client";
+import {PeriodActivityMetrics} from '@/fleet-release/components/intelligence/ActivityMetrics';
 
 import React, { useCallback, useEffect, useState } from "react";
 import { FleetKpiBar } from "@/fleet-release/components/fleet/FleetKpiBar";
@@ -259,7 +260,8 @@ export default function FleetPage() {
         )}
 
         {visible && !isLoading && !error && (
-          <VehicleCarousel vehicles={vehicles} dataset={selectedDataset} />
+          <><PeriodActivityMetrics start={selectedDataset?.start} end={selectedDataset?.end}/>
+          <VehicleCarousel vehicles={vehicles} dataset={selectedDataset} /></>
         )}
       </div>
     </RoleGuard>

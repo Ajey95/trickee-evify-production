@@ -38,8 +38,10 @@ def recorded_for_asset(asset, start, end):
     history = mapping.get('oem_history') or {}
     source = data['vehicles'].get(asset.external_asset_id)
     # A matching display code alone must never attach this dataset's evidence to another account.
-    if (not source or alignment.get('activity_source_fingerprint') != data['source_fingerprint']
-            or history.get('dataset_version') != data['dataset_version']
+    recorded=mapping.get('recorded_activity') or {}
+    bound=bool(source and recorded.get('source_sha256') and recorded.get('evidence_cutoff') and recorded.get('source_sha256')==source.get('source_sha256') and recorded.get('evidence_cutoff')==source.get('evidence_cutoff') and getattr(asset,'source',None)=='dealer-demo-history')
+    legacy=alignment.get('activity_source_fingerprint')==data['source_fingerprint'] and history.get('dataset_version')==data['dataset_version']
+    if (not source or not (bound or legacy)
             or (mapping.get('oem_profile') or {}).get('oem') != source['oem']):
         return {**missing, 'reason': 'Account is not bound to this immutable charging-status source'}
     begin = datetime.combine(start, time.min, TZ)
@@ -71,6 +73,9 @@ def _estimate(vehicle, day, charge, index):
         ended = started + timedelta(minutes=float(duration)) if duration is not None else None
     except (ValueError, TypeError, KeyError, OverflowError):
         started = ended = None
+    try:
+        power=round(float(charge['kwh'])/(float(duration)/60),4) if duration and float(charge['kwh'])>=0 and isfinite(float(charge['kwh'])) else None
+    except (TypeError,ValueError,KeyError,OverflowError):power=None
     return dict(id=f"estimated:{vehicle['vehicle_id']}:{day['date']}:{index}:{charge.get('reference') or ''}",
                 vehicle_id=vehicle['vehicle_id'], vehicle=vehicle['source_vehicle'], oem=vehicle['oem'],
                 date=day['date'], evidence_type='estimated', source_field='work_ledger.charges',
@@ -78,7 +83,7 @@ def _estimate(vehicle, day, charge, index):
                 first_observation=None, last_observation=None, sample_count=None,
                 estimated_start=started.isoformat() if started else None,
                 estimated_end=ended.isoformat() if ended else None,
-                estimated_duration_minutes=duration, session_boundaries_confirmed=False,
+                estimated_duration_minutes=duration, modelled_wall_kwh=charge.get('kwh'), modelled_battery_kwh=charge.get('battery_delivered_kwh'), modelled_average_power_kw=power, session_boundaries_confirmed=False,
                 boundary_status='assumed', activity_revision=vehicle.get('activity_revision'))
 
 

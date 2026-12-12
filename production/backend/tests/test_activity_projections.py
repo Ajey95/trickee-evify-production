@@ -66,7 +66,8 @@ def test_chart_and_impact_are_exact_projections_and_do_not_invent_accuracy():
     assert charts['summary']['payout']==190 and charts['range_accuracy'][0]['predicted_soc'] is None
     assert charts['telemetry_series'][0]['avg_speed']==20 and sum(r['trips'] for r in charts['energy_distribution'])==1
     impact=impact_projection(vehicles,date(2026,12,1),18)
-    assert impact['summary']['operating_value_inr']==160 and impact['summary']['charge_value_captured_inr']==9
+    assert impact['summary']['operating_contribution_inr']==160 and impact['summary']['charging_purchases_inr']==9
+    assert impact['summary']['operating_value_inr'] is None and impact['summary']['charge_value_captured_inr'] is None
     assert impact['driver_reports'][0]['source_minutes']=={'unobserved':1440}
     with pytest.raises(ValueError):impact_projection(vehicles,date(2026,12,1),0)
 

@@ -38,6 +38,7 @@ router = APIRouter(prefix="/intelligence", tags=["intelligence"])
 def _scoped_driver_ids(db: Session, user: User) -> list[str] | None:
     if user.role == "trickee_admin":
         return None
+    if user.role == "fleet_operator" and not user.fleet_id:return []
     if user.role == "fleet_operator":
         return [row[0] for row in db.query(Driver.id).filter(Driver.fleet_id == user.fleet_id).all()]
     if user.role == "driver" and user.driver_id:
@@ -48,6 +49,7 @@ def _scoped_driver_ids(db: Session, user: User) -> list[str] | None:
 def _scoped_vehicle_ids(db: Session, user: User) -> list[str] | None:
     if user.role == "trickee_admin":
         return None
+    if user.role == "fleet_operator" and not user.fleet_id:return []
     if user.role == "fleet_operator":
         return [row[0] for row in db.query(Vehicle.id).filter(Vehicle.fleet_id == user.fleet_id).all()]
     if user.role == 'driver':
@@ -266,25 +268,35 @@ def _bucket_label(recorded_at, days: int) -> str:
     return recorded_at.strftime("%d %b")
 
 
-def _average(values: list[float]) -> float:
+def _average(values: list[float]) -> float | None:
     values = [value for value in values if value is not None]
-    return round(sum(values) / len(values), 2) if values else 0.0
+    return round(sum(values) / len(values), 2) if values else None
 
 
 @router.get("/reports/charts")
 async def report_charts(
     request: Request,
     days: int = Query(default=7, ge=1, le=31),
+    vehicle_id: str | None = Query(default=None,max_length=64),
     db: Session = Depends(get_db),
     current_user: User = Depends(require_roles("trickee_admin", "fleet_operator")),
 ):
     await _limit_intelligence(request, current_user, "report-charts")
     days = min(max(days, 1), 31)
-    since = datetime.utcnow() - timedelta(days=days)
+    from datetime import timezone
+    from app.services.activity_metrics import TZ,bounds,application_intervals,duration_metrics,COMPATIBILITY
+    report_day=datetime.now(TZ).date();first_day=report_day-timedelta(days=days-1)
+    begin,finish=bounds(first_day,report_day);since=begin.astimezone(timezone.utc).replace(tzinfo=None);until=finish.astimezone(timezone.utc).replace(tzinfo=None)
     driver_ids = _scoped_driver_ids(db, current_user)
     vehicle_ids = _scoped_vehicle_ids(db, current_user)
+    if vehicle_id:
+        assert_vehicle_access(db,current_user,vehicle_id);vehicle_ids=[vehicle_id]
+    evidence_ids=vehicle_ids if vehicle_ids is not None else [row.id for row in db.query(Vehicle).filter(Vehicle.deleted_at.is_(None)).limit(501)]
+    if len(evidence_ids)>500:raise HTTPException(422,'Narrow the fleet reporting scope')
+    intervals=application_intervals(db,evidence_ids,first_day,report_day)
+    metric_evidence=duration_metrics(first_day,report_day,charging=intervals['charging'],waiting=intervals['waiting'],selected=len(evidence_ids))
 
-    telemetry_query = db.query(Telemetry).filter(Telemetry.recorded_at >= since)
+    telemetry_query = db.query(Telemetry).filter(Telemetry.recorded_at >= since, Telemetry.recorded_at < until)
     if driver_ids is not None:
         telemetry_query = telemetry_query.filter(Telemetry.driver_id.in_(driver_ids))
     if vehicle_ids is not None:
@@ -293,12 +305,12 @@ async def report_charts(
     telemetry_rows = telemetry_query.order_by(Telemetry.recorded_at.asc()).limit(5000).all()
     buckets: dict[str, dict[str, Any]] = {}
     for row in telemetry_rows:
-        label = _bucket_label(row.recorded_at, days)
+        label = _bucket_label(row.recorded_at.replace(tzinfo=timezone.utc).astimezone(TZ), days)
         bucket = buckets.setdefault(label, {"time": label, "soc": [], "speed": [], "temperature": [], "energy": [], "low_soc": 0, "samples": 0})
         bucket["soc"].append(float(row.soc))
         bucket["speed"].append(float(row.speed))
         bucket["temperature"].append(float(row.temp_max))
-        bucket["energy"].append(abs(float(row.power or 0.0)) / 1000.0)
+        bucket["energy"].append(abs(float(row.power)) / 1000.0 if row.power is not None else None)
         bucket["low_soc"] += 1 if row.soc < 20 else 0
         bucket["samples"] += 1
 
@@ -319,13 +331,13 @@ async def report_charts(
     speed_energy = [
         {
             "speed": round(float(row.speed), 1),
-            "energy_kw": round(abs(float(row.power or 0.0)) / 1000.0, 3),
+            "energy_kw": round(abs(float(row.power)) / 1000.0, 3) if row.power is not None else None,
             "soc": round(float(row.soc), 1),
         }
         for row in telemetry_rows[::scatter_step]
     ]
 
-    prediction_query = db.query(Prediction).filter(Prediction.predicted_at >= since)
+    prediction_query = db.query(Prediction).filter(Prediction.predicted_at >= since, Prediction.predicted_at < until)
     if driver_ids is not None:
         prediction_query = prediction_query.filter(Prediction.driver_id.in_(driver_ids))
     if vehicle_ids is not None:
@@ -334,7 +346,7 @@ async def report_charts(
     prediction_step = max(1, len(prediction_rows) // 180)
     range_accuracy = [
         {
-            "time": row.predicted_at.strftime("%d %b %H:%M"),
+            "time": row.predicted_at.replace(tzinfo=timezone.utc).astimezone(TZ).strftime("%d %b %H:%M"),
             "actual_soc": round(float(row.actual_soc), 2),
             "predicted_soc": round(float(row.predicted_next_soc), 2),
             "true_next_soc": round(float(row.true_next_soc), 2) if row.true_next_soc is not None else None,
@@ -344,16 +356,17 @@ async def report_charts(
         for row in prediction_rows[::prediction_step]
     ]
 
-    waits_query = db.query(WaitEvent).filter(WaitEvent.started_at >= since)
+    waits_query = db.query(WaitEvent).filter(WaitEvent.started_at >= since, WaitEvent.started_at < until)
     if driver_ids is not None:
         waits_query = waits_query.filter(WaitEvent.driver_id.in_(driver_ids))
+    if vehicle_ids is not None:waits_query=waits_query.filter(WaitEvent.vehicle_id.in_(vehicle_ids))
     wait_counts: dict[str, int] = {}
     for row in waits_query.limit(1000).all():
         wait_counts[row.wait_type] = wait_counts.get(row.wait_type, 0) + 1
 
-    charging_query = db.query(ChargingDecisionRecord).filter(ChargingDecisionRecord.created_at >= since)
+    charging_query = db.query(ChargingDecisionRecord).filter(ChargingDecisionRecord.created_at >= since, ChargingDecisionRecord.created_at < until)
     if vehicle_ids is not None:
-        charging_query = charging_query.filter((ChargingDecisionRecord.vehicle_id.is_(None)) | (ChargingDecisionRecord.vehicle_id.in_(vehicle_ids)))
+        charging_query = charging_query.filter(ChargingDecisionRecord.vehicle_id.in_(vehicle_ids))
     charging_counts: dict[str, int] = {}
     for row in charging_query.limit(1000).all():
         charging_counts[row.chosen_option] = charging_counts.get(row.chosen_option, 0) + 1
@@ -362,7 +375,8 @@ async def report_charts(
     return ok(
         {
             "generated_at": datetime.utcnow().isoformat(),
-            "period": {"days": days, "since": since.isoformat()},
+            "period": {"days": days, "since": since.isoformat(), "since_timezone":"UTC", "start":str(first_day),"end":str(report_day),"timezone":"Asia/Kolkata"},
+            "metric_evidence":metric_evidence,"compatibility":COMPATIBILITY,
             "summary": {
                 "telemetry_rows": len(telemetry_rows),
                 "prediction_rows": len(prediction_rows),
@@ -543,3 +557,13 @@ def wait_event_history(
         query = query.filter(WaitEvent.wait_type == wait_type)
     rows = query.order_by(WaitEvent.started_at.desc()).limit(min(limit, 200)).all()
     return ok([wait_event_dict(row) for row in rows])
+
+
+@router.get('/history/evidence')
+async def application_evidence_history(request:Request,start:date,end:date,vehicle_id:str=Query(min_length=1,max_length=64),group:str|None=Query(None,max_length=40),offset:int=Query(0,ge=0,le=100000),limit:int=Query(10,ge=1,le=50),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
+    await _limit_intelligence(request,current_user,'application-history-evidence')
+    if end<start or (end-start).days>30:raise HTTPException(422,'Choose up to 31 calendar days of application history')
+    assert_vehicle_access(db,current_user,vehicle_id)
+    from app.services.decision_history import decision_history
+    vehicle=db.get(Vehicle,vehicle_id)
+    return ok(decision_history(db,[dict(vehicle_id=vehicle.id,source_vehicle=vehicle.vehicle_code,oem=vehicle.make or 'Unknown',days=[])],start,end,group=group,offset=offset,limit=limit))

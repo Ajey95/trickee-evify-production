@@ -1,0 +1,6 @@
+{
+  "vehicles": 20,
+  "charging_observed_spans_match": true,
+  "stationary_spans_match": true,
+  "source_files_modified": false
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState, useRef } from "react";
 import {
   Area,
   AreaChart,
@@ -17,6 +17,9 @@ import {
 } from "recharts";
 import { Activity, BatteryCharging, Gauge, TrendingUp } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import {ActivityMetrics} from "@/fleet-release/components/intelligence/ActivityMetrics";
+import {useAuth} from "@/components/AuthProvider";
+import {readAuthSessionVersion} from "@/lib/auth-storage";
 import { api } from "@/lib/api";
 import { useVisibilityPolling } from "@/hooks/useVisibilityPolling";
 
@@ -29,6 +32,8 @@ const grid = "#323945";
 type PitchTelemetryChartsProps = {
   compact?: boolean;
   days?: number;
+  vehicleId?:string;
+  prediction?:React.ReactNode;
 };
 
 function ChartEmpty({ label }: { label: string }) {
@@ -43,21 +48,25 @@ function ChartLoading() {
   return <div className="h-full min-h-[220px] animate-pulse rounded-lg border border-bg-border bg-bg-primary/40" />;
 }
 
-export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemetryChartsProps) {
-  const [data, setData] = useState<any | null>(null);
+export function PitchTelemetryCharts({ compact = false, days = 7, vehicleId, prediction }: PitchTelemetryChartsProps) {
+  const auth=useAuth();const enabled=auth.status==='authenticated';const scope=JSON.stringify([auth.status,auth.user?.id,auth.user?.role,auth.user?.fleet_id,readAuthSessionVersion(),days,vehicleId]);const current=useRef(scope);current.current=scope;const sequence=useRef(0);
+  const [loaded,setLoaded]=useState<{scope:string;data:any}|null>(null);const data=enabled&&loaded?.scope===scope?loaded.data:null;
+  const [error,setError]=useState('');
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const result = await api.intelligence.reportCharts(days);
-    if (result.success) setData(result.data);
+    if(!enabled)return;const ticket=++sequence.current;
+    const result = await api.intelligence.reportCharts(days,vehicleId);
+    if(scope!==current.current||ticket!==sequence.current)return;
+    setLoaded({scope,data:result.success?result.data:null});setError(result.success?'':result.error||'Activity evidence could not load.');
     setLoading(false);
-  }, [days]);
+  }, [days,vehicleId,scope,enabled]);
 
   useEffect(() => {
     load();
   }, [load]);
 
-  useVisibilityPolling(load, { intervalMs: 30_000 });
+  useVisibilityPolling(load, { intervalMs: 30_000,enabled });
 
   const telemetrySeries = data?.telemetry_series || [];
   const rangeAccuracy = data?.range_accuracy || [];
@@ -66,6 +75,9 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
 
   return (
     <div className={`grid grid-cols-1 ${compact ? "xl:grid-cols-2" : "xl:grid-cols-4"} gap-6`}>
+      <div className="xl:col-span-full">{error?<p role="alert">{error}</p>:loading?<p role="status">Loading activity evidence…</p>:<ActivityMetrics metrics={data?.metric_evidence}/>}</div>
+      {prediction&&<div className="xl:col-span-full">{prediction}</div>}
+      <p className="text-xs text-text-dim xl:col-span-full">Saved classifier labels and charging evaluations are application records, not verified waiting reasons, physical charging sessions or outcomes.</p>
       <Card className={compact ? "" : "xl:col-span-2"}>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
@@ -119,7 +131,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-accent-teal" />
-            Wait Events
+            Saved stationary classifications
           </CardTitle>
         </CardHeader>
         <CardContent className="h-[260px]">
@@ -141,7 +153,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <BatteryCharging className="w-4 h-4 text-accent-teal" />
-            Charging Decisions
+            Charging evaluations
           </CardTitle>
         </CardHeader>
         <CardContent className="h-[260px]">

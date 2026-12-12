@@ -27,9 +27,10 @@ export function FleetWorkspaceBoundary({children}:{children:React.ReactNode}){
  useEffect(()=>{if(!enabled)return;let active=true;(lightweight?api.fleet.weekCatalog(range.start,range.end):api.fleet.dataset(range.start,range.end)).then(r=>{if(active)setLoaded({scope,data:r.success?r.data:null,error:r.success?'':r.error||'Unable to load the Finance dataset'});}).catch(()=>{if(active)setLoaded({scope,data:null,error:'Unable to load the Finance dataset. Retry this period.'});});return()=>{active=false;};},[enabled,scope,range,lightweight]);
  const data=loaded?.scope===scope?loaded.data:null;
  const error=loaded?.scope===scope?loaded.error:'';
- const adapter=useMemo(()=>data?createFleetWorkspace(data,scope):null,[data,scope]);
+ const adapter=useMemo(()=>data?.vehicles.length?createFleetWorkspace(data,scope):null,[data,scope]);
  useLayoutEffect(()=>{if(!enabled||!adapter||!user)return;const remove=installFleetWorkspace({workspace:adapter,user,version:readAuthSessionVersion()});setInstalled(scope);return remove;},[enabled,adapter,user,scope]);
  if(!selected)return children;
+ if(enabled&&data&&data.vehicles.length===0)return children;
  if(!enabled)return <p role="status" className="p-6">Checking fleet access…</p>;
  const update=(start:string,end:string)=>{setDraft({start,end});setRange({start,end});};
  return <div>

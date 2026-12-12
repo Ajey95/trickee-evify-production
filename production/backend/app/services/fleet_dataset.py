@@ -60,7 +60,7 @@ def review_priority(plan, source_flags):
     return result
 
 
-def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False, fleet_id=None, include_charging=False):
+def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False, fleet_id=None, include_charging=False, include_history=False):
     if user.role not in {'fleet_operator', 'trickee_admin'} or (user.role == 'fleet_operator' and not user.fleet_id):
         raise HTTPException(403, 'Fleet access required')
     if end < start or (end-start).days > 365:
@@ -110,7 +110,7 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             from itertools import chain
             # Earlier days contribute battery planning totals, not their full route traces.
             receipts=chain(receipt_rows(db,selected.filter(FinanceRideEarnings.completed_at<period_start),fleet=True,window_start=period_start),receipt_rows(db,selected.filter(FinanceRideEarnings.completed_at>=period_start),fleet=True,include_activity=True,window_start=period_start))
-        else:receipts=receipt_rows(db,selected,fleet=True,window_start=period_start) if heads else []
+        else:receipts=receipt_rows(db,selected,fleet=True,window_start=period_start,include_history=include_history) if heads else []
         for row in receipts:
             day = row.completed_at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(partner.timezone)).date()
             # This contract only exposes aligned illustrative work, never borrower transactions.
@@ -138,6 +138,8 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             projected=days[row.asset_id][-1];activity=breakdown.get('activity') or {}
             projected.update(activity_revision=breakdown.get('activity_revision'),activity_version=breakdown.get('version'),reporting_at=breakdown.get('reporting_at'),source_period=breakdown.get('source_period'),calculated=day_projection(breakdown),activity=activity if include_activity else {k:activity.get(k) for k in ('minutes','coordinate_count','source_period','geographic_note')},movement_count=activity.get('_movement_count',len(activity.get('movements',[]))), stop_samples=stop_details(activity))
             projected['waiting_time']=waiting_day(activity)
+            if include_history:
+                projected['history_intervals']=activity.get('_history_intervals',activity.get('states'))
             for projected_trip,trip in zip(projected['trips'],breakdown.get('trips',[])):
                 if not include_activity and breakdown.get('version')=='dataset-activity-v2':
                     projected_trip['energy']={'inputs':{'regen_fraction':(trip.get('energy') or {}).get('inputs',{}).get('regen_fraction')}}
@@ -169,6 +171,10 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             output.append(dict(vehicle_id=vehicle.id, vehicle_code=vehicle.vehicle_code, source_vehicle=asset.external_asset_id, oem=h['profile'].get('oem') or 'unmapped', observed_km=money(h['distance_km']), distance_status=h['distance_status'], distance_reason=h['distance_reason'], source_as_of=asset.mapping.get('oem_history',{}).get('as_of'), fields=h['fields'], issues=sorted({i.get('rule','unknown') for i in h['issues']}), history_days=h['daily'], days=work, totals=totals(work), presentation=presentation))
             active=asset.mapping.get('dealer_profile',{}).get('work_alignment') or {}
             output[-1].update(activity_revision=active.get('manifest'),activity_version=active.get('version'),reporting_at=active.get('recorded_at'),source_quality=active.get('source_quality'),provider_period=active.get('source_period'),geographic_note=active.get('geographic_note'))
+            if include_history:
+                from app.services.activity_metrics import recorded_stationary
+                stationary=recorded_stationary(asset,start,end)
+                if stationary is not None:output[-1]['stationary_evidence']=stationary.get('days');output[-1]['stationary_source']=stationary
             if include_charging:
                 from app.services.charging_activity import recorded_for_asset
                 output[-1]['recorded_charging'] = recorded_for_asset(asset, start, end)

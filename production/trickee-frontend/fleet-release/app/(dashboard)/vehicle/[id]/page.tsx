@@ -1,4 +1,5 @@
 "use client";
+import {PeriodActivityMetrics} from '@/fleet-release/components/intelligence/ActivityMetrics';
 
 import {activeFleetWorkspace} from '@/fleet-release/lib/fleet-workspace-session';
 import React, { useState, useEffect, useCallback, useRef } from "react";
@@ -48,7 +49,7 @@ export default function VehiclePage() {
     return observed ? [{ time: new Date(observed.recordedAt).toLocaleString(), soc: observed.value }] : [];
   });
   const metric = (value: unknown, digits: number) => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : 'Needs verification';
-  return <div className="space-y-6 pb-12">
+  return <div className="space-y-6 pb-12"><PeriodActivityMetrics requireVehicle start={activeFleetWorkspace()?.data.start} end={activeFleetWorkspace()?.data.end} vehicleId={visible?.vehicle?.id}/>
     <h1 className="page-title mb-0">{visible?.vehicle?.vehicle_code || id}</h1>
     <SupervisorPanel status={status} />
     {activeFleetWorkspace()&&<VehicleActivity vehicleId={id}/>}

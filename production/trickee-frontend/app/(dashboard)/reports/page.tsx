@@ -1,6 +1,7 @@
 "use client";
+import {ActivityMetrics} from "@/fleet-release/components/intelligence/ActivityMetrics";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import {
   Area,
   AreaChart,
@@ -22,6 +23,8 @@ import { Activity, BarChart3, BatteryCharging, Clock3, Gauge, RefreshCcw, Trendi
 import { RoleGuard } from "@/components/layout/RoleGuard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
+import {useAuth} from "@/components/AuthProvider";
+import {readAuthSessionVersion} from "@/lib/auth-storage";
 import { api } from "@/lib/api";
 import { useVisibilityPolling } from "@/hooks/useVisibilityPolling";
 
@@ -62,7 +65,8 @@ function ChartSkeleton() {
 
 export default function ReportsPage() {
   const [days, setDays] = useState(7);
-  const [reportData, setReportData] = useState<any | null>(null);
+  const auth=useAuth();const accountScope=JSON.stringify([auth.status,auth.user?.id,auth.user?.role,auth.user?.fleet_id,readAuthSessionVersion(),days]);const currentAccount=useRef(accountScope);currentAccount.current=accountScope;
+  const [snapshot,setSnapshot]=useState<{scope:string;data:any}|null>(null);const reportData=snapshot?.scope===accountScope?snapshot.data:null;
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [lastSync, setLastSync] = useState<Date | null>(null);
@@ -70,15 +74,16 @@ export default function ReportsPage() {
   const load = useCallback(async (showLoading = false) => {
     if (showLoading) setIsLoading(true);
     const result = await api.intelligence.reportCharts(days);
+    if(accountScope!==currentAccount.current)return;
     if (result.success) {
-      setReportData(result.data);
+      if(accountScope!==currentAccount.current)return;setSnapshot({scope:accountScope,data:result.data});
       setLastSync(new Date());
       setError("");
     } else {
       setError(result.error || "Unable to load report charts");
     }
     setIsLoading(false);
-  }, [days]);
+  }, [days,accountScope]);
 
   useEffect(() => {
     load(true);
@@ -133,12 +138,13 @@ export default function ReportsPage() {
           </Card>
         )}
 
+        {isLoading?<p role="status">Loading activity evidence…</p>:<ActivityMetrics metrics={reportData?.metric_evidence} title="Report activity evidence"/>}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
           {[
             ["Telemetry Rows", formatNumber(summary.telemetry_rows), Activity],
             ["Prediction Rows", formatNumber(summary.prediction_rows), TrendingUp],
-            ["Average SOC", summary.avg_soc === undefined ? "--" : `${summary.avg_soc}%`, Gauge],
-            ["Average Speed", summary.avg_speed === undefined ? "--" : `${summary.avg_speed} km/h`, BarChart3],
+            ["Average SOC", summary.avg_soc == null ? "Unavailable" : `${summary.avg_soc}%`, Gauge],
+            ["Average Speed", summary.avg_speed == null ? "Unavailable" : `${summary.avg_speed} km/h`, BarChart3],
             ["Low SOC Events", formatNumber(summary.low_soc_events), BatteryCharging],
           ].map(([label, value, Icon]) => (
             <Card key={String(label)} className="p-4">
@@ -242,7 +248,7 @@ export default function ReportsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Clock3 className="h-4 w-4 text-accent-teal" />
-                Wait And Charging Outcomes
+                Saved stationary classifications and charging evaluations
               </CardTitle>
             </CardHeader>
             <CardContent className="h-[300px]">

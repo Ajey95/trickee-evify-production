@@ -62,13 +62,16 @@ FLEET_TRIPS = r"""(select coalesce(jsonb_agg(
  from jsonb_array_elements(receipt.doc#>'{breakdown,trips}') with ordinality t(value,position))"""
 
 
-def fleet_receipts(db, query, *, include_activity=False, window_start=None):
+def fleet_receipts(db, query, *, include_activity=False, window_start=None, include_history=False):
     if include_activity or db.get_bind().dialect.name != 'postgresql':
         return query
     doc = select(cast(Earnings.raw_payload, JSONB).label('doc')).correlate(Earnings).offset(0).lateral('receipt')
     query = query.join(doc, true())
     # Legacy revisions retain their original shape and behavior.
-    payload = literal_column("CASE WHEN receipt.doc#>>'{breakdown,version}'='dataset-activity-v2' THEN jsonb_set(jsonb_set(receipt.doc,'{breakdown,activity}',"+FLEET_ACTIVITY+"),'{breakdown,trips}',"+FLEET_TRIPS+") ELSE receipt.doc END", type_=JSONB)
+    activity = FLEET_ACTIVITY
+    if include_history:
+        activity = activity.replace(" 'minutes',", " '_history_intervals', receipt.doc#>'{breakdown,activity,states}',\n 'minutes',", 1)
+    payload = literal_column("CASE WHEN receipt.doc#>>'{breakdown,version}'='dataset-activity-v2' THEN jsonb_set(jsonb_set(receipt.doc,'{breakdown,activity}',"+activity+"),'{breakdown,trips}',"+FLEET_TRIPS+") ELSE receipt.doc END", type_=JSONB)
     if window_start is not None:
         planning = doc.c.doc.op('#-')(array(['breakdown','activity'])).op('#-')(array(['breakdown','trips']))
         payload = case((Earnings.completed_at < window_start, planning), else_=payload)

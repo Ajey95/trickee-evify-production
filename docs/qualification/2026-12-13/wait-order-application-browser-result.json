@@ -1,0 +1,14 @@
+{
+  "fixture": true,
+  "checks": [
+    "decisions actual application intervals reconcile 40/30/20, no scenario substitution",
+    "Actual application history endpoint renders source-specific records",
+    "Keyboard calculation opens actual source reference",
+    "impact actual application intervals reconcile 40/30/20, no scenario substitution",
+    "reports actual application intervals reconcile 40/30/20, no scenario substitution",
+    "Actual application report CSV values/classifications match API and screen"
+  ],
+  "page_errors": [],
+  "unexpected_writes": [],
+  "url": "http://localhost:18432/reports"
+}

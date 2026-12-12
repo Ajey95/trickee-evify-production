@@ -14,7 +14,9 @@ export function answerFromLedger(data:Row,vehicle:Row,question:string,kind='assi
  const soc=r(n(vehicle.latest?.soc));const range=r(n(vehicle.latest_dynamic_range_km));const period=`${data.start} to ${data.end}`;
  const battery=`${vehicle.vehicle_code} has an estimated ${soc}% closing charge and about ${range} km above the 15% reserve.`;
  let answer='';let follow_up='';let facts:Row[]=[];
- if(kind==='fleet'||(/which vehicles?|fleet|how many/.test(q)&&/charg|battery|risk/.test(q))){
+ if(/useful charging|wait captured|time saved|risks? avoided|extra orders|charging during.*wait|waiting time/.test(q)){
+  answer='Charging duration, stationary time and recorded waiting are separate. Open Activity evidence for the selected vehicle and period. Savings, avoided incidents and additional orders are unavailable without recorded intervention outcomes; charging costs do not establish value saved.';
+ }else if(kind==='fleet'||(/which vehicles?|fleet|how many/.test(q)&&/charg|battery|risk/.test(q))){
   const low=data.vehicles.filter((v:Row)=>v.presentation?.estimated_soc!=null&&Number.isFinite(Number(v.presentation.estimated_soc))&&Number(v.presentation.estimated_soc)<25);answer=`${data.vehicles.length} vehicles are in this Finance period. ${low.length} have a closing battery estimate below 25%${low.length?`: ${low.map((v:Row)=>v.source_vehicle).join(', ')}`:'.'} Review their next trip distance before planning a top-up.`;
   facts=[{label:'Selected period',value:period},{label:'Operating earnings',value:money(data.totals.operating_net)},{label:'Charging purchases',value:money(data.totals.charging_cash)}];
  }else if(kind==='notification'){
@@ -31,7 +33,7 @@ export function answerFromLedger(data:Row,vehicle:Row,question:string,kind='assi
  }else if(kind==='profile'||kind==='coaching'||/style|driver|brak|coaching|efficien/.test(q)){
   answer=`${vehicle.vehicle_code} uses the ${vehicle.latest_driver?.style_label||'Normal'} assumed driving profile. Keep acceleration gradual, allow braking distance and compare energy per kilometre across similar work trips. Its ${trips.length} work examples cover ${source.totals.aligned_km} km in ${period}.`;
  }else if(/trip|deliver|work|distance/.test(q)){
-  answer=`${vehicle.vehicle_code} completed ${trips.length} estimated work trips covering ${source.totals.aligned_km} km in ${period}.${latest?` The latest example is ${latest.route}, ${latest.km} km.`:''}`;
+  answer=`${vehicle.vehicle_code} has ${trips.length} estimated work allocations covering ${source.totals.aligned_km} km in ${period}.${latest?` The latest example is ${latest.route}, ${latest.km} km.`:''}`;
  }else{
   answer='I can help with this fleet’s battery range, charging needs, trip history, driving profile and Finance costs. Which vehicle or metric would you like to examine?';
   follow_up='Try “Which vehicles need charging?”, “Can I drive 10 km?” or “What was my payout?”';
@@ -51,15 +53,4 @@ export function summarizeReportMarks(days:Row[],charges:Row[]){
  const speed_energy=[...bins].sort(([a],[b])=>a-b).map(([band,rows])=>({speed:r(rows.reduce((s,t)=>s+t.speed,0)/rows.length),energy_kw:r(rows.reduce((s,t)=>s+t.power,0)/rows.length),samples:rows.length,band:`${band*5}–${(band+1)*5} km/h`,min_power:r(Math.min(...rows.map(t=>t.power))),max_power:r(Math.max(...rows.map(t=>t.power)))}));
  const energy_distribution=[...energy].sort(([a],[b])=>a-b).map(([band,trips])=>({band:band===19?'≥1.9':`${(band*.1).toFixed(1)}–${((band+1)*.1).toFixed(1)}`,trips}));
  return {daily_activity,speed_energy,energy_distribution,charging_decisions:daily_activity.map(day=>({name:day.time,value:day.charging_sessions,count:day.charging_sessions,cost:day.charging_cash}))};
-}
-export function modelledImpactRows(vehicles:Row[],days:Row[],comparisonKmh=18){
- const pace=Number.isFinite(comparisonKmh)&&comparisonKmh>=1&&comparisonKmh<=60?comparisonKmh:18;
- const baseline=60/pace;
- const rows=vehicles.flatMap(v=>{
-  const day=days.find(d=>d.vehicle_id===v.id);if(!day)return [];
-  const trips=day.trips||[];const charges=day.charges||[];const travel=total(trips,'moving_minutes');const km=total(trips,'km');const saved=r(Math.max(0,km*baseline-travel));
-  const reserveTopups=charges.filter((c:Row)=>n(c.starting_battery_kwh)/Math.max(.01,n(day.battery_ledger?.usable_kwh))<.25&&n(c.ending_battery_kwh)/Math.max(.01,n(day.battery_ledger?.usable_kwh))>=.25).length;
-  return [{driver_id:v.id,driver_code:v.vehicle_code,driver_name:v.latest_driver.full_name,headline:trips.length?`${trips.length} work trips · ${r(km)} km · ${r(travel)} moving minutes`:'Scheduled rest day in the work ledger',confidence:'low',metrics:{operating_value_inr:n(day.operating_net),time_saved_min:saved,travel_minutes:r(travel),distance_km:r(km),delivered_orders:n(day.trip_count),charge_value_captured_inr:n(day.charging_cash),optimized_charging_sessions:charges.length,acknowledged_nudges:0,planning_prompts:charges.length,telemetry_rows:1,wait_minutes:n(day.trip_count)*3,charge_minutes_captured:total(charges,'duration_minutes'),extra_orders_enabled:trips.length?Math.floor(saved/(travel/trips.length+3)):0,low_soc_risks_avoided:reserveTopups}}];
- });
- return {rows,basis:`Modelled time opportunity compares Finance trip durations with an editable ${pace} km/h stop-start comparison pace. Extra-trip capacity uses that opportunity and a 3-minute turnaround. Reserve top-ups count seed charges crossing 25%; these are planning scenarios, not measured time savings or proven avoided incidents.`};
 }

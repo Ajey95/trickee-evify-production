@@ -145,19 +145,19 @@ def fleet_activity(vehicle_id: str, report_date: date, response: Response, trip_
 
 
 @router.get('/dataset/impact')
-def fleet_impact(report_date: date,response: Response,comparison_kmh: float = Query(18,ge=1,le=60),db: Session = Depends(get_db),current_user: User = Depends(require_roles('trickee_admin','fleet_operator'))):
+def fleet_impact(report_date: date,response: Response,vehicle_id:str|None=Query(None,max_length=64),fleet_id:str|None=Query(None,max_length=64),comparison_kmh: float = Query(18,ge=1,le=60),db: Session = Depends(get_db),current_user: User = Depends(require_roles('trickee_admin','fleet_operator'))):
     from app.services.fleet_dataset import dataset_view
     from app.services.activity_ledger_views import impact_projection
-    data=dataset_view(db,current_user,report_date,report_date);response.headers['Cache-Control']='no-store'
-    return ok(impact_projection(data['vehicles'],report_date,comparison_kmh))
+    data=dataset_view(db,current_user,report_date,report_date,vehicle_id=vehicle_id,fleet_id=fleet_id,include_charging=True,include_history=True);response.headers['Cache-Control']='no-store'
+    return ok(impact_projection(data['vehicles'],report_date,comparison_kmh,db))
 
 
 @router.get('/dataset/charts')
-def fleet_charts(start:date,end:date,response:Response,days:int=Query(7,ge=1,le=366),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
+def fleet_charts(start:date,end:date,response:Response,days:int=Query(7,ge=1,le=366),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator')),vehicle_id:str|None=Query(None,max_length=64),fleet_id:str|None=Query(None,max_length=64)):
     from app.services.fleet_dataset import dataset_view
     from app.services.activity_ledger_views import chart_projection
-    data=dataset_view(db,current_user,start,end,include_charging=True);response.headers['Cache-Control']='no-store'
-    return ok(chart_projection(data['vehicles'],start,end,days))
+    data=dataset_view(db,current_user,start,end,include_charging=True,include_history=True,vehicle_id=vehicle_id,fleet_id=fleet_id);response.headers['Cache-Control']='no-store'
+    return ok(chart_projection(data['vehicles'],start,end,days,db))
 
 
 @router.get('/dataset/charging-activity')
@@ -167,3 +167,21 @@ def fleet_charging_activity(start:date,end:date,response:Response,vehicle_id:str
     data=dataset_view(db,current_user,start,end,vehicle_id=vehicle_id,fleet_id=fleet_id,include_charging=True)
     response.headers['Cache-Control']='no-store'
     return ok(charging_projection(data['vehicles'],start,end))
+
+
+@router.get('/dataset/decision-history')
+def fleet_decision_history(start:date,end:date,response:Response,vehicle_id:str|None=Query(None,max_length=64),fleet_id:str|None=Query(None,max_length=64),group:str|None=Query(None,max_length=40),offset:int=Query(0,ge=0,le=100000),limit:int=Query(10,ge=1,le=50),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
+    from app.services.fleet_dataset import dataset_view
+    from app.services.decision_history import decision_history
+    data=dataset_view(db,current_user,start,end,vehicle_id=vehicle_id,fleet_id=fleet_id,include_charging=True,include_history=True)
+    response.headers['Cache-Control']='no-store'
+    return ok(decision_history(db,data['vehicles'],start,end,group=group,offset=offset,limit=limit))
+
+
+@router.get('/dataset/metrics')
+def fleet_activity_metrics(start:date,end:date,response:Response,vehicle_id:str|None=Query(None,max_length=64),fleet_id:str|None=Query(None,max_length=64),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
+    from app.services.fleet_dataset import dataset_view
+    from app.services.activity_metrics import dataset_metrics,COMPATIBILITY
+    data=dataset_view(db,current_user,start,end,vehicle_id=vehicle_id,fleet_id=fleet_id,include_charging=True,include_history=True)
+    response.headers['Cache-Control']='no-store'
+    return ok(dict(period=dict(start=str(start),end=str(end),timezone='Asia/Kolkata'),metric_evidence=dataset_metrics(data['vehicles'],start,end,db),compatibility=COMPATIBILITY))

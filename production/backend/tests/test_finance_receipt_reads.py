@@ -34,3 +34,6 @@ def test_postgres_projection_retains_scope_filter_and_full_detail_read():
         assert 'LATERAL' in sql and 'WHERE finance_ride_earnings.asset_id =' in sql
         assert 'OFFSET' in sql  # Parse each receipt once before reading projected fields.
     assert fleet_receipts(db,query,include_activity=True) is query
+    history=str(fleet_receipts(db,query,include_history=True).statement.compile(dialect=postgresql.dialect()))
+    assert "'_history_intervals', receipt.doc#>'{breakdown,activity,states}'" in history
+    assert "'_history_intervals'" not in str(fleet_receipts(db,query).statement.compile(dialect=postgresql.dialect()))

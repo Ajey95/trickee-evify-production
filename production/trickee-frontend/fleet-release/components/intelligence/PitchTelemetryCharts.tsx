@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Area,
   AreaChart,
@@ -17,6 +17,7 @@ import { Activity, Gauge } from "lucide-react";
 import {WaitingTimeChart} from './WaitingTimeChart';
 import {ChargingActivityChart} from './ChargingActivityChart';
 import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
+import {activeFleetWorkspace} from "@/fleet-release/lib/fleet-workspace-session";
 import { api } from "@/lib/api";
 import { useVisibilityPolling } from "@/fleet-release/hooks/useVisibilityPolling";
 
@@ -29,6 +30,7 @@ type PitchTelemetryChartsProps = {
   compact?: boolean;
   days?: number;
   prediction?: React.ReactNode;
+  vehicleId?: string;
 };
 
 function ChartEmpty({ label }: { label: string }) {
@@ -43,15 +45,21 @@ function ChartLoading() {
   return <div className="h-full min-h-[220px] animate-pulse rounded-lg border border-bg-border bg-bg-primary/40" />;
 }
 
-export function PitchTelemetryCharts({ compact = false, days = 7, prediction }: PitchTelemetryChartsProps) {
-  const [data, setData] = useState<any | null>(null);
+export function PitchTelemetryCharts({ compact = false, days = 7, prediction, vehicleId }: PitchTelemetryChartsProps) {
+  const scope=JSON.stringify([activeFleetWorkspace()?.fingerprint,vehicleId,days]);
+  const current=useRef(scope);current.current=scope;
+  const sequence=useRef(0);
+  const [loaded, setData] = useState<{scope:string;value:any}|null>(null);
+  const data=loaded?.scope===scope?loaded.value:null;
   const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    const result = await api.intelligence.reportCharts(days);
-    if (result.success) setData(result.data);
+    const ticket=++sequence.current;const requested=scope;
+    const result = await api.intelligence.reportCharts(days,vehicleId);
+    if(requested!==current.current||ticket!==sequence.current)return;
+    setData({scope:requested,value:result.success?result.data:null});
     setLoading(false);
-  }, [days]);
+  }, [days,vehicleId,scope]);
 
   useEffect(() => {
     load();
@@ -113,9 +121,9 @@ export function PitchTelemetryCharts({ compact = false, days = 7, prediction }: 
         </CardContent>
       </Card>}
 
-      <WaitingTimeChart data={data?.waiting_time} period={data?.period} loading={loading} className={compact?'':'xl:col-span-2'}/>
+      <WaitingTimeChart data={data?.waiting_time} period={data?.period} scopeLabel={vehicleId?'Selected vehicle':'Fleet-wide'} loading={loading} className={compact?'':'xl:col-span-2'}/>
 
-      <ChargingActivityChart report={data} loading={loading} className={compact?'':'xl:col-span-2'}/>
+      <ChargingActivityChart report={data} lockedVehicleId={vehicleId} loading={loading} className={compact?'':'xl:col-span-2'}/>
     </div>
   );
 }

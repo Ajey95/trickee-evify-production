@@ -37,7 +37,7 @@ def waiting_summary(days):
     gaps=[]
     for day,_ in rows:
         try:
-            value=Decimal(str((day.get('activity') or {}).get('minutes',{}).get('unobserved')))
+            value=Decimal(str(((day.get('activity') or {}).get('minutes') or {}).get('unobserved')))
             if not value.is_finite() or value<0:raise InvalidOperation
             gaps.append(value)
         except (InvalidOperation,ValueError,TypeError):pass
@@ -48,4 +48,4 @@ def waiting_summary(days):
                 unobserved_minutes=amount(sum(gaps,Decimal(0))) if gaps else None,
                 assumed_turnaround_count=sum(len(day.get('trips') or []) for day in days),
                 evidence_status='inferred',
-                method='Waiting intervals inferred from eligible stationary observations with ignition on. Parked, stationary-with-unknown-ignition and unobserved time are excluded. Intervals split at day boundaries count separately; each duration is rounded to 0.01 min before aggregation. Assumed paid-trip turnaround is separate.')
+                method='Ignition-on stationary intervals inferred from eligible stationary observations with ignition on. Purpose is unknown; order waiting and charging use are not established. Parked, stationary-with-unknown-ignition and unobserved time are excluded. Intervals split at day boundaries count separately; each duration is rounded to 0.01 min before aggregation. Assumed paid-trip turnaround is separate.')

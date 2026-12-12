@@ -1,0 +1,21 @@
+{
+  "checks": [
+    "ckiv000001493 selected evidence and keyboard disclosure",
+    "ckiv000001493 actual CSV matches API values, dates and evidence",
+    "390px layout and readable source disclosure",
+    "ckiv000001691 selected evidence and keyboard disclosure",
+    "ckiv000001691 actual CSV matches API values, dates and evidence",
+    "ckiv000000518 selected evidence and keyboard disclosure",
+    "ckiv000000518 actual CSV matches API values, dates and evidence",
+    "Daily Impact selected vehicle uses structured evidence",
+    "daily-impact-export actual CSV matches API values, dates and evidence",
+    "Reports shares structured evidence",
+    "report-export actual CSV matches API values, dates and evidence",
+    "Fleet summary and horizontal cards link to evidence",
+    "Mahindra vehicle details retains evidence without fabricated GPS"
+  ],
+  "page_errors": [],
+  "unexpected_writes": [],
+  "dataset_api_errors": [],
+  "url": "http://localhost:18432/vehicle/df-ckiv000001691"
+}

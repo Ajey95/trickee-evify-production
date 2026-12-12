@@ -27,7 +27,8 @@ test('report marks aggregate by day and speed bands without losing charging or t
  const days=Array.from({length:20},()=>({...work,vehicle_id:'v1'}));const charges=Array.from({length:40},(_,i)=>({created_at:'2026-12-05T12:00',cost:i+1}));
  const report=exports.summarizeReportMarks(days,charges);assert.equal(report.daily_activity.length,1);assert.equal(report.daily_activity[0].charging_sessions,40);assert.equal(report.daily_activity[0].trips,20);assert.ok(report.speed_energy.length<=30);assert.equal(report.speed_energy.reduce((n,r)=>n+r.samples,0),20);assert.equal(report.energy_distribution.reduce((n,r)=>n+r.trips,0),20);
 });
-test('impact opportunities are derived from the same trips and charging, with explicit comparison basis',()=>{
- const slow={...vehicle,id:'v2',vehicle_code:'two'};const days=[{...work,vehicle_id:'v1'},{...work,vehicle_id:'v2',trips:[{...trip,moving_minutes:40}]}];
- const result=exports.modelledImpactRows([vehicle,slow],days,18);assert.ok(result.rows[0].metrics.time_saved_min>0);assert.equal(result.rows[0].metrics.operating_value_inr,170);assert.match(result.basis,/18 km\/h/);assert.equal(result.rows[0].metrics.charge_value_captured_inr,30);
+test('unsupported benefit summaries are withheld and no browser impact calculator remains',()=>{
+ assert.equal(exports.modelledImpactRows,undefined);
+ const workspace=readFileSync(new URL('../fleet-release/lib/fleet-workspace.ts',import.meta.url),'utf8');assert.doesNotMatch(workspace,/evidenceActivity\?backendRead\(`\/fleet\/dataset\/(?:impact|charts)/);
+ const answer=exports.answerFromLedger(data,vehicle,'What is my useful charging and time saved?');assert.match(answer.answer,/unavailable without recorded intervention outcomes/);assert.doesNotMatch(answer.answer,/170|30 minutes saved/);
 });

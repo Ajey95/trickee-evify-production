@@ -1,14 +1,17 @@
 "use client";
+import {PeriodActivityMetrics} from '@/fleet-release/components/intelligence/ActivityMetrics';
 
 import {activeFleetWorkspace,fleetDemoOrder} from '@/fleet-release/lib/fleet-workspace-session';
 import {SocEnergyPlanning} from "@/components/finance/SocEnergyPlanning";
 import {SocForecastCard} from "@/components/finance/SocForecast";
 import React, { useEffect, useMemo, useState } from "react";
-import { BatteryCharging, Clock, History, PackageCheck, Sparkles } from "lucide-react";
+import { BatteryCharging, Clock, PackageCheck, Sparkles } from "lucide-react";
 import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
 import { Button } from "@/fleet-release/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
 import { Badge } from "@/fleet-release/components/ui/Badge";
+import {DecisionEvidenceHistory} from "@/fleet-release/components/intelligence/DecisionEvidenceHistory";
+import { PitchTelemetryCharts as ApplicationCharts } from "@/components/intelligence/PitchTelemetryCharts";
 import { PitchTelemetryCharts } from "@/fleet-release/components/intelligence/PitchTelemetryCharts";
 import { api } from "@/lib/api";
 import { Driver, Vehicle } from "@/fleet-release/types";
@@ -28,10 +31,6 @@ function fmt(value: any, digits = 1) {
   return Number.isFinite(num) ? num.toFixed(digits) : "-";
 }
 
-function shortDate(value?: string) {
-  return value ? new Date(value).toLocaleString() : "-";
-}
-
 export default function DecisionsPage() {
   const auth = useAuth();
   const accountScope = JSON.stringify([auth.status, auth.reauthorizing, auth.user?.id, auth.user?.role, auth.user?.fleet_id]);
@@ -43,12 +42,7 @@ export default function DecisionsPage() {
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [seededVehicleId, setSeededVehicleId] = useState("");
   const [loadedScope, setLoadedScope] = useState('');
-  const [history, setHistory] = useState<{ waits: any[]; orders: any[]; charging: any[]; nudges: any[] }>({
-    waits: [],
-    orders: [],
-    charging: [],
-    nudges: [],
-  });
+  const [historyVersion,setHistoryVersion]=useState(0);
   const [isRunning, setIsRunning] = useState(false);
   const [batchRunning,setBatchRunning]=useState(false);
   const [orderMode,setOrderMode]=useState({scope:accountScope,multiple:false});
@@ -77,22 +71,9 @@ export default function DecisionsPage() {
   }, [selectedDriverId, orderInput, accountScope,multiple]);
 
   const loadHistory = React.useCallback(async () => {
-    const requestedScope = accountScope;
-    const [waits, orders, charging, nudges] = await Promise.all([
-      api.intelligence.waits(20),
-      api.intelligence.orderAssignments(20),
-      api.intelligence.chargingDecisions(20),
-      api.intelligence.nudges(20),
-    ]);
-    if (requestedScope !== accountRef.current) return false;
-    setHistory({
-      waits: waits.success ? waits.data : [],
-      orders: orders.success ? orders.data : [],
-      charging: charging.success ? charging.data : [],
-      nudges: nudges.success ? nudges.data : [],
-    });
-    return waits.success && orders.success && charging.success && nudges.success;
-  }, [accountScope]);
+    setHistoryVersion(version=>version+1);
+    return true;
+  }, []);
 
   useEffect(() => {
     let retired = false;
@@ -131,6 +112,10 @@ export default function DecisionsPage() {
     return loadedScope === accountScope ? vehicles.find((vehicle) => ((vehicle.latest_telemetry || vehicle.latest)?.driver_id ?? vehicle.latest_driver?.id) === selectedDriverId) : undefined;
   }, [selectedDriverId, vehicles, loadedScope, accountScope]);
   const selectedVehicleId=selectedVehicle?.id;
+  const WorkspaceCharts=activeFleetWorkspace()?PitchTelemetryCharts:ApplicationCharts;
+  const workspaceData=activeFleetWorkspace()?.data;
+  const period=workspaceData?{start:workspaceData.start,end:workspaceData.end}:undefined;
+  const reportDays=period?Math.max(1,Math.min(366,Math.round((Date.parse(period.end)-Date.parse(period.start))/86400000)+1)):7;
   useEffect(()=>{const example=fleetDemoOrder(selectedVehicleId);if(example&&selectedVehicleId){setOrderInput(example);setSeededVehicleId(selectedVehicleId);}},[selectedVehicleId,setOrderInput]);
 
   const decisionScope = JSON.stringify([accountScope, selectedDriverId, selectedVehicle?.id, orderInput,multiple]);
@@ -261,9 +246,9 @@ export default function DecisionsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Badge variant="outline">{waitResult?.wait_type || "Assumed preparation preview"}</Badge>
-              <p className="text-3xl font-bold text-text-primary">{fmt(waitResult?.estimated_wait_min ?? waitResult?.wait_min ?? Number(orderInput.waitMinutes||3))} min</p>
-              <p className="text-sm text-text-dim">{waitResult?.message || "Run decisions to review pickup wait and charging opportunity."}</p>
+              <Badge variant="outline">{waitResult?"Planning wait window":"Preparation input"}</Badge>
+              <p className="text-3xl font-bold text-text-primary">{fmt(waitResult?.estimated_wait_min ?? waitResult?.wait_min ?? (orderInput.waitMinutes.trim()?Number(orderInput.waitMinutes):null))} min</p>
+              <p className="text-sm text-text-dim">{waitResult?.message || "Entered preparation is a planning allowance, not observed waiting, charging overlap or time saved."}</p>
             </CardContent>
           </Card>
 
@@ -275,7 +260,7 @@ export default function DecisionsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Badge variant={orderResult ? 'success' : 'outline'}>{orderResult?.strategy || "Selected vehicle candidate"}</Badge>
+              <Badge variant="outline">{orderResult?"Assignment evaluation":"Selected vehicle candidate"}</Badge>
               <p className="text-3xl font-bold text-text-primary">{(orderResult?drivers.find(d=>d.id===orderResult.assigned_driver_id)?.full_name:undefined) || selectedDriver?.full_name || "Choose a vehicle"}</p>
               <p className="text-sm text-text-dim">Score {fmt(orderResult?.assignment_score ?? orderResult?.score ?? selectedLiveDriver?.driving_score?.value, 2)}</p>
             </CardContent>
@@ -290,7 +275,7 @@ export default function DecisionsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <Badge variant={chargingResult?.chosen_option === "charge_now" ? "warning" : "info"}>
-                {chargingResult?.chosen_option || "Assumed charging plan"}
+                {chargingResult?.chosen_option?.replaceAll("_"," ") || "Assumed charging plan"}
               </Badge>
               <p className="text-xl font-bold text-text-primary">{chargingResult?.chosen_option==="enough_for_trip"?"No top-up needed for this example":chargingResult?.selected_charger?.name || seedCharge?.location?.name || "Selected vehicle charging outlook"}</p>
               <p className="text-sm text-text-dim">{chargingResult?.message || "Run decisions to compare charging now vs continuing."}</p>
@@ -299,43 +284,14 @@ export default function DecisionsPage() {
         </div>
 
         </div>
-        <PitchTelemetryCharts key={accountScope} compact prediction={<section aria-label="Predicted SOC for selected vehicle" className="finance-product space-y-4 xl:col-span-2">
+        {selectedVehicleId&&<WorkspaceCharts key={accountScope} compact days={reportDays} vehicleId={selectedVehicleId} prediction={<section aria-label="Predicted SOC for selected vehicle" className="finance-product space-y-4 xl:col-span-2">
           <h2 className="text-lg font-semibold text-text-primary">Predicted SOC{selectedVehicle?` · ${selectedVehicle.vehicle_code}`:''}</h2>
-          {selectedVehicle?<SocForecastCard key={selectedVehicle.id} vehicleId={selectedVehicle.id}/>:<p className="text-sm text-text-dim">Select an assigned vehicle to view its SOC forecast.</p>}
+          {selectedVehicle?<SocForecastCard key={selectedVehicle.id} vehicleId={selectedVehicle.id} period={period}/>:<p className="text-sm text-text-dim">Select an assigned vehicle to view its SOC forecast.</p>}
           <p className="text-xs text-text-dim">The five-minute model outlook uses battery observations at the displayed times. The order’s trip budget uses separate dated battery inventory; this plot does not predict the entire delivery or combined orders.</p>
-        </section>} />
+        </section>} />}
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <History className="w-4 h-4 text-accent-teal" />
-              Nudge and Outcome History
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-1 xl:grid-cols-4 gap-4">
-              {[
-                ["Waits", history.waits, "wait_type"],
-                ["Orders", history.orders, "assigned_driver_id"],
-                ["Charging", history.charging, "chosen_option"],
-                ["Nudges", history.nudges, "nudge_type"],
-              ].map(([title, rows, key]) => (
-                <div key={String(title)} className="rounded-lg border border-bg-border bg-bg-primary/40 p-4">
-                  <p className="text-sm font-bold text-text-primary mb-3">{String(title)}</p>
-                  <div className="space-y-3">
-                    {(rows as any[]).slice(0, 5).map((row) => (
-                      <div key={row.id} className="border-b border-bg-border/60 pb-2 last:border-b-0">
-                        <p className="text-xs font-semibold text-text-primary capitalize">{String(row[String(key)] || row.outcome || "record").replaceAll("_", " ")}</p>
-                        <p className="text-[11px] text-text-dim">{shortDate(row.created_at || row.started_at)}</p>
-                      </div>
-                    ))}
-                    {!(rows as any[]).length && <p className="text-xs text-text-dim">No records yet.</p>}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
+        <PeriodActivityMetrics requireVehicle start={period?.start} end={period?.end} vehicleId={selectedVehicleId}/>
+        <DecisionEvidenceHistory key={"history/"+accountScope} vehicleId={selectedVehicleId} refreshToken={historyVersion}/>
       </div>
     </RoleGuard>
   );

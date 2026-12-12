@@ -699,10 +699,12 @@ def test_daily_impact_report_uses_persisted_operational_records(db_session):
 
     report = build_daily_impact_report(db_session, user, report_date=now.date())
 
-    assert report["summary"]["delivered_orders"] == 1
-    assert report["summary"]["time_saved_min"] >= 14
-    assert report["summary"]["charge_value_captured_inr"] > 0
-    assert report["summary"]["low_soc_risks_avoided"] == 1
-    assert report["summary"]["confidence"] == "high"
+    assert report["summary"]["completed_trips"] == 1
+    assert report["summary"]["delivered_orders"] is None
+    assert report["summary"]["time_saved_min"] is None
+    assert report["summary"]["charge_value_captured_inr"] is None
+    assert report["summary"]["low_soc_risks_avoided"] is None
+    assert report["metric_evidence"]["recorded_charging_minutes"]["value"] is None
+    assert report["metric_evidence"]["recorded_waiting_minutes"]["value"] is None
     assert report["driver_reports"][0]["driver_code"] == "D047"
     assert report["tool_evidence"]

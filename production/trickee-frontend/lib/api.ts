@@ -607,8 +607,8 @@ export const api = {
       ),
     weeklyReport: (days = 7) =>
       fetcher<any>(`/intelligence/reports/weekly?days=${days}`),
-    reportCharts: (days = 7) =>
-      fetcher<any>(`/intelligence/reports/charts?days=${days}`, {
+    reportCharts: (days = 7, vehicleId?: string) =>
+      fetcher<any>(`/intelligence/reports/charts?days=${days}${vehicleId?`&vehicle_id=${encodeURIComponent(vehicleId)}`:""}`, {
         cacheTtlMs: 30_000,
       }),
     dailyImpact: (reportDate?: string, comparisonKmh?:number) =>
