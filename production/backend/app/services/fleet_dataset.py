@@ -58,7 +58,7 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
         days = defaultdict(list);planning_days=defaultdict(list)
         presentations = {}
         locations = {}
-        for row in db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(heads)).yield_per(1) if heads else []:
+        for row in db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(heads)).yield_per(32) if heads else []:
             day = row.completed_at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(partner.timezone)).date()
             # This contract only exposes aligned illustrative work, never borrower transactions.
             raw = row.raw_payload or {}; alignment = raw.get('alignment'); breakdown = raw.get('breakdown') or {}
