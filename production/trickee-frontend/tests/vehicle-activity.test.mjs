@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import React,{act} from 'react';
+import {JSDOM} from 'jsdom';
+import ts from 'typescript';
+const dom=new JSDOM('<html><body></body></html>',{url:'https://fleet.example/vehicle/one'});
+globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+Object.defineProperty(globalThis,'navigator',{value:dom.window.navigator,configurable:true});
+const {render,cleanup,fireEvent}=await import('@testing-library/react');
+test.afterEach(cleanup);test.after(()=>dom.window.close());
+test('changing activity day hides the preceding day until the matching evidence arrives',async()=>{
+ const requests=[];const workspace={data:{start:'2026-10-26',end:'2026-12-06'}};
+ const modules={react:React,'@/lib/api':{fetcher:(path,options)=>new Promise(resolve=>requests.push({path,options,resolve}))},'@/fleet-release/lib/fleet-workspace-session':{activeFleetWorkspace:()=>workspace},'@/components/activity/ActivityEvidence':{ActivityEvidence:({data})=>React.createElement('p',null,'Evidence '+data.date)}};
+ const source=ts.transpileModule(readFileSync(new URL('../fleet-release/components/vehicle/VehicleActivity.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022}}).outputText;
+ const exports={};new Function('require','exports','React',source)(name=>modules[name]||{},exports,React);
+ const ui=render(React.createElement(exports.VehicleActivity,{vehicleId:'one'}));
+ await act(async()=>requests[0].resolve({success:true,data:{day:{date:'2026-12-06'}}}));
+ assert.ok(ui.getByText('Evidence 2026-12-06'));
+ fireEvent.change(ui.getByLabelText('Vehicle activity date'),{target:{value:'2026-12-02'}});
+ assert.equal(ui.queryByText('Evidence 2026-12-06'),null);
+ assert.ok(ui.getByText('Loading vehicle activity…'));
+ assert.equal(requests[1].options.timeoutMs,60000);
+ await act(async()=>requests[1].resolve({success:true,data:{day:{date:'2026-12-02'}}}));
+ assert.ok(ui.getByText('Evidence 2026-12-02'));
+});

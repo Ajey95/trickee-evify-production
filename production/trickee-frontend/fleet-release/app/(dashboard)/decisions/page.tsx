@@ -49,6 +49,7 @@ export default function DecisionsPage() {
   const [liveMap, setLiveMap] = useState<any | null>(null);
   const [fleetLive, setFleetLive] = useState<any | null>(null);
   const [selectedDriverId, setSelectedDriverId] = useState("");
+  const [seededVehicleId, setSeededVehicleId] = useState("");
   const [loadedScope, setLoadedScope] = useState('');
   const [history, setHistory] = useState<{ waits: any[]; orders: any[]; charging: any[]; nudges: any[] }>({
     waits: [],
@@ -128,7 +129,7 @@ export default function DecisionsPage() {
   const selectedVehicle = useMemo(() => {
     return loadedScope === accountScope ? vehicles.find((vehicle) => ((vehicle.latest_telemetry || vehicle.latest)?.driver_id ?? vehicle.latest_driver?.id) === selectedDriverId) : undefined;
   }, [selectedDriverId, vehicles, loadedScope, accountScope]);
-  useEffect(()=>{const example=fleetDemoOrder(selectedVehicle?.id);if(example)setOrderInput(example);},[selectedVehicle?.id]);
+  useEffect(()=>{const example=fleetDemoOrder(selectedVehicle?.id);if(example&&selectedVehicle){setOrderInput(example);setSeededVehicleId(selectedVehicle.id);}},[selectedVehicle?.id]);
 
   const selectedPoint = useMemo(() => {
     return (liveMap?.vehicle_points || []).find((point: any) => point.driver_id === selectedDriverId);
@@ -228,10 +229,10 @@ export default function DecisionsPage() {
   };
 
   useEffect(()=>{
-    if(activeFleetWorkspace()&&selectedDriver&&selectedVehicle)void runDecisionStack();
+    if(activeFleetWorkspace()&&selectedDriver&&selectedVehicle&&seededVehicleId===selectedVehicle.id)void runDecisionStack();
     // Re-seed the selected vehicle only; editing the order retains the explicit Run control.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[accountScope,selectedDriverId,selectedVehicle?.id]);
+  },[accountScope,selectedDriverId,selectedVehicle?.id,seededVehicleId]);
 
   return (
     <RoleGuard allowedRoles={["trickee_admin", "fleet_operator"]}>
