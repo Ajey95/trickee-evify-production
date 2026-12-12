@@ -261,6 +261,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
   const [mode, setMode] = React.useState<"leaflet" | "fallback">("fallback");
   const [zoom, setZoom] = React.useState(12);
   const [selectedStopKey,setSelectedStopKey]=React.useState<string|null>(null);
+  const [hasMapPopup,setHasMapPopup]=React.useState(false);
   const selectedStop=(data?.frequent_stop_zones||[]).find(zone=>stopKey(zone)===selectedStopKey);
   const [visible, setVisible] = React.useState<Record<LayerKey, boolean>>({
     vehicles: true,
@@ -315,6 +316,8 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
         }).addTo(map);
 
         map.on("zoomend", () => setZoom(map.getZoom()));
+        map.on('popupopen',()=>setHasMapPopup(true));
+        map.on('popupclose',()=>setHasMapPopup(false));
         lModRef.current = L;
         mapObjRef.current = map;
         stopRendererRef.current=L.svg()||null;
@@ -599,7 +602,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           </div>
         )}
 
-        <div hidden={Boolean(visible.stops&&selectedStop)} className="absolute left-4 top-4 max-w-[calc(100%-2rem)] rounded-2xl border border-white/55 bg-white/72 px-4 py-3 text-[#1b1f26] shadow-sm backdrop-blur-xl">
+        <div hidden={hasMapPopup||Boolean(visible.stops&&selectedStop)} className="absolute left-4 top-4 max-w-[calc(100%-2rem)] rounded-2xl border border-white/55 bg-white/72 px-4 py-3 text-[#1b1f26] shadow-sm backdrop-blur-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6f7782]">Fleet surface</p>
           {vehicles.some(v=>v.demo_only)&&<p className="text-xs text-text-dim">Dated source positions and estimated missing locations. Station listings use recorded coordinates; geographic meaning is unconfirmed.</p>}<p className="mt-1 text-sm font-semibold">{vehicles.some(v=>v.demo_only)?"Reported coordinate frame":"Fleet reported positions"}</p>
           <p className="mt-0.5 text-xs text-[#6f7782]">{vehicles.length} vehicles visible · zoom {zoom}</p>
