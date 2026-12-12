@@ -1,0 +1,260 @@
+{
+  "date": "2026-12-12",
+  "site": "https://www.trickee.co.in/map",
+  "release": {
+    "frontend_deployment": "dpl_EU1ceJP7MCBZpmSD61LXQEBXD6UV",
+    "backend_revision": "trickee-backend-mapstops1212a",
+    "frontend_state": "READY",
+    "ci129": "success",
+    "pull_requests": [
+      32,
+      33,
+      34
+    ],
+    "ci127": "success",
+    "frontend_commit": "b35eb834b54629b052b666889660537c79d9d8b3",
+    "backend_traffic_percent": 100,
+    "ci131": "in_progress_at_recording"
+  },
+  "api": {
+    "base": "https://trickee-backend-397358873357.asia-south1.run.app",
+    "seconds": 7.25,
+    "states": {
+      "stationary": 9414,
+      "parked": 2852,
+      "waiting": 3180
+    },
+    "vehicles": [
+      {
+        "vehicle": "ckiv000000405",
+        "states": {
+          "stationary": 826
+        },
+        "located": 516,
+        "unlocated": 310
+      },
+      {
+        "vehicle": "ckiv000000518",
+        "states": {
+          "parked": 417,
+          "waiting": 15
+        },
+        "located": 418,
+        "unlocated": 14
+      },
+      {
+        "vehicle": "ckiv000000725",
+        "states": {
+          "parked": 672,
+          "waiting": 46
+        },
+        "located": 717,
+        "unlocated": 1
+      },
+      {
+        "vehicle": "ckiv000001287",
+        "states": {
+          "stationary": 836
+        },
+        "located": 380,
+        "unlocated": 456
+      },
+      {
+        "vehicle": "ckiv000001346",
+        "states": {
+          "parked": 251,
+          "waiting": 23
+        },
+        "located": 274,
+        "unlocated": 0
+      },
+      {
+        "vehicle": "ckiv000001374",
+        "states": {
+          "stationary": 636
+        },
+        "located": 419,
+        "unlocated": 217
+      },
+      {
+        "vehicle": "ckiv000001432",
+        "states": {
+          "stationary": 428
+        },
+        "located": 420,
+        "unlocated": 8
+      },
+      {
+        "vehicle": "ckiv000001493",
+        "states": {
+          "parked": 49,
+          "waiting": 847
+        },
+        "located": 426,
+        "unlocated": 470
+      },
+      {
+        "vehicle": "ckiv000001691",
+        "states": {
+          "stationary": 998
+        },
+        "located": 0,
+        "unlocated": 998
+      },
+      {
+        "vehicle": "ckiv000001710",
+        "states": {
+          "parked": 845,
+          "waiting": 140
+        },
+        "located": 896,
+        "unlocated": 89
+      },
+      {
+        "vehicle": "ckiv000001804",
+        "states": {
+          "stationary": 166
+        },
+        "located": 164,
+        "unlocated": 2
+      },
+      {
+        "vehicle": "ckiv000001968",
+        "states": {
+          "stationary": 1002
+        },
+        "located": 388,
+        "unlocated": 614
+      },
+      {
+        "vehicle": "ckiv000002198",
+        "states": {
+          "parked": 142,
+          "waiting": 653
+        },
+        "located": 532,
+        "unlocated": 263
+      },
+      {
+        "vehicle": "ckiv000002217",
+        "states": {
+          "stationary": 875
+        },
+        "located": 470,
+        "unlocated": 405
+      },
+      {
+        "vehicle": "ckiv000002466",
+        "states": {
+          "stationary": 1002
+        },
+        "located": 616,
+        "unlocated": 386
+      },
+      {
+        "vehicle": "ckiv000002742",
+        "states": {
+          "stationary": 723
+        },
+        "located": 471,
+        "unlocated": 252
+      },
+      {
+        "vehicle": "ckiv000003175",
+        "states": {
+          "stationary": 1007
+        },
+        "located": 423,
+        "unlocated": 584
+      },
+      {
+        "vehicle": "ckiv000003338",
+        "states": {
+          "stationary": 915
+        },
+        "located": 671,
+        "unlocated": 244
+      },
+      {
+        "vehicle": "ckiv000003668",
+        "states": {
+          "parked": 226,
+          "waiting": 740
+        },
+        "located": 519,
+        "unlocated": 447
+      },
+      {
+        "vehicle": "ckiv000003677",
+        "states": {
+          "waiting": 716,
+          "parked": 250
+        },
+        "located": 525,
+        "unlocated": 441
+      }
+    ],
+    "parked_example": {
+      "vehicle_id": "df-ckiv000001710",
+      "vehicle": "ckiv000001710",
+      "start": "2026-12-06T13:51:51+00:00",
+      "end": "2026-12-06T18:27:58+00:00",
+      "minutes": 276.12
+    },
+    "all_twenty_and_financial_totals_preserved": true,
+    "foreign_and_anonymous_denied": true,
+    "source_timing_and_duration_checked": true,
+    "no_operational_writes": true
+  },
+  "rendered": {
+    "site": "https://www.trickee.co.in/map",
+    "checks": [
+      {
+        "leaflet_popup_and_details": true,
+        "keyboard_stop_marker_activation": true,
+        "vehicle_filter_scoped": true,
+        "stop_filter_survives_refresh": true,
+        "selected_stop_survives_refresh": true
+      },
+      {
+        "mahindra_unlocated_stops_retained": true,
+        "previous_vehicle_stop_details_cleared": true
+      },
+      {
+        "mobile_390px_stop_info_fits": true
+      }
+    ],
+    "uncaught_errors": [],
+    "unexpected_writes": [],
+    "no_response_mocking": true
+  },
+  "tests": {
+    "focused_backend": 25,
+    "fleet_frontend": 32,
+    "typescript": "passed",
+    "targeted_eslint": "passed"
+  },
+  "limits": {
+    "retained_stops_per_vehicle_day": 24,
+    "latest_located_map_areas": 80,
+    "latest_list_rows_per_type": 80,
+    "stop_purpose": "not confirmed",
+    "geographic_meaning": "not established by coordinates"
+  },
+  "dataset_revision": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+  "no_schema_or_operational_writes": true,
+  "changed_application_files": [
+    "production/trickee-frontend/fleet-release/lib/map-stops.ts",
+    "production/trickee-frontend/fleet-release/lib/fleet-workspace.ts",
+    "production/trickee-frontend/fleet-release/components/map/FleetStopInfo.tsx",
+    "production/trickee-frontend/fleet-release/components/map/LiveMapPanel.tsx",
+    "production/trickee-frontend/fleet-release/app/(dashboard)/map/page.tsx",
+    "production/trickee-frontend/tests/map-stops.test.mjs",
+    "production/trickee-frontend/tests/fleet-release.test.mjs",
+    "production/trickee-frontend/package.json",
+    "production/backend/app/services/finance_receipt_reads.py",
+    "production/backend/app/services/finance_receipt_cache.py",
+    "production/backend/app/services/fleet_dataset.py",
+    "production/backend/tests/test_fleet_stop_details.py"
+  ]
+}
