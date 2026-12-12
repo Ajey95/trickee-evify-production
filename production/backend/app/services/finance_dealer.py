@@ -92,7 +92,8 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
         latest.add(key)
         if start<=row.completed_at<=cutoff.astimezone(timezone.utc).replace(tzinfo=None):ids.append(row.id)
     # Read full receipts only after revision selection; moved/cancelled records cannot resurrect older facts.
-    earnings=db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(ids)).order_by(FinanceRideEarnings.revision.desc(),FinanceRideEarnings.created_at.desc()).yield_per(32) if ids else []
+    from app.services.finance_receipt_reads import summary_receipts
+    earnings=summary_receipts(db,db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(ids)),include_charging=False).order_by(FinanceRideEarnings.revision.desc(),FinanceRideEarnings.created_at.desc()).yield_per(512) if ids else []
     seen=set();days_by_asset=defaultdict(list);forecast_days=defaultdict(list)
     for e in earnings:
         key=(e.asset_id,e.source,e.ride_id)
@@ -102,7 +103,7 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
         if e.currency!=currency or e.status!='completed' or not history_first<=local_day<=today or e.completed_at>cutoff.astimezone(timezone.utc).replace(tzinfo=None):continue
         if scope.partner_id==DEALER_DEMO_PARTNER and e.source=='dealer-demo-v1':
             workday=dict(date=local_day.isoformat(),km=e.raw_payload['work_km'],payout=str(e.payout),cost=e.raw_payload.get('work_cost'),energy_kwh=e.raw_payload.get('energy_kwh'),detail_available=bool(e.raw_payload.get('breakdown')),summary=e.raw_payload.get('breakdown',{}).get('totals'),alignment=e.raw_payload.get('alignment'))
-            detail=e.raw_payload.get('breakdown') or {};sample=next(iter(detail.get('trips') or []),{})
+            detail=e.raw_payload.get('breakdown') or {};sample=e.raw_payload.get('_planning_trip') or next(iter(detail.get('trips') or []),{})
             workday.update(battery_ledger=detail.get('battery_ledger'),activity_revision=detail.get('activity_revision'),source_period=detail.get('source_period'),planning_speed_kmh=str(decimal(sample['km'])/decimal(sample['moving_minutes'])*60) if sample.get('moving_minutes') and decimal(sample['moving_minutes'])>0 else None)
             forecast_days[e.asset_id].append(workday)
             if work_first<=local_day<=work_last:days_by_asset[e.asset_id].append(workday)

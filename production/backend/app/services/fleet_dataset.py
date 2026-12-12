@@ -1,6 +1,6 @@
 """Fleet-scoped, whitelisted activity over shared records; no telemetry writes."""
 from collections import defaultdict
-from datetime import timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 from fastapi import HTTPException
@@ -58,7 +58,10 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
         days = defaultdict(list);planning_days=defaultdict(list)
         presentations = {}
         locations = {}
-        for row in db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(heads)).yield_per(32) if heads else []:
+        from app.services.finance_receipt_reads import fleet_receipts
+        period_start=datetime.combine(start,datetime.min.time(),tzinfo=ZoneInfo(partner.timezone)).astimezone(timezone.utc).replace(tzinfo=None)
+        period_end=datetime.combine(end+timedelta(days=1),datetime.min.time(),tzinfo=ZoneInfo(partner.timezone)).astimezone(timezone.utc).replace(tzinfo=None)
+        for row in fleet_receipts(db,db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(heads),FinanceRideEarnings.completed_at<period_end),include_activity=include_activity,window_start=period_start).yield_per(512) if heads else []:
             day = row.completed_at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(partner.timezone)).date()
             # This contract only exposes aligned illustrative work, never borrower transactions.
             raw = row.raw_payload or {}; alignment = raw.get('alignment'); breakdown = raw.get('breakdown') or {}
@@ -70,7 +73,8 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             capacity = Decimal(str(ledger.get('usable_kwh') or 0))
             presentation = dict(date=str(day), estimated_soc=float(Decimal(str(ledger['closing_kwh'])) / capacity * 100) if capacity and ledger.get('closing_kwh') is not None else None,
                 charging_stops=len(breakdown.get('charging') or []), location=trips[-1].get('destination') if trips else None)
-            samples=(breakdown.get('activity') or {}).get('coordinate_samples') or []
+            activity=breakdown.get('activity') or {}
+            samples=activity.get('coordinate_samples') or ([activity['_last_fix']] if activity.get('_last_fix') else [])
             if samples:
                 last_fix=samples[-1];presentation['location']=dict(name='Reported position',latitude=last_fix['lat'],longitude=last_fix['lng'],observed_at=last_fix['observed_at'],evidence_status='provider_recorded',geographic_meaning='unconfirmed',clock_basis=last_fix.get('clock_basis'))
             if presentation['location'] and (row.asset_id not in locations or str(day) > locations[row.asset_id]['date']):
@@ -81,7 +85,7 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             days[row.asset_id].append(dict(date=str(day), battery_ledger={k:ledger.get(k) for k in ('usable_kwh','opening_kwh','closing_kwh','net_consumed_kwh','wall_purchased_kwh','consumed_energy_value')}, observed_km=alignment.get('observed_km') if alignment.get('observed_available') else None, estimated_km=alignment.get('estimated_km'), aligned_km=alignment.get('total_km'), payout=money(row.payout), **{k:summary.get(k) for k in ('operating_net','charging_cash','work_cash_surplus','trip_count')}, trips=[{k:t.get(k) for k in ('reference','time','route','km','payout','energy_cost','operating_net','origin','destination','moving_minutes','starting_battery_kwh','ending_battery_kwh','energy','other_cost','gross','fees')} for t in breakdown.get('trips',[])], charges=[{k:c.get(k) for k in ('reference','time','kwh','cost','source','duration_minutes','location','starting_battery_kwh','ending_battery_kwh','battery_delivered_kwh')} for c in breakdown.get('charging',[])], expenses=[dict(category=e.get('category'),amount=e.get('cost')) for e in breakdown.get('expenses',[])]))
             from app.services.activity_ledger_views import day_projection
             projected=days[row.asset_id][-1];activity=breakdown.get('activity') or {}
-            projected.update(activity_revision=breakdown.get('activity_revision'),activity_version=breakdown.get('version'),reporting_at=breakdown.get('reporting_at'),source_period=breakdown.get('source_period'),calculated=day_projection(breakdown),activity=activity if include_activity else {k:activity.get(k) for k in ('minutes','coordinate_count','source_period','geographic_note')},movement_count=len(activity.get('movements',[])), stop_samples=[dict(lat=p['lat'],lng=p['lng'],observed_at=p['observed_at'],evidence_status='inferred',state=block['state']) for block in activity.get('states',[]) if block['state'] in ('waiting','parked','stationary') for p in (next((p for p in activity.get('coordinate_samples',[]) if block['start']<=p['observed_at']<=block['end']),None),) if p][:24])
+            projected.update(activity_revision=breakdown.get('activity_revision'),activity_version=breakdown.get('version'),reporting_at=breakdown.get('reporting_at'),source_period=breakdown.get('source_period'),calculated=day_projection(breakdown),activity=activity if include_activity else {k:activity.get(k) for k in ('minutes','coordinate_count','source_period','geographic_note')},movement_count=activity.get('_movement_count',len(activity.get('movements',[]))), stop_samples=activity.get('_stop_samples') if '_stop_samples' in activity else [dict(lat=p['lat'],lng=p['lng'],observed_at=p['observed_at'],evidence_status='inferred',state=block['state']) for block in activity.get('states',[]) if block['state'] in ('waiting','parked','stationary') for p in (next((p for p in activity.get('coordinate_samples',[]) if block['start']<=p['observed_at']<=block['end']),None),) if p][:24])
             for projected_trip,trip in zip(projected['trips'],breakdown.get('trips',[])):
                 if not include_activity and breakdown.get('version')=='dataset-activity-v2':
                     projected_trip['energy']={'inputs':{'regen_fraction':(trip.get('energy') or {}).get('inputs',{}).get('regen_fraction')}}
@@ -104,7 +108,6 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
                 presentation['location_observed_at']=presentation['location'].get('observed_at') if presentation['location'].get('evidence_status')=='provider_recorded' else None
             from app.services.activity_ledger_views import inventory_context
             from app.services.soc_energy_planning import calculate_plan
-            from datetime import datetime
             context=inventory_context(planning_days[asset.id],asset.mapping.get('dealer_profile',{}))
             presentation['energy_plan']=calculate_plan(context,{},0,15,datetime.now(timezone.utc))
             output.append(dict(vehicle_id=vehicle.id, vehicle_code=vehicle.vehicle_code, source_vehicle=asset.external_asset_id, oem=h['profile'].get('oem') or 'unmapped', observed_km=money(h['distance_km']), distance_status=h['distance_status'], distance_reason=h['distance_reason'], source_as_of=asset.mapping.get('oem_history',{}).get('as_of'), fields=h['fields'], issues=sorted({i.get('rule','unknown') for i in h['issues']}), history_days=h['daily'], days=work, totals=totals(work), presentation=presentation))

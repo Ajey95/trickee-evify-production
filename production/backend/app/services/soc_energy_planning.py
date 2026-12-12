@@ -90,7 +90,8 @@ def asset_plan(db, scope, asset_id, route_km=10, reserve_pct=15, end=None, now=N
     forecasts=evidence.get('forecasts') or [];f=forecasts[0] if isinstance(forecasts,list) and forecasts and isinstance(forecasts[0],dict) else {};target=stamp(f.get('target_at'))
     if target and end and target.astimezone(ZoneInfo('Asia/Kolkata')).date().isoformat()>str(end):evidence={};target=None;reason='SOC forecast falls outside the selected period'
     cutoff=target if f.get('mode')=='archived_replay' and target and target<=now else now;first=(cutoff-timedelta(days=15)).date();last=cutoff.astimezone(ZoneInfo('Asia/Kolkata')).date()
-    rows=db.query(FinanceRideEarnings).filter(FinanceRideEarnings.partner_id==scope.partner_id,FinanceRideEarnings.asset_id==asset_id,FinanceRideEarnings.source=='dealer-demo-v1',FinanceRideEarnings.created_at<=now.replace(tzinfo=None)).order_by(FinanceRideEarnings.revision.desc(),FinanceRideEarnings.created_at.desc()).limit(10001).all()
+    from app.services.finance_receipt_reads import summary_receipts
+    rows=summary_receipts(db,db.query(FinanceRideEarnings).filter(FinanceRideEarnings.partner_id==scope.partner_id,FinanceRideEarnings.asset_id==asset_id,FinanceRideEarnings.source=='dealer-demo-v1',FinanceRideEarnings.created_at<=now.replace(tzinfo=None))).order_by(FinanceRideEarnings.revision.desc(),FinanceRideEarnings.created_at.desc()).limit(10001).all()
     if len(rows)>10000:raise ValueError('Narrow the planning period')
     heads={}
     for row in rows:heads.setdefault(row.ride_id,row)
