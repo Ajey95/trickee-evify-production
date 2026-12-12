@@ -1635,3 +1635,8 @@ Final live navigation check passes Fleet Overview → Route Intel → Schedule a
 ## 13 December 2026 — Finance account-first cards and scrollable tables
 
 Branch `codex/finance-scroll-cards-1213` makes account counts primary, amounts secondary, and active Finance tables vertically scrollable with sticky headings. All rows/dates are retained; large cost/review lists load in scroll batches. Existing financial values and the 80-row repayment export match production; only a shared-ledger distinct received-account count is added. 76 general + 56 Fleet frontend checks and 40 focused backend checks pass; rendered candidate checks pass on desktop/mobile in both themes. See `docs/finance-scroll-2026-12-13.md` for affected flows and release status. Production build, type/lint gates, complete runtime-spec comparison and 13-row EMI popup checks pass. The qualified release is ready for production rollout.
+
+
+### Finance scroll/card release — live verified
+
+Commit `2eeb4c984d762f1af9804a8320c2abaae0c02589` is live on both Trickee domains via Vercel `dpl_6gvTitdqkGKgJPMbiVH3m2mD5ipJ`; Cloud Run `trickee-backend-financescroll1213` serves 100%. Account-first summary/OEM cards and continuous Finance scrolling/sticky headers pass live checks across all affected routes, both themes and mobile/desktop. All 20 accounts / 42 daily rows remain accessible; the 80-row actual repayment CSV is unchanged. No page/console/API errors or unexpected writes. 40 backend and 132 frontend checks, production build/type/lint gates and complete runtime-spec comparison pass. Details and rollback are in `docs/finance-scroll-2026-12-13.md`.

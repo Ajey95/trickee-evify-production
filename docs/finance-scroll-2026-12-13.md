@@ -28,3 +28,17 @@ Existing held hosted load testing, email sending and mobile releases remain paus
 ## Defect-focused review
 
 Reviewed every active caller of the removed pagination helper, all replaced slices, null/zero count behavior, per-account deduplication and payment dates, source/tenant keys, cancellation and retry, stale background responses, long-list rendering, keyboard scrolling, light/dark heading contrast, chart state, calculation explanations, exports and preserved editing controls. No unresolved critical/high finding remains. Existing unrelated dependency/deprecation warnings and the pre-existing unused-variable lint warning in ChargingCosts remain; no dependency upgrade or unrelated cleanup was performed.
+
+## Live production qualification
+
+Application commit `2eeb4c984d762f1af9804a8320c2abaae0c02589` is deployed through Vercel `dpl_6gvTitdqkGKgJPMbiVH3m2mD5ipJ`, READY on both `www.trickee.co.in` and `trickee.co.in`. Cloud Run `trickee-backend-financescroll1213` receives 100% traffic from the qualified image. The original checkout, unrelated work, prior deployment revisions and stored records remain intact.
+
+The live Finance API again equals the pre-change data except for the additive received-account count. Live card counts are 9 overdue, 2 due today, 4 next-seven-day and 8 with received payments, all using the retained reporting cutoff. Live browser checks pass across the portfolio, accounts, earnings, shared plans, insurance, Piaggio/Montra activity, charging cards and account repayment history. Thirteen table/layout measurements confirm fixed column headings, scrolling, complete rows and no viewport overflow. Desktop/mobile and light/dark checks pass; page, console and API errors and unexpected writes are zero. All 42 daily rows and all 20 account rows are reachable; charging cards append on scroll. The actual downloaded live repayment CSV matches the candidate and pre-change production export exactly: 80 rows, with unchanged monetary values, dates, scope and evidence fields.
+
+First-ready observation in the live authenticated browser: 9.8 seconds including application/authentication/history loading. This is a single-user observation, not a hosted-load or no-lag guarantee. No held hosted load test, email sending, mobile release, seeding or migration was performed.
+
+Rollback: restore Vercel `dpl_B9eaaCQXYVFpHhMR9Np1EWEK3A97` first, then return backend traffic to `trickee-backend-weekplan1212`. There is no schema or data rollback.
+
+Checks run: `python -m pytest tests/test_finance_dealer.py tests/test_finance_emi.py tests/test_finance_forecast.py tests/test_finance_emi_explanation.py tests/test_demo_repayment_examples.py -q`; frontend `npm test` (76), `npm run test:fleet` (56), `tsc --noEmit`, targeted ESLint, and `next build --webpack` under Node 24. Existing unrelated deprecation warnings remain. Local QA servers were stopped after candidate checks.
+
+Additional live mobile overview check: four summary cards and six OEM cards remain within a 390 px viewport. Primary count font is 26 px and secondary amount font is 13 px; no page overflow.
