@@ -2,7 +2,8 @@ import { fetcher, downloadAuthenticated } from "@/lib/api";
 import type { FinancePartner, FinancePortfolio, FinanceDetail, Assessment } from "@/types/finance";
 const query = (params: Record<string, string | number | undefined>) => new URLSearchParams(Object.entries(params).filter(([,v]) => v !== undefined).map(([k,v]) => [k,String(v)])).toString();
 export async function financeRead<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const result = await fetcher<T>(path, { cacheTtlMs: 0, cache: "no-store", signal });
+  // Portfolio reads include the full dated activity ledger, like Fleet reads.
+  const result = await fetcher<T>(path, { cacheTtlMs: 0, cache: "no-store", timeoutMs: 60_000, signal });
   if (!result.success) throw new Error(result.error || "Finance data unavailable");
   return result.data;
 }
