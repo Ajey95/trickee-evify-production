@@ -7,6 +7,7 @@ import { Button } from "@/fleet-release/components/ui/Button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
 import { Badge } from "@/fleet-release/components/ui/Badge";
 import { api } from "@/lib/api";
+import {assignedVehicleDriver,vehicleChoiceLabel} from '@/fleet-release/lib/ai-vehicle-selection';
 import { Driver, Vehicle } from "@/fleet-release/types";
 import { useAuth } from "@/fleet-release/components/FleetAuthBridge";
 import { useSpeechRecognition } from "@/fleet-release/hooks/useSpeechRecognition";
@@ -108,7 +109,6 @@ export default function AiFeaturesPage() {
   const [loadedVehicles, setVehicles] = useState<Vehicle[]>([]);
   const drivers = useMemo(() => loadedScope === contextScope ? loadedDrivers : [], [loadedScope, contextScope, loadedDrivers]);
   const vehicles = useMemo(() => loadedScope === contextScope ? loadedVehicles : [], [loadedScope, contextScope, loadedVehicles]);
-  const [selectedDriverId, setSelectedDriverId] = useState("");
   const [selectedVehicleId, setSelectedVehicleId] = useState("");
   const [active, setActive] = useState<PanelKey>("assistant");
   const [message, setMessage] = useState("Can I reach my next stop with current battery?");
@@ -152,13 +152,12 @@ export default function AiFeaturesPage() {
       if (driverList.success) {
         const nextDrivers = driverList.data;
         setDrivers(nextDrivers);
-        setSelectedDriverId(nextDrivers[0]?.id || "");
-      }
+      } else setDrivers([]);
       if (vehicleList.success) {
         const nextVehicles = vehicleList.data;
         setVehicles(nextVehicles);
         setSelectedVehicleId(nextVehicles[0]?.id || "");
-      }
+      } else {setVehicles([]);setSelectedVehicleId('');}
       if (!driverList.success || !vehicleList.success) {
         setError(driverList.error || vehicleList.error || "Unable to load fleet context.");
         setNotice("Fleet context is unavailable. Please reload to retry.");
@@ -180,7 +179,8 @@ export default function AiFeaturesPage() {
   }, [active, user?.role]);
 
   const selectedVehicle = useMemo(() => vehicles.find((vehicle) => vehicle.id === selectedVehicleId) || vehicles[0], [vehicles, selectedVehicleId]);
-  const selectedDriver = useMemo(() => drivers.find((driver) => driver.id === selectedDriverId) || drivers[0], [drivers, selectedDriverId]);
+  const selectedDriver = useMemo(() => assignedVehicleDriver(selectedVehicle,drivers),[selectedVehicle,drivers]);
+  const selectedDriverId=selectedDriver?.id||"";
   const latest: any = selectedVehicle?.latest || selectedVehicle?.latest_telemetry || {};
   const point = useMemo(
     () => ({ lat: Number(latest.lat ?? Number.NaN), lng: Number(latest.lng ?? Number.NaN) }),
@@ -203,7 +203,7 @@ export default function AiFeaturesPage() {
   const activePanel = visiblePanels.find((panel) => panel.key === active) || visiblePanels[0] || panels[0];
   const contextItems: ContextItem[] = (() => {
     const driverLabel = selectedDriver ? `${selectedDriver.driver_code} - ${selectedDriver.full_name}` : "No driver selected";
-    const vehicleLabel = selectedVehicle?.vehicle_code || "No vehicle selected";
+    const vehicleLabel = selectedVehicle?vehicleChoiceLabel(selectedVehicle):"No vehicle selected";
     const speed = latest.speed != null ? `${Number(latest.speed).toFixed(1)} km/h` : "Not available";
     const temp = latest.temp_max != null ? `${Number(latest.temp_max).toFixed(1)}C` : "Not available";
     const current = latest.current != null ? `${Number(latest.current).toFixed(1)} A` : "Not available";
@@ -283,7 +283,7 @@ export default function AiFeaturesPage() {
     setNotice("");
     publication.clear('');
     if (active !== "fleet" && (!selectedDriverId || !selectedVehicle?.id)) {
-      setError("Select an assigned driver and vehicle before requesting intelligence.");
+      setError("Select a vehicle with an assigned driver before requesting intelligence.");
       return;
     }
     if (["battery", "route", "charger", "notification"].includes(active) && !Number.isFinite(soc)) {
@@ -427,12 +427,12 @@ export default function AiFeaturesPage() {
             <p className="text-text-dim">Driver assistant, notification previews, route reasoning, charging guidance, and coaching.</p>
           </div>
           <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap xl:w-auto">
-            <select aria-label="Driver" value={selectedDriverId} onChange={(event) => setSelectedDriverId(event.target.value)} className="h-10 w-full rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none focus:border-accent-teal sm:min-w-[220px] sm:w-auto">
-              {drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.driver_code} - {driver.full_name}</option>)}
+            <select aria-label="Vehicle" value={selectedVehicle?.id||""} onChange={(event) => setSelectedVehicleId(event.target.value)} className="h-10 w-full rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none focus:border-accent-teal sm:min-w-[280px] sm:w-auto">
+              {!vehicles.length&&<option value="">No assigned vehicles</option>}
+              {vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicleChoiceLabel(vehicle)}</option>)}
             </select>
-            <select aria-label="Vehicle" value={selectedVehicleId} onChange={(event) => setSelectedVehicleId(event.target.value)} className="h-10 w-full rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none focus:border-accent-teal sm:min-w-[180px] sm:w-auto">
-              {vehicles.map((vehicle) => <option key={vehicle.id} value={vehicle.id}>{vehicle.vehicle_code}</option>)}
-            </select>
+            {selectedVehicle?.vehicle_name_reference&&<details className="text-xs text-text-dim"><summary className="cursor-pointer">Vehicle name source</summary><p>{selectedVehicle.vehicle_name_reference.evidence_status==='assumed'?'Assumed Finance model reference.':'Vehicle model reference.'} Original source check: {selectedVehicle.vehicle_name_reference.source_checked_on||'Needs verification'}.</p>{selectedVehicle.vehicle_name_reference.source_url&&/^https?:\/\//.test(selectedVehicle.vehicle_name_reference.source_url)&&<a className="underline" href={selectedVehicle.vehicle_name_reference.source_url} target="_blank" rel="noreferrer">View model reference</a>}</details>}
+            {selectedVehicle&&!selectedDriver&&<p className="text-xs text-text-dim">This vehicle needs a clear driver assignment before using vehicle actions.</p>}
           </div>
         </div>
 

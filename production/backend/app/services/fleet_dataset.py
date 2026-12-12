@@ -37,6 +37,29 @@ def stop_details(activity):
     return stops
 
 
+def review_priority(plan, source_flags):
+    """Dated planning priority, not a diagnosis or current safety clearance."""
+    from app.services.soc_energy_planning import number, stamp
+    soc = number(plan.get('planning_soc'))
+    reserve = number(plan.get('reserve_pct'))
+    result = dict(level='unknown', basis='Battery planning evidence needs verification.',
+                  evidence_status='estimated' if plan.get('source') == 'seeded_inventory' else 'calculated',
+                  soc_evidence_status='estimated' if plan.get('source') == 'seeded_inventory' else 'provider_recorded' if plan.get('source') == 'measured_bms' else 'calculated',
+                  as_of=plan.get('as_of'), source=plan.get('source'), planning_soc=plan.get('planning_soc'),
+                  critical_below_pct=plan.get('reserve_pct'), high_below_pct='25.00', decision_authorized=False)
+    if plan.get('status') != 'available' or soc is None or not 0 <= soc <= 100 or reserve is None or not 0 <= reserve <= 25 or stamp(plan.get('as_of')) is None:
+        return result
+    if soc < reserve:
+        result.update(level='critical', basis=f'Planning SOC is below the {reserve}% reserve. Review charging before assigning work.')
+    elif soc < 25:
+        result.update(level='high', basis='Planning SOC is below 25%. Review the next charging requirement.')
+    elif source_flags:
+        result.update(level='medium', basis='Source-data flags need review; these do not establish a battery fault.')
+    else:
+        result.update(level='low', basis='No elevated review threshold was met in the dated planning inputs; current condition is not established.')
+    return result
+
+
 def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False):
     if user.role not in {'fleet_operator', 'trickee_admin'} or (user.role == 'fleet_operator' and not user.fleet_id):
         raise HTTPException(403, 'Fleet access required')
@@ -126,6 +149,9 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             trips = insurance.get('eligible_trips', 0)
             score = driving_score(insurance.get('braking_events',0), insurance.get('acceleration_events',0), insurance.get('moving_seconds',trips*720), trips, qualified=bool(trips), provenance='declared_scenario')
             presentation = dict(presentations.get(asset.id) or {}, driving_score=score, style=score.get('style') or 'Estimated profile', maintenance=scenario.get('maintenance'), provenance='declared_scenario')
+            model_reference = asset.mapping.get('dealer_profile', {}).get('loan_estimate') or {}
+            if model_reference.get('assumed_model'):
+                presentation['vehicle_name_reference'] = dict(name=model_reference['assumed_model'], evidence_status='assumed', source_url=model_reference.get('source_url'), source_checked_on=model_reference.get('source_checked_on'))
             if asset.id in locations:
                 presentation.update(location=locations[asset.id]['location'], location_date=locations[asset.id]['date'])
                 presentation['location_observed_at']=presentation['location'].get('observed_at') if presentation['location'].get('evidence_status')=='provider_recorded' else None
@@ -133,6 +159,7 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             from app.services.soc_energy_planning import calculate_plan
             context=inventory_context(planning_days[asset.id],asset.mapping.get('dealer_profile',{}))
             presentation['energy_plan']=calculate_plan(context,{},0,15,datetime.now(timezone.utc))
+            presentation['review_priority']=review_priority(presentation['energy_plan'], h['issues'])
             output.append(dict(vehicle_id=vehicle.id, vehicle_code=vehicle.vehicle_code, source_vehicle=asset.external_asset_id, oem=h['profile'].get('oem') or 'unmapped', observed_km=money(h['distance_km']), distance_status=h['distance_status'], distance_reason=h['distance_reason'], source_as_of=asset.mapping.get('oem_history',{}).get('as_of'), fields=h['fields'], issues=sorted({i.get('rule','unknown') for i in h['issues']}), history_days=h['daily'], days=work, totals=totals(work), presentation=presentation))
             active=asset.mapping.get('dealer_profile',{}).get('work_alignment') or {}
             output[-1].update(activity_revision=active.get('manifest'),activity_version=active.get('version'),reporting_at=active.get('recorded_at'),source_quality=active.get('source_quality'),provider_period=active.get('source_period'),geographic_note=active.get('geographic_note'))

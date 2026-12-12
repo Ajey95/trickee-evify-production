@@ -6,12 +6,15 @@ import { LiveMapPanel } from "@/fleet-release/components/map/LiveMapPanel";
 import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
 import { Button } from "@/fleet-release/components/ui/Button";
-import { api } from "@/lib/api";
+import { api,fetcher } from "@/lib/api";
+import {FleetChargingStations} from "@/fleet-release/components/map/FleetChargingStations";
+import type {StationSearch} from "@/fleet-release/lib/charging-stations";
 import { useDriverLocationWS } from "@/fleet-release/hooks/useDriverLocationWS";
 import { useVisibilityPolling } from "@/fleet-release/hooks/useVisibilityPolling";
 import { useAuth } from "@/fleet-release/components/FleetAuthBridge";
 import { readAuthSessionVersion } from '@/lib/auth-storage';
-import { observedSoc } from '@/fleet-release/lib/observed-telemetry';
+import {mapReview} from '@/fleet-release/lib/map-vehicle-status';
+import {VehiclePositions} from '@/fleet-release/components/map/VehiclePositions';
 import {FleetStopInfo} from '@/fleet-release/components/map/FleetStopInfo';
 
 const MAP_POLL_MS = 30_000;
@@ -50,6 +53,27 @@ export default function LiveMapPage() {
   const mapFlight = React.useRef<{ marker: object; controller: AbortController; promise: ReturnType<typeof api.intelligence.liveMap> } | null>(null);
   const snapshot = enabled ? stream?.marker === marker && wsConnected ? stream : rest?.marker === marker ? rest : null : null;
   const mapData = snapshot?.data || null;
+  const [stationRadius,setStationRadius]=useState(10000);
+  const [stationRefresh,setStationRefresh]=useState(0);
+  const [stationResult,setStationResult]=useState<{key:string;data:StationSearch|null;error?:string;loading:boolean}|null>(null);
+  const periodStart=mapData?.fleet_period?.start;
+  const periodEnd=mapData?.fleet_period?.end;
+  const stationKey=JSON.stringify([accountScope,selectedDriverId,periodStart,periodEnd,stationRadius]);
+  const stationSnapshot=enabled&&stationResult?.key===stationKey?stationResult:null;
+  useEffect(()=>{
+    if(!enabled||!periodStart||!periodEnd)return;
+    let cancelled=false;const controller=new AbortController();
+    const query=new URLSearchParams({start:periodStart,end:periodEnd,radius_m:String(stationRadius)});
+    if(selectedDriverId)query.set('vehicle_id',selectedDriverId);
+    // Station reads run separately so the vehicle map remains usable while they load.
+    setStationResult(previous=>({key:stationKey,data:previous?.key===stationKey?previous.data:null,loading:true}));
+    fetcher<StationSearch>(`/fleet/dataset/chargers?${query}`,{signal:controller.signal,timeoutMs:60000,cacheTtlMs:0,cache:'no-store'}).then(result=>{
+      if(cancelled)return;
+      setStationResult({key:stationKey,data:result.success?result.data:null,error:result.success?undefined:result.error||'Unable to load station listings.',loading:false});
+    });
+    return()=>{cancelled=true;controller.abort();};
+  },[enabled,periodStart,periodEnd,selectedDriverId,stationRadius,stationKey,stationRefresh]);
+  const renderedMapData=useMemo(()=>mapData?.fleet_period?{...mapData,charger_points:stationSnapshot?.data?.stations||[],charger_search:stationSnapshot?.data?{radius_m:stationSnapshot.data.radius_m,revision:stationSnapshot.data.catalog.source_revision}:null}:mapData,[mapData,stationSnapshot]);
   const lastSync = snapshot?.receivedAt || null;
   const fleetLive = enabled && fleet?.scope === accountScope ? fleet.data : null;
 
@@ -111,6 +135,7 @@ export default function LiveMapPage() {
     if (!enabled) return;
     const requestedAccount = accountScope;
     setIsLoading(true);
+    setStationRefresh(value=>value+1);
     const [request, fleetResult] = await Promise.all([
       readMap(),
       user?.role === "driver"
@@ -213,7 +238,7 @@ export default function LiveMapPage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="page-title mb-1">Live Fleet Map</h1>
-            <p className="text-text-dim">Reported positions and dated observations. Map heuristics do not establish current battery safety or driving permission.</p>
+            <p className="text-text-dim">Recorded and estimated positions with dated review priorities. Check source dates and confirm current vehicle condition before assigning work.</p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <select
@@ -250,10 +275,10 @@ export default function LiveMapPage() {
         <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
           {[
             ["Vehicles", visibleVehicles.length, Activity],
-            ["Recorded risk flags", fleetLive?.summary?.battery_risk_drivers ?? 'Unavailable', TriangleAlert],
+            ["High / Critical", visibleVehicles.filter((point:any)=>['critical','high'].includes(mapReview(point).level)).length, TriangleAlert],
             [mapData?.stop_summary?'Waiting stops':"Waiting", mapData?.stop_summary?.waiting??fleetLive?.summary?.stuck_or_waiting_drivers ?? 'Unavailable', Clock],
             ["Stops",mapData?.stop_summary?.total??mapData?.frequent_stop_zones?.length??0,MapPin],
-            ["Chargers", mapData?.charger_points?.length || 0, BatteryCharging],
+            ["Chargers", renderedMapData?.charger_points?.length || 0, BatteryCharging],
             ["Low SOC Zones", mapData?.low_soc_zones?.length || 0, MapPin],
           ].map(([label, value, Icon]) => (
             <Card key={String(label)} className="p-4">
@@ -287,7 +312,7 @@ export default function LiveMapPage() {
             </div>
           ) : (
             <LiveMapPanel
-              data={mapData}
+              data={renderedMapData}
               selectedDriverId={selectedDriverId || undefined}
               wsConnected={wsConnected}
               userLocation={browserLocation}
@@ -300,27 +325,10 @@ export default function LiveMapPage() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Reported vehicle positions</CardTitle>
+              <CardTitle className="text-base">Vehicle positions</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {visibleVehicles.slice(0, 8).map((point: any) => {
-                const soc = observedSoc(point);
-                return (
-                <div key={`${point.driver_id}-${point.vehicle_id}`} className="flex items-center justify-between gap-4 rounded-lg border border-bg-border bg-bg-primary/40 p-3">
-                  <div>
-                    <p className="text-sm font-semibold text-text-primary">{point.driver_code}</p>
-                    <p className="text-xs text-text-dim font-mono">
-                      {Number(point.lat).toFixed(4)}, {Number(point.lng).toFixed(4)}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-mono text-text-primary">{soc ? `${soc.value.toFixed(1)}% reported SOC` : 'SOC unavailable'}</p>
-                    <p className="text-[10px] text-text-dim">{soc ? `Point recorded ${new Date(soc.recordedAt).toLocaleString()}` : 'SOC timestamp unavailable'}</p>
-                    <p className="text-[10px] uppercase tracking-wider text-text-dim">Recorded heuristic: {point.risk_level || "unknown"}</p>
-                  </div>
-                </div>
-              ); })}
-              {!visibleVehicles.length && <p className="text-sm text-text-dim">No live vehicle GPS points available.</p>}
+              <VehiclePositions key={accountScope} points={visibleVehicles}/>
             </CardContent>
           </Card>
 
@@ -329,6 +337,7 @@ export default function LiveMapPage() {
               <CardTitle className="text-base">Charging Context</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
+              {mapData?.fleet_period?<FleetChargingStations data={stationSnapshot?.data||null} loading={stationSnapshot?.loading??Boolean(periodStart)} error={stationSnapshot?.error} radius={stationRadius} onRadius={setStationRadius}/>:<>
               <p className="text-xs text-text-dim">
                 Chargers are ranked from the current visible driver or fleet positions. The list refreshes as live GPS changes.
               </p>
@@ -340,7 +349,8 @@ export default function LiveMapPage() {
                   </p>
                 </div>
               ))}
-              {!mapData?.charger_points?.length && <p className="text-sm text-text-dim">No charger context yet.</p>}
+              {!mapData?.charger_points?.length && <p className="text-sm text-text-dim">No charger context yet.</p>}</>}
+
             </CardContent>
           </Card>
 

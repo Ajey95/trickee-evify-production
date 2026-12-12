@@ -14,6 +14,10 @@ Object.defineProperty(navigator,'onLine',{value:true,configurable:true});
 const {render,cleanup,fireEvent}=await import('@testing-library/react');
 const local=createRequire(import.meta.url);const root=path.resolve(new URL('..',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1'));
 const seed=JSON.parse(readFileSync(new URL('./fixtures/fleet-workspace.json',import.meta.url),'utf8'));
+const emptyStationSearch={stations:[],radius_m:10000,searched_vehicles:[],excluded_vehicles:[],catalog:{source:'Open Charge Map Contributors',source_url:'https://github.com/openchargemap/ocm-export',source_revision:'catalogue-revision',published_at:'2026-04-22',checked_on:'2026-12-12',licence:'CC BY 4.0',licence_url:'https://creativecommons.org/licenses/by/4.0/'}};
+const originalFetch=globalThis.fetch;
+globalThis.fetch=async url=>{assert.match(String(url),/\/fleet\/dataset\/chargers\?/);return Response.json({success:true,data:emptyStationSearch});};
+test.after(()=>{globalThis.fetch=originalFetch;});
 const Auth=React.createContext({status:'authenticated',reauthorizing:false,user:{id:'fleet-user',role:'fleet_operator',fleet_id:'dataset-fleet-demo'}});
 const child=({children})=>React.createElement('section',null,children);
 const button=({children,isLoading,variant,...props})=>React.createElement('button',{...props,disabled:props.disabled||isLoading},children);
@@ -76,4 +80,94 @@ test('actual map exposes parked and stationary stops with times and missing-loca
  const day=data.vehicles[0].days[0];day.stop_samples=['waiting','parked','stationary'].map((state,i)=>({state,start:`${day.date}T0${i}:00:00Z`,end:`${day.date}T0${i}:10:00Z`,duration_minutes:10,lat:i===1?null:10,lng:i===1?null:76,observed_at:`${day.date}T0${i}:01:00Z`}));
  const h=harness('/map',data);const Page=h.load('fleet-release/app/(dashboard)/map/page.tsx').default;let ui;
  try{await act(async()=>{ui=render(React.createElement(Page));});assert.ok(ui.getByRole('region',{name:'Fleet stop information'}));assert.match(ui.container.textContent,/Parked: 1/);assert.match(ui.container.textContent,/Stationary: 1/);await act(async()=>fireEvent.change(ui.getByLabelText('Stop type'),{target:{value:'parked'}}));const list=ui.getByRole('region',{name:'Retained stop list'});assert.equal(list.querySelectorAll('details').length,1);assert.match(list.textContent,/Location not recorded/);assert.match(list.textContent,/Start:|End:/);await act(async()=>fireEvent.click(ui.getByText('Refresh',{exact:true})));assert.equal(ui.getByLabelText('Stop type').value,'parked');}finally{cleanup();h.remove();}
+});
+
+test('station reads do not block the map; late radius results cannot replace the current search',async()=>{
+ const h=harness('/map');const Page=h.load('fleet-release/app/(dashboard)/map/page.tsx').default;
+ const previous=globalThis.fetch;const pending=[];globalThis.fetch=(url)=>new Promise(resolve=>pending.push({url:String(url),resolve}));
+ let ui;
+ const station={id:'ocm-1',name:'Provider Station',lat:28,lng:77,distance_m:0,source:'Open Charge Map',source_url:'https://openchargemap.org/site/poi/details/1',source_updated_at:'2025-01-01',connections:[],nearby_vehicles:[{vehicle_id:'fixture-v',vehicle_code:'fixture-source',observed_at:'2026-12-06T12:00:00Z'}]};
+ try{
+  await act(async()=>{ui=render(React.createElement(Page));});
+  assert.ok(ui.getByTestId('map'));assert.match(ui.getByRole('status').textContent,/Loading published/);assert.equal(pending.length,1);
+  const first=pending.shift();
+  await act(async()=>fireEvent.change(ui.getByLabelText('Charging station radius'),{target:{value:'25000'}}));
+  const latest=pending.shift();assert.match(latest.url,/radius_m=25000/);
+  await act(async()=>latest.resolve(Response.json({success:true,data:{...emptyStationSearch,radius_m:25000,stations:[station]}})));
+  assert.ok(ui.getByRole('region',{name:'Charging station list'}).textContent.includes('Provider Station'));
+  assert.match(ui.getByRole('region',{name:'Charging station list'}).textContent,/0 km/);
+  const mapped=JSON.parse(ui.getByTestId('map').textContent);assert.equal(mapped.charger_points[0].id,'ocm-1');assert.equal(mapped.charger_search.radius_m,25000);
+  await act(async()=>first.resolve(Response.json({success:true,data:{...emptyStationSearch,stations:[{...station,name:'OLD-SECRET'}]}})));
+  assert.ok(!ui.container.textContent.includes('OLD-SECRET'));assert.equal(ui.getByLabelText('Charging station radius').value,'25000');
+  await act(async()=>fireEvent.change(ui.getByLabelText('Charging station radius'),{target:{value:'5000'}}));
+  const absent=pending.shift();assert.ok(!ui.getByTestId('map').textContent.includes('Provider Station'));
+  await act(async()=>absent.resolve(Response.json({success:true,data:{...emptyStationSearch,radius_m:5000,excluded_vehicles:[{vehicle_id:'fixture-v',vehicle_code:'fixture-source',reason:'No recorded position'}]}})));
+  assert.match(ui.container.textContent,/recorded vehicle position is needed/);assert.equal(JSON.parse(ui.getByTestId('map').textContent).charger_points.length,0);
+ }finally{cleanup();h.remove();globalThis.fetch=previous;}
+});
+
+test('a fleet-wide station distance names its nearest recorded vehicle',()=>{
+ const h=harness('/map');try{
+  const {stationLines}=h.load('fleet-release/lib/charging-stations.ts');
+  const lines=stationLines({name:'Station',distance_m:500,nearby_vehicles:[{vehicle_code:'Vehicle A',distance_m:500},{vehicle_code:'Vehicle B',distance_m:3000}]});
+  assert.match(lines[2],/0.5 km.*nearest recorded position: Vehicle A/);assert.doesNotMatch(lines[2],/Vehicle B/);
+ }finally{h.remove();}
+});
+
+test('vehicle positions show every vehicle with Critical/High first and keep SOC clocks separate from positions',async()=>{
+ const h=harness('/map');const Component=h.load('fleet-release/components/map/VehiclePositions.tsx').VehiclePositions;
+ const points=Array.from({length:10},(_,index)=>({vehicle_id:`v${index}`,driver_id:`v${index}`,driver_code:`Vehicle ${index}`,lat:28,lng:77,soc:index===9?0:20,recorded_at:'2026-12-03T12:00:00Z',soc_as_of:'2026-12-06T18:29:00Z',soc_evidence_status:'estimated',location_evidence:index===8?'estimated':'provider_recorded',location_estimated_for:'2026-12-06',demo_only:true,review_priority:{level:index===9?'critical':index===8?'high':'low',evidence_status:'estimated',as_of:'2026-12-06T18:29:00Z',basis:'Dated planning inventory.'}}));
+ let ui;try{await act(async()=>{ui=render(React.createElement(Component,{points}));});
+  const rows=ui.getByRole('region',{name:'Vehicle position list'}).querySelectorAll('article');assert.equal(rows.length,10);assert.match(rows[0].textContent,/Vehicle 9/);assert.match(rows[1].textContent,/Vehicle 8/);
+  assert.match(rows[0].textContent,/Estimated SOC: 0.0%/);assert.match(rows[0].textContent,/Position recorded:/);assert.match(rows[0].textContent,/Battery value as of/);assert.match(rows[1].textContent,/Estimated position/);assert.doesNotMatch(rows[1].textContent,/Position recorded:/);
+  assert.ok(!ui.container.textContent.toLowerCase().includes('heuristic'));
+  await act(async()=>fireEvent.change(ui.getByLabelText('Vehicle review priority'),{target:{value:'high'}}));assert.equal(ui.getByRole('region',{name:'Vehicle position list'}).querySelectorAll('article').length,1);
+  await act(async()=>{ui.rerender(React.createElement(Component,{points:points.slice()}));});assert.equal(ui.getByLabelText('Vehicle review priority').value,'high');
+  await act(async()=>fireEvent.change(ui.getByLabelText('Vehicle review priority'),{target:{value:'unknown'}}));assert.match(ui.container.textContent,/No vehicles match/);
+ }finally{cleanup();h.remove();}
+});
+
+test('map status preserves unknowns, source type and shared backend priority instead of deriving severity in the browser',async()=>{
+ const data=structuredClone(seed);data.vehicles[0].presentation.review_priority={level:'critical',planning_soc:'0.00',source:'seeded_inventory',evidence_status:'estimated',soc_evidence_status:'estimated',as_of:'2026-12-06T18:29:00Z'};
+ const h=harness('/map',data);try{
+  const response=await h.api.intelligence.liveMap();const point=response.data.vehicle_points[0];assert.equal(point.risk_level,'critical');assert.equal(point.soc,0);assert.equal(point.soc_as_of,'2026-12-06T18:29:00Z');
+  const {mapReview,mapSoc,positionEvidence}=h.load('fleet-release/lib/map-vehicle-status.ts');assert.equal(mapReview({risk_level:'CRITICAL'}).label,'Critical');assert.equal(mapReview({risk_level:'bad-enum'}).label,'Needs verification');
+  assert.equal(mapSoc({...point,soc_as_of:null}).value,null);assert.equal(mapSoc({...point,soc_evidence_status:'provider_recorded'}).label,'Provider recorded SOC');
+  assert.equal(positionEvidence({...point,location_evidence:'estimated',recorded_at:'2026-12-03T12:00:00Z'}).at,null);
+ }finally{h.remove();}
+});
+
+test('AI vehicle choice uses explicit driver mapping and labels without duplicate manufacturer names',()=>{
+ const h=harness('/ai');try{
+  const {assignedVehicleDriver,vehicleChoiceLabel}=h.load('fleet-release/lib/ai-vehicle-selection.ts');
+  const v={id:'v2',vehicle_code:'CODE-2',make:'Euler',model:'Euler HiLoad DV',latest_driver:{id:'old-driver'}};
+  const drivers=[{id:'wrong',current_vehicle:'v1'},{id:'right',current_vehicle:'v2'}];
+  assert.equal(assignedVehicleDriver(v,drivers).id,'right');assert.equal(assignedVehicleDriver(v,drivers.slice(0,1)),undefined);
+  assert.equal(assignedVehicleDriver(v,[...drivers,{id:'ambiguous',current_vehicle:'v2'}]),undefined);
+  assert.equal(assignedVehicleDriver(v,[{id:'old-driver',current_vehicle:'v1'}]),undefined);
+  assert.equal(vehicleChoiceLabel(v),'CODE-2 — Euler HiLoad DV');assert.equal(vehicleChoiceLabel({...v,make:'jsa',model:'Dataset-linked vehicle'}),'CODE-2 — JSA');
+ }finally{h.remove();}
+});
+
+test('actual AI workspace has one codename/model selector and sends the matching vehicle and driver on change',async()=>{
+ const data=structuredClone(seed);data.vehicles[0].presentation.vehicle_name_reference={name:'Euler HiLoad DV',evidence_status:'assumed',source_url:'https://example.org/price',source_checked_on:'2026-12-09'};
+ const second=structuredClone(data.vehicles[0]);second.vehicle_id='fixture-second';second.source_vehicle='SECOND-CODE';second.oem='piaggio';second.presentation.vehicle_name_reference={name:'Piaggio Ape E-City',evidence_status:'assumed'};data.vehicles.push(second);
+ const h=harness('/ai',data);const Page=h.load('fleet-release/app/(dashboard)/ai/page.tsx').default;const requests=[];const send=h.api.assistant.message;h.api.assistant.message=body=>{requests.push(body);return send(body);};let ui;
+ try{
+  await act(async()=>{ui=render(React.createElement(Page));});assert.equal(ui.getAllByRole('combobox').length,1);const select=ui.getByLabelText('Vehicle');assert.match(select.options[0].textContent,/fixture-source — Euler HiLoad DV/);assert.equal(select.options[1].textContent,'SECOND-CODE — Piaggio Ape E-City');
+  await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Ask assistant',exact:true})));assert.equal(requests[0].vehicle_id,'fixture-v');assert.equal(requests[0].driver_id,'fixture-v');
+  await act(async()=>fireEvent.change(select,{target:{value:'fixture-second'}}));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Ask assistant',exact:true})));
+  assert.equal(requests.at(-1).vehicle_id,'fixture-second');assert.equal(requests.at(-1).driver_id,'fixture-second');assert.equal(select.value,'fixture-second');assert.equal(ui.getAllByRole('combobox').length,1);
+  assert.match(ui.container.textContent,/Assumed Finance model reference/);assert.ok(ui.getByRole('button',{name:'Driver Profile',exact:true}));assert.ok(ui.getByRole('button',{name:'Coaching',exact:true}));
+ }finally{cleanup();h.remove();}
+});
+
+test('AI selector cannot reveal the previous account when new context reads fail',async()=>{
+ const h=harness('/ai');const Page=h.load('fleet-release/app/(dashboard)/ai/page.tsx').default;let ui;
+ const context={status:'authenticated',reauthorizing:false,user:h.user};
+ try{
+  await act(async()=>{ui=render(React.createElement(Auth.Provider,{value:context},React.createElement(Page)));});assert.equal(ui.getByLabelText('Vehicle').options.length,1);assert.match(ui.getByLabelText('Vehicle').textContent,/fixture-source/);
+  h.changeSession();await act(async()=>{ui.rerender(React.createElement(Auth.Provider,{value:{...context,user:{...h.user,id:'other-user',fleet_id:'other-fleet'}}},React.createElement(Page)));});
+  assert.equal(ui.getByLabelText('Vehicle').value,'');assert.equal(ui.getByLabelText('Vehicle').textContent,'No assigned vehicles');assert.ok(!ui.container.textContent.includes('fixture-source'));
+ }finally{cleanup();h.remove();}
 });
