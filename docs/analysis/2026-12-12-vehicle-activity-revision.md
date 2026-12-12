@@ -1,6 +1,6 @@
 # Shared vehicle activity revision
 
-Status: implemented and qualified locally; production release in progress under the user's later explicit instruction. See the deployment receipt for final live status.
+Status: **live on https://www.trickee.co.in** after the user's explicit production authorization. Backend `trickee-backend-activity1212e` serves 100% of traffic; the immutable activity revision is active for all twenty accounts.
 
 The release extends the existing Finance alignment, daily ledger, Fleet projection and shared driver calculators. It retains the multi-page navigation, authentication, source keys, loan/insurance inputs, old revisions and raw telemetry. It does not train a model or release an APK.
 
@@ -62,11 +62,11 @@ The local seed changed only the twenty activation mappings and appended earnings
 
 ## Verification
 
-- 133 production-compatible backend checks passed, covering qualification, windows/gaps, allocation, legacy compatibility, financial/insurance calculations, battery carry/cash, repayment reserves, scope/revocation and immutable/idempotent revision creation.
+- 141 focused production-compatible backend checks passed, covering qualification, windows/gaps, allocation, legacy compatibility, financial/insurance calculations, battery carry/cash, repayment reserves, scope/revocation and immutable/idempotent revision creation.
 - TypeScript passed; 90 frontend tests passed, including Fleet screen/session isolation, navigation, chart/report aggregation, grounded Assistant answers and failed-load recovery.
 - All 1,220 local days reconcile trip/day/vehicle totals, energy stock/value and charging cash. No nearly continuously stationary source day was assigned positive work in the additional stationary audit.
 - Actual local HTTP responses reconcile all twenty Finance and Fleet accounts; twenty downloaded day CSVs and the 80-row repayment CSV match their API values, dates, scope and evidence status. A portfolio CSV was also downloaded through the actual browser control.
-- Rendered Finance/Fleet overviews, notification panel, nine account examples (all JSA/Piaggio scenarios, recorded GPS, substantial Montra gaps, and no-GPS Mahindra), Finance earnings/costs/reports/accounts/insurance/battery/shared pages, and recorded/no-GPS vehicle evidence were checked. Remaining map/report/refresh checks and final live verification are recorded in the release receipt.
+- Rendered Finance/Fleet overviews, notification panel, nine account examples (all JSA/Piaggio scenarios, recorded GPS, substantial Montra gaps, and no-GPS Mahindra), Finance earnings/costs/reports/accounts/insurance/battery/shared pages, and recorded/no-GPS vehicle evidence were checked. The actual live-domain continuation waits for data to finish loading; its page, map, chart, mobile and refresh checks are listed in the production receipt. Loading-only snapshots are excluded from qualification.
 - Existing model artifact/version and datetime deprecation warnings remain. Held hosted-load testing and email sending were not resumed.
 
 ## Limitations and release controls
@@ -74,3 +74,94 @@ The local seed changed only the twenty activation mappings and appended earnings
 Provider location masking/shift and actual passenger/payment evidence need external confirmation. Battery hardware/consumption, paid-work rates and unrecorded expenses remain assumptions; a calculated range does not authorize driving. Dedicated five-minute model evidence stays separate from the inventory outlook. Local PostgreSQL-only rehearsals without a configured disposable QA database remain unrun; production dry run checks the actual deployed schema and protected terms before activation.
 
 The backend release overlays the exact existing image and checks all prior API paths/methods. Existing role checks, schema, environment and secret references remain unchanged. Fresh Cloud SQL backup `1797046986412` completed SUCCESSFUL before any production activation. Frontend rollback target: `dpl_H1pdA4egHEnVbpGnTq7ttjj15uDL`; backend rollback target: `trickee-backend-finance-soc1211d`. Retain appended history on rollback.
+
+## Production verification and review
+
+Code commit: `d551de01fda50d505b01053a4d76eee162fe4c5f`. Website deployment: `dpl_DhL5NHAYCuJB7VpvD3yNqsdQm75t` (READY, custom-domain aliases checked). The backend overlay preserves the existing image/runtime, all 170 original API paths and the existing 0019 schema; it adds ten API paths. Configuration and secret references are unchanged.
+
+The production transaction appended 1,220 daily earnings rows, activated exactly twenty account mappings and checked all prior rows across 48 protected tables. Repeat activation returned `already_present`, zero appended earnings and zero account updates. The fresh successful backup remains available. Previous revisions, repayment head, raw telemetry, identities and unrelated work remain intact.
+
+Actual production Finance/Fleet responses reconcile all twenty accounts, including identical selected-date battery inventory/range. Twenty daily CSVs, the 80-row repayment CSV, full and filtered portfolio CSVs, the 31-row cash forecast, and the 704-row charging CSV were downloaded and parsed (25 files). Charging purchases total ₹58,762.64. The portfolio export includes revision, reporting date, selected dates, evidence status and canonical money columns; provider unknowns stay unknown. Negative forecast balances retain spreadsheet-injection protection in CSV text cells.
+
+The live website portfolio CSV was also downloaded through its visible control and totals ₹13,66,905.79 payout for 26 October–6 December. Rendered account examples cover all six paid/never-paid JSA/Piaggio cases, recorded-GPS Euler405, substantial-gap Montra1493 and no-GPS Mahindra1691. Source details, loan assumptions, daily calculation rows, chart zoom and refresh state were checked in the final continuation. The Costs summary now has an explicit estimated-purchases category alongside the genuine zero reported-charge categories.
+
+Qualified live checks: finance-overview, notifications, account-TF-1005, account-TF-1020, account-TF-1010, account-TF-1001, account-TF-1009, account-TF-1003, account-TF-1002, account-TF-1019, account-TF-1008, finance-earnings, finance-costs, finance-reports, finance-attention, finance-recommendations, finance-soc5, finance-shared, trip-map, fleet-map, assistant, fleet, routes, schedule, impact, scorecards, reports, alerts, report-speed-power, report-charts, mobile-reports, finance-refresh, workspace-scope-restricted, charging-purchase-summary, loan-calculation, daily-calculation-and-evidence, selected-day-ckiv000000405, selected-day-ckiv000001493, selected-day-ckiv000001691, decisions-initial-results, decisions-manual-results, finance-chart-zoom-preserved. Uncaught application errors: zero; unexpected write requests: zero. Workspace switching passed in isolated local qualification; the existing production Fleet role correctly exposes only its permitted Finance workspace, and foreign-company requests are denied.
+
+No approved driver account is actively assigned to this cohort in production, so live driver-login verification remains externally blocked without changing protected identity/enrollment records. Shared driver API contracts, scope tests and deployment path compatibility passed. No APK was published. Provider geography and real passenger/payment evidence still require confirmation; none is claimed by this release.
+
+[Production receipt](../qualification/2026-12-12/vehicle-activity-production-release.json) · [All twenty before/after records](../qualification/2026-12-12/vehicle-activity-before-after.json).
+
+<details><summary>Changed files in the implementation release</summary>
+
+- `docs/analysis/2026-12-12-vehicle-activity-revision.md`
+- `docs/qualification/2026-12-12/vehicle-activity-before-after.json`
+- `docs/qualification/2026-12-12/vehicle-activity-reconciliation.json`
+- `production/backend/app/routers/finance.py`
+- `production/backend/app/routers/finance_economics.py`
+- `production/backend/app/routers/fleet.py`
+- `production/backend/app/services/activity_ledger_views.py`
+- `production/backend/app/services/activity_reporting.py`
+- `production/backend/app/services/charging_costing.py`
+- `production/backend/app/services/driver_insights.py`
+- `production/backend/app/services/finance_daily.py`
+- `production/backend/app/services/finance_dealer.py`
+- `production/backend/app/services/finance_dealer_daily.py`
+- `production/backend/app/services/finance_demo_alignment.py`
+- `production/backend/app/services/finance_emi.py`
+- `production/backend/app/services/finance_forecast.py`
+- `production/backend/app/services/fleet_dataset.py`
+- `production/backend/app/services/oem_reports.py`
+- `production/backend/app/services/soc_energy_planning.py`
+- `production/backend/app/services/source_vehicle_activity.py`
+- `production/backend/app/services/vehicle_activity.py`
+- `production/backend/scripts/activate_dataset_activity.py`
+- `production/backend/scripts/seed_dataset_activity.py`
+- `production/backend/tests/test_activity_projections.py`
+- `production/backend/tests/test_activity_revision.py`
+- `production/backend/tests/test_driver_insights.py`
+- `production/backend/tests/test_finance_evidence_boundaries.py`
+- `production/backend/tests/test_vehicle_activity.py`
+- `production/trickee-frontend/components/activity/ActivityEvidence.tsx`
+- `production/trickee-frontend/components/charging/ChargingCosts.tsx`
+- `production/trickee-frontend/components/charging/CostExplanation.tsx`
+- `production/trickee-frontend/components/finance/DailyEarnings.tsx`
+- `production/trickee-frontend/components/finance/DealerAnalytics.tsx`
+- `production/trickee-frontend/components/finance/DealerLists.tsx`
+- `production/trickee-frontend/components/finance/DealerPage.tsx`
+- `production/trickee-frontend/components/finance/FinanceOutlook.tsx`
+- `production/trickee-frontend/components/finance/FinanceWorkspace.tsx`
+- `production/trickee-frontend/components/finance/InsuranceEstimate.tsx`
+- `production/trickee-frontend/components/finance/ReplayControls.tsx`
+- `production/trickee-frontend/components/finance/SocEnergyPlanning.tsx`
+- `production/trickee-frontend/components/finance/SocForecast.tsx`
+- `production/trickee-frontend/components/finance/dealer.tsx`
+- `production/trickee-frontend/fleet-release/app/(dashboard)/decisions/page.tsx`
+- `production/trickee-frontend/fleet-release/app/(dashboard)/fleet/page.tsx`
+- `production/trickee-frontend/fleet-release/app/(dashboard)/impact/page.tsx`
+- `production/trickee-frontend/fleet-release/app/(dashboard)/reports/page.tsx`
+- `production/trickee-frontend/fleet-release/app/(dashboard)/vehicle/[id]/page.tsx`
+- `production/trickee-frontend/fleet-release/components/driver/TripHistoryTable.tsx`
+- `production/trickee-frontend/fleet-release/components/fleet/FleetDatasetPanel.tsx`
+- `production/trickee-frontend/fleet-release/components/fleet/FleetKpiBar.tsx`
+- `production/trickee-frontend/fleet-release/components/fleet/FleetWorkspaceBoundary.tsx`
+- `production/trickee-frontend/fleet-release/components/fleet/VehicleCarousel.tsx`
+- `production/trickee-frontend/fleet-release/components/map/LiveMapPanel.tsx`
+- `production/trickee-frontend/fleet-release/components/map/TripRouteMap.tsx`
+- `production/trickee-frontend/fleet-release/components/vehicle/SupervisorPanel.tsx`
+- `production/trickee-frontend/fleet-release/components/vehicle/VehicleActivity.tsx`
+- `production/trickee-frontend/fleet-release/lib/fleet-dataset.ts`
+- `production/trickee-frontend/fleet-release/lib/fleet-insights.ts`
+- `production/trickee-frontend/fleet-release/lib/fleet-workspace.ts`
+- `production/trickee-frontend/fleet-release/types/fleet-dataset.ts`
+- `production/trickee-frontend/lib/api.ts`
+- `production/trickee-frontend/lib/finance-api.ts`
+- `production/trickee-frontend/tests/api-client.test.mjs`
+- `production/trickee-frontend/tests/charging-summary.test.mjs`
+- `production/trickee-frontend/tests/finance-read.test.mjs`
+- `production/trickee-frontend/tests/fleet-loading.test.mjs`
+- `production/trickee-frontend/tests/fleet-release.test.mjs`
+- `production/trickee-frontend/tests/vehicle-activity.test.mjs`
+- `production/trickee-frontend/types/activity.ts`
+- `production/trickee-frontend/types/charging-costing.ts`
+
+</details>

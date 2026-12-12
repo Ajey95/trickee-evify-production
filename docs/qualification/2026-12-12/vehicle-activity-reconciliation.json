@@ -347,5 +347,6 @@
     "ckiv000002742": 3,
     "ckiv000003338": 2
   },
-  "publication_status": "in_progress"
+  "publication_status": "live",
+  "production_receipt": "vehicle-activity-production-release.json"
 }
