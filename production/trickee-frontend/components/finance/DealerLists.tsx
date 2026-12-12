@@ -15,7 +15,6 @@ import {
   AccountTable,
   Disclosure,
   ExportButton,
-  Pagination,
 } from "./dealer";
 import { FinanceEarningsView } from "./FinanceEarningsView";
 import PartnerPage from "@/components/product/PartnerPage";
@@ -39,15 +38,13 @@ export function DealerAccounts() {
   const { data, error } = useDealer(undefined, oem);
   const [search, setSearch] = useState(""),
     [outlook, setOutlook] = useState(params.get("outlook") || "all"),
-    [status, setStatus] = useState("all"),
-    [page, setPage] = useState(1);
+    [status, setStatus] = useState("all");
   useEffect(() => {
     setOutlook(params.get("outlook") || "all");
     setStatus(
       new URLSearchParams(window.location.search).get("status") || "all",
     );
   }, [params]);
-  useEffect(() => setPage(1), [search, status, oem, outlook]);
   if (error)
     return (
       <p role="alert" className="f-error">
@@ -108,32 +105,8 @@ export function DealerAccounts() {
       </div>
       {data.demo && <label className="f-actions">Upcoming EMI outlook<select className="f-input" value={outlook} onChange={(e) => setOutlook(e.target.value)}><option value="all">All forecasts</option><option value="projected_gap">Projected gap</option><option value="tight">Tight</option><option value="on_track">On track</option><option value="needs_data">More data needed</option></select><small>Declared planning scenarios</small></label>}
       <section className="f-card">
-        <AccountTable accounts={rows.slice((page - 1) * 8, page * 8)} />
-        <div className="f-pagination">
-          <span>
-            {rows.length
-              ? `${(page - 1) * 8 + 1}–${Math.min(page * 8, rows.length)}`
-              : "0"}{" "}
-            of {rows.length} accounts
-          </span>
-          <div className="f-actions">
-            <button
-              className="f-button"
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </button>
-            <span>Page {page}</span>
-            <button
-              className="f-button"
-              disabled={page * 8 >= rows.length}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </button>
-          </div>
-        </div>
+        <AccountTable accounts={rows} />
+        <p className="f-caption">{rows.length} matching accounts · scroll to view every row</p>
       </section>
       <section className="f-card">
         <div className="f-section-head">
@@ -170,9 +143,7 @@ export function DealerAccounts() {
 }
 
 export function DealerEarnings() {
-  const [page, setPage] = useState(1),
-    [selectedDay, setSelectedDay] = useState(""),
-    [accountPage, setAccountPage] = useState(1);
+  const [selectedDay, setSelectedDay] = useState("");
   const { partnerId, partner, start, end, revision, query } = useFinance();
   const { data, error } = useDealer();
   if (error)
@@ -281,10 +252,10 @@ export function DealerEarnings() {
             </thead>
             <tbody>
               {values
-                .slice(-7)
+                .slice()
                 .reverse()
                 .map((v) => (
-                  <tr key={v.label}>
+                  <tr key={v.date}>
                     <td>{v.label}</td>
                     <td>{v.trips ?? "Not available"}</td>
                     <td>{amount(v.gross, data.currency)}</td>
@@ -298,7 +269,6 @@ export function DealerEarnings() {
                         aria-expanded={selectedDay === v.date}
                         onClick={() => {
                           setSelectedDay(selectedDay === v.date ? "" : v.date);
-                          setAccountPage(1);
                         }}
                       >
                         View accounts →
@@ -318,7 +288,6 @@ export function DealerEarnings() {
               value={selectedDay}
               onChange={(e) => {
                 setSelectedDay(e.target.value);
-                setAccountPage(1);
               }}
             >
               <option value="">Choose day</option>
@@ -348,7 +317,6 @@ export function DealerEarnings() {
                 </thead>
                 <tbody>
                   {data.accounts
-                    .slice((accountPage - 1) * 8, accountPage * 8)
                     .map((a) => {
                       const d = a.days.find((d) => d.date === selectedDay);
                       return (
@@ -382,11 +350,6 @@ export function DealerEarnings() {
                 </tbody>
               </table>
             </div>
-            <Pagination
-              page={accountPage}
-              total={data.accounts.length}
-              onChange={setAccountPage}
-            />
           </div>
         )}
       </section>
@@ -418,7 +381,7 @@ export function DealerEarnings() {
               </tr>
             </thead>
             <tbody>
-              {data.accounts.slice((page - 1) * 8, page * 8).map((a) => (
+              {data.accounts.map((a) => (
                 <tr key={a.asset_id}>
                   <td>
                     <strong>{a.customer}</strong>
@@ -441,11 +404,6 @@ export function DealerEarnings() {
             </tbody>
           </table>
         </div>
-        <Pagination
-          page={page}
-          total={data.accounts.length}
-          onChange={setPage}
-        />
         <Disclosure title="Earnings before EMI calculation">
           <p>
             Recorded payouts minus work costs. Loan payments, household
@@ -458,7 +416,6 @@ export function DealerEarnings() {
 }
 
 export function DealerShared() {
-  const [page, setPage] = useState(1);
   const { query } = useFinance();
   const { data, error } = useDealer();
   if (error)
@@ -517,7 +474,7 @@ export function DealerShared() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.accounts.slice((page - 1) * 8, page * 8).map((a) => (
+                  {data.accounts.map((a) => (
                     <tr key={a.asset_id}>
                       <td>
                         <strong>{a.customer}</strong>
@@ -549,11 +506,6 @@ export function DealerShared() {
                 </tbody>
               </table>
             </div>
-            <Pagination
-              page={page}
-              total={data.accounts.length}
-              onChange={setPage}
-            />
           </section>
           <Disclosure title="What is shared?">
             <p>
@@ -575,7 +527,6 @@ export function DealerShared() {
 }
 
 export function DealerInsurance() {
-  const [page, setPage] = useState(1);
   const { query } = useFinance();
   const { data, error } = useDealer();
   if (error)
@@ -645,7 +596,7 @@ export function DealerInsurance() {
                 </tr>
               </thead>
               <tbody>
-                {rows.slice((page - 1) * 8, page * 8).map((a) => (
+                {rows.map((a) => (
                   <tr key={a.asset_id}>
                     <td>
                       <strong>{a.customer || a.vehicle_ref}</strong>
@@ -680,7 +631,6 @@ export function DealerInsurance() {
               </tbody>
             </table>
           </div>
-          <Pagination page={page} total={rows.length} onChange={setPage} />
           {!rows.length && (
             <p className="f-empty">No programme records on file</p>
           )}

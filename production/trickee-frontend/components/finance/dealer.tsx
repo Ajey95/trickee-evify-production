@@ -168,7 +168,7 @@ export type Dealer = {
   statement_revision: string | null;
   source_as_of: string | null;
   accounts: Account[];
-  summary_counts: Record<string, number>;
+  summary_counts: Record<string, number | null>;
   counts: Record<string, number>;
   total_accounts: number;
   summary: {
@@ -294,45 +294,6 @@ export function Disclosure({
     </details>
   );
 }
-export function Pagination({
-  page,
-  total,
-  size = 8,
-  onChange,
-}: {
-  page: number;
-  total: number;
-  size?: number;
-  onChange: (page: number) => void;
-}) {
-  return (
-    <div className="f-pagination">
-      <span>
-        {total
-          ? `${(page - 1) * size + 1}–${Math.min(page * size, total)}`
-          : "0"}{" "}
-        of {total}
-      </span>
-      <div className="f-actions">
-        <button
-          className="f-button"
-          disabled={page <= 1}
-          onClick={() => onChange(page - 1)}
-        >
-          Previous
-        </button>
-        <span>Page {page}</span>
-        <button
-          className="f-button"
-          disabled={page * size >= total}
-          onClick={() => onChange(page + 1)}
-        >
-          Next
-        </button>
-      </div>
-    </div>
-  );
-}
 export function ExportButton({
   path,
   label = "Download CSV",
@@ -415,7 +376,6 @@ export function DataChart({
   yDomain?: [number, number];
 }) {
   const { partner } = useFinance();
-  const [page, setPage] = useState(1);
   const [window, setWindow] = useState<ChartWindow>(null);
   const temporal = data.some((d) => typeof d.time === "number");
   const bounds = chartBounds(data.length, window);
@@ -621,7 +581,7 @@ export function DataChart({
                   </tr>
                 </thead>
                 <tbody>
-                  {data.slice((page - 1) * 20, page * 20).map((d, i) => (
+                  {data.map((d, i) => (
                     <tr key={i}>
                       <td>{d.label}</td>
                       {keys.map((k) => (
@@ -660,12 +620,6 @@ export function DataChart({
                 </tbody>
               </table>
             </div>
-            <Pagination
-              page={page}
-              total={data.length}
-              size={20}
-              onChange={setPage}
-            />
           </Disclosure>
         </>
       ) : (

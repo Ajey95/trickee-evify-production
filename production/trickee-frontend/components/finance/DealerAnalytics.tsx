@@ -8,7 +8,6 @@ import {
   DataChart,
   ExportButton,
   Disclosure,
-  Pagination,
   count,
   historyDistance,
   day,
@@ -38,11 +37,9 @@ export function InputNeeded({
 }
 export function ActivityHeatmap({ history }: { history: HistoryPortfolio }) {
   const { query } = useFinance();
-  const [page, setPage] = useState(1);
   const dates = [
       ...new Set(history.assets.flatMap((a) => a.daily.map((d) => d.date))),
-    ].sort(),
-    shown = dates.slice((page - 1) * 7, page * 7);
+    ].sort();
   const peak = Math.max(
     1,
     ...history.assets.flatMap((a) => a.daily.map((d) => d.distance_km || 0)),
@@ -63,7 +60,7 @@ export function ActivityHeatmap({ history }: { history: HistoryPortfolio }) {
           <thead>
             <tr>
               <th>Vehicle</th>
-              {shown.map((d) => (
+              {dates.map((d) => (
                 <th key={d}>{day(d).split(" ").slice(0, 2).join(" ")}</th>
               ))}
               <th>Period km</th>
@@ -80,7 +77,7 @@ export function ActivityHeatmap({ history }: { history: HistoryPortfolio }) {
                     {a.external_asset_id}
                   </Link>
                 </th>
-                {shown.map((date) => {
+                {dates.map((date) => {
                   const km = a.daily.find((d) => d.date === date)?.distance_km;
                   const params = new URLSearchParams(query);
                   params.set("start", date);
@@ -117,12 +114,6 @@ export function ActivityHeatmap({ history }: { history: HistoryPortfolio }) {
         <span>0 Qualified recorded zero</span>
         <span>Darker = more km</span>
       </div>
-      <Pagination
-        page={page}
-        total={dates.length}
-        size={7}
-        onChange={setPage}
-      />
     </section>
   );
 }

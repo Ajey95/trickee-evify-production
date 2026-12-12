@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import {SocEnergyPlanning} from "./SocEnergyPlanning";
 import Link from "next/link";
 import {
@@ -35,14 +35,13 @@ import {
   DataChart,
   Disclosure,
   ExportButton,
-  Pagination,
 } from "./dealer";
 
 function FinancialCards({ data, oem }: { data: Dealer; oem?: string }) {
   const { query } = useFinance();
   const scopeQuery = query + (oem ? `&oem=${oem}` : "");
   return (
-    <div className="f-metrics">
+    <div className="f-metrics f-account-metrics">
       {(
         [
           { key: "overdue", label: "Recorded overdue", tone: "danger" },
@@ -54,17 +53,8 @@ function FinancialCards({ data, oem }: { data: Dealer; oem?: string }) {
         <Metric
           key={m.key}
           label={m.label}
-          value={amount(data.summary[m.key], data.currency)}
-          note={
-            m.key === "collected"
-              ? new Date(data.month + "T12:00:00").toLocaleDateString("en-IN", {
-                  month: "long",
-                  year: "numeric",
-                })
-              : data.has_statement
-                ? `${data.summary_counts[m.key] || 0} accounts`
-                : "Statement pending"
-          }
+          value={data.has_statement && data.summary_counts[m.key] != null ? `${data.summary_counts[m.key]} account${data.summary_counts[m.key]===1?"":"s"}` : "Needs verification"}
+          note={`${amount(data.summary[m.key], data.currency)}${m.key === 'collected' ? ' · ' + new Date(data.month + 'T12:00:00').toLocaleDateString('en-IN', {month:'long',year:'numeric'}) : ''}`}
           tone={m.tone}
           href={`/finance/attention?${scopeQuery}&status=${m.key === "collected" ? "all" : m.key}`}
         />
@@ -233,24 +223,14 @@ function OemCards({
                 </span>
                 <div>
                   <h3>{companyName(o.key)}</h3>
-                  <small>{o.vehicle_count} vehicles</small>
+                  <small>{data.has_statement ? amount(balances.reduce((s,b)=>s+Number(b),0),data.currency)+' overdue' : 'No EMI records'}</small>
                 </div>
                 <ChevronRight
                   size={17}
                   style={{ marginLeft: "auto", color: "#7c91a5" }}
                 />
               </div>
-              <div className="f-oem-balance">
-                <strong>
-                  {data.has_statement
-                    ? amount(
-                        balances.reduce((s, b) => s + Number(b), 0),
-                        data.currency,
-                      )
-                    : "No EMI records"}
-                </strong>
-                <small>{data.has_statement ? "recorded overdue" : ""}</small>
-              </div>
+              <div className="f-oem-balance"><strong>{accounts.length}</strong><small>accounts · {o.vehicle_count} vehicles</small></div>
               <div className="f-oem-bottom">
                 <span>
                   {overdue.length
@@ -276,8 +256,6 @@ function VehicleCards({
   search: string;
 }) {
   const { query } = useFinance();
-  const [page, setPage] = useState(1);
-  useEffect(() => setPage(1), [search, history.scope_fingerprint]);
   const vehicles = history.assets.filter((a) => {
     const account = data.accounts.find((c) => c.asset_id === a.id);
     return `${a.external_asset_id} ${a.profile.variant || ""} ${account?.customer || ""} ${account?.account_ref || ""}`
@@ -290,8 +268,8 @@ function VehicleCards({
         <h2>Vehicles & accounts</h2>
         <small>{vehicles.length} vehicles</small>
       </div>
-      <div className="f-vehicles">
-        {vehicles.slice((page - 1) * 9, page * 9).map((a) => {
+      <div className="f-vehicles f-scroll-list" tabIndex={0} role="region" aria-label="Vehicles and accounts">
+        {vehicles.map((a) => {
           const loan = data.accounts.find((c) => c.asset_id === a.id);
           return (
             <Link
@@ -333,27 +311,7 @@ function VehicleCards({
       {!vehicles.length && (
         <div className="f-card f-empty">No matching vehicles</div>
       )}
-      <div className="f-pagination">
-        <span>
-          {vehicles.length} vehicles · Page {page}
-        </span>
-        <div className="f-actions">
-          <button
-            className="f-button"
-            disabled={page === 1}
-            onClick={() => setPage((p) => p - 1)}
-          >
-            Previous
-          </button>
-          <button
-            className="f-button"
-            disabled={page * 9 >= vehicles.length}
-            onClick={() => setPage((p) => p + 1)}
-          >
-            Next
-          </button>
-        </div>
-      </div>
+
     </section>
   );
 }
@@ -740,7 +698,6 @@ function AssetRecord({
 }) {
   const { query, partner } = useFinance();
   const [tab, setTab] = useFinanceView("tab", {finance:"Finance",work:"Work & range",usage:"Usage",battery:"Battery & service",insurance:"Insurance & rewards",carbon:"Carbon",quality:"Data"}, "Finance");
-  const [issuePage, setIssuePage] = useState(1);
   const tabs = [
     "Finance",
     "Work & range",
@@ -1069,20 +1026,13 @@ function AssetRecord({
             <section className="f-card">
               <h3>Items to review</h3>
               <Disclosure title={`${asset.issues.length} data items`}>
-                {asset.issues
-                  .slice((issuePage - 1) * 10, issuePage * 10)
-                  .map((i) => (
+                <div className="f-scroll-list" tabIndex={0} aria-label="Data items">{asset.issues.map((i) => (
                     <p key={i.id}>
                       {i.message.replace(`${asset.external_asset_id}: `, "")} ·{" "}
                       {day(i.detected_at)}
                     </p>
                   ))}
-                <Pagination
-                  page={issuePage}
-                  total={asset.issues.length}
-                  size={10}
-                  onChange={setIssuePage}
-                />
+                </div>
               </Disclosure>
             </section>
           </>

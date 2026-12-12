@@ -29,6 +29,31 @@ def test_scenario_arithmetic_preserves_unknown_costs_and_negative_carbon():
     assert scenario(profile,days,Decimal(2800),2)['funding']=='unknown'
 
 
+def test_received_account_count_uses_the_same_payment_window_once_per_account(db_session,monkeypatch):
+    from app.services import finance_dealer
+    db=db_session
+    partner=FinancePartner(id=DEALER_DEMO_PARTNER,name='Count qualification')
+    admin=User(email='count@example.test',full_name='Admin',role='trickee_admin')
+    db.add_all([partner,admin]);db.flush()
+    dates={'paid-a':'2026-12-09','paid-b':'2026-12-10','zero':'2026-12-08','old':'2026-11-30','future':'2026-12-11','unconfirmed':'2026-12-09'}
+    for key,oem in [('a','piaggio'),('b','montra')]:
+        db.add(FinanceAsset(id=key,partner_id=partner.id,source='test',external_asset_id=key,mapping={'oem_profile':{'oem':oem},'dealer_profile':{'payment_dates':dates}}))
+    db.commit()
+    common=dict(currency='INR',scheduled_amount='100.00',due_date='2026-12-01',confirmed_paid='100.00',outstanding='0.00',kind='no_balance',verification='reconciled',source_as_of='2026-12-10T00:00:00Z',account_ref='A',owner='',follow_up_date=None,source_ref='Assumed history',steps=[],suggestion=None,days_past_due=0,receipt_ref='Assumed')
+    records=[dict(common,asset_id='a',instalment_ref=key,**changes) for key,changes in [('paid-a',{}),('paid-b',{}),('zero',{'confirmed_paid':'0.00'}),('old',{}),('future',{}),('unconfirmed',{'verification':'pending'})]]
+    records.append(dict(common,asset_id='b',instalment_ref='paid-a'))
+    monkeypatch.setattr(finance_dealer,'attention',lambda *a,**k:dict(records=records,revision=None,source_as_of=common['source_as_of']))
+    scope=FinanceScope(admin.id,partner.id);cutoff=datetime(2026,12,10,12,tzinfo=timezone.utc)
+    result=overview(db,scope,cutoff=cutoff)
+    assert result['summary']['collected']=='300.00'
+    assert result['summary_counts']['collected']==2
+    selected=overview(db,scope,oem='montra',cutoff=cutoff)
+    assert selected['summary']['collected']=='100.00' and selected['summary_counts']['collected']==1
+    records.clear()
+    unknown=overview(db,scope,cutoff=cutoff)
+    assert unknown['summary']['collected'] is None and unknown['summary_counts']['collected'] is None
+
+
 def test_seed_is_idempotent_and_company_totals_reconcile(db_session,monkeypatch):
     settings=get_settings();monkeypatch.setattr(settings,'finance_enabled',True);monkeypatch.setattr(settings,'environment','demo')
     db=db_session;admin=User(email='admin@seed.test',full_name='Admin',role='trickee_admin')

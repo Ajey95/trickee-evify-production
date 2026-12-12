@@ -5,7 +5,7 @@ import { RoleGuard } from "@/components/layout/RoleGuard";
 import { fetcher, downloadAuthenticated } from "@/lib/api";
 import { useFinance } from "@/components/finance/FinanceWorkspace";
 import { useFinanceRead } from "@/hooks/useFinanceRead";
-import { amount, day, DataChart, ExportButton, Metric, Pagination, useDealer } from "@/components/finance/dealer";
+import { amount, day, DataChart, ExportButton, Metric, useDealer } from "@/components/finance/dealer";
 import type { ChargingCost } from "@/types/finance-charging";
 import { CostCard } from "./CostExplanation";
 import { DriverCostEntry } from "./DriverCostEntry";
@@ -15,14 +15,14 @@ import "@/components/finance/finance-product.css";
 type Reports = { items: ChargingCost[]; total: number };
 type Asset = { id: string; label: string; partner_id: string; partner_name: string; can_write: boolean };
 export function ReportList({ items, partnerId, driver, onEdit }: { items: ChargingCost[]; partnerId?: string; driver?: boolean; onEdit?: (r: ChargingCost) => void }) {
-  const [page, setPage] = useState(1);
+  const [visible, setVisible] = useState(8);
   return <>
-    <div className="f-cost-grid">{items.slice((page - 1) * 8, page * 8).map(r => <div key={r.session_id} className="f-page">
+    <div className="f-cost-grid f-scroll-list" tabIndex={0} role="region" aria-label="Charging cost records" onScroll={e=>{const el=e.currentTarget;if(el.scrollHeight-el.scrollTop-el.clientHeight<80)setVisible(n=>Math.min(items.length,n+8));}}>{items.slice(0,visible).map(r => <div key={r.session_id} className="f-page">
       {r.costing ? <CostCard cost={r.costing} bill={r.bill} assetId={r.asset_id} partnerId={partnerId} driver={driver} title={`${r.local_date} · ${r.location.station_name || "Charging stop"}`} /> :
         <article className="f-card f-page"><div className="f-section-head"><div><small>Recorded charging stop</small><h3>{r.location.station_name || "Charging stop"}</h3></div><strong>{r.amount == null ? "Cost to record" : amount(r.amount, r.currency)}</strong></div><p>{r.local_date} · {r.duration_minutes} min</p><small>{r.amount == null ? "Add a driver amount, bill photo or published-price estimate for this stop." : r.status === "manual" ? "Driver-reported amount" : "Earlier price estimate"}</small></article>}
       {driver && r.can_edit && <button className="f-button" onClick={() => onEdit?.(r)}>{r.costing ? "Update this stop" : "Add cost / bill to this stop"}</button>}
     </div>)}</div>
-    <Pagination page={page} total={items.length} onChange={setPage} />
+    <p className="f-caption" role="status">{Math.min(visible,items.length)} of {items.length} charging records{visible<items.length?" · scroll down for more":""}</p>
   </>;
 }
 export function ChargingCostTotals({ items }: { items: ChargingCost[] }) {

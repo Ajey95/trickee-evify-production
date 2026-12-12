@@ -343,7 +343,7 @@ export function FinanceEarningsView({
             <p className="mb-3 text-xs text-text-dim sm:hidden">
               Swipe the table to see all amounts and coverage.
             </p>
-            <div className="overflow-x-auto">
+            <div className="f-table-scroll" tabIndex={0}>
               <table className="w-full min-w-[1080px] text-left text-sm">
                 <thead className="border-b border-bg-border text-xs text-text-dim">
                   <tr>
@@ -445,7 +445,7 @@ export function FinanceEarningsView({
               Comparison against configured comparable-work benchmarks. Charging
               frequency is descriptive; it is not a safety score.
             </p>
-            <div className="overflow-x-auto">
+            <div className="f-table-scroll" tabIndex={0}>
               <table className="w-full min-w-[900px] text-left text-sm">
                 <thead className="text-xs text-text-dim">
                   <tr>

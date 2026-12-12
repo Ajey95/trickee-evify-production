@@ -109,7 +109,7 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
             if work_first<=local_day<=work_last:days_by_asset[e.asset_id].append(workday)
     statement=db.get(FinanceIngestBatch,records['revision']) if records['revision'] else None
     examples=statement.summary.get('demo_repayment_examples',{}) if statement else {}
-    accounts=[];collected=ZERO;expected=ZERO;overdue=ZERO;due_today=ZERO;due_soon=ZERO
+    accounts=[];collected=ZERO;collected_accounts=set();expected=ZERO;overdue=ZERO;due_today=ZERO;due_soon=ZERO
     trend=defaultdict(lambda:dict(expected=ZERO,received=ZERO));ageing={'1–7 days':0,'8–30 days':0,'31+ days':0}
     for a in assets:
         bills=[r for r in rows if r['asset_id']==a.id]
@@ -125,6 +125,7 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
             posted=(examples[a.id]['payment_dates'] if a.id in examples else a.mapping.get('dealer_profile',{}).get('payment_dates') or {}).get(r['instalment_ref']) if scope.partner_id==DEALER_DEMO_PARTNER else None
             if posted and month<=date.fromisoformat(posted)<=min(today,last) and r['verification']=='reconciled' and r['confirmed_paid'] is not None:
                 paid=decimal(r['confirmed_paid']);collected+=paid;trend[posted]['received']+=paid
+                if paid>ZERO:collected_accounts.add(a.id)
         for r in active:
             value=decimal(r['outstanding'])
             if value is not None:
@@ -185,5 +186,6 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
         day=month+timedelta(days=offset);values=trend[day.isoformat()];running_expected+=values['expected'];running_received+=values['received']
         daily.append(dict(date=day.isoformat(),expected=money(running_expected),received=money(running_received) if day<=today and scope.partner_id==DEALER_DEMO_PARTNER else None))
     summary_counts={kind:len({r['asset_id'] for r in rows if r['kind']==kind}) for kind in ('overdue','due_today','verification','due_soon','no_balance')}
+    summary_counts['collected']=len(collected_accounts) if rows and scope.partner_id==DEALER_DEMO_PARTNER else None
     counts={kind:sum(a['status']==kind for a in accounts) for kind in ('overdue','due_today','verification','due_soon','no_balance')}
     return dict(work_window=dict(start=str(work_first),end=str(work_last)),alignment_version=next((a['alignment']['version'] for a in accounts if a.get('alignment')),None),summary_counts=summary_counts,partner_id=scope.partner_id,demo=scope.partner_id==DEALER_DEMO_PARTNER,as_of=cutoff.isoformat(),month=month.isoformat(),currency=currency,has_statement=bool(rows),statement_revision=records['revision'],source_as_of=records['source_as_of'],accounts=accounts,counts=counts,total_accounts=len(accounts),summary=dict(overdue=money(overdue) if rows else None,due_today=money(due_today) if rows else None,due_soon=money(due_soon) if rows else None,collected=money(collected) if rows and scope.partner_id==DEALER_DEMO_PARTNER else None,expected=money(expected) if rows else None),daily=daily,ageing=[dict(label=k,count=v) for k,v in ageing.items()])
