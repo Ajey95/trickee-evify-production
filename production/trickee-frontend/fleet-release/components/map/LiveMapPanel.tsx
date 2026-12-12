@@ -271,6 +271,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
   const mapObjRef = React.useRef<any>(null);
   const vehicleMarkersRef = React.useRef<Map<string, any>>(new Map());
   const staticLayersRef = React.useRef<any[]>([]);
+  const lastOpenedStopRef=React.useRef<string|null>(null);
   const stopRendererRef=React.useRef<import('leaflet').Renderer|null>(null);
   const hasInitFit = React.useRef(false);
   const lastFitKeyRef = React.useRef<string | null>(null);
@@ -457,7 +458,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           .addTo(map);
         const element=layer.getElement();
         if(element){element.setAttribute('role','button');element.setAttribute('tabindex','0');element.setAttribute('aria-label',`${stopLabel(zone.state)} stop · ${zone.vehicle_code||'vehicle'}`);element.addEventListener('keydown',event=>{if(event instanceof KeyboardEvent && (event.key==='Enter'||event.key===' ')){event.preventDefault();setSelectedStopKey(stopKey(zone));layer.openPopup();}});}
-        if(stopKey(zone)===selectedStopKey)layer.openPopup();
+        if(stopKey(zone)===selectedStopKey){const popup=layer.getPopup();if(popup)popup.options.autoPan=lastOpenedStopRef.current!==selectedStopKey;layer.openPopup();lastOpenedStopRef.current=selectedStopKey;}
         staticLayersRef.current.push(layer);
       }
     }
@@ -595,7 +596,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           </div>
         )}
 
-        <div className="absolute left-4 top-4 max-w-[calc(100%-2rem)] rounded-2xl border border-white/55 bg-white/72 px-4 py-3 text-[#1b1f26] shadow-sm backdrop-blur-xl">
+        <div hidden={Boolean(visible.stops&&selectedStop)} className="absolute left-4 top-4 max-w-[calc(100%-2rem)] rounded-2xl border border-white/55 bg-white/72 px-4 py-3 text-[#1b1f26] shadow-sm backdrop-blur-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6f7782]">Fleet surface</p>
           {vehicles.some(v=>v.demo_only)&&<p className="text-xs text-text-dim">Dated source positions and estimated missing locations. Charging areas are assumptions; geographic meaning is unconfirmed.</p>}<p className="mt-1 text-sm font-semibold">{vehicles.some(v=>v.demo_only)?"Reported coordinate frame":"Fleet reported positions"}</p>
           <p className="mt-0.5 text-xs text-[#6f7782]">{vehicles.length} vehicles visible · zoom {zoom}</p>
