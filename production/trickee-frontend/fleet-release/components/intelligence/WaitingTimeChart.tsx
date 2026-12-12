@@ -27,7 +27,7 @@ export function WaitingTimeChart({data,period,loading=false,className=''}:{data?
      <div role="group" aria-label="Waiting duration distribution" className="h-[270px]">
       <ResponsiveContainer width="100%" height="100%"><BarChart data={bins} margin={{top:12,right:12,left:0,bottom:8}}>
        <CartesianGrid stroke="var(--bg-border)" strokeDasharray="3 3" vertical={false}/><XAxis dataKey="band" tickFormatter={value=>value.replace(' min','')} tick={{fill:'var(--text-dim)',fontSize:11}} interval={0} height={36}/><YAxis tick={{fill:'var(--text-dim)',fontSize:11}} allowDecimals={measure==='minutes'} width={48}/>
-       <Tooltip content={({active,payload,label})=>{const row=payload?.[0]?.payload;return active&&row?<div className="rounded-lg border border-bg-border bg-bg-card p-3 text-sm text-text-primary"><p>{label}</p><p>{display(row.count)} times</p><p>{display(row.minutes)} min total</p></div>:null;}}/>
+       <Tooltip cursor={false} content={({active,payload,label})=>{const row=payload?.[0]?.payload;return active&&row?<div className="rounded-lg border border-bg-border bg-bg-card p-3 text-sm text-text-primary"><p>{label}</p><p>{display(row.count)} times</p><p>{display(row.minutes)} min total</p></div>:null;}}/>
        <Bar dataKey={measure} name={measure==='count'?'Number of times':'Total waiting minutes'} fill="var(--accent-teal)" radius={[4,4,0,0]} maxBarSize={38} isAnimationActive={false}/>
       </BarChart></ResponsiveContainer>
      </div>
