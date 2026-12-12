@@ -1,0 +1,125 @@
+{
+  "checked_at": "2026-12-12T06:45:04.242828+00:00",
+  "site": "https://www.trickee.co.in",
+  "source_pr": 25,
+  "source_commit": "5f3b9bddeeb134f152bd77927975819264cfebaf",
+  "merge_commit": "ed1ad149a956c1de43cf1529508ad21e06de8ef9",
+  "backend_revision": "trickee-backend-speed1212c",
+  "production_traffic_percent": 100,
+  "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/activity-api:activity-speed1212c",
+  "frontend_deployment": "dpl_7k8Mff7T416AhhcUio4SSwkigWy1",
+  "frontend_source_changes": false,
+  "schema_migration": false,
+  "activity_or_payment_writes": false,
+  "dataset_revision": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+  "reporting_at": "2026-12-11T18:00:00+05:30",
+  "provider_latest_date": "2026-12-06",
+  "baseline_api_seconds": {
+    "fleet": 26.17,
+    "finance": 30.12
+  },
+  "first_projection_cache_fill_api_seconds": {
+    "fleet": 15.12,
+    "finance": 7.75
+  },
+  "one_repeated_api_read_seconds": {
+    "fleet": 6.92,
+    "finance": 2.92
+  },
+  "rendered_checks": {
+    "origin": "https://www.trickee.co.in",
+    "checks": [
+      {
+        "page": "finance",
+        "seconds": 9.48
+      },
+      {
+        "page": "fleet",
+        "seconds": 6.58
+      },
+      {
+        "page": "trips",
+        "seconds": 0.23
+      },
+      {
+        "page": "reports",
+        "seconds": 4.49
+      },
+      {
+        "page": "no-gps-details",
+        "seconds": 11.89
+      }
+    ],
+    "uncaught_errors": [],
+    "unexpected_writes": [],
+    "portfolio_csv_rows": 20,
+    "payout": "1366905.79",
+    "no_response_mocking": true
+  },
+  "earlier_variable_browser_runs_seconds": [
+    {
+      "finance": 105.88,
+      "fleet": 56.58
+    },
+    {
+      "finance": 40.11,
+      "fleet": 29.47
+    }
+  ],
+  "full_active_receipt_profile": {
+    "rows": 1220,
+    "full_bytes": 211249165,
+    "summary_bytes": 10433353,
+    "activity_bytes": 97887470,
+    "trip_bytes": 102692384,
+    "seconds": 11.34
+  },
+  "api_paths_preserved": 180,
+  "cohort": 20,
+  "default_window": {
+    "start": "2026-10-26",
+    "end": "2026-12-06"
+  },
+  "totals": {
+    "estimated_km": "23708.51",
+    "aligned_km": "71942.41",
+    "payout": "1366905.79",
+    "operating_net": "1164303.00",
+    "charging_cash": "58762.64",
+    "work_cash_surplus": "1164258.33",
+    "observed_km": "48233.90"
+  },
+  "reconciliation": "Exact money strings; all accounts, days, trips, stops and presentation locations match the prior serving release. Optional missing/null fields normalized; existing weekly binary-float chart aggregates compared to 8 decimal places.",
+  "authorization": {
+    "anonymous_denied": true,
+    "foreign_company_denied": true,
+    "fresh_scope_and_metadata_query_each_request": true
+  },
+  "ci": {
+    "run": 109,
+    "id": 48941811055,
+    "conclusion": "success"
+  },
+  "focused_backend_tests": 56,
+  "error_log_check": "No severity ERROR records on speed1212c in the 25-minute check window",
+  "limitations": [
+    "Bounded functional reads, not a hosted-load test or latency percentile guarantee.",
+    "Cold cache and slow connections can still substantially delay the first page load.",
+    "Earlier browser direct reload to vehicle details timed out; navigation via the actual Fleet vehicle link and matching-date response passed.",
+    "No fresh Google OAuth sign-in or driver-role enrollment performed; existing authorized actor used.",
+    "Hosted-load testing, email sending, training and APK release remain paused."
+  ],
+  "changed_files": [
+    "production/backend/app/services/finance_receipt_reads.py",
+    "production/backend/app/services/finance_dealer.py",
+    "production/backend/app/services/finance_demo_alignment.py",
+    "production/backend/app/services/fleet_dataset.py",
+    "production/backend/app/services/soc_energy_planning.py",
+    "production/backend/tests/test_finance_receipt_reads.py",
+    "production/backend/app/routers/finance.py",
+    "production/backend/app/routers/fleet.py",
+    "production/backend/tests/test_fleet_dataset.py",
+    "production/backend/app/services/finance_receipt_cache.py",
+    "production/backend/tests/test_finance_receipt_cache.py"
+  ]
+}
