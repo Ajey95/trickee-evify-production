@@ -15,7 +15,7 @@ export function HourlyBatteryChart({data}:{data:HourlyBattery}){
  const valid=data.hours.some(h=>h.estimated_soc!=null)||recorded.length>0;
  return <div className="finance-product"><section className="f-card" aria-label="Hourly battery change">
   <div className="f-section-head"><div><h3>Battery level and hourly change</h3><p className="f-caption">{data.date} · 00:00–24:00 IST · choose the activity date above</p></div><span className="f-seed-label">Estimated workday + provider samples</span></div>
-  <p className="f-caption">The line shows estimated battery level through the workday. Green bars show hourly gains; red bars show hourly drops. Provider dots use original reading times and are not joined across recording gaps.</p>
+  <p className="f-caption">The line shows estimated battery level through the workday. Bars above zero show hourly gains; bars below zero show hourly drops. Provider dots use original reading times and are not joined across recording gaps.</p>
   <div className="f-chart-legend"><span><i style={{background:'var(--accent-teal)'}}/>Estimated battery (%)</span><span><i style={{background:'var(--accent-amber)'}}/>Provider SOC samples ({data.recorded.length})</span><span>Hourly change: percentage points (pp)</span></div>
   {!data.recorded.length&&<p className="f-caption">No retained provider SOC samples on this date. The workday curve remains an estimate.</p>}
   {data.issues.map(issue=><p key={issue} role="alert" className="text-sm text-accent-amber">{issue}</p>)}
