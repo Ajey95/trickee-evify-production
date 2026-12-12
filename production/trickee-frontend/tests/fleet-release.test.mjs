@@ -11,12 +11,15 @@ globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.
 Object.defineProperty(globalThis,'navigator',{value:dom.window.navigator,configurable:true});
 Object.defineProperty(document,'visibilityState',{value:'visible',configurable:true});
 Object.defineProperty(navigator,'onLine',{value:true,configurable:true});
-const {render,cleanup,fireEvent}=await import('@testing-library/react');
+const {render,cleanup,fireEvent,within}=await import('@testing-library/react');
 const local=createRequire(import.meta.url);const root=path.resolve(new URL('..',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1'));
 const seed=JSON.parse(readFileSync(new URL('./fixtures/fleet-workspace.json',import.meta.url),'utf8'));
 const emptyStationSearch={stations:[],radius_m:10000,searched_vehicles:[],excluded_vehicles:[],catalog:{source:'Open Charge Map Contributors',source_url:'https://github.com/openchargemap/ocm-export',source_revision:'catalogue-revision',published_at:'2026-04-22',checked_on:'2026-12-12',licence:'CC BY 4.0',licence_url:'https://creativecommons.org/licenses/by/4.0/'}};
 const originalFetch=globalThis.fetch;
-globalThis.fetch=async url=>{assert.match(String(url),/\/fleet\/dataset\/chargers\?/);return Response.json({success:true,data:emptyStationSearch});};
+globalThis.fetch=async url=>{
+ if(String(url).includes('/fleet/energy-plan?')){assert.equal(new URL(String(url),'https://dataset.example').searchParams.get('vehicle_id'),'fixture-v');return Response.json({success:true,data:{source:'seeded_inventory',mode:'planning',as_of:'2026-12-06',fallback_used:false,reasons:[],context:{consumption_source:'unit test fixture',consumption_start:'2026-12-05',consumption_end:'2026-12-06'},charge:{action:'enough_for_trip',battery_kwh:0,wall_kwh:0,estimated_cost:0}}});}
+ assert.match(String(url),/\/fleet\/dataset\/chargers\?/);return Response.json({success:true,data:emptyStationSearch});
+};
 test.after(()=>{globalThis.fetch=originalFetch;});
 const Auth=React.createContext({status:'authenticated',reauthorizing:false,user:{id:'fleet-user',role:'fleet_operator',fleet_id:'dataset-fleet-demo'}});
 const child=({children})=>React.createElement('section',null,children);
@@ -169,5 +172,56 @@ test('AI selector cannot reveal the previous account when new context reads fail
   await act(async()=>{ui=render(React.createElement(Auth.Provider,{value:context},React.createElement(Page)));});assert.equal(ui.getByLabelText('Vehicle').options.length,1);assert.match(ui.getByLabelText('Vehicle').textContent,/fixture-source/);
   h.changeSession();await act(async()=>{ui.rerender(React.createElement(Auth.Provider,{value:{...context,user:{...h.user,id:'other-user',fleet_id:'other-fleet'}}},React.createElement(Page)));});
   assert.equal(ui.getByLabelText('Vehicle').value,'');assert.equal(ui.getByLabelText('Vehicle').textContent,'No assigned vehicles');assert.ok(!ui.container.textContent.includes('fixture-source'));
+ }finally{cleanup();h.remove();}
+});
+
+const orderDraft=(id,extra={})=>({orderId:id,waitMinutes:'0',distanceKm:'4',requiredRangeKm:'5',pickupLat:'0',pickupLng:'0',dropLat:'0.01',dropLng:'0.02',...extra});
+async function fillOrder(ui,input){for(const [field,label]of [['orderId','Order ID'],['waitMinutes','Preparation time (minutes)'],['distanceKm','Delivery distance (km)'],['requiredRangeKm','Required range (km)'],['pickupLat','Pickup latitude'],['pickupLng','Pickup longitude'],['dropLat','Drop-off latitude'],['dropLng','Drop-off longitude']])await act(async()=>fireEvent.change(ui.getByLabelText(label),{target:{value:input[field]}}));}
+function captureDecisions(h,override=()=>undefined){const calls=[];for(const name of ['waitTime','assignOrder','chargingDecision']){const send=h.api.intelligence[name];h.api.intelligence[name]=body=>{calls.push({name,body});return override(name,body,send)??send(body);};}return calls;}
+
+test('multiple-order validation keeps selected rows, unique IDs, limits and known zero inputs',()=>{
+ const h=harness('/decisions');try{const {parseSelectedOrders}=h.load('fleet-release/lib/decision-orders.ts');const row=id=>({key:id,selected:true,input:orderDraft(id)});
+  const parsed=parseSelectedOrders([row(' A '),{...row('invalid'),selected:false,input:{}}]);assert.equal(parsed.length,1);assert.equal(parsed[0].payload.order_id,'A');assert.equal(parsed[0].payload.restaurant_wait_min,0);assert.deepEqual(parsed[0].payload.pickup_location,{lat:0,lng:0});
+  assert.throws(()=>parseSelectedOrders([]),/Select at least one/);assert.throws(()=>parseSelectedOrders([row('A'),row(' A ')]),/repeated/);assert.throws(()=>parseSelectedOrders(Array.from({length:11},(_,i)=>row(String(i)))),/at most 10/);assert.throws(()=>parseSelectedOrders([{...row('A'),input:orderDraft('A',{distanceKm:''})}]),/delivery distance/);
+ }finally{h.remove();}
+});
+
+test('actual order details adds independent drafts, evaluates selected orders and retains single-order mode',async()=>{
+ const h=harness('/decisions');const Page=h.load('fleet-release/app/(dashboard)/decisions/page.tsx').default;const calls=captureDecisions(h);let ui;
+ try{
+  await act(async()=>{ui=render(React.createElement(Page));});calls.length=0;
+  await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Multiple orders',exact:true})));
+  await fillOrder(ui,orderDraft('ORDER-A'));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Add order',exact:true})));
+  await fillOrder(ui,orderDraft('ORDER-B',{distanceKm:'8'}));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Add order',exact:true})));
+  const a=ui.getByRole('article',{name:'Order ORDER-A'});assert.match(a.textContent,/4 km/);assert.match(ui.getByRole('article',{name:'Order ORDER-B'}).textContent,/8 km/);
+  await act(async()=>fireEvent.click(ui.getByLabelText('Select order ORDER-B')));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Evaluate selected orders (1)'})));
+  assert.equal(calls.length,3);assert.ok(calls.filter(x=>x.body.order).every(x=>x.body.order.order_id==='ORDER-A'));assert.equal(calls[0].body.prep_min,0);assert.match(a.textContent,/0 min/);assert.match(a.textContent,/3 of 3/);assert.doesNotMatch(ui.getByRole('article',{name:'Order ORDER-B'}).textContent,/Request receipt/);
+  await act(async()=>fireEvent.click(within(a).getByRole('button',{name:'Edit',exact:true})));await fillOrder(ui,orderDraft('ORDER-A',{distanceKm:'6'}));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Update order'})));assert.doesNotMatch(a.textContent,/Request receipt/);assert.match(a.textContent,/6 km/);
+  await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Single order',exact:true})));assert.ok(ui.getByRole('button',{name:'Run Decisions'}));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Multiple orders',exact:true})));assert.equal(ui.getAllByRole('article').length,2);
+  await act(async()=>fireEvent.click(within(ui.getByRole('article',{name:'Order ORDER-B'})).getByRole('button',{name:'Remove'})));assert.equal(ui.getAllByRole('article').length,1);
+ }finally{cleanup();h.remove();}
+});
+
+test('multiple-order partial retry reuses each successful request without duplicating other orders',async()=>{
+ const h=harness('/decisions');const Page=h.load('fleet-release/app/(dashboard)/decisions/page.tsx').default;let failed=false;
+ const calls=captureDecisions(h,(name,body)=>{if(name==='assignOrder'&&body.order.order_id==='RETRY-B'&&!failed){failed=true;return Promise.resolve({success:false,error:'Temporary assignment error',data:null});}});let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});calls.length=0;await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Multiple orders',exact:true})));
+  for(const id of ['RETRY-A','RETRY-B']){await fillOrder(ui,orderDraft(id));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Add order',exact:true})));}
+  const run=()=>ui.getByRole('button',{name:'Evaluate selected orders (2)'});await act(async()=>fireEvent.click(run()));assert.equal(calls.length,6);assert.match(ui.getByRole('article',{name:'Order RETRY-B'}).textContent,/2 of 3/);
+  await act(async()=>fireEvent.click(run()));assert.equal(calls.length,7);assert.equal(calls.at(-1).name,'assignOrder');assert.equal(calls.at(-1).body.order.order_id,'RETRY-B');assert.match(ui.getByRole('article',{name:'Order RETRY-B'}).textContent,/3 of 3/);
+ }finally{cleanup();h.remove();}
+});
+
+test('stop finishes the in-flight order and does not start the remaining selected orders',async()=>{
+ const h=harness('/decisions');const Page=h.load('fleet-release/app/(dashboard)/decisions/page.tsx').default;let hold=false,finish;const calls=captureDecisions(h,(name,body,send)=>hold&&name==='waitTime'?new Promise(resolve=>{finish=async()=>resolve(await send(body));}):undefined);let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});calls.length=0;await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Multiple orders',exact:true})));for(const id of ['STOP-A','STOP-B']){await fillOrder(ui,orderDraft(id));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Add order',exact:true})));}
+  hold=true;await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Evaluate selected orders (2)'})));assert.equal(calls.length,3);assert.ok(ui.getByLabelText('Order ID').disabled);await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Stop evaluation'})));await act(async()=>finish());assert.equal(calls.length,3);assert.match(ui.container.textContent,/Stopped after 1 orders/);assert.doesNotMatch(ui.getByRole('article',{name:'Order STOP-B'}).textContent,/Request receipt/);
+ }finally{cleanup();h.remove();}
+});
+
+test('changing accounts retires a pending multiple-order run and clears its cart and draft',async()=>{
+ const h=harness('/decisions');const Page=h.load('fleet-release/app/(dashboard)/decisions/page.tsx').default;let hold=false,finish;const calls=captureDecisions(h,(name,body,send)=>hold&&name==='waitTime'?new Promise(resolve=>{finish=async()=>resolve(await send(body));}):undefined);const context={status:'authenticated',reauthorizing:false,user:h.user};let ui;
+ try{await act(async()=>{ui=render(React.createElement(Auth.Provider,{value:context},React.createElement(Page)));});calls.length=0;await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Multiple orders',exact:true})));for(const id of ['PRIVATE-A','PRIVATE-B']){await fillOrder(ui,orderDraft(id));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Add order',exact:true})));}
+  hold=true;await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Evaluate selected orders (2)'})));assert.equal(calls.length,3);h.changeSession();await act(async()=>ui.rerender(React.createElement(Auth.Provider,{value:{...context,user:{...h.user,id:'another-user',fleet_id:'another-fleet'}}},React.createElement(Page))));await act(async()=>finish());assert.equal(calls.length,3);assert.equal(ui.getByLabelText('Order ID').value,'');assert.ok(!ui.container.textContent.includes('PRIVATE-'));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Multiple orders',exact:true})));assert.equal(ui.queryAllByRole('article').length,0);
  }finally{cleanup();h.remove();}
 });
