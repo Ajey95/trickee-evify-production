@@ -18,7 +18,7 @@ const Auth=React.createContext({status:'authenticated',reauthorizing:false,user:
 const child=({children})=>React.createElement('section',null,children);
 const button=({children,isLoading,variant,...props})=>React.createElement('button',{...props,disabled:props.disabled||isLoading},children);
 test.afterEach(cleanup);test.after(()=>dom.window.close());
-function harness(route){
+function harness(route,input=seed){
  const router={destination:null,replace(value){this.destination=value;},push(value){this.destination=value;}};let version=0;const user={id:'fleet-user',role:'fleet_operator',fleet_id:'dataset-fleet-demo'};let calls=0;
  const mods={'@/fleet-release/components/map/TripRouteMap':{TripRouteMap:()=>React.createElement('div',null,'Interactive trip road map')},react:React,'@/components/AuthProvider':{useAuth:()=>React.useContext(Auth)},'next/navigation':{useParams:()=>({id:'fixture-v'}),useRouter:()=>router,usePathname:()=>route},'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},
  '@/lib/auth-storage':{readCachedProfile:()=>user,readAuthSessionVersion:()=>version,readAccessToken:()=>`private-${version}`,readRefreshToken:()=>null,AUTH_SESSION_EVENT:'auth-session-changed',isAuthSessionEvent:()=>true},
@@ -32,7 +32,7 @@ function harness(route){
  const cache=new Map();
  function load(file){if(cache.has(file))return cache.get(file);const exports={};cache.set(file,exports);const js=ts.transpileModule(readFileSync(file,'utf8'),{fileName:file,compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
  let compiled;try{compiled=new Function('exports','require',js);}catch(error){throw new Error('Test module '+file+': '+error.message);}compiled(exports,s=>{if(s.endsWith('.css'))return {};if(mods[s])return mods[s];if(s.startsWith('@/')||s.startsWith('.')){const base=s.startsWith('@/')?path.join(root,s.slice(2)):path.resolve(path.dirname(file),s);const resolved=['','.ts','.tsx','.mjs'].map(ext=>base+ext).find(existsSync);if(!resolved)throw Error(s);return resolved.endsWith('.mjs')?local(resolved):load(resolved);}return local(s);});return exports;}
- const workspace=load(path.join(root,'fleet-release/lib/fleet-workspace.ts')).createFleetWorkspace(seed,'test');
+ const workspace=load(path.join(root,'fleet-release/lib/fleet-workspace.ts')).createFleetWorkspace(input,'test');
  const session=load(path.join(root,'fleet-release/lib/fleet-workspace-session.ts'));
  const remove=session.installFleetWorkspace({workspace,user,version});
  const api=load(path.join(root,'lib/api.ts')).api;
@@ -69,4 +69,11 @@ test('workspace boundary gates children during load, error and source-period cha
  await act(async()=>fireEvent.click(view.getByText('Refresh dataset')));assert.equal(view.queryByText('GATED CHILD'),null);
  await act(async()=>finish({success:false,error:'Access revoked'}));assert.equal(view.queryByText('GATED CHILD'),null);assert.match(view.getByRole('alert').textContent,/Access revoked/);
  cleanup();h.remove();
+});
+
+test('actual map exposes parked and stationary stops with times and missing-location details',async()=>{
+ const data=structuredClone(seed);data.vehicles[0].activity_version='dataset-activity-v2';
+ const day=data.vehicles[0].days[0];day.stop_samples=['waiting','parked','stationary'].map((state,i)=>({state,start:`${day.date}T0${i}:00:00Z`,end:`${day.date}T0${i}:10:00Z`,duration_minutes:10,lat:i===1?null:10,lng:i===1?null:76,observed_at:`${day.date}T0${i}:01:00Z`}));
+ const h=harness('/map',data);const Page=h.load('fleet-release/app/(dashboard)/map/page.tsx').default;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});assert.ok(ui.getByRole('region',{name:'Fleet stop information'}));assert.match(ui.container.textContent,/Parked: 1/);assert.match(ui.container.textContent,/Stationary: 1/);await act(async()=>fireEvent.change(ui.getByLabelText('Stop type'),{target:{value:'parked'}}));const list=ui.getByRole('region',{name:'Retained stop list'});assert.equal(list.querySelectorAll('details').length,1);assert.match(list.textContent,/Location not recorded/);assert.match(list.textContent,/Start:|End:/);await act(async()=>fireEvent.click(ui.getByText('Refresh',{exact:true})));assert.equal(ui.getByLabelText('Stop type').value,'parked');}finally{cleanup();h.remove();}
 });

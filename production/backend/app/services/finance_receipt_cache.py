@@ -29,7 +29,7 @@ def receipt_rows(db, query, *, fleet=False, include_activity=False, window_start
     keys={}
     for row in rows:
         if row['source']!='dealer-demo-v1' or row['evidence_level']!='demo_scenario':continue
-        variant=('fleet-plan' if window_start and row['completed_at']<window_start else 'fleet') if fleet else 'summary-charge' if include_charging else 'summary'
+        variant=('fleet-plan' if window_start and row['completed_at']<window_start else 'fleet-stops-v2') if fleet else 'summary-charge' if include_charging else 'summary'
         identity=[row['partner_id'],row['asset_id'],row['id'],row['payload_hash'],variant]
         keys[row['id']]='finance:receipt-read:v1:'+hashlib.sha256(json.dumps(identity).encode()).hexdigest()
     try:

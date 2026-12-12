@@ -3,6 +3,7 @@
 import React from "react";
 import { BatteryCharging, Car, MapPin, TriangleAlert, type LucideIcon } from "lucide-react";
 import { observedSoc } from '@/fleet-release/lib/observed-telemetry';
+import {stopLabel,stopLines,type MapStop} from '@/fleet-release/lib/map-stops';
 
 type LatLng = { lat: number; lng: number };
 
@@ -17,7 +18,7 @@ type VehiclePoint = LatLng & {
   demo_only?: boolean;
 };
 
-type ZonePoint = {
+type ZonePoint = Partial<Omit<MapStop,'center'>> & {
   center: LatLng;
   sample_count: number;
   latest_seen_at?: string;
@@ -106,6 +107,8 @@ function escapeHtml(value: string | number | undefined | null) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#039;");
 }
+
+const stopKey=(zone:ZonePoint)=>zone.id||`${zone.center.lat},${zone.center.lng}:${zone.latest_seen_at||''}`;
 
 function vehicleIconHtml(point: VehiclePoint) {
   const soc = socLabel(point);
@@ -255,6 +258,8 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
   const leafletRef = React.useRef<HTMLDivElement | null>(null);
   const [mode, setMode] = React.useState<"leaflet" | "fallback">("fallback");
   const [zoom, setZoom] = React.useState(12);
+  const [selectedStopKey,setSelectedStopKey]=React.useState<string|null>(null);
+  const selectedStop=(data?.frequent_stop_zones||[]).find(zone=>stopKey(zone)===selectedStopKey);
   const [visible, setVisible] = React.useState<Record<LayerKey, boolean>>({
     vehicles: true,
     chargers: true,
@@ -441,14 +446,17 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           opacity: 0.68,
           weight: 1.2,
         })
-          .bindTooltip(`Inferred stop area - ${zone.sample_count} samples`, { className: "trickee-map-tooltip" })
+          .bindTooltip(stopLines(zone)[1], { className: "trickee-map-tooltip" })
+          .bindPopup(`<strong>${escapeHtml(stopLabel(zone.state))} stop</strong><br>${stopLines(zone).map(escapeHtml).join('<br>')}`,{autoPan:false})
+          .on('click',()=>setSelectedStopKey(stopKey(zone)))
           .addTo(map);
+        if(stopKey(zone)===selectedStopKey)layer.openPopup();
         staticLayersRef.current.push(layer);
       }
     }
 
     return cancelInvalidate;
-  }, [data, vehicles, visible, points, selectedDriverId, userLocation]);
+  }, [data, vehicles, visible, points, selectedDriverId, userLocation,selectedStopKey]);
 
   React.useEffect(()=>{if(!expanded)return;const previous=document.body.style.overflow;document.body.style.overflow='hidden';const close=(event:KeyboardEvent)=>{if(event.key==='Escape')setExpanded(false);};window.addEventListener('keydown',close);return()=>{document.body.style.overflow=previous;window.removeEventListener('keydown',close);window.setTimeout(()=>mapObjRef.current?.invalidateSize(),100);};},[expanded]);
 
@@ -525,11 +533,14 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
               (data?.frequent_stop_zones || []).map((zone, index) => {
                 const pos = project(zone.center, bounds);
                 return (
-                  <div
+                  <button
                     key={`stop-${index}`}
+                    type="button"
+                    onClick={()=>setSelectedStopKey(stopKey(zone))}
                     className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#c69b55]/60 bg-[#c69b55]/15"
                     style={{ ...pos, width: `${Math.min(150, 42 + zone.sample_count * 3)}px`, height: `${Math.min(150, 42 + zone.sample_count * 3)}px` }}
-                    title={`Stop zone: ${zone.sample_count} samples`}
+                    title={stopLines(zone).join('\n')}
+                    aria-label={`${stopLabel(zone.state)} stop · ${zone.vehicle_code||'vehicle'} · ${zone.duration_minutes??'unknown'} minutes`}
                   />
                 );
               })}
@@ -594,6 +605,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           </span>
         </div>
       </div>
+      {visible.stops&&selectedStop&&<section className="rounded-xl border border-bg-border bg-bg-card p-4" aria-label="Selected stop details"><div className="flex items-center justify-between gap-3"><h3 className="font-semibold">{stopLabel(selectedStop.state)} stop</h3><button type="button" onClick={()=>{setSelectedStopKey(null);mapObjRef.current?.closePopup();}} className="rounded border border-bg-border px-3 py-1 text-sm">Close stop details</button></div><div className="mt-2 space-y-1 text-sm text-text-dim">{stopLines(selectedStop).map((line,i)=><p key={i}>{line}</p>)}</div></section>}
     </div>
   );
 }
