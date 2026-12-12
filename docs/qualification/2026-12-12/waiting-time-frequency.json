@@ -1,0 +1,227 @@
+{
+  "date": "2026-12-12",
+  "application_commit": "1daf049b74fd69f45826a9e954eda38a3293c066",
+  "application_files": [
+    "production/backend/app/services/waiting_time.py",
+    "production/backend/app/services/finance_receipt_reads.py",
+    "production/backend/app/services/finance_receipt_cache.py",
+    "production/backend/app/services/fleet_dataset.py",
+    "production/backend/app/services/activity_ledger_views.py",
+    "production/backend/tests/test_waiting_time.py",
+    "production/trickee-frontend/fleet-release/components/intelligence/WaitingTimeChart.tsx",
+    "production/trickee-frontend/fleet-release/components/intelligence/PitchTelemetryCharts.tsx",
+    "production/trickee-frontend/fleet-release/app/(dashboard)/reports/page.tsx",
+    "production/trickee-frontend/tests/fleet-release.test.mjs"
+  ],
+  "pull_request": 42,
+  "merge_commit": "243782f57f46f2497d8c3b5bb8aacf482e0952be",
+  "backend": {
+    "revision": "trickee-backend-waitingtime1212b",
+    "traffic_percent": 100,
+    "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/activity-api:waiting-time1212b",
+    "cpu": "1",
+    "memory": "2Gi",
+    "concurrency": 4
+  },
+  "frontend": {
+    "live_waiting_duration_band_frequencies": true,
+    "new_measure_toggle_table_csv_controls_live": false,
+    "production_deployment": "dpl_Dy8TFDeZ6DPKDFXe2QRtaeGHnGuq",
+    "production_source": "e1eab738e2f7803069096e7e2a969767e26e0775",
+    "new_controls_publication": "blocked_by_vercel_daily_build_limit",
+    "build_status_url": "https://vercel.com/ajeyas-projects-ac1f8c11?upgradeToPro=build-rate-limit",
+    "project_id": "prj_8NEG3O2xm2yEy95l5crnuiWLdI0Q",
+    "team_id": "team_yL8SZ4XsRnUSTEmFovJ7GajZ"
+  },
+  "tests": {
+    "fleet_frontend": 51,
+    "new_frontend_cases": 5,
+    "focused_backend_passed": 25,
+    "focused_backend_skipped": 1,
+    "skip_reason": "Disposable PostgreSQL test URL absent locally and in the current CI workflow. Real hosted PostgreSQL projection is independently checked through scoped API/full-source reads.",
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "pilot_ci151": "passed",
+    "ci_url": "https://github.com/Ajey95/trickee-evify-production/actions/runs/48961279985"
+  },
+  "api": {
+    "base": "https://waitingtime1212b---trickee-backend-pylmkxap6a-el.a.run.app",
+    "seven_days": {
+      "bins": [
+        {
+          "band": "<5 min",
+          "count": 650,
+          "minutes": "1040.08"
+        },
+        {
+          "band": "5\u2013<15 min",
+          "count": 129,
+          "minutes": "946.57"
+        },
+        {
+          "band": "15\u2013<30 min",
+          "count": 12,
+          "minutes": "224.61"
+        },
+        {
+          "band": "30\u2013<60 min",
+          "count": 1,
+          "minutes": "36.75"
+        },
+        {
+          "band": "60+ min",
+          "count": 0,
+          "minutes": "0.00"
+        }
+      ],
+      "count": 792,
+      "known_count": 792,
+      "unknown_duration_count": 0,
+      "source_days": 140,
+      "missing_source_days": 0,
+      "total_minutes": "2248.01",
+      "average_minutes": "2.84",
+      "unobserved_minutes": "96743.84",
+      "assumed_turnaround_count": 2032,
+      "evidence_status": "inferred",
+      "method": "Waiting intervals inferred from eligible stationary observations with ignition on. Parked, stationary-with-unknown-ignition and unobserved time are excluded. Intervals split at day boundaries count separately; each duration is rounded to 0.01 min before aggregation. Assumed paid-trip turnaround is separate."
+    },
+    "seven_day_period": {
+      "start": "2026-11-30",
+      "end": "2026-12-06"
+    },
+    "one_day": {
+      "bins": [
+        {
+          "band": "<5 min",
+          "count": 128,
+          "minutes": "199.71"
+        },
+        {
+          "band": "5\u2013<15 min",
+          "count": 19,
+          "minutes": "156.35"
+        },
+        {
+          "band": "15\u2013<30 min",
+          "count": 0,
+          "minutes": "0.00"
+        },
+        {
+          "band": "30\u2013<60 min",
+          "count": 0,
+          "minutes": "0.00"
+        },
+        {
+          "band": "60+ min",
+          "count": 0,
+          "minutes": "0.00"
+        }
+      ],
+      "count": 147,
+      "known_count": 147,
+      "unknown_duration_count": 0,
+      "source_days": 20,
+      "missing_source_days": 0,
+      "total_minutes": "356.06",
+      "average_minutes": "2.42",
+      "unobserved_minutes": "15806.65",
+      "assumed_turnaround_count": 224,
+      "evidence_status": "inferred",
+      "method": "Waiting intervals inferred from eligible stationary observations with ignition on. Parked, stationary-with-unknown-ignition and unobserved time are excluded. Intervals split at day boundaries count separately; each duration is rounded to 0.01 min before aggregation. Assumed paid-trip turnaround is separate."
+    },
+    "all_twenty_accounts_revision_and_financial_totals_unchanged": true,
+    "per_day_and_bin_count_minute_reconciliation": true,
+    "full_source_example": {
+      "vehicle": "ckiv000001493",
+      "date": "2026-12-06",
+      "waiting_count": 64,
+      "map_stop_samples": 24,
+      "all_waiting_boundaries_match_detail": true
+    },
+    "dataset_read_seconds": 10.11,
+    "anonymous_rejected": true,
+    "no_operational_writes": true
+  },
+  "rendered_new_controls": {
+    "site": "http://127.0.0.1:18361",
+    "backend": "https://waitingtime1212a---trickee-backend-pylmkxap6a-el.a.run.app",
+    "checks": [
+      {
+        "page": "decisions",
+        "count": 792,
+        "known_minutes": "2248.01",
+        "all_five_duration_bands": true,
+        "count_and_minutes_modes": true,
+        "csv_matches_api_and_totals": true,
+        "maximum_bar_width": 38
+      },
+      {
+        "page": "reports",
+        "count": 792,
+        "known_minutes": "2248.01",
+        "all_five_duration_bands": true,
+        "count_and_minutes_modes": true,
+        "csv_matches_api_and_totals": true,
+        "maximum_bar_width": 38
+      },
+      {
+        "page": "reports-one-day",
+        "count": 147,
+        "known_minutes": "356.06",
+        "all_five_duration_bands": true,
+        "count_and_minutes_modes": true,
+        "csv_matches_api_and_totals": true,
+        "maximum_bar_width": 38
+      },
+      {
+        "report_period_filter_and_refresh_preserved": true,
+        "chart_measure_retained_on_refresh": true,
+        "multiple_order_mode_retains_waiting_chart": true,
+        "mobile_390px_fits": true
+      }
+    ],
+    "no_response_mocking": true,
+    "uncaught_errors": [],
+    "unexpected_writes": []
+  },
+  "rendered_actual_production": {
+    "checks": [
+      {
+        "live_website": "https://www.trickee.co.in/decisions",
+        "five_waiting_duration_bands_visible": [
+          "<5 min",
+          "5\u2013<15 min",
+          "15\u2013<30 min",
+          "30\u2013<60 min",
+          "60+ min"
+        ],
+        "frequencies": [
+          650,
+          129,
+          12,
+          1,
+          0
+        ],
+        "inferred_wait_count": 792,
+        "known_waiting_minutes": "2248.01",
+        "assumed_2032_turnarounds_no_longer_used_as_waiting_bar": true,
+        "existing_frontend_compatible": true
+      }
+    ],
+    "uncaught_errors": [],
+    "unexpected_writes": [],
+    "no_response_mocking": true,
+    "new_measure_and_csv_controls_live": false
+  },
+  "runtime": {
+    "compared_revisions": [
+      "trickee-backend-aiselector1212a",
+      "trickee-backend-waitingtime1212b"
+    ],
+    "non_image_runtime_config_preserved": true,
+    "config_fingerprint": "9d740c7f59e476f3f9ab9375735286bcf46fd17eca3a485a747976a7153ad479"
+  },
+  "dataset_revision_unchanged": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+  "no_financial_schema_history_identity_raw_telemetry_or_model_changes": true
+}
