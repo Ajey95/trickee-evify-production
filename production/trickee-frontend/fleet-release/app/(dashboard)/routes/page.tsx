@@ -163,7 +163,7 @@ export default function RouteIntelligencePage() {
   const routes = normalizeRoutes(publication.data?.ranked_routes || []);
   const best = routes.find(route => route.is_feasible === true);
   const informational=routes.find(route=>route.route_id===publication.data?.best_informational_route?.route_id)||routes[0];
-  const shownRoute=best||informational;
+  const shownRoute=best||(publication.data?.decision_authorized!==true?informational:undefined);
   const rawNudge=publication.data?.nudge||publication.data?.departure_nudge||{};
   const nudge = publication.data ? {
     ...rawNudge,buffer_applied_min:rawNudge.buffer_applied_min??rawNudge.buffer_min,

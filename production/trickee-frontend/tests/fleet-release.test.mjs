@@ -45,7 +45,7 @@ function harness(route,input=seed){
  const remove=session.installFleetWorkspace({workspace,user,version});
  const api=load(path.join(root,'lib/api.ts')).api;
  for(const group of Object.values(api))for(const [name,fn]of Object.entries(group))if(typeof fn==='function')group[name]=(...args)=>{calls++;return fn(...args);};
- return {router,load:relative=>load(path.join(root,relative)),api,workspace,session,remove,changeSession:()=>{version++;},user,calls:()=>calls};
+ return {override:(name,value)=>{mods[name]=value;},router,load:relative=>load(path.join(root,relative)),api,workspace,session,remove,changeSession:()=>{version++;},user,calls:()=>calls};
 }
 for(const name of ['vehicle','vehicle/[id]','trips','map','ai','decisions','routes','schedule','impact','scorecards','reports','alerts','data-quality'])test(`actual ${name} screen renders only Finance seed data`,async()=>{
  const h=harness('/'+name.replace('/[id]','/fixture-v'));
@@ -300,4 +300,12 @@ test('route energy comparison keeps values and known zero while using readable r
  const h=harness('/routes');try{const Chart=h.load('fleet-release/components/charts/EnergyBarChart.tsx').EnergyBarChart;const result=Chart({data:[{route_id:'INTERNAL-ID-1',route_name:'North work leg',ev_kwh_used:0,rank:1},{route_id:'INTERNAL-ID-2',ev_kwh_used:1.25,rank:2},{route_id:'INTERNAL-ID-3',ev_kwh_used:null,rank:3}]});const chart=result.props.children;
   assert.deepEqual(chart.props.data.map(r=>[r.label,r.ev_kwh_used]),[['North work leg',0],['Route 2',1.25]]);assert.ok(!chart.props.data.some(r=>r.label.includes('INTERNAL-ID')));
  }finally{h.remove();}
+});
+
+
+test('an explicitly blocked operational route is never substituted into the recommended-route card',async()=>{
+ const h=harness('/routes');const data={decision_authorized:true,ranked_routes:[{route_id:'blocked',route_name:'BLOCKED-ROUTE',distance_km:10,is_feasible:false,soc_end_pct:2}],nudge:{message:'Review charging before assigning work'}};
+ h.override('@/fleet-release/hooks/useOperationalResult',{useOperationalResult:()=>({data,error:'',supervision:null,begin(){return {}},receive(){}})});const Page=h.load('fleet-release/app/(dashboard)/routes/page.tsx').default;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});const card=ui.getByText('Departure Recommendation',{exact:true}).closest('section');assert.ok(!card.textContent.includes('BLOCKED-ROUTE'));assert.match(card.textContent,/No route returned; review the scoring result/);assert.match(card.textContent,/battery estimate was not returned/);
+ }finally{cleanup();h.remove();}
 });

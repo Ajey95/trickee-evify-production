@@ -129,7 +129,7 @@ export const NudgeCard = ({ nudge,planning=false }: NudgeCardProps) => {
               )}
             </>
           ) : (
-            <p className="text-sm text-text-dim">Run route scoring to populate forecast.</p>
+            <p className="text-sm text-text-dim">A battery estimate was not returned for a usable route.</p>
           )}
         </div>
       </div>
