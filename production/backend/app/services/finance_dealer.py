@@ -92,8 +92,8 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
         latest.add(key)
         if start<=row.completed_at<=cutoff.astimezone(timezone.utc).replace(tzinfo=None):ids.append(row.id)
     # Read full receipts only after revision selection; moved/cancelled records cannot resurrect older facts.
-    from app.services.finance_receipt_reads import summary_receipts
-    earnings=summary_receipts(db,db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(ids)),include_charging=False).order_by(FinanceRideEarnings.revision.desc(),FinanceRideEarnings.created_at.desc()).yield_per(512) if ids else []
+    from app.services.finance_receipt_cache import receipt_rows
+    earnings=receipt_rows(db,db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(ids)).order_by(FinanceRideEarnings.revision.desc(),FinanceRideEarnings.created_at.desc()),include_charging=False) if ids else []
     seen=set();days_by_asset=defaultdict(list);forecast_days=defaultdict(list)
     for e in earnings:
         key=(e.asset_id,e.source,e.ride_id)

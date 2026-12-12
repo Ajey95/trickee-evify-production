@@ -216,8 +216,8 @@ def aligned_cost_reports(db,partner_id,*,asset_id=None,start=None,end=None,cutof
         if key in seen:continue
         seen.add(key);day=str(row.completed_at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo('Asia/Kolkata')).date())
         if (not start or str(start)<=day) and (not end or day<=str(end)):ids.append(row.id)
-    from app.services.finance_receipt_reads import summary_receipts
-    rows=summary_receipts(db,db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(ids))).yield_per(512) if ids else []
+    from app.services.finance_receipt_cache import receipt_rows
+    rows=receipt_rows(db,db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(ids))) if ids else []
     covered=set();items=[]
     for row in rows:
         if row.raw_payload.get('alignment_version') not in {VERSION,ACTIVITY_VERSION} or row.status!='completed':continue
