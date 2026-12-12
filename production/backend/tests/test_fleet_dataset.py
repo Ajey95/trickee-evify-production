@@ -110,5 +110,8 @@ def test_fleet_response_compression_preserves_contract_and_no_store(db_session,e
         assert result.headers['vary']=='Accept-Encoding'
         assert json.loads(gzip.decompress(result.body))['data']==expected
     else:
-        assert result['data']==expected
+        assert json.loads(result.body)['data']==expected
+        assert 'content-encoding' not in result.headers
+        assert result.headers['cache-control']=='no-store'
+        assert result.headers['vary']=='Accept-Encoding'
         assert response.headers['cache-control']=='no-store'
