@@ -1,0 +1,246 @@
+{
+  "date": "2026-12-12",
+  "application_commit": "55fc992de1abe85f9724fb8239c48736d2f08f8f",
+  "merged_pull_request": 36,
+  "merge_commit": "07d024a5a1c0a71d8f90224aa8e053727a8c4da4",
+  "backend": {
+    "revision": "trickee-backend-aiselector1212a",
+    "traffic_percent": 100,
+    "cpu": "1",
+    "memory": "2Gi",
+    "concurrency": 4
+  },
+  "frontend": {
+    "status": "production_publication_blocked",
+    "production_deployment": "dpl_Dy8TFDeZ6DPKDFXe2QRtaeGHnGuq",
+    "production_source": "e1eab738e2f7803069096e7e2a969767e26e0775",
+    "preview_deployment": "dpl_6ev9gJMrrZY2itF5ZCSnic29iVF1",
+    "preview_state": "READY",
+    "preview_promoted": false,
+    "reason_not_promoted": "Preview lacks production-scoped authentication/runtime configuration",
+    "production_build_error": {
+      "http_status": 402,
+      "code": "api-deployments-free-per-day",
+      "retry_after_seconds": 86400,
+      "message": "Resource is limited - try again in 24 hours (more than 100)"
+    },
+    "project_id": "prj_8NEG3O2xm2yEy95l5crnuiWLdI0Q",
+    "team_id": "team_yL8SZ4XsRnUSTEmFovJ7GajZ"
+  },
+  "tests": {
+    "focused_backend": 10,
+    "fleet_frontend": 39,
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "pilot_ci140": "success",
+    "ci_url": "https://github.com/Ajey95/trickee-evify-production/actions/runs/48954939313"
+  },
+  "api": {
+    "base": "https://trickee-backend-397358873357.asia-south1.run.app",
+    "vehicles": [
+      {
+        "vehicle_id": "df-ckiv000000405",
+        "codename": "ckiv000000405",
+        "name": "Euler HiLoad DV",
+        "status": "assumed",
+        "source_url": "https://www.91trucks.com/auto-rickshaws/euler-motors/hi-load/price-in-new-delhi",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000000518",
+        "codename": "ckiv000000518",
+        "name": "Piaggio Ape E-Xtra FX Max",
+        "status": "assumed",
+        "source_url": "https://trucks.tractorjunction.com/en/piaggio-truck/ape-e-xtra-fx-max/price/bhagalpur",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000000725",
+        "codename": "ckiv000000725",
+        "name": "Piaggio Ape E-Xtra FX Max",
+        "status": "assumed",
+        "source_url": "https://trucks.tractorjunction.com/en/piaggio-truck/ape-e-xtra-fx-max/price/bhagalpur",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000001287",
+        "codename": "ckiv000001287",
+        "name": "Mahindra Zor Grand",
+        "status": "assumed",
+        "source_url": "https://www.mahindradadamotors.com/new-trucks.html?type=Auto+Rickshaw%2C3+Wheeler",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000001346",
+        "codename": "ckiv000001346",
+        "name": "Piaggio Ape E-Xtra FX Max",
+        "status": "assumed",
+        "source_url": "https://trucks.tractorjunction.com/en/piaggio-truck/ape-e-xtra-fx-max/price/bhagalpur",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000001374",
+        "codename": "ckiv000001374",
+        "name": "Euler HiLoad DV",
+        "status": "assumed",
+        "source_url": "https://www.91trucks.com/auto-rickshaws/euler-motors/hi-load/price-in-new-delhi",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000001432",
+        "codename": "ckiv000001432",
+        "name": "Bajaj Maxima XL Cargo E-TEC 12.0",
+        "status": "assumed",
+        "source_url": "https://trucks.cardekho.com/en/trucks/bajaj/maxima-xl-cargo-e-tec-12-0/price-in-pune",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000001493",
+        "codename": "ckiv000001493",
+        "name": "Montra Super Auto",
+        "status": "assumed",
+        "source_url": "https://www.montraelectric.com/press-release/montra-electric-launches-new-super-auto-variant-redefining-performance-and-rider-confidence-in-indias-electric-three-wheeler-segment",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000001691",
+        "codename": "ckiv000001691",
+        "name": "Mahindra Zor Grand",
+        "status": "assumed",
+        "source_url": "https://www.mahindradadamotors.com/new-trucks.html?type=Auto+Rickshaw%2C3+Wheeler",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000001710",
+        "codename": "ckiv000001710",
+        "name": "Piaggio Ape E-City FX NE Max",
+        "status": "assumed",
+        "source_url": "https://opinionexpress.in/epaper-upload/delhi-english-edition-2023-10-27.pdf",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000001804",
+        "codename": "ckiv000001804",
+        "name": "Bajaj Maxima XL Cargo E-TEC 12.0",
+        "status": "assumed",
+        "source_url": "https://trucks.cardekho.com/en/trucks/bajaj/maxima-xl-cargo-e-tec-12-0/price-in-pune",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000001968",
+        "codename": "ckiv000001968",
+        "name": "Euler NEO HiCity",
+        "status": "assumed",
+        "source_url": "https://commercialbhp.com/three-wheeler/euler",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000002198",
+        "codename": "ckiv000002198",
+        "name": "Montra Super Auto",
+        "status": "assumed",
+        "source_url": "https://www.montraelectric.com/press-release/montra-electric-launches-new-super-auto-variant-redefining-performance-and-rider-confidence-in-indias-electric-three-wheeler-segment",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000002217",
+        "codename": "ckiv000002217",
+        "name": "Bajaj GoGo P7012",
+        "status": "assumed",
+        "source_url": "https://www.bajajauto.com/three-wheelers/gogo/gogo-P70",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000002466",
+        "codename": "ckiv000002466",
+        "name": "Mahindra Treo Plus",
+        "status": "assumed",
+        "source_url": "https://www.mahindradadamotors.com/new-trucks.html?type=Auto+Rickshaw%2C3+Wheeler",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000002742",
+        "codename": "ckiv000002742",
+        "name": "Bajaj Maxima XL Cargo E-TEC 12.0",
+        "status": "assumed",
+        "source_url": "https://trucks.cardekho.com/en/trucks/bajaj/maxima-xl-cargo-e-tec-12-0/price-in-pune",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000003175",
+        "codename": "ckiv000003175",
+        "name": "Mahindra Treo Plus",
+        "status": "assumed",
+        "source_url": "https://www.mahindradadamotors.com/new-trucks.html?type=Auto+Rickshaw%2C3+Wheeler",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000003338",
+        "codename": "ckiv000003338",
+        "name": "Euler HiLoad DV",
+        "status": "assumed",
+        "source_url": "https://www.91trucks.com/auto-rickshaws/euler-motors/hi-load/price-in-new-delhi",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000003668",
+        "codename": "ckiv000003668",
+        "name": "JSA NV Passenger Electric",
+        "status": "assumed",
+        "source_url": "https://www.91trucks.com/auto-rickshaws/jsa/electric",
+        "source_checked_on": "2026-12-10"
+      },
+      {
+        "vehicle_id": "df-ckiv000003677",
+        "codename": "ckiv000003677",
+        "name": "JSA NV Passenger Electric",
+        "status": "assumed",
+        "source_url": "https://www.91trucks.com/auto-rickshaws/jsa/electric",
+        "source_checked_on": "2026-12-10"
+      }
+    ],
+    "all_twenty_and_financial_totals_unchanged": true,
+    "model_reference_dates_and_urls_preserved": true,
+    "no_operational_writes": true
+  },
+  "rendered": {
+    "site": "http://127.0.0.1:18361/ai",
+    "checks": [
+      {
+        "single_dropdown": true,
+        "all_twenty_exact_codename_and_name_labels": true,
+        "finance_reference_source_visible": true,
+        "vehicle_change_updates_selected_context": true,
+        "assistant_and_driver_profile_actions_work": true,
+        "all_eight_panels_retained": true
+      },
+      {
+        "mobile_390px_single_selector_fits": true
+      }
+    ],
+    "uncaught_errors": [],
+    "unexpected_writes": [],
+    "no_response_mocking": true
+  },
+  "current_production_compatibility": {
+    "site": "https://www.trickee.co.in/ai",
+    "existing_website_works_with_new_backend": true,
+    "frontend_still_has_two_selectors": true,
+    "driver_count": 20,
+    "vehicle_count": 20,
+    "uncaught_errors": [],
+    "unexpected_writes": []
+  },
+  "no_financial_history_schema_identity_or_telemetry_writes": true,
+  "dataset_revision_unchanged": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+  "application_files": [
+    "production/backend/app/services/fleet_dataset.py",
+    "production/backend/tests/test_fleet_vehicle_name.py",
+    "production/trickee-frontend/fleet-release/lib/ai-vehicle-selection.ts",
+    "production/trickee-frontend/fleet-release/app/(dashboard)/ai/page.tsx",
+    "production/trickee-frontend/fleet-release/lib/fleet-workspace.ts",
+    "production/trickee-frontend/fleet-release/types/fleet-dataset.ts",
+    "production/trickee-frontend/fleet-release/types/index.ts",
+    "production/trickee-frontend/tests/fleet-release.test.mjs"
+  ]
+}
