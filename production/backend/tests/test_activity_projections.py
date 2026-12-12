@@ -18,6 +18,19 @@ def test_inventory_carries_dated_stock_and_uses_weighted_consumption():
     assert inventory_context([],{})['baseline_soc'] is None
 
 
+def test_finance_route_outlook_uses_the_same_inventory_as_fleet_and_no_unconfirmed_place_names():
+    from datetime import datetime,timezone
+    from app.services.activity_ledger_views import work_energy_outlook
+    from app.services.soc_energy_planning import calculate_plan
+    days=[dict(date='2026-12-01',km='10',summary={'km':'10','trip_count':2},planning_speed_kmh='20',battery_ledger={'net_consumed_kwh':'1','usable_kwh':'8','closing_kwh':'3'}),dict(date='2026-12-02',km='30',summary={'km':'30','trip_count':2},planning_speed_kmh='20',battery_ledger={'net_consumed_kwh':'2','usable_kwh':'8','closing_kwh':'4'})]
+    now=datetime(2026,12,11,tzinfo=timezone.utc);result=work_energy_outlook(days,{},now)
+    context=inventory_context([{**d,'totals':d['summary']} for d in days],{})
+    assert result['soc']==50 and result['energy_plan']['range_km']==calculate_plan(context,{},0,15,now)['range_km']
+    assert all(r['wh_per_km']==75 and r['evidence_status']=='estimated' for r in result['routes'])
+    assert [r['name'] for r in result['routes']]==['Short work leg','Typical work leg','Long work leg']
+    assert result['energy_plan']['as_of'].startswith('2026-12-02')
+
+
 def test_revision_reporting_clock_is_explicit_and_does_not_override_replay(db_session):
     from app.services.activity_reporting import reporting_cutoff
     from app.models.finance import FinanceAsset,FinancePartner

@@ -24,8 +24,26 @@ def inventory_context(days,profile):
     days=sorted(days,key=lambda d:d['date']);latest=days[-1] if days else {};ledger=latest.get('battery_ledger') or {}
     first=str(date.fromisoformat(latest['date'])-timedelta(days=14)) if latest else ''
     recent=[d for d in days if d['date']>=first];km=sum((num((d.get('totals') or {}).get('km')) for d in recent),D(0));energy=sum((num((d.get('battery_ledger') or {}).get('net_consumed_kwh')) for d in recent),D(0))
-    capacity=num(ledger.get('usable_kwh') or profile.get('scenario',{}).get('usable_kwh'));stock=ledger.get('closing_kwh')
-    return dict(capacity_kwh=str(capacity) if capacity else None,wh_per_km=str(energy*1000/km) if km>0 and energy>0 else None,consumption_source='Calculated from the selected activity revision; capacity and energy coefficients remain assumptions',consumption_start=recent[0]['date'] if recent else None,consumption_end=latest.get('date'),baseline_soc=str(num(stock)/capacity*100) if stock is not None and capacity else None,baseline_at=latest.get('date','')+'T18:29:00+00:00' if latest else None,baseline_source='seeded_inventory',activity_revision=latest.get('activity_revision'),provider_evidence_through=(latest.get('source_period') or {}).get('end'))
+    capacity=num(ledger.get('usable_kwh') or profile.get('scenario',{}).get('usable_kwh'));stock=ledger.get('closing_kwh');basis='Calculated from the selected activity revision; capacity and energy coefficients remain assumptions'
+    if not (km>0 and energy>0):
+        recent=days;km=sum((num((d.get('totals') or {}).get('km')) for d in recent),D(0));energy=sum((num((d.get('battery_ledger') or {}).get('net_consumed_kwh')) for d in recent),D(0));basis='Own-history consumption estimate; recent days have no positive moving-work coverage'
+    rate=energy*1000/km if km>0 and energy>0 else num(profile.get('work_alignment',{}).get('rates',{}).get('baseline_wh_per_km'))
+    if not (km>0 and energy>0):basis='Assumed retained consumption benchmark; positive own-history consumption needs verification'
+    return dict(capacity_kwh=str(capacity) if capacity else None,wh_per_km=str(rate) if rate>0 else None,consumption_source=basis,consumption_start=recent[0]['date'] if recent and km>0 else None,consumption_end=latest.get('date'),baseline_soc=str(num(stock)/capacity*100) if stock is not None and capacity else None,baseline_at=latest.get('date','')+'T18:29:00+00:00' if latest else None,baseline_source='seeded_inventory',activity_revision=latest.get('activity_revision'),provider_evidence_through=(latest.get('source_period') or {}).get('end'))
+
+
+def work_energy_outlook(days,profile,as_of):
+    """The same dated stock/consumption budget used by Fleet and driver planning."""
+    from app.services.soc_energy_planning import calculate_plan
+    normalized=[{**d,'totals':d.get('summary') or {'km':d.get('km')}} for d in days]
+    context=inventory_context(normalized,profile);plan=calculate_plan(context,{},0,15,as_of)
+    recent=sorted(days,key=lambda d:d['date'])[-7:];trips=sum(num((d.get('summary') or {}).get('trip_count')) for d in recent);distance=sum(num(d.get('km')) for d in recent)
+    typical=distance/trips if trips>0 else D(10);speeds=[num(d['planning_speed_kmh']) for d in recent if d.get('planning_speed_kmh')];pace=sum(speeds)/len(speeds) if speeds else D(22)
+    routes=[]
+    for name,factor in [('Short work leg',D('.5')),('Typical work leg',D(1)),('Long work leg',D('1.5'))]:
+        km=max(D('.5'),typical*factor).quantize(D('.01'));result=calculate_plan(context,{},km,15,as_of)
+        routes.append(dict(name=name,km=float(km),wh_per_km=float(num(context['wh_per_km'])) if context['wh_per_km'] else None,range_km=float(result['range_km']) if result['range_km'] is not None else None,arrival_soc=float(result['arrival_soc']) if result['arrival_soc'] is not None else None,minutes=float((km/max(D(1),pace)*60).quantize(D('.01'))),evidence_status='estimated',method='Selected work-ledger distance pattern and dated inventory; geographic meaning is unconfirmed'))
+    return dict(soc=float(context['baseline_soc']) if context['baseline_soc'] is not None else None,usable_kwh=float(context['capacity_kwh']) if context['capacity_kwh'] is not None else None,reserve=15,routes=routes,energy_plan=plan)
 
 def day_projection(day):
     trips=day.get('trips',[]);minutes=sum((num(t.get('moving_minutes')) for t in trips),D(0));km=num(day.get('totals',{}).get('km'));energy=num(day.get('battery_ledger',{}).get('net_consumed_kwh'))
