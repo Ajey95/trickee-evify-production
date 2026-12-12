@@ -42,6 +42,9 @@ def test_chart_period_and_scope_match_underlying_day_rows():
     assert result['period']=={'start':'2026-12-02','end':'2026-12-03'}
     assert result['waiting_time']['count']==2 and result['waiting_time']['total_minutes']=='50.00'
     assert result['summary']['payout']==0 and result['waiting_time']['assumed_turnaround_count']==0
+    assert [row['name'] for row in result['wait_type_counts']]==[row['band'] for row in result['waiting_time']['bins']]
+    assert sum(row['value'] for row in result['wait_type_counts'])==2
+    assert result['assumed_turnaround_counts']==[{'name':'Assumed turnaround','value':0}]
 
 
 def test_postgres_projection_preserves_all_wait_intervals_without_loading_all_coordinates():
