@@ -19,7 +19,7 @@ def protected_digest(c,name,*,exclude=(),ignore_activation=False):
     table=c.dialect.identifier_preparer.quote(name)
     value='to_jsonb(t)'
     if ignore_activation:
-        value="CASE WHEN partner_id='dealer-finance-demo' AND source='dealer-demo-history' THEN jsonb_set(to_jsonb(t),'{mapping,dealer_profile}',(mapping->'dealer_profile')-'work_alignment') ELSE to_jsonb(t) END"
+        value="CASE WHEN partner_id='dealer-finance-demo' AND source='dealer-demo-history' THEN jsonb_set(to_jsonb(t),'{mapping,dealer_profile}',(mapping::jsonb->'dealer_profile')-'work_alignment') ELSE to_jsonb(t) END"
     where=' WHERE id NOT IN :ids' if exclude else ''
     from sqlalchemy import bindparam
     query=text('SELECT encode(sha256(convert_to(('+value+")::text,'UTF8')),'hex') FROM "+table+' t'+where)
@@ -74,10 +74,13 @@ def activate(source_path,destination_url,manifest_id,*,apply=False,backup_id=Non
             if manifest.get('imported_by') and not c.scalar(text('select id from users where id=:id'),{'id':manifest['imported_by']}):manifest['imported_by']=actor
             c.execute(batches.insert().values(**manifest))
             query=select(earnings).where(earnings.c.id.in_(new_ids))
-            for row in local.execute(query).mappings():c.execute(earnings.insert().values(**dict(row)))
+            pending=[]
+            for row in local.execute(query).mappings():
+                pending.append(dict(row))
+                if len(pending)==16:c.execute(earnings.insert(),pending);pending=[]
+            if pending:c.execute(earnings.insert(),pending)
             for a in cohort:
-                mapping=copy.deepcopy(actual[a['id']]['mapping']);mapping['dealer_profile']['work_alignment']=copy.deepcopy(a['mapping']['dealer_profile']['work_alignment'])
-                c.execute(update(assets).where(assets.c.id==a['id'],assets.c.partner_id==PARTNER).values(mapping=mapping))
+                c.execute(text("UPDATE finance_assets SET mapping=jsonb_set(mapping::jsonb,'{dealer_profile,work_alignment}',CAST(:alignment AS jsonb))::json WHERE id=:id AND partner_id=:partner"),{'alignment':json.dumps(a['mapping']['dealer_profile']['work_alignment']),'id':a['id'],'partner':PARTNER})
             for name,expected in before.items():
                 excluded=new_ids if name=='finance_ride_earnings' else [manifest_id] if name=='finance_ingest_batches' else []
                 if protected_digest(c,name,exclude=excluded,ignore_activation=name=='finance_assets')!=expected:raise ValueError('Protected records changed in '+name)

@@ -83,7 +83,8 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
     # A later cancellation or currency correction must not resurrect an older payment.
     known=db.query(FinanceRideEarnings.id,FinanceRideEarnings.asset_id,FinanceRideEarnings.source,FinanceRideEarnings.ride_id,FinanceRideEarnings.completed_at).filter(FinanceRideEarnings.partner_id==scope.partner_id,FinanceRideEarnings.asset_id.in_(allowed),FinanceRideEarnings.source=='dealer-demo-v1',FinanceRideEarnings.created_at<=cutoff.astimezone(timezone.utc).replace(tzinfo=None)).order_by(FinanceRideEarnings.revision.desc(),FinanceRideEarnings.created_at.desc()).limit(30001).all() if allowed and scope.partner_id==DEALER_DEMO_PARTNER else []
     if len(known)>30000:raise HTTPException(422,'Choose a smaller earnings portfolio')
-    start=datetime.combine(min(work_first,month,today-timedelta(days=28)),datetime.min.time(),tzinfo=ZoneInfo(partner.timezone)).astimezone(timezone.utc).replace(tzinfo=None)
+    history_first=min(work_first-timedelta(days=14),month,today-timedelta(days=28))
+    start=datetime.combine(history_first,datetime.min.time(),tzinfo=ZoneInfo(partner.timezone)).astimezone(timezone.utc).replace(tzinfo=None)
     latest=set();ids=[]
     for row in known:
         key=(row.asset_id,row.source,row.ride_id)
@@ -98,9 +99,11 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
         if key in seen:continue
         seen.add(key)
         local_day=e.completed_at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(partner.timezone)).date()
-        if e.currency!=currency or e.status!='completed' or not min(work_first,month,today-timedelta(days=28))<=local_day<=today or e.completed_at>cutoff.astimezone(timezone.utc).replace(tzinfo=None):continue
+        if e.currency!=currency or e.status!='completed' or not history_first<=local_day<=today or e.completed_at>cutoff.astimezone(timezone.utc).replace(tzinfo=None):continue
         if scope.partner_id==DEALER_DEMO_PARTNER and e.source=='dealer-demo-v1':
             workday=dict(date=local_day.isoformat(),km=e.raw_payload['work_km'],payout=str(e.payout),cost=e.raw_payload.get('work_cost'),energy_kwh=e.raw_payload.get('energy_kwh'),detail_available=bool(e.raw_payload.get('breakdown')),summary=e.raw_payload.get('breakdown',{}).get('totals'),alignment=e.raw_payload.get('alignment'))
+            detail=e.raw_payload.get('breakdown') or {};sample=next(iter(detail.get('trips') or []),{})
+            workday.update(battery_ledger=detail.get('battery_ledger'),activity_revision=detail.get('activity_revision'),source_period=detail.get('source_period'),planning_speed_kmh=str(decimal(sample['km'])/decimal(sample['moving_minutes'])*60) if sample.get('moving_minutes') and decimal(sample['moving_minutes'])>0 else None)
             forecast_days[e.asset_id].append(workday)
             if work_first<=local_day<=work_last:days_by_asset[e.asset_id].append(workday)
     statement=db.get(FinanceIngestBatch,records['revision']) if records['revision'] else None
@@ -153,9 +156,15 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
         aligned_days=[d for d in account['days'] if d.get('alignment')]
         if aligned_days:
             account['alignment']=dict(version=aligned_days[0]['alignment']['version'],observed_days=sum(bool(d['alignment']['observed_available']) for d in aligned_days),start=str(work_first),end=str(work_last),observed_km=money(sum((decimal(d['alignment']['observed_km']) for d in aligned_days),ZERO)),estimated_km=money(sum((decimal(d['alignment']['estimated_km']) for d in aligned_days),ZERO)),total_km=money(sum((decimal(d['km']) for d in aligned_days),ZERO)),dataset_as_of=aligned_days[0]['alignment'].get('dataset_as_of'),rates=profiles[account['asset_id']].get('work_alignment',{}).get('rates'))
+            selected_alignment=profiles[account['asset_id']].get('work_alignment') or {}
+            account['alignment'].update(activity_revision=selected_alignment.get('manifest'),reporting_at=selected_alignment.get('recorded_at'),source_period=selected_alignment.get('source_period'))
         if account['demo']:
             account['evidence']=dict(identity='synthetic_demo',repayments='synthetic_demo',earnings='synthetic_demo',driving_score='synthetic_demo',insurance='synthetic_demo',vehicle_history='provider_history' if by_id[account['asset_id']].mapping.get('oem_history') else 'not_supplied',driver_attribution='unverified',earnings_through=max((r['date'] for r in forecast_days[account['asset_id']]),default=None),history_as_of=by_id[account['asset_id']].mapping.get('oem_history',{}).get('as_of'))
         if account.get('alignment'):account['evidence']['earnings']='dataset_anchored_demo_estimates'
+        if account.get('work') and (account.get('alignment') or {}).get('version')=='dataset-activity-v2':
+            from app.services.activity_ledger_views import work_energy_outlook
+            planning_days=[d for d in forecast_days[account['asset_id']] if d['date']<=str(work_last)]
+            account['work'].update(work_energy_outlook(planning_days,profiles[account['asset_id']],cutoff))
         if account['demo'] and currency=='INR':
             profile=profiles[account['asset_id']]
             foreign=[r for r in records['records'] if r['asset_id']==account['asset_id'] and r['currency']!=currency]

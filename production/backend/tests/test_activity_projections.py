@@ -18,6 +18,19 @@ def test_inventory_carries_dated_stock_and_uses_weighted_consumption():
     assert inventory_context([],{})['baseline_soc'] is None
 
 
+def test_finance_route_outlook_uses_the_same_inventory_as_fleet_and_no_unconfirmed_place_names():
+    from datetime import datetime,timezone
+    from app.services.activity_ledger_views import work_energy_outlook
+    from app.services.soc_energy_planning import calculate_plan
+    days=[dict(date='2026-12-01',km='10',summary={'km':'10','trip_count':2},planning_speed_kmh='20',battery_ledger={'net_consumed_kwh':'1','usable_kwh':'8','closing_kwh':'3'}),dict(date='2026-12-02',km='30',summary={'km':'30','trip_count':2},planning_speed_kmh='20',battery_ledger={'net_consumed_kwh':'2','usable_kwh':'8','closing_kwh':'4'})]
+    now=datetime(2026,12,11,tzinfo=timezone.utc);result=work_energy_outlook(days,{},now)
+    context=inventory_context([{**d,'totals':d['summary']} for d in days],{})
+    assert result['soc']==50 and result['energy_plan']['range_km']==calculate_plan(context,{},0,15,now)['range_km']
+    assert all(r['wh_per_km']==75 and r['evidence_status']=='estimated' for r in result['routes'])
+    assert [r['name'] for r in result['routes']]==['Short work leg','Typical work leg','Long work leg']
+    assert result['energy_plan']['as_of'].startswith('2026-12-02')
+
+
 def test_revision_reporting_clock_is_explicit_and_does_not_override_replay(db_session):
     from app.services.activity_reporting import reporting_cutoff
     from app.models.finance import FinanceAsset,FinancePartner
@@ -63,3 +76,21 @@ def test_partial_revision_cost_is_normalized_without_mutation_or_tariff_eligibil
     original=copy.deepcopy(raw);result=complete_cost_snapshot(raw)
     assert raw==original and result['amount']=='0.00'
     assert result['reference_estimate']['eligible'] is False and result['location']['maps_url'] is None
+
+
+def test_portfolio_export_adds_same_work_totals_without_relabelling_unknown_provider_distance():
+    import csv,io
+    from app.services.activity_ledger_views import account_financial_export
+    from app.services.oem_reports import history_csv
+    totals=dict(gross='22.00',fees='3.00',payout='19.00',consumed_energy_cost='1.00',other_cost='2.00',operating_net='16.00',charging_cash='4.00',work_cash_surplus='13.00')
+    account=dict(account_ref='TF-1001',alignment={'activity_revision':'revision'},days=[dict(km='1.00',summary=totals)])
+    calculated=account_financial_export(account,'2026-12-11T18:00:00+05:30')
+    asset=dict(external_asset_id='one',profile={},dataset='source',distance_km=None,eligible_days=0,observed_days=1,distance_status='needs_verification',financial_activity=calculated)
+    report=dict(assets=[asset],window_start='2026-12-01',window_end='2026-12-01',timezone='Asia/Kolkata',coverage_basis='partial',evidence_basis='provider_history',calculation_version='version',scope_fingerprint='scope',limitations=[])
+    row=list(csv.DictReader(io.StringIO(history_csv(report))))[0]
+    assert row['distance_km']=='' and row['distance_status']=='needs_verification'
+    assert row['work_payout']=='19.00' and row['work_operating_contribution']=='16.00' and row['work_charging_purchases']=='4.00'
+    assert row['activity_revision']=='revision' and row['work_evidence']=='estimated' and row['repayment_evidence']=='assumed'
+    zero=account_financial_export({**account,'days':[dict(km='0',summary={key:'0' for key in totals})]},'date')
+    assert zero['work_payout']=='0.00'
+    assert account_financial_export({**account,'days':[]},'date')['work_payout'] is None
