@@ -6,7 +6,9 @@ import { LiveMapPanel } from "@/fleet-release/components/map/LiveMapPanel";
 import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
 import { Button } from "@/fleet-release/components/ui/Button";
-import { api } from "@/lib/api";
+import { api,fetcher } from "@/lib/api";
+import {FleetChargingStations} from "@/fleet-release/components/map/FleetChargingStations";
+import type {StationSearch} from "@/fleet-release/lib/charging-stations";
 import { useDriverLocationWS } from "@/fleet-release/hooks/useDriverLocationWS";
 import { useVisibilityPolling } from "@/fleet-release/hooks/useVisibilityPolling";
 import { useAuth } from "@/fleet-release/components/FleetAuthBridge";
@@ -50,6 +52,27 @@ export default function LiveMapPage() {
   const mapFlight = React.useRef<{ marker: object; controller: AbortController; promise: ReturnType<typeof api.intelligence.liveMap> } | null>(null);
   const snapshot = enabled ? stream?.marker === marker && wsConnected ? stream : rest?.marker === marker ? rest : null : null;
   const mapData = snapshot?.data || null;
+  const [stationRadius,setStationRadius]=useState(10000);
+  const [stationRefresh,setStationRefresh]=useState(0);
+  const [stationResult,setStationResult]=useState<{key:string;data:StationSearch|null;error?:string;loading:boolean}|null>(null);
+  const periodStart=mapData?.fleet_period?.start;
+  const periodEnd=mapData?.fleet_period?.end;
+  const stationKey=JSON.stringify([accountScope,selectedDriverId,periodStart,periodEnd,stationRadius]);
+  const stationSnapshot=enabled&&stationResult?.key===stationKey?stationResult:null;
+  useEffect(()=>{
+    if(!enabled||!periodStart||!periodEnd)return;
+    let cancelled=false;const controller=new AbortController();
+    const query=new URLSearchParams({start:periodStart,end:periodEnd,radius_m:String(stationRadius)});
+    if(selectedDriverId)query.set('vehicle_id',selectedDriverId);
+    // Station reads run separately so the vehicle map remains usable while they load.
+    setStationResult(previous=>({key:stationKey,data:previous?.key===stationKey?previous.data:null,loading:true}));
+    fetcher<StationSearch>(`/fleet/dataset/chargers?${query}`,{signal:controller.signal,timeoutMs:60000,cacheTtlMs:0,cache:'no-store'}).then(result=>{
+      if(cancelled)return;
+      setStationResult({key:stationKey,data:result.success?result.data:null,error:result.success?undefined:result.error||'Unable to load station listings.',loading:false});
+    });
+    return()=>{cancelled=true;controller.abort();};
+  },[enabled,periodStart,periodEnd,selectedDriverId,stationRadius,stationKey,stationRefresh]);
+  const renderedMapData=useMemo(()=>mapData?.fleet_period?{...mapData,charger_points:stationSnapshot?.data?.stations||[],charger_search:stationSnapshot?.data?{radius_m:stationSnapshot.data.radius_m,revision:stationSnapshot.data.catalog.source_revision}:null}:mapData,[mapData,stationSnapshot]);
   const lastSync = snapshot?.receivedAt || null;
   const fleetLive = enabled && fleet?.scope === accountScope ? fleet.data : null;
 
@@ -111,6 +134,7 @@ export default function LiveMapPage() {
     if (!enabled) return;
     const requestedAccount = accountScope;
     setIsLoading(true);
+    setStationRefresh(value=>value+1);
     const [request, fleetResult] = await Promise.all([
       readMap(),
       user?.role === "driver"
@@ -253,7 +277,7 @@ export default function LiveMapPage() {
             ["Recorded risk flags", fleetLive?.summary?.battery_risk_drivers ?? 'Unavailable', TriangleAlert],
             [mapData?.stop_summary?'Waiting stops':"Waiting", mapData?.stop_summary?.waiting??fleetLive?.summary?.stuck_or_waiting_drivers ?? 'Unavailable', Clock],
             ["Stops",mapData?.stop_summary?.total??mapData?.frequent_stop_zones?.length??0,MapPin],
-            ["Chargers", mapData?.charger_points?.length || 0, BatteryCharging],
+            ["Chargers", renderedMapData?.charger_points?.length || 0, BatteryCharging],
             ["Low SOC Zones", mapData?.low_soc_zones?.length || 0, MapPin],
           ].map(([label, value, Icon]) => (
             <Card key={String(label)} className="p-4">
@@ -287,7 +311,7 @@ export default function LiveMapPage() {
             </div>
           ) : (
             <LiveMapPanel
-              data={mapData}
+              data={renderedMapData}
               selectedDriverId={selectedDriverId || undefined}
               wsConnected={wsConnected}
               userLocation={browserLocation}
@@ -329,6 +353,7 @@ export default function LiveMapPage() {
               <CardTitle className="text-base">Charging Context</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
+              {mapData?.fleet_period?<FleetChargingStations data={stationSnapshot?.data||null} loading={stationSnapshot?.loading??Boolean(periodStart)} error={stationSnapshot?.error} radius={stationRadius} onRadius={setStationRadius}/>:<>
               <p className="text-xs text-text-dim">
                 Chargers are ranked from the current visible driver or fleet positions. The list refreshes as live GPS changes.
               </p>
@@ -340,7 +365,8 @@ export default function LiveMapPage() {
                   </p>
                 </div>
               ))}
-              {!mapData?.charger_points?.length && <p className="text-sm text-text-dim">No charger context yet.</p>}
+              {!mapData?.charger_points?.length && <p className="text-sm text-text-dim">No charger context yet.</p>}</>}
+
             </CardContent>
           </Card>
 

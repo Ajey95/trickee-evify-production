@@ -14,6 +14,10 @@ Object.defineProperty(navigator,'onLine',{value:true,configurable:true});
 const {render,cleanup,fireEvent}=await import('@testing-library/react');
 const local=createRequire(import.meta.url);const root=path.resolve(new URL('..',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1'));
 const seed=JSON.parse(readFileSync(new URL('./fixtures/fleet-workspace.json',import.meta.url),'utf8'));
+const emptyStationSearch={stations:[],radius_m:10000,searched_vehicles:[],excluded_vehicles:[],catalog:{source:'Open Charge Map Contributors',source_url:'https://github.com/openchargemap/ocm-export',source_revision:'catalogue-revision',published_at:'2026-04-22',checked_on:'2026-12-12',licence:'CC BY 4.0',licence_url:'https://creativecommons.org/licenses/by/4.0/'}};
+const originalFetch=globalThis.fetch;
+globalThis.fetch=async url=>{assert.match(String(url),/\/fleet\/dataset\/chargers\?/);return Response.json({success:true,data:emptyStationSearch});};
+test.after(()=>{globalThis.fetch=originalFetch;});
 const Auth=React.createContext({status:'authenticated',reauthorizing:false,user:{id:'fleet-user',role:'fleet_operator',fleet_id:'dataset-fleet-demo'}});
 const child=({children})=>React.createElement('section',null,children);
 const button=({children,isLoading,variant,...props})=>React.createElement('button',{...props,disabled:props.disabled||isLoading},children);
@@ -76,4 +80,28 @@ test('actual map exposes parked and stationary stops with times and missing-loca
  const day=data.vehicles[0].days[0];day.stop_samples=['waiting','parked','stationary'].map((state,i)=>({state,start:`${day.date}T0${i}:00:00Z`,end:`${day.date}T0${i}:10:00Z`,duration_minutes:10,lat:i===1?null:10,lng:i===1?null:76,observed_at:`${day.date}T0${i}:01:00Z`}));
  const h=harness('/map',data);const Page=h.load('fleet-release/app/(dashboard)/map/page.tsx').default;let ui;
  try{await act(async()=>{ui=render(React.createElement(Page));});assert.ok(ui.getByRole('region',{name:'Fleet stop information'}));assert.match(ui.container.textContent,/Parked: 1/);assert.match(ui.container.textContent,/Stationary: 1/);await act(async()=>fireEvent.change(ui.getByLabelText('Stop type'),{target:{value:'parked'}}));const list=ui.getByRole('region',{name:'Retained stop list'});assert.equal(list.querySelectorAll('details').length,1);assert.match(list.textContent,/Location not recorded/);assert.match(list.textContent,/Start:|End:/);await act(async()=>fireEvent.click(ui.getByText('Refresh',{exact:true})));assert.equal(ui.getByLabelText('Stop type').value,'parked');}finally{cleanup();h.remove();}
+});
+
+test('station reads do not block the map; late radius results cannot replace the current search',async()=>{
+ const h=harness('/map');const Page=h.load('fleet-release/app/(dashboard)/map/page.tsx').default;
+ const previous=globalThis.fetch;const pending=[];globalThis.fetch=(url)=>new Promise(resolve=>pending.push({url:String(url),resolve}));
+ let ui;
+ const station={id:'ocm-1',name:'Provider Station',lat:28,lng:77,distance_m:0,source:'Open Charge Map',source_url:'https://openchargemap.org/site/poi/details/1',source_updated_at:'2025-01-01',connections:[],nearby_vehicles:[{vehicle_id:'fixture-v',vehicle_code:'fixture-source',observed_at:'2026-12-06T12:00:00Z'}]};
+ try{
+  await act(async()=>{ui=render(React.createElement(Page));});
+  assert.ok(ui.getByTestId('map'));assert.match(ui.getByRole('status').textContent,/Loading published/);assert.equal(pending.length,1);
+  const first=pending.shift();
+  await act(async()=>fireEvent.change(ui.getByLabelText('Charging station radius'),{target:{value:'25000'}}));
+  const latest=pending.shift();assert.match(latest.url,/radius_m=25000/);
+  await act(async()=>latest.resolve(Response.json({success:true,data:{...emptyStationSearch,radius_m:25000,stations:[station]}})));
+  assert.ok(ui.getByRole('region',{name:'Charging station list'}).textContent.includes('Provider Station'));
+  assert.match(ui.getByRole('region',{name:'Charging station list'}).textContent,/0 km/);
+  const mapped=JSON.parse(ui.getByTestId('map').textContent);assert.equal(mapped.charger_points[0].id,'ocm-1');assert.equal(mapped.charger_search.radius_m,25000);
+  await act(async()=>first.resolve(Response.json({success:true,data:{...emptyStationSearch,stations:[{...station,name:'OLD-SECRET'}]}})));
+  assert.ok(!ui.container.textContent.includes('OLD-SECRET'));assert.equal(ui.getByLabelText('Charging station radius').value,'25000');
+  await act(async()=>fireEvent.change(ui.getByLabelText('Charging station radius'),{target:{value:'5000'}}));
+  const absent=pending.shift();assert.ok(!ui.getByTestId('map').textContent.includes('Provider Station'));
+  await act(async()=>absent.resolve(Response.json({success:true,data:{...emptyStationSearch,radius_m:5000,excluded_vehicles:[{vehicle_id:'fixture-v',vehicle_code:'fixture-source',reason:'No recorded position'}]}})));
+  assert.match(ui.container.textContent,/recorded vehicle position is needed/);assert.equal(JSON.parse(ui.getByTestId('map').textContent).charger_points.length,0);
+ }finally{cleanup();h.remove();globalThis.fetch=previous;}
 });

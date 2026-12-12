@@ -3,6 +3,7 @@
 import React from "react";
 import { BatteryCharging, Car, MapPin, TriangleAlert, type LucideIcon } from "lucide-react";
 import { observedSoc } from '@/fleet-release/lib/observed-telemetry';
+import {stationLines,type ChargingStation} from '@/fleet-release/lib/charging-stations';
 import {stopLabel,stopLines,type MapStop} from '@/fleet-release/lib/map-stops';
 
 type LatLng = { lat: number; lng: number };
@@ -28,7 +29,7 @@ type ChargerPoint = LatLng & {
   name: string;
   distance_m?: number;
   source?: string;
-};
+} & Partial<ChargingStation>;
 
 type LiveMapData = {
   generated_at?: string;
@@ -36,6 +37,7 @@ type LiveMapData = {
   low_soc_zones?: ZonePoint[];
   frequent_stop_zones?: ZonePoint[];
   charger_points?: ChargerPoint[];
+  charger_search?: {radius_m:number;revision:string}|null;
 };
 
 type LiveMapPanelProps = {
@@ -344,7 +346,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
     if (!data) { hasInitFit.current = false; lastFitKeyRef.current = null; }
     const cancelInvalidate = scheduleInvalidate(map);
 
-    const fitKey = `${selectedDriverId || "all"}:${userLocation ? `${userLocation.lat.toFixed(5)},${userLocation.lng.toFixed(5)}` : "no-browser-location"}`;
+    const fitKey = `${layers.charger_search?`${layers.charger_search.radius_m}:${layers.charger_search.revision}`:"stations-loading"}:${selectedDriverId || "all"}:${userLocation ? `${userLocation.lat.toFixed(5)},${userLocation.lng.toFixed(5)}` : "no-browser-location"}`;
     if ((!hasInitFit.current || lastFitKeyRef.current !== fitKey) && points.length) {
       if (points.length > 1) {
         map.fitBounds(
@@ -405,6 +407,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
             direction: "top",
             offset: [0, -12],
           })
+          .bindPopup(point.id?`${stationLines(point as ChargingStation).map(escapeHtml).join('<br>')}<br><a target="_blank" rel="noreferrer" href="${escapeHtml(point.source_url||'')}">Open station listing</a>`:escapeHtml(point.name))
           .addTo(map);
         staticLayersRef.current.push(layer);
       }
@@ -598,7 +601,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
 
         <div hidden={Boolean(visible.stops&&selectedStop)} className="absolute left-4 top-4 max-w-[calc(100%-2rem)] rounded-2xl border border-white/55 bg-white/72 px-4 py-3 text-[#1b1f26] shadow-sm backdrop-blur-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6f7782]">Fleet surface</p>
-          {vehicles.some(v=>v.demo_only)&&<p className="text-xs text-text-dim">Dated source positions and estimated missing locations. Charging areas are assumptions; geographic meaning is unconfirmed.</p>}<p className="mt-1 text-sm font-semibold">{vehicles.some(v=>v.demo_only)?"Reported coordinate frame":"Fleet reported positions"}</p>
+          {vehicles.some(v=>v.demo_only)&&<p className="text-xs text-text-dim">Dated source positions and estimated missing locations. Station listings use recorded coordinates; geographic meaning is unconfirmed.</p>}<p className="mt-1 text-sm font-semibold">{vehicles.some(v=>v.demo_only)?"Reported coordinate frame":"Fleet reported positions"}</p>
           <p className="mt-0.5 text-xs text-[#6f7782]">{vehicles.length} vehicles visible · zoom {zoom}</p>
         </div>
 
