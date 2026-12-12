@@ -95,7 +95,7 @@ function riskTone(risk?: string | null) {
 }
 function socLabel(point: VehiclePoint, digits = 0) {
   const value = observedSoc(point);
-  return value ? `${value.value.toFixed(digits)}% ${point.demo_only?'demo SOC':'reported SOC'}` : 'SOC unavailable';
+  return value ? `${value.value.toFixed(digits)}% ${point.demo_only?'estimated SOC':'reported SOC'}` : 'SOC unavailable';
 }
 
 function escapeHtml(value: string | number | undefined | null) {
@@ -425,7 +425,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           opacity: 0.72,
           weight: 1.2,
         })
-          .bindTooltip(`Low SOC zone - ${zone.sample_count} samples`, { className: "trickee-map-tooltip" })
+          .bindTooltip(`Estimated battery review area - ${zone.sample_count} samples`, { className: "trickee-map-tooltip" })
           .addTo(map);
         staticLayersRef.current.push(layer);
       }
@@ -441,7 +441,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           opacity: 0.68,
           weight: 1.2,
         })
-          .bindTooltip(`Stop zone - ${zone.sample_count} samples`, { className: "trickee-map-tooltip" })
+          .bindTooltip(`Inferred stop area - ${zone.sample_count} samples`, { className: "trickee-map-tooltip" })
           .addTo(map);
         staticLayersRef.current.push(layer);
       }
@@ -579,7 +579,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
 
         <div className="absolute left-4 top-4 max-w-[calc(100%-2rem)] rounded-2xl border border-white/55 bg-white/72 px-4 py-3 text-[#1b1f26] shadow-sm backdrop-blur-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6f7782]">Fleet surface</p>
-          <p className="mt-1 text-sm font-semibold">{vehicles.some(v=>v.demo_only)?"Finance work locations":"Fleet reported positions"}</p>
+          {vehicles.some(v=>v.demo_only)&&<p className="text-xs text-text-dim">Dated source positions and estimated missing locations. Charging areas are assumptions; geographic meaning is unconfirmed.</p>}<p className="mt-1 text-sm font-semibold">{vehicles.some(v=>v.demo_only)?"Reported coordinate frame":"Fleet reported positions"}</p>
           <p className="mt-0.5 text-xs text-[#6f7782]">{vehicles.length} vehicles visible · zoom {zoom}</p>
         </div>
 

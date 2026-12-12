@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { useVisibilityPolling } from "@/fleet-release/hooks/useVisibilityPolling";
 import { useSupervisorStatus } from "@/fleet-release/hooks/useSupervisorStatus";
 import { SupervisorPanel } from "@/fleet-release/components/vehicle/SupervisorPanel";
+import {VehicleActivity} from '@/fleet-release/components/vehicle/VehicleActivity';
 import { useAuth } from "@/fleet-release/components/FleetAuthBridge";
 import { observedSoc } from "@/fleet-release/lib/observed-telemetry";
 import type { Vehicle } from "@/fleet-release/types";
@@ -46,22 +47,23 @@ export default function VehiclePage() {
     const observed = observedSoc(row);
     return observed ? [{ time: new Date(observed.recordedAt).toLocaleString(), soc: observed.value }] : [];
   });
-  const metric = (value: unknown, digits: number) => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : 'Unavailable';
+  const metric = (value: unknown, digits: number) => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : 'Needs verification';
   return <div className="space-y-6 pb-12">
     <h1 className="page-title mb-0">{visible?.vehicle?.vehicle_code || id}</h1>
     <SupervisorPanel status={status} />
-    {activeFleetWorkspace()&&visible?.vehicle&&<Card><CardHeader><CardTitle>Demo range and next-trip outlook</CardTitle></CardHeader><CardContent><p>Battery reserve range: {visible.vehicle.latest_dynamic_range_km?.toFixed(1)} km under the same vehicle seed consumption and 15% reserve.</p><p className="text-xs text-text-dim">Engineering illustration from Finance battery inventory; not a model-accuracy claim or route approval.</p></CardContent></Card>}
+    {activeFleetWorkspace()&&<VehicleActivity vehicleId={id}/>}
+    {activeFleetWorkspace()&&visible?.vehicle&&<Card><CardHeader><CardTitle>Estimated range and next-trip outlook</CardTitle></CardHeader><CardContent><p>Battery reserve range: {visible.vehicle.latest_dynamic_range_km?.toFixed(1)} km under the same shared energy ledger and 15% reserve.</p><p className="text-xs text-text-dim">Calculated from dated battery inventory and estimated consumption. Sources and assumptions are expandable.</p></CardContent></Card>}
     {visible?.error && <Card><p>{visible.error}</p></Card>}
     <Card>
-      <CardHeader><CardTitle>{activeFleetWorkspace()?"Demo battery inventory history":"Observed battery history"}</CardTitle><CardDescription>Past measurements; separate from the current reserve and future SOC estimate.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>{activeFleetWorkspace()?"Calculated battery inventory":"Observed battery history"}</CardTitle><CardDescription>Past measurements; separate from the current reserve and future SOC estimate.</CardDescription></CardHeader>
       <CardContent>
-        <p>{observation ? `${activeFleetWorkspace()?"Demo estimated":"Observed"} SOC ${observation.value.toFixed(1)}% · recorded ${new Date(observation.recordedAt).toLocaleString()}` : 'SOC observation unavailable'}</p>
+        <p>{observation ? `${activeFleetWorkspace()?"Estimated":"Observed"} SOC ${observation.value.toFixed(1)}% · recorded ${new Date(observation.recordedAt).toLocaleString()}` : 'SOC observation unavailable'}</p>
         {visible && <p className="text-xs text-text-dim">Records fetched {visible.refreshed}</p>}
         <SocLineChart data={chartData} />
       </CardContent>
     </Card>
     <Card>
-      <CardHeader><CardTitle>{activeFleetWorkspace()?"Seeded engineering signal illustration":"Recorded vehicle signals"}</CardTitle><CardDescription>Values belong to the dated telemetry record, with missing measurements unavailable.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>{activeFleetWorkspace()?"Recorded and assumed planning signals":"Recorded vehicle signals"}</CardTitle><CardDescription>Values belong to the dated telemetry record, with missing measurements unavailable.</CardDescription></CardHeader>
       <CardContent className="space-y-2">
         <p>Thermal momentum: {metric(latest?.temp_rise_rate, 3)} C/min</p>
         <p>Motor load stress: {metric(latest?.power_density, 3)} kW/kWh</p>

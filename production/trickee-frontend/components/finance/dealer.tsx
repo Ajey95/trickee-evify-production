@@ -229,13 +229,13 @@ const statuses: Record<string, string> = {
   verification: "Needs verification",
   no_balance: "Paid",
   future: "Upcoming",
-  unknown: "Not available",
+  unknown: "Needs verification",
   covered: "Covered",
   tight: "Tight",
   shortfall: "Shortfall",
   on_track: "On track",
   projected_gap: "Projected gap",
-  needs_data: "More data needed",
+  needs_data: "Needs verification",
 };
 export function historyDistance(asset: Pick<HistoryAsset, "distance_km"> & {distance_status?: string}) {
   if (asset.distance_km == null) return "Needs verification";
@@ -244,7 +244,7 @@ export function historyDistance(asset: Pick<HistoryAsset, "distance_km"> & {dist
 export function Status({ value, provenance }: { value: string; provenance?: string }) {
   return (
     <span className={`f-status f-status-${value}`}>
-      {provenance === "declared_scenario" && ["on_track", "tight", "projected_gap", "needs_data"].includes(value) ? "Demo: " : ""}{statuses[value] || value.replaceAll("_", " ")}
+      {provenance === "declared_scenario" && ["on_track", "tight", "projected_gap", "needs_data"].includes(value) ? "Estimated · " : ""}{statuses[value] || value.replaceAll("_", " ")}
     </span>
   );
 }

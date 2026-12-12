@@ -170,7 +170,8 @@ def import_statement(db,user,request,*,apply=False,now=None,demo_examples=None):
 
 
 def attention(db,partner_id,*,cutoff=None):
-    cutoff=cutoff or datetime.now(timezone.utc)
+    from app.services.activity_reporting import reporting_cutoff
+    cutoff=reporting_cutoff(db,partner_id,cutoff)
     partner=db.get(FinancePartner,partner_id)
     tz=ZoneInfo(partner.timezone);today=cutoff.astimezone(tz).date()
     assets={a.id:a for a in db.query(FinanceAsset).filter_by(partner_id=partner_id,data_tag="finance").all()}
@@ -243,8 +244,8 @@ def report_csv(data):
     from app.services.oem_reports import csv_cell
     out=io.StringIO();writer=csv.writer(out)
     fields=["asset_id","vehicle_ref","account_ref","instalment_ref","vehicle","due_date","currency","scheduled_amount","confirmed_paid","outstanding","verification","kind","days_past_due","days_past_due_as_of","owner","follow_up_date","reason","suggestion","receipt_ref","source_ref","source_as_of","rule_version","calculation"]
-    writer.writerow(fields+["revision","provenance","report_as_of"])
-    for row in data["records"]:writer.writerow([csv_cell(row.get(k)) for k in fields]+[data["revision"],data["provenance"],data["as_of"]])
+    writer.writerow(fields+["revision","provenance","report_as_of","evidence_status"])
+    for row in data["records"]:writer.writerow([csv_cell(row.get(k)) for k in fields]+[data["revision"],data["provenance"],data["as_of"],"assumed" if data["provenance"]=="declared_scenario" else "provider_recorded"])
     return out.getvalue()
 
 

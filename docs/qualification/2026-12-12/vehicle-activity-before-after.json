@@ -1,0 +1,709 @@
+[
+  {
+    "vehicle": "ckiv000000405",
+    "account": "TF-1001",
+    "oem": "euler",
+    "before": {
+      "km": 2794.03,
+      "payout": "53086.57",
+      "operating_net": "45690.74"
+    },
+    "after": {
+      "km": 2794.03,
+      "payout": "53086.57",
+      "operating_net": "45572.56"
+    },
+    "days": 61,
+    "qualified_distance_days": 40,
+    "estimated_distance_km": "314.65",
+    "inferred_movements": 656,
+    "unobserved_minutes": 19450.35,
+    "quality": {
+      "raw_rows": 60439,
+      "basic_in_range_rows": 60439,
+      "future_location_rows": 4139,
+      "duplicate_fixes": 16011,
+      "implausible_jump_fixes": 3,
+      "qualified_fix_instants": 40286,
+      "activity_instants": 40722,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T18:30:59+00:00",
+      "end": "2026-12-06T18:29:37+00:00",
+      "coordinate_through": "2026-12-06T18:29:38+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000000518",
+    "account": "TF-1002",
+    "oem": "piaggio",
+    "before": {
+      "km": 1051.36,
+      "payout": "19975.84",
+      "operating_net": "17015.79"
+    },
+    "after": {
+      "km": 2180.7,
+      "payout": "41433.30",
+      "operating_net": "35418.05"
+    },
+    "days": 61,
+    "qualified_distance_days": 0,
+    "estimated_distance_km": "2180.70",
+    "inferred_movements": 390,
+    "unobserved_minutes": 17267.35,
+    "quality": {
+      "raw_rows": 7882,
+      "basic_in_range_rows": 7882,
+      "duplicate_fixes": 445,
+      "implausible_jump_fixes": 118,
+      "ignition_conflict_instants": 19,
+      "qualified_fix_instants": 7319,
+      "activity_instants": 7437,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-26T03:55:23+00:00",
+      "end": "2026-12-06T18:26:47+00:00",
+      "coordinate_through": "2026-12-06T18:26:47+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000000725",
+    "account": "TF-1003",
+    "oem": "piaggio",
+    "before": {
+      "km": 3430.1,
+      "payout": "65171.90",
+      "operating_net": "55973.31"
+    },
+    "after": {
+      "km": 5561.98,
+      "payout": "105677.62",
+      "operating_net": "89942.54"
+    },
+    "days": 61,
+    "qualified_distance_days": 0,
+    "estimated_distance_km": "5561.98",
+    "inferred_movements": 692,
+    "unobserved_minutes": 27667.83,
+    "quality": {
+      "raw_rows": 7037,
+      "basic_in_range_rows": 7037,
+      "duplicate_fixes": 1189,
+      "implausible_jump_fixes": 2,
+      "ignition_conflict_instants": 51,
+      "qualified_fix_instants": 5846,
+      "activity_instants": 5848,
+      "odometer_suspect_intervals": 2
+    },
+    "source_period": {
+      "start": "2026-10-25T22:46:21+00:00",
+      "end": "2026-12-06T16:41:11+00:00",
+      "coordinate_through": "2026-12-06T16:41:11+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000001287",
+    "account": "TF-1004",
+    "oem": "mahindra",
+    "before": {
+      "km": 1715.0,
+      "payout": "32585.00",
+      "operating_net": "27950.68"
+    },
+    "after": {
+      "km": 1715.0,
+      "payout": "32585.00",
+      "operating_net": "27862.12"
+    },
+    "days": 61,
+    "qualified_distance_days": 40,
+    "estimated_distance_km": "100.00",
+    "inferred_movements": 1164,
+    "unobserved_minutes": 11660.99,
+    "quality": {
+      "raw_rows": 54953,
+      "basic_in_range_rows": 54953,
+      "conflicting_fix_instants": 2215,
+      "conflicting_fix_rows": 10827,
+      "duplicate_fixes": 12712,
+      "implausible_jump_fixes": 49,
+      "qualified_fix_instants": 31365,
+      "activity_instants": 33629,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T18:31:20+00:00",
+      "end": "2026-12-03T23:59:21+00:00",
+      "coordinate_through": "2026-12-03T23:59:21+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000001346",
+    "account": "TF-1005",
+    "oem": "piaggio",
+    "before": {
+      "km": 3665.07,
+      "payout": "69636.33",
+      "operating_net": "59991.73"
+    },
+    "after": {
+      "km": 3053.39,
+      "payout": "58014.41",
+      "operating_net": "49709.57"
+    },
+    "days": 61,
+    "qualified_distance_days": 0,
+    "estimated_distance_km": "3053.39",
+    "inferred_movements": 262,
+    "unobserved_minutes": 47827.86,
+    "quality": {
+      "raw_rows": 2972,
+      "basic_in_range_rows": 2972,
+      "duplicate_fixes": 632,
+      "ignition_conflict_instants": 47,
+      "qualified_fix_instants": 2340,
+      "activity_instants": 2340,
+      "odometer_suspect_intervals": 2
+    },
+    "source_period": {
+      "start": "2026-10-26T05:13:40+00:00",
+      "end": "2026-12-06T05:15:14+00:00",
+      "coordinate_through": "2026-12-06T05:15:14+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000001374",
+    "account": "TF-1006",
+    "oem": "euler",
+    "before": {
+      "km": 2973.33,
+      "payout": "56493.27",
+      "operating_net": "48250.08"
+    },
+    "after": {
+      "km": 2973.33,
+      "payout": "56493.27",
+      "operating_net": "47890.15"
+    },
+    "days": 61,
+    "qualified_distance_days": 36,
+    "estimated_distance_km": "803.23",
+    "inferred_movements": 669,
+    "unobserved_minutes": 33152.75,
+    "quality": {
+      "raw_rows": 60475,
+      "basic_in_range_rows": 60475,
+      "duplicate_fixes": 33096,
+      "implausible_jump_fixes": 5,
+      "qualified_fix_instants": 27374,
+      "activity_instants": 27379,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T19:23:59+00:00",
+      "end": "2026-12-06T18:19:13+00:00",
+      "coordinate_through": "2026-12-06T18:19:13+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000001432",
+    "account": "TF-1007",
+    "oem": "bajaj",
+    "before": {
+      "km": 1228.5,
+      "payout": "23341.50",
+      "operating_net": "19914.54"
+    },
+    "after": {
+      "km": 1228.5,
+      "payout": "23341.50",
+      "operating_net": "19892.33"
+    },
+    "days": 61,
+    "qualified_distance_days": 39,
+    "estimated_distance_km": "187.50",
+    "inferred_movements": 296,
+    "unobserved_minutes": 58268.39,
+    "quality": {
+      "raw_rows": 61072,
+      "basic_in_range_rows": 61030,
+      "invalid_coordinate_rows": 42,
+      "duplicate_fixes": 57148,
+      "implausible_jump_fixes": 2,
+      "odometer_conflict_instants": 123,
+      "qualified_fix_instants": 3880,
+      "activity_instants": 3901,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T18:57:15.169000+00:00",
+      "end": "2026-12-06T11:23:09.587000+00:00",
+      "coordinate_through": "2026-12-06T11:23:09.587000+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000001493",
+    "account": "TF-1008",
+    "oem": "montra",
+    "before": {
+      "km": 2367.54,
+      "payout": "44983.26",
+      "operating_net": "38577.83"
+    },
+    "after": {
+      "km": 3446.94,
+      "payout": "65491.86",
+      "operating_net": "55860.43"
+    },
+    "days": 61,
+    "qualified_distance_days": 0,
+    "estimated_distance_km": "3446.94",
+    "inferred_movements": 1940,
+    "unobserved_minutes": 30094.28,
+    "quality": {
+      "raw_rows": 60540,
+      "basic_in_range_rows": 60540,
+      "duplicate_fixes": 30219,
+      "qualified_fix_instants": 30321,
+      "activity_instants": 30321,
+      "odometer_suspect_intervals": 65
+    },
+    "source_period": {
+      "start": "2026-10-25T18:30:38+00:00",
+      "end": "2026-12-06T17:33:44+00:00",
+      "coordinate_through": "2026-12-06T17:33:44+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000001691",
+    "account": "TF-1009",
+    "oem": "mahindra",
+    "before": {
+      "km": 1322.0,
+      "payout": "25118.00",
+      "operating_net": "21418.47"
+    },
+    "after": {
+      "km": 1322.0,
+      "payout": "25118.00",
+      "operating_net": "21427.43"
+    },
+    "days": 61,
+    "qualified_distance_days": 42,
+    "estimated_distance_km": "0.00",
+    "inferred_movements": 1041,
+    "unobserved_minutes": 17813.99,
+    "quality": {
+      "raw_rows": 59237,
+      "missing_coordinate_rows": 59237,
+      "qualified_fix_instants": 0,
+      "activity_instants": 21151,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T18:30:20+00:00",
+      "end": "2026-12-06T18:29:58+00:00",
+      "coordinate_through": null,
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000001710",
+    "account": "TF-1010",
+    "oem": "piaggio",
+    "before": {
+      "km": 1432.27,
+      "payout": "27213.13",
+      "operating_net": "23295.59"
+    },
+    "after": {
+      "km": 4041.26,
+      "payout": "76783.94",
+      "operating_net": "66217.41"
+    },
+    "days": 61,
+    "qualified_distance_days": 0,
+    "estimated_distance_km": "4041.26",
+    "inferred_movements": 1036,
+    "unobserved_minutes": 3604.08,
+    "quality": {
+      "raw_rows": 9822,
+      "basic_in_range_rows": 9822,
+      "duplicate_fixes": 143,
+      "ignition_conflict_instants": 7,
+      "qualified_fix_instants": 9679,
+      "activity_instants": 9679,
+      "odometer_suspect_intervals": 4
+    },
+    "source_period": {
+      "start": "2026-10-25T18:41:08+00:00",
+      "end": "2026-12-06T18:27:58+00:00",
+      "coordinate_through": "2026-12-06T18:27:58+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000001804",
+    "account": "TF-1011",
+    "oem": "bajaj",
+    "before": {
+      "km": 258.0,
+      "payout": "4902.00",
+      "operating_net": "4179.85"
+    },
+    "after": {
+      "km": 258.0,
+      "payout": "4902.00",
+      "operating_net": "4177.64"
+    },
+    "days": 61,
+    "qualified_distance_days": 31,
+    "estimated_distance_km": "81.00",
+    "inferred_movements": 70,
+    "unobserved_minutes": 59510.86,
+    "quality": {
+      "raw_rows": 60175,
+      "invalid_coordinate_rows": 1320,
+      "basic_in_range_rows": 58855,
+      "duplicate_fixes": 57090,
+      "odometer_conflict_instants": 30,
+      "qualified_fix_instants": 1765,
+      "activity_instants": 1786,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-27T04:40:45.908000+00:00",
+      "end": "2026-12-06T13:52:19.460000+00:00",
+      "coordinate_through": "2026-12-06T13:52:19.460000+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000001968",
+    "account": "TF-1012",
+    "oem": "euler",
+    "before": {
+      "km": 4779.56,
+      "payout": "90811.64",
+      "operating_net": "77273.48"
+    },
+    "after": {
+      "km": 4779.56,
+      "payout": "90811.64",
+      "operating_net": "77084.45"
+    },
+    "days": 61,
+    "qualified_distance_days": 42,
+    "estimated_distance_km": "0.00",
+    "inferred_movements": 1506,
+    "unobserved_minutes": 6245.96,
+    "quality": {
+      "raw_rows": 60466,
+      "basic_in_range_rows": 60466,
+      "duplicate_fixes": 6473,
+      "implausible_jump_fixes": 1,
+      "qualified_fix_instants": 53992,
+      "activity_instants": 53993,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T18:30:48+00:00",
+      "end": "2026-12-06T18:09:15+00:00",
+      "coordinate_through": "2026-12-06T18:09:15+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000002198",
+    "account": "TF-1013",
+    "oem": "montra",
+    "before": {
+      "km": 2069.36,
+      "payout": "39317.84",
+      "operating_net": "33658.92"
+    },
+    "after": {
+      "km": 1789.5,
+      "payout": "34000.50",
+      "operating_net": "29186.17"
+    },
+    "days": 61,
+    "qualified_distance_days": 0,
+    "estimated_distance_km": "1789.50",
+    "inferred_movements": 1227,
+    "unobserved_minutes": 45384.26,
+    "quality": {
+      "raw_rows": 60480,
+      "basic_in_range_rows": 60480,
+      "duplicate_fixes": 45593,
+      "qualified_fix_instants": 14887,
+      "activity_instants": 14887,
+      "odometer_suspect_intervals": 158
+    },
+    "source_period": {
+      "start": "2026-10-25T18:37:19+00:00",
+      "end": "2026-12-06T18:26:30+00:00",
+      "coordinate_through": "2026-12-06T18:26:30+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000002217",
+    "account": "TF-1014",
+    "oem": "bajaj",
+    "before": {
+      "km": 6309.0,
+      "payout": "119871.00",
+      "operating_net": "101693.27"
+    },
+    "after": {
+      "km": 6309.0,
+      "payout": "119871.00",
+      "operating_net": "101756.08"
+    },
+    "days": 61,
+    "qualified_distance_days": 42,
+    "estimated_distance_km": "423.00",
+    "inferred_movements": 1451,
+    "unobserved_minutes": 48450.79,
+    "quality": {
+      "raw_rows": 60427,
+      "basic_in_range_rows": 60427,
+      "duplicate_fixes": 32376,
+      "odometer_conflict_instants": 28,
+      "qualified_fix_instants": 28051,
+      "activity_instants": 28051,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T21:28:04+00:00",
+      "end": "2026-12-06T16:26:25+00:00",
+      "coordinate_through": "2026-12-06T16:26:25+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000002466",
+    "account": "TF-1015",
+    "oem": "mahindra",
+    "before": {
+      "km": 3629.0,
+      "payout": "68951.00",
+      "operating_net": "59251.67"
+    },
+    "after": {
+      "km": 3629.0,
+      "payout": "68951.00",
+      "operating_net": "59232.34"
+    },
+    "days": 61,
+    "qualified_distance_days": 42,
+    "estimated_distance_km": "0.00",
+    "inferred_movements": 2831,
+    "unobserved_minutes": 14170.41,
+    "quality": {
+      "raw_rows": 59081,
+      "basic_in_range_rows": 59081,
+      "duplicate_fixes": 23683,
+      "conflicting_fix_instants": 2758,
+      "conflicting_fix_rows": 11270,
+      "implausible_jump_fixes": 65,
+      "qualified_fix_instants": 24063,
+      "activity_instants": 26886,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T18:34:12+00:00",
+      "end": "2026-12-06T18:29:11+00:00",
+      "coordinate_through": "2026-12-06T18:29:11+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000002742",
+    "account": "TF-1016",
+    "oem": "bajaj",
+    "before": {
+      "km": 3718.04,
+      "payout": "70642.76",
+      "operating_net": "60296.60"
+    },
+    "after": {
+      "km": 3718.04,
+      "payout": "70642.76",
+      "operating_net": "60707.47"
+    },
+    "days": 61,
+    "qualified_distance_days": 36,
+    "estimated_distance_km": "745.04",
+    "inferred_movements": 604,
+    "unobserved_minutes": 52787.19,
+    "quality": {
+      "raw_rows": 60407,
+      "basic_in_range_rows": 60407,
+      "duplicate_fixes": 43056,
+      "odometer_conflict_instants": 14,
+      "qualified_fix_instants": 17351,
+      "activity_instants": 17351,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-26T03:22:19+00:00",
+      "end": "2026-12-05T17:33:32+00:00",
+      "coordinate_through": "2026-12-05T17:33:32+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000003175",
+    "account": "TF-1017",
+    "oem": "mahindra",
+    "before": {
+      "km": 8204.2,
+      "payout": "155879.80",
+      "operating_net": "131578.97"
+    },
+    "after": {
+      "km": 8204.2,
+      "payout": "155879.80",
+      "operating_net": "131403.81"
+    },
+    "days": 61,
+    "qualified_distance_days": 42,
+    "estimated_distance_km": "0.00",
+    "inferred_movements": 3298,
+    "unobserved_minutes": 2963.01,
+    "quality": {
+      "raw_rows": 59216,
+      "basic_in_range_rows": 59216,
+      "duplicate_fixes": 7627,
+      "conflicting_fix_instants": 3813,
+      "conflicting_fix_rows": 9408,
+      "implausible_jump_fixes": 296,
+      "qualified_fix_instants": 41885,
+      "activity_instants": 45994,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T18:30:10+00:00",
+      "end": "2026-12-06T18:29:35+00:00",
+      "coordinate_through": "2026-12-06T18:29:35+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000003338",
+    "account": "TF-1018",
+    "oem": "euler",
+    "before": {
+      "km": 1882.28,
+      "payout": "35763.32",
+      "operating_net": "30623.93"
+    },
+    "after": {
+      "km": 1882.28,
+      "payout": "35763.32",
+      "operating_net": "30589.63"
+    },
+    "days": 61,
+    "qualified_distance_days": 42,
+    "estimated_distance_km": "68.32",
+    "inferred_movements": 853,
+    "unobserved_minutes": 19697.63,
+    "quality": {
+      "raw_rows": 60413,
+      "basic_in_range_rows": 60413,
+      "duplicate_fixes": 19585,
+      "qualified_fix_instants": 40828,
+      "activity_instants": 40828,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T18:30:58+00:00",
+      "end": "2026-12-06T18:29:53+00:00",
+      "coordinate_through": "2026-12-06T18:29:53+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000003668",
+    "account": "TF-1019",
+    "oem": "jsa",
+    "before": {
+      "km": 6684.25,
+      "payout": "127000.75",
+      "operating_net": "107682.18"
+    },
+    "after": {
+      "km": 6684.25,
+      "payout": "127000.75",
+      "operating_net": "107693.31"
+    },
+    "days": 61,
+    "qualified_distance_days": 42,
+    "estimated_distance_km": "554.05",
+    "inferred_movements": 1429,
+    "unobserved_minutes": 29998.3,
+    "quality": {
+      "raw_rows": 59960,
+      "basic_in_range_rows": 59960,
+      "duplicate_fixes": 29889,
+      "implausible_jump_fixes": 2,
+      "qualified_fix_instants": 30069,
+      "activity_instants": 30071,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-25T18:30:19+00:00",
+      "end": "2026-12-06T12:51:58+00:00",
+      "coordinate_through": "2026-12-06T12:51:58+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  },
+  {
+    "vehicle": "ckiv000003677",
+    "account": "TF-1020",
+    "oem": "jsa",
+    "before": {
+      "km": 6371.45,
+      "payout": "121057.55",
+      "operating_net": "102743.82"
+    },
+    "after": {
+      "km": 6371.45,
+      "payout": "121057.55",
+      "operating_net": "102679.51"
+    },
+    "days": 61,
+    "qualified_distance_days": 42,
+    "estimated_distance_km": "357.95",
+    "inferred_movements": 1233,
+    "unobserved_minutes": 27588.35,
+    "quality": {
+      "raw_rows": 59405,
+      "basic_in_range_rows": 59405,
+      "duplicate_fixes": 26829,
+      "implausible_jump_fixes": 15,
+      "qualified_fix_instants": 32561,
+      "activity_instants": 32576,
+      "odometer_suspect_intervals": 0
+    },
+    "source_period": {
+      "start": "2026-10-26T03:49:11+00:00",
+      "end": "2026-12-06T14:35:23+00:00",
+      "coordinate_through": "2026-12-06T14:35:23+00:00",
+      "selection_cutoff": "2026-12-11T12:30:00+00:00"
+    }
+  }
+]

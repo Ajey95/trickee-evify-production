@@ -11,7 +11,7 @@ import { amount, day, DataChart, Disclosure, Metric, type Account } from "./deal
 export function DrivingScoreCard({ score }: { score?: DrivingScore | null }) {
   return <section className="f-card">
     <div className="f-section-head"><h3>Driving score</h3><strong>{score?.value == null ? "Not scored yet" : `${score.value} / 100`}</strong></div>
-    {score?.value != null && <><p className="f-caption">{score.style} · {score.provenance === "declared_scenario" ? "Synthetic demo driving; not a dataset driving score" : "Qualified driving trips"}</p><progress className="f-driving-progress" max={100} value={score.value} aria-label={`Driving score ${score.value} out of 100`} /></>}
+    {score?.value != null && <><p className="f-caption">{score.style} · {score.provenance === "declared_scenario" ? "Estimated driving profile; provider observations are separate" : "Qualified driving trips"}</p><progress className="f-driving-progress" max={100} value={score.value} aria-label={`Driving score ${score.value} out of 100`} /></>}
     <Disclosure title="How is the driving score calculated?">
       <p>{score?.reason || "Qualified braking, acceleration and moving exposure are needed. Vehicle energy-use labels do not establish a driving score."}</p>
       {score && <>
@@ -37,7 +37,7 @@ const fields: { key: Exclude<keyof InsuranceTerms, "effective_on">; label: strin
 
 function exportQuote(result: InsuranceCalculation, seed: VehicleInsuranceEstimate, vehicle: string, edited: boolean) {
   downloadEstimateCsv([
-    ["Vehicle", vehicle], ["Evidence", "Synthetic driving and policy example; independent of provider vehicle history; not an insurer-approved policy"],
+    ["Vehicle", vehicle], ["Evidence", "Assumed driving and policy inputs; provider history is separate; insurer approval needs verification"],
     ["Terms basis", edited ? "Unsaved what-if" : "Seeded assumptions"], ["Frequency", "Annual"], ["Currency", "INR"],
     ["Assumed model", seed.assumed_model], ["Assumed purchase city", seed.city],
     ["Driving score", result.driving_score.value ?? "Not scored"], ["Style", result.driving_score.style],
@@ -113,7 +113,7 @@ function Estimate({ account, seed }: { account: Account; seed: VehicleInsuranceE
         <p className="f-caption">The driving score comes from the account evidence. Previewing these terms does not update a policy, account balance or reward.</p>
         {error && <p className="f-error" role="alert">{error}</p>}
         {dirty ? <p role="status">Calculate to update the breakdown.</p> : <>
-          <p className="f-caption" role="status">{edited ? "Your what-if estimate · not saved to account" : "Synthetic annual policy and driving example"}</p>
+          <p className="f-caption" role="status">{edited ? "Your what-if estimate · not saved to account" : "Assumed annual policy and driving inputs"}</p>
           <ol className="f-loan-steps">
             <li>Own damage = insured value {amount(result.terms.insured_value, "INR")} × {result.terms.own_damage_rate}% = <strong>{amount(result.base_own_damage, "INR")}</strong>.</li>
             <li>No-claim reduction = {result.terms.no_claim_discount}% of base own damage = {amount(result.no_claim_reduction, "INR")}. Remaining own damage = {amount(result.own_damage_after_ncb, "INR")}.</li>

@@ -239,7 +239,7 @@ export function DealerEarnings() {
           value={amount(cost === null ? null : payout - cost, data.currency)}
         />
         <Metric
-          label="Illustrated trips"
+          label="Estimated work trips"
           value={
             values.every((v) => v.trips !== null)
               ? String(values.reduce((s, v) => s + v.trips!, 0))

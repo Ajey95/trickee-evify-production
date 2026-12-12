@@ -28,9 +28,9 @@ def test_suspect_zero_is_unknown_across_cards_days_series_and_csv_but_true_zero_
 def test_synthetic_funding_outcome_explains_its_source_without_claiming_verified_capacity():
     result=emi_outlook(account(bill('next','2027-01-12')),workdays(),TODAY,terms(),detailed=True)
     assert result['provenance']=='declared_scenario' and result['baseline_provenance']=='declared_scenario'
-    assert result['baseline_source']=='Synthetic demo workdays; independent of provider vehicle history'
+    assert result['baseline_source']=='Estimated workdays; provider observations remain separate'
     assert result['verified_repayment_capacity'] is False
-    assert 'synthetic' in result['limitations'].lower()
+    assert 'estimated' in result['limitations'].lower()
 
 
 def test_payment_notifications_label_synthetic_examples_without_changing_amounts_or_real_titles(monkeypatch):
@@ -39,7 +39,7 @@ def test_payment_notifications_label_synthetic_examples_without_changing_amounts
     payments=dict(provenance='declared_scenario',revision='r1',as_of='2026-12-11',items=[dict(id='bill',asset_id='a',account_ref='TF-1008',kind='due_today',currency='INR',outstanding='1000.00',due_date='2026-12-11',suggestion='Check receipt',href='/finance/assets/a',source_as_of='2026-12-11')])
     monkeypatch.setattr(finance,'servicing_view',lambda *a,**k:payments)
     demo=finance.attention('isolated-programme-demo',db=None,user=None)['data']['items'][0]
-    assert demo['title'].startswith('Demo') and '1,000.00' in demo['message']
+    assert demo['title'].startswith('Assumed') and '1,000.00' in demo['message']
     payments['provenance']='lender_statement'
     real=finance.attention('real-company',db=None,user=None)['data']['items'][0]
-    assert not real['title'].startswith('Demo') and real['message']==demo['message']
+    assert not real['title'].startswith('Assumed') and real['message']==demo['message']

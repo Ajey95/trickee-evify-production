@@ -49,7 +49,7 @@ for(const name of ['vehicle','vehicle/[id]','trips','map','ai','decisions','rout
   assert.ok(!view.container.textContent.includes('Unable to load'),view.container.textContent.slice(0,700));
   assert.ok(view.container.querySelectorAll('[data-chart]').length||view.container.textContent.includes('fixture-source')||name==='alerts'||name==='data-quality'||(name==='vehicle'&&h.router.destination==='/vehicle/fixture-v'),'seeded data is visible');
   if(name==='trips'){await act(async()=>fireEvent.click(view.container.querySelector('tbody tr')));await act(async()=>fireEvent.click(view.getByText('Large view')));assert.ok(view.container.textContent.includes('Estimated energy cost'),view.container.textContent.slice(-2500));}
-  if(name==='routes'){await act(async()=>fireEvent.click(view.getByText(/^Score$/)));assert.ok(view.container.textContent.includes('Demo'),'comparison result is labelled demo');}
+  if(name==='routes'){await act(async()=>fireEvent.click(view.getByText(/^Score$/)));assert.ok(view.container.textContent.includes('Estimated'),'comparison retains an estimated evidence label');}
   if(name==='schedule'){await act(async()=>fireEvent.click(view.getByText('Build Schedule')));assert.equal(view.getAllByText('ETA').length,7,'seven planning scenarios remain');}
   if(name==='alerts'){const resolve=view.queryAllByText(/Resolve/)[0];if(resolve)await act(async()=>fireEvent.click(resolve));}
  }finally{cleanup();h.remove();}

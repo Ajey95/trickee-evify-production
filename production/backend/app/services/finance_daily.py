@@ -233,6 +233,18 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
                     b[field + "_known"] = False
                 else:
                     b[field] += value
+            detail=(bill.raw_payload or {}).get('breakdown') or {}
+            if detail.get('version')=='dataset-activity-v2' and bill.source=='dealer-demo-v1' and bill.status=='completed':
+                total=detail['totals'];stock=detail['battery_ledger']
+                b.update(estimated_activity=True,evidence_status='estimated',activity_revision=detail['activity_revision'],battery_ledger=stock,source_period=detail['source_period'],reporting_at=detail['reporting_at'])
+                b['energy_cost']+=dec(total['consumed_energy_cost'])
+                b['other_expenses']+=dec(total['other_cost'])
+                b['charging_estimated_cost']+=dec(total['charging_cash'])
+                b['charging_stop_count']+=len(detail['charging'])
+                b['estimated_trip_count']+=total['trip_count']
+                b['energy_sources'].add('estimated_activity_ledger')
+                b['efficiency_parts'].append(dict(distance_km=float(total['km']),energy_kwh=float(stock['net_consumed_kwh']),efficiency={'state':'insufficient_data'}))
+                continue
             b["energy_known"] = False
             b[
                 (
@@ -307,16 +319,16 @@ def daily_summary(db, scope, asset_id, start_date, end_date, driver_id=None):
         else:
             cost_source = ", ".join(sorted(b["energy_sources"])) or "no_recorded_work"
         cash_complete = bool(
-            declaration.get("earnings_complete")
-            and declaration.get("expenses_complete")
+            (declaration.get("earnings_complete") or b.get('estimated_activity'))
+            and (declaration.get("expenses_complete") or b.get('estimated_activity'))
             and b["payout_known"]
             and not b["unresolved_trip_count"]
         )
         complete = cash_complete and b["energy_known"]
         reasons = []
-        if not declaration.get("earnings_complete"):
+        if not declaration.get("earnings_complete") and not b.get('estimated_activity'):
             reasons.append("Confirm all paid trips are entered")
-        if not declaration.get("expenses_complete"):
+        if not declaration.get("expenses_complete") and not b.get('estimated_activity'):
             reasons.append("Confirm all other work expenses are entered")
         if not b["payout_known"]:
             reasons.append("One or more driver payouts are unavailable")

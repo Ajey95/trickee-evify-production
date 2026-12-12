@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Request, Response, Query, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.orm import Session
 
@@ -73,3 +73,35 @@ def fleet_dataset(request: Request, response: Response, start: date, end: date, 
             body = gzip.compress(JSONResponse(jsonable_encoder(data)).body, compresslevel=5)
             return Response(body, media_type='application/json', headers={'Cache-Control':'no-store','Vary':'Accept-Encoding','Content-Encoding':'gzip'})
     return data
+
+
+@router.get('/dataset/activity/{vehicle_id}')
+def fleet_activity(vehicle_id: str, report_date: date, response: Response, trip_id: str | None = None, db: Session = Depends(get_db), current_user: User = Depends(require_roles('trickee_admin','fleet_operator'))):
+    from app.services.fleet_dataset import dataset_view
+    data=dataset_view(db,current_user,report_date,report_date,vehicle_id=vehicle_id,include_activity=True)
+    vehicle=data['vehicles'][0];day=next(iter(vehicle['days']),None)
+    if not day:raise HTTPException(404,'No work ledger is available for that date')
+    response.headers['Cache-Control']='no-store'
+    if trip_id:
+        trip=next((t for t in day['trips'] if t['reference']==trip_id),None)
+        if not trip:raise HTTPException(404,'Trip is outside the selected vehicle and day')
+        recorded=trip.get('recorded_path') or []
+        assumed=[dict(lat=p['latitude'],lng=p['longitude'],evidence_status=p.get('evidence_status','estimated')) for p in [trip.get('origin') or {},trip.get('destination') or {}] if p.get('latitude') is not None and p.get('longitude') is not None]
+        return ok(dict(trip=trip,path=recorded or assumed,source='provider_coordinate_samples' if recorded else 'estimated_locations',activity_version=day.get('activity_version'),source_quality=vehicle.get('source_quality'),source_period=day.get('source_period'),geographic_note=vehicle.get('geographic_note'),coordinate_count=len(recorded),activity=day.get('activity'),distance_km=trip['km']))
+    return ok(dict(vehicle_id=vehicle_id,vehicle_label=vehicle['source_vehicle'],day=day,source_quality=vehicle.get('source_quality'),provider_period=vehicle.get('provider_period'),activity_revision=vehicle.get('activity_revision'),reporting_at=vehicle.get('reporting_at'),geographic_note=vehicle.get('geographic_note')))
+
+
+@router.get('/dataset/impact')
+def fleet_impact(report_date: date,response: Response,comparison_kmh: float = Query(18,ge=1,le=60),db: Session = Depends(get_db),current_user: User = Depends(require_roles('trickee_admin','fleet_operator'))):
+    from app.services.fleet_dataset import dataset_view
+    from app.services.activity_ledger_views import impact_projection
+    data=dataset_view(db,current_user,report_date,report_date);response.headers['Cache-Control']='no-store'
+    return ok(impact_projection(data['vehicles'],report_date,comparison_kmh))
+
+
+@router.get('/dataset/charts')
+def fleet_charts(start:date,end:date,response:Response,days:int=Query(7,ge=1,le=366),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
+    from app.services.fleet_dataset import dataset_view
+    from app.services.activity_ledger_views import chart_projection
+    data=dataset_view(db,current_user,start,end);response.headers['Cache-Control']='no-store'
+    return ok(chart_projection(data['vehicles'],start,end,days))

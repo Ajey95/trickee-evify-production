@@ -73,7 +73,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
     ["Estimated saving", estimatedTripSaving !== null ? `Rs ${estimatedTripSaving.toFixed(0)}` : "Pending"],
   ];
   const futureOrderCards = [
-    ["Orders linked", selectedTrip?.demo_only ? "Illustrated trip order" : "Pending order feed"],
+    ["Orders linked", selectedTrip?.demo_only ? "Estimated work-trip order" : "Pending order feed"],
     ["Pickup wait window", selectedTrip?.demo_only ? "3-minute seeded turnaround" : "Pending order timestamps"],
     ["Charge during pickup", selectedTrip?.demo_only ? "See the same daily Finance charging ledger" : "Pending charger session link"],
   ];
@@ -270,7 +270,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
                   ["Trip cost", estimatedEnergyCost !== null ? `Rs ${estimatedEnergyCost.toFixed(0)}` : "-"],
                   ["Saving", estimatedTripSaving !== null ? `Rs ${estimatedTripSaving.toFixed(0)}` : "-"],
                   ["Avg speed", avgSpeed !== null ? `${avgSpeed.toFixed(1)} km/h` : "-"],
-                  ["Recorded endpoint samples", trace?.demo_only?"Seed endpoints (not GPS)":String(trace?.sample_count || path.length || 0)],
+                  ["Coordinate evidence", trace?.demo_only?"Estimated boundary locations":String(trace?.sample_count || path.length || 0)],
                   ["Route taken", selectedTrip?.route_taken || "Unknown"],
                   ["Recommended", selectedTrip?.recommended_route || "None"],
                   ["Nudge outcome", selectedTrip?.followed_nudge === true ? "Followed" : selectedTrip?.followed_nudge === false ? "Ignored" : "No outcome"],

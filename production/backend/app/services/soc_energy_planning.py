@@ -75,7 +75,8 @@ def asset_plan(db, scope, asset_id, route_km=10, reserve_pct=15, end=None, now=N
     from zoneinfo import ZoneInfo
     import httpx
     asset=assert_finance_asset(db,scope,asset_id);now=now or datetime.now(timezone.utc);settings=get_settings();evidence={};reason=None
-    if getattr(settings,'soc5_enabled',False) and getattr(settings,'soc5_service_url',None) and getattr(settings,'soc5_internal_key',None):
+    canonical_activity=(asset.mapping or {}).get('dealer_profile',{}).get('work_alignment',{}).get('version')=='dataset-activity-v2'
+    if not canonical_activity and getattr(settings,'soc5_enabled',False) and getattr(settings,'soc5_service_url',None) and getattr(settings,'soc5_internal_key',None):
         try:
             with httpx.Client(timeout=httpx.Timeout(3,connect=1)) as client:
                 response=client.get(settings.soc5_service_url.rstrip('/')+'/v1/vehicle',params=dict(tenant=scope.partner_id,vehicle=asset_id,comparison='true'),headers={'Authorization':'Bearer '+settings.soc5_internal_key})
@@ -99,6 +100,9 @@ def asset_plan(db, scope, asset_id, route_km=10, reserve_pct=15, end=None, now=N
         if row.status=='completed' and row.evidence_level=='demo_scenario' and day and (not end or day<=str(end)):days.append(detail)
     days.sort(key=lambda d:d['date']);previous=[d for d in days if str(first)<=d['date']<str(last)];qualified=[d for d in previous if number(d.get('totals',{}).get('km')) is not None and number(d.get('battery_ledger',{}).get('net_consumed_kwh')) is not None];km=sum((number(d['totals']['km']) for d in qualified),D(0));energy=sum((number(d['battery_ledger']['net_consumed_kwh']) for d in qualified),D(0));latest=days[-1] if days else {};ledger=latest.get('battery_ledger') or {};profile=(asset.mapping or {}).get('dealer_profile') or {};capacity=number(ledger.get('usable_kwh') or (profile.get('scenario') or {}).get('usable_kwh'));stock=number(ledger.get('closing_kwh'))
     context=dict(capacity_kwh=str(capacity) if capacity else None,wh_per_km=str(energy*1000/km) if km>0 and energy>0 else None,consumption_source='Estimated work ledger; battery capacity and consumption are declared planning assumptions',consumption_start=previous[0]['date'] if previous else None,consumption_end=previous[-1]['date'] if previous else None,baseline_soc=str(stock/capacity*100) if stock is not None and capacity else None,baseline_at=latest.get('date','')+'T18:29:00+00:00' if latest else None,baseline_source='seeded_inventory')
+    if canonical_activity:
+        from app.services.activity_ledger_views import inventory_context
+        context=inventory_context(days,profile);evidence={};reason='Uses the selected activity revision and dated estimated battery inventory; provider and model observations remain separate.'
     result=calculate_plan(context,evidence,route_km,reserve_pct,now)
     result['comparison_routes']=[{k:v for k,v in calculate_plan(context,evidence,km,reserve_pct,now).items() if k in {'route_km','arrival_soc','source','status'}} for km in (compare_km or [])]
     if reason:result['reasons'].append(reason)
@@ -109,5 +113,5 @@ def asset_plan(db, scope, asset_id, route_km=10, reserve_pct=15, end=None, now=N
         if charges:
             cost=charges[-1]['costing'];ref=cost.get('reference_estimate') or {};unit=number(ref.get('unit_price'))
             if unit is not None and unit>=0:
-                amount=number(result['charge']['wall_kwh'])*unit;result['charge'].update(estimated_cost=money(amount),unit_price=money(unit),price_source=ref.get('source_url'),price_checked_on=ref.get('source_checked_on'),price_basis='Illustrative budget using the latest applicable seeded charging tariff; check the actual station and time before purchase',station=(cost.get('location') or {}).get('station_name'))
+                amount=number(result['charge']['wall_kwh'])*unit;result['charge'].update(estimated_cost=money(amount),unit_price=money(unit),price_source=ref.get('source_url'),price_checked_on=ref.get('source_checked_on'),price_basis='Retained rate is a planning assumption; geographic eligibility and a station visit are unconfirmed' if canonical_activity else 'Illustrative budget using the latest applicable seeded charging tariff; check the actual station and time before purchase',station=(cost.get('location') or {}).get('station_name'))
     return result

@@ -85,17 +85,17 @@ def emi_outlook(account,days,today,terms,*,detailed=False,foreign_obligations=()
     target=next((p for p in options if p['instalment_ref']==terms.target_ref),None) if terms.target_ref else next((p for p in options if date.fromisoformat(p['due_date'])>=next_month),options[0] if options else None)
     if terms.target_ref and not target:raise HTTPException(422,'Select an upcoming instalment from this account')
     reasons=[]
-    result=dict(version=VERSION,as_of=str(today),currency=account['currency'],provenance='declared_scenario',baseline_provenance='declared_scenario',baseline_source='Synthetic demo workdays; independent of provider vehicle history',verified_repayment_capacity=False,state='needs_data',
+    result=dict(version=VERSION,as_of=str(today),currency=account['currency'],provenance='declared_scenario',baseline_provenance='declared_scenario',baseline_source='Estimated workdays; provider observations remain separate',verified_repayment_capacity=False,state='needs_data',
                 assumptions=terms.model_dump(mode='json'),options=[dict(ref=p['instalment_ref'],due_date=p['due_date'],scheduled=p['scheduled_amount']) for p in options],
                 due_date=target['due_date'] if target else None,target_ref=target['instalment_ref'] if target else None,target_amount=None,
                 funds_low=None,funds_base=None,funds_high=None,gap=None,extra_trips=None,extra_km=None,suggestion='',rows=[],
                 observations=len(samples),lookback_start=str(today-timedelta(days=28)),last_observation=str(samples[-1]['date']) if samples else None,
                 source_as_of=account.get('source_as_of'),source_ref=account.get('source_ref'),reasons=reasons,
                 method='Observed net contribution = payout − charging purchases − other work expenses. Allocate the selected percentage when the payout settles, strictly before the EMI due date. EMI funding position = reserve + projected allocations − earlier instalments − other commitments. A negative position means earlier obligations are not yet covered.',
-                limitations='Synthetic demo earnings, trips and reserves; not derived from provider vehicle history or verified driver income. Indicative planning scenarios, not payment probability or verified bank funds. Low/base/high use observed 25th/50th/75th percentiles; they are not confidence intervals. Working capital and work availability are assumed. No household budget is inferred; no loan or purchase-time insurance is deducted twice.')
+                limitations='Estimated earnings and trips with assumed reserves; these are not verified driver income. Indicative planning scenarios, not payment probability or verified bank funds. Low/base/high use observed 25th/50th/75th percentiles; they are not confidence intervals. Working capital and work availability are assumed. No household budget is inferred; no loan or purchase-time insurance is deducted twice.')
     if account.get('alignment'):
         result['baseline_source']='Dataset-anchored activity plus explicit gap estimates; trip boundaries, fares and work costs remain estimates'
-        result['limitations']='Qualified vehicle distance anchors the activity. Missing distance, trip partitions, fares, operating conditions, driving events and locations remain explicit demo estimates. '+result['limitations']
+        result['limitations']='Qualified vehicle distance anchors the activity. Missing distance, trip partitions, fares, operating conditions, driving events and locations remain explicit estimates. '+result['limitations']
     if not target:reasons.append('No upcoming repayment schedule is recorded');return result
     due=date.fromisoformat(target['due_date'])
     if any(date.fromisoformat(p['due_date'])<=due and (p.get('confirmed_paid') is None or p.get('verification')!='reconciled' or D(p['confirmed_paid'])<D(p['scheduled_amount'])) for p in foreign_obligations):
@@ -156,10 +156,10 @@ def renewal_outlook(insurance,days,today,terms):
     policy=terms.policy or InsuranceTerms.model_validate(insurance['terms'])
     future_policy=policy.model_copy(update={'insured_value':D(money(policy.insured_value*(1-terms.depreciation_pct/100)))})
     current_quote=quote(policy,current,qualifying_trips=insurance['qualifying_trips'],distinct_days=insurance['distinct_days'])
-    result=dict(version=VERSION,provenance='declared_scenario',baseline_provenance='declared_scenario',baseline_source='Synthetic demo trips and driving exposure; independent of provider vehicle history',insurer_approved=False,state='needs_data',as_of=str(today),renewal_on=current_quote['renewal_on'],
+    result=dict(version=VERSION,provenance='declared_scenario',baseline_provenance='declared_scenario',baseline_source='Estimated trip activity with assumed driving-event rates',insurer_approved=False,state='needs_data',as_of=str(today),renewal_on=current_quote['renewal_on'],
                 assumptions=terms.model_dump(mode='json'),current_score=current.get('value'),current_annual=current_quote['annual_premium'],scenarios=[],curve=[],
                 method='Project 30 days of the declared work calendar using the observed median trips per workday and current moving minutes per trip. Hold event rates, lower them or raise them by the chosen percentage. Apply the same score formula and demonstration own-damage rule to the assumed renewal insured value.',
-                limitations='Synthetic demo trips, exposure and driving events; independent of provider vehicle history. Conditional renewal illustration, not a measured multi-week driving trend, accident forecast or insurer offer. Future work, events and programme eligibility are assumptions. No-claim discount, rates and other cover amounts stay at the entered values; insured-value depreciation is an editable assumption, not a statutory tariff.')
+                limitations='Estimated trip exposure and assumed driving-event rates. Conditional renewal illustration, not a measured multi-week driving trend, accident forecast or insurer offer. Future work, events and programme eligibility are assumptions. No-claim discount, rates and other cover amounts stay at the entered values; insured-value depreciation is an editable assumption, not a statutory tariff.')
     if not qualified or current.get('value') is None or not current.get('moving_seconds') or current.get('eligible_trips',0)<=0:
         result['reason']='Qualified driving exposure and at least 7 complete recent workdays are required';return result
     trip_rate=quantile([r['trips'] for r in samples],D('.5'))

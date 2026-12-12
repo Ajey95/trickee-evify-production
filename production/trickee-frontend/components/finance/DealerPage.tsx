@@ -320,7 +320,7 @@ function VehicleCards({
                 </div>
               </div>
               {loan?.alignment && <small style={{display:"block"}}>Aligned work {count(Number(loan.alignment.total_km))} km · {count(Number(loan.alignment.estimated_km))} km estimated</small>}
-              {loan?.driving_score?.value != null && <small style={{ display: "block" }}>Demo driving {loan.driving_score.value} / 100 · {loan.driving_score.style}</small>}
+              {loan?.driving_score?.value != null && <small style={{ display: "block" }}>Estimated driving {loan.driving_score.value} / 100 · {loan.driving_score.style}</small>}
               {loan?.emi_outlook && <small style={{ display: "block" }}>Upcoming EMI · <Status value={loan.emi_outlook.state} provenance={loan.emi_outlook.provenance} /> · {day(loan.emi_outlook.due_date)}</small>}
               <div className="f-oem-bottom" style={{ marginTop: 17 }}>
                 <span>Due {day(loan?.due_date)}</span>
@@ -364,7 +364,7 @@ function Payments({ account }: { account: Account }) {
         <h3>EMI schedule & payments</h3>
         <small>{account.payments.length} instalments</small>
       </div>
-      {account.repayment_scenario && <p className="f-caption"><strong>{account.repayment_scenario.label}</strong> · {account.repayment_scenario.description} · As of {day(account.repayment_scenario.reporting_date)}</p>}
+      {account.repayment_scenario && <p className="f-caption"><strong>{account.demo?"Assumed payment history":account.repayment_scenario.label}</strong> · {account.repayment_scenario.description} · As of {day(account.repayment_scenario.reporting_date)}</p>}
       <div className="f-table-scroll" tabIndex={0}>
         <table className="f-table">
           <thead>
@@ -387,13 +387,13 @@ function Payments({ account }: { account: Account }) {
                 <td>
                   <Status value={p.kind} />
                 </td>
-                <td>{p.receipt_ref || "No receipt recorded"}</td>
+                <td>{account.demo&&p.receipt_ref?"Assumed receipt":p.receipt_ref || "No receipt recorded"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      {account.demo && !account.repayment_scenario && <p className="f-caption"><strong>Synthetic demo payments</strong> · Illustrative schedule, separate from dataset driving.</p>}
+      {account.demo && !account.repayment_scenario && <p className="f-caption"><strong>Assumed payment history</strong> · Illustrative schedule, separate from dataset driving.</p>}
       {!account.payments.length && (
         <p className="f-empty">No repayment statement on file</p>
       )}
@@ -657,7 +657,7 @@ function Programmes({
             <p>
               Last service {day(work.maintenance.last_service)} +{" "}
               {work.maintenance.interval_days} days = next service{" "}
-              {day(work.maintenance.next_date)}. This is the declared demo
+              {day(work.maintenance.next_date)}. This is the assumed
               service policy. Service records do not clear a driving safety
               hold.
             </p>
@@ -720,7 +720,7 @@ function Programmes({
               CO₂.
             </p>
             <p className="f-source">
-              Demonstration factors. Credit issuance and proceeds are not
+              Assumed factors. Credit issuance and proceeds are not
               recorded.
             </p>
           </Disclosure>
@@ -1154,7 +1154,7 @@ export function DealerPage({
           </h1>
           <p>
             {history.total_assets} vehicles
-            {oem ? "" : ` across ${history.oems.length} OEMs`} · {partner?.name}
+            {oem ? "" : ` across ${history.oems.length} OEMs`} · {partner?.id==='dealer-finance-demo'?'Trickee Finance':partner?.name}
           </p>
         </div>
         <div className="f-actions">

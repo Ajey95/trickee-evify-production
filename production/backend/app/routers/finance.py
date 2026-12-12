@@ -118,7 +118,7 @@ def partners(db: Session = Depends(get_db), user: User = Depends(get_current_use
         query = query.filter(FinancePartner.id.in_(DEMO_PARTNERS))
     if user.role == "fleet_operator":
         from app.services.finance_access import fleet_partner_allowed
-        query = query.filter(FinancePartner.id.in_(['dealer-finance-demo'] if fleet_partner_allowed(db, user, 'dealer-finance-demo') else []))
+        query = query.filter(FinancePartner.id.in_(['dealer-finance-demo'] if fleet_partner_allowed(db,user,'dealer-finance-demo') else []))
     elif user.role != "trickee_admin":
         query = query.join(
             FinanceMembership, FinanceMembership.partner_id == FinancePartner.id
@@ -554,7 +554,7 @@ def attention(partner_id: str, start: str | None = None, end: str | None = None,
     titles={'overdue':'EMI overdue','due_today':'EMI due today','due_soon':'EMI due soon','verification':'Payment needs review'}
     payment_items=[]
     names={a.id:a.mapping.get('dealer_profile',{}).get('customer') for a in db.query(FinanceAsset).filter_by(partner_id=partner_id).all()} if partner_id=='dealer-finance-demo' else {}
-    demo_prefix='Demo · ' if payments.get('provenance')=='declared_scenario' else ''
+    demo_prefix='Assumed · ' if payments.get('provenance')=='declared_scenario' else ''
     for row in payments['items']:
         due=date.fromisoformat(row['due_date']).strftime('%d %b %Y')
         balance=f"{'₹' if row['currency']=='INR' else row['currency']+' '}{Decimal(row['outstanding']):,.2f} recorded unpaid" if row['outstanding'] is not None else 'Payment amount needs confirmation'

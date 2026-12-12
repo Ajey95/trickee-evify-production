@@ -1,0 +1,351 @@
+{
+  "revision": {
+    "status": "already_present",
+    "version": "dataset-activity-v2",
+    "manifest": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+    "accounts": 20,
+    "repeat": {
+      "status": "already_present",
+      "version": "dataset-activity-v2",
+      "manifest": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+      "accounts": 20
+    },
+    "validated_days": 1220,
+    "reporting_at": "2026-12-11T18:00:00+05:30",
+    "source_files": [
+      {
+        "name": "bajaj.parquet",
+        "sha256": "58e2196860bb1f28f5cff1eaaef19fef4406ce6e7c7be7389207d2b0a42b8343",
+        "rows": 242081,
+        "vehicles": [
+          "ckiv000001432",
+          "ckiv000001804",
+          "ckiv000002217",
+          "ckiv000002742"
+        ]
+      },
+      {
+        "name": "euler.parquet",
+        "sha256": "d1dc81ce4c2b517131675c47c4ab1b3ba145724067f4a5ed5cfb1ac961f7a2c1",
+        "rows": 241793,
+        "vehicles": [
+          "ckiv000000405",
+          "ckiv000001374",
+          "ckiv000001968",
+          "ckiv000003338"
+        ]
+      },
+      {
+        "name": "jsa.parquet",
+        "sha256": "58dc96d0ba46660487534b4d4ef306729c776e918b8368768f6173e74ae1cd09",
+        "rows": 119365,
+        "vehicles": [
+          "ckiv000003668",
+          "ckiv000003677"
+        ]
+      },
+      {
+        "name": "mahindra.parquet",
+        "sha256": "2dbcedb9eccb96f12fdc980f76e65a0c3a78a2e7dc3c0db602cc039ff00a7cc0",
+        "rows": 232487,
+        "vehicles": [
+          "ckiv000001287",
+          "ckiv000001691",
+          "ckiv000002466",
+          "ckiv000003175"
+        ]
+      },
+      {
+        "name": "montra.parquet",
+        "sha256": "2b8d675289aa982f9a20e138b45e4d181a821252e77ca36e54fc6dfc970e889f",
+        "rows": 121020,
+        "vehicles": [
+          "ckiv000001493",
+          "ckiv000002198"
+        ]
+      },
+      {
+        "name": "piaggio.parquet",
+        "sha256": "34f45d0ca8b94790ea8731c67a2d4c7b21810f62791bd4dfae56b2ceadc45fa0",
+        "rows": 27713,
+        "vehicles": [
+          "ckiv000000518",
+          "ckiv000000725",
+          "ckiv000001346",
+          "ckiv000001710"
+        ]
+      }
+    ],
+    "seconds": 36.02
+  },
+  "reconciliation": {
+    "accounts": [
+      {
+        "account": "TF-1005",
+        "vehicle": "ckiv000001346",
+        "oem": "piaggio",
+        "csv_rows": 381,
+        "day": "2026-12-02",
+        "payout": "1608.54",
+        "operating_net": "1376.33",
+        "coordinate_count": 77,
+        "unobserved_minutes": 1030.23
+      },
+      {
+        "account": "TF-1020",
+        "vehicle": "ckiv000003677",
+        "oem": "jsa",
+        "csv_rows": 606,
+        "day": "2026-12-02",
+        "payout": "2582.10",
+        "operating_net": "2181.15",
+        "coordinate_count": 551,
+        "unobserved_minutes": 887.43
+      },
+      {
+        "account": "TF-1010",
+        "vehicle": "ckiv000001710",
+        "oem": "piaggio",
+        "csv_rows": 623,
+        "day": "2026-12-02",
+        "payout": "2275.06",
+        "operating_net": "1961.99",
+        "coordinate_count": 238,
+        "unobserved_minutes": 32.49
+      },
+      {
+        "account": "TF-1001",
+        "vehicle": "ckiv000000405",
+        "oem": "euler",
+        "csv_rows": 504,
+        "day": "2026-12-02",
+        "payout": "1912.73",
+        "operating_net": "1636.14",
+        "coordinate_count": 1215,
+        "unobserved_minutes": 199.47
+      },
+      {
+        "account": "TF-1004",
+        "vehicle": "ckiv000001287",
+        "oem": "mahindra",
+        "csv_rows": 331,
+        "day": "2026-12-02",
+        "payout": "684.00",
+        "operating_net": "583.65",
+        "coordinate_count": 877,
+        "unobserved_minutes": 118.23
+      },
+      {
+        "account": "TF-1014",
+        "vehicle": "ckiv000002217",
+        "oem": "bajaj",
+        "csv_rows": 640,
+        "day": "2026-12-02",
+        "payout": "2812.00",
+        "operating_net": "2409.39",
+        "coordinate_count": 846,
+        "unobserved_minutes": 1060.88
+      },
+      {
+        "account": "TF-1013",
+        "vehicle": "ckiv000002198",
+        "oem": "montra",
+        "csv_rows": 155,
+        "day": "2026-12-02",
+        "payout": "0.00",
+        "operating_net": "0.00",
+        "coordinate_count": 59,
+        "unobserved_minutes": 1388.8
+      },
+      {
+        "account": "TF-1012",
+        "vehicle": "ckiv000001968",
+        "oem": "euler",
+        "csv_rows": 555,
+        "day": "2026-12-02",
+        "payout": "2107.86",
+        "operating_net": "1800.38",
+        "coordinate_count": 1439,
+        "unobserved_minutes": 0.0
+      },
+      {
+        "account": "TF-1011",
+        "vehicle": "ckiv000001804",
+        "oem": "bajaj",
+        "csv_rows": 280,
+        "day": "2026-12-02",
+        "payout": "228.00",
+        "operating_net": "194.30",
+        "coordinate_count": 150,
+        "unobserved_minutes": 1421.75
+      },
+      {
+        "account": "TF-1009",
+        "vehicle": "ckiv000001691",
+        "oem": "mahindra",
+        "csv_rows": 227,
+        "day": "2026-12-02",
+        "payout": "1349.00",
+        "operating_net": "1150.92",
+        "coordinate_count": 0,
+        "unobserved_minutes": 398.6
+      },
+      {
+        "account": "TF-1015",
+        "vehicle": "ckiv000002466",
+        "oem": "mahindra",
+        "csv_rows": 538,
+        "day": "2026-12-02",
+        "payout": "2109.00",
+        "operating_net": "1797.27",
+        "coordinate_count": 597,
+        "unobserved_minutes": 416.33
+      },
+      {
+        "account": "TF-1016",
+        "vehicle": "ckiv000002742",
+        "oem": "bajaj",
+        "csv_rows": 450,
+        "day": "2026-12-02",
+        "payout": "1653.00",
+        "operating_net": "1436.61",
+        "coordinate_count": 545,
+        "unobserved_minutes": 1206.65
+      },
+      {
+        "account": "TF-1007",
+        "vehicle": "ckiv000001432",
+        "oem": "bajaj",
+        "csv_rows": 487,
+        "day": "2026-12-02",
+        "payout": "1577.00",
+        "operating_net": "1343.86",
+        "coordinate_count": 201,
+        "unobserved_minutes": 1291.53
+      },
+      {
+        "account": "TF-1006",
+        "vehicle": "ckiv000001374",
+        "oem": "euler",
+        "csv_rows": 609,
+        "day": "2026-12-02",
+        "payout": "2875.08",
+        "operating_net": "2420.61",
+        "coordinate_count": 712,
+        "unobserved_minutes": 725.7
+      },
+      {
+        "account": "TF-1017",
+        "vehicle": "ckiv000003175",
+        "oem": "mahindra",
+        "csv_rows": 677,
+        "day": "2026-12-02",
+        "payout": "3469.40",
+        "operating_net": "2922.69",
+        "coordinate_count": 1044,
+        "unobserved_minutes": 40.8
+      },
+      {
+        "account": "TF-1003",
+        "vehicle": "ckiv000000725",
+        "oem": "piaggio",
+        "csv_rows": 470,
+        "day": "2026-12-02",
+        "payout": "1425.57",
+        "operating_net": "1216.90",
+        "coordinate_count": 111,
+        "unobserved_minutes": 832.77
+      },
+      {
+        "account": "TF-1002",
+        "vehicle": "ckiv000000518",
+        "oem": "piaggio",
+        "csv_rows": 368,
+        "day": "2026-12-02",
+        "payout": "905.35",
+        "operating_net": "772.44",
+        "coordinate_count": 215,
+        "unobserved_minutes": 147.83
+      },
+      {
+        "account": "TF-1019",
+        "vehicle": "ckiv000003668",
+        "oem": "jsa",
+        "csv_rows": 864,
+        "day": "2026-12-02",
+        "payout": "3326.90",
+        "operating_net": "2805.30",
+        "coordinate_count": 869,
+        "unobserved_minutes": 566.45
+      },
+      {
+        "account": "TF-1008",
+        "vehicle": "ckiv000001493",
+        "oem": "montra",
+        "csv_rows": 538,
+        "day": "2026-12-02",
+        "payout": "1735.84",
+        "operating_net": "1493.03",
+        "coordinate_count": 910,
+        "unobserved_minutes": 528.1
+      },
+      {
+        "account": "TF-1018",
+        "vehicle": "ckiv000003338",
+        "oem": "euler",
+        "csv_rows": 368,
+        "day": "2026-12-02",
+        "payout": "738.15",
+        "operating_net": "627.97",
+        "coordinate_count": 1027,
+        "unobserved_minutes": 419.2
+      }
+    ],
+    "portfolio": {
+      "estimated_km": "23708.51",
+      "aligned_km": "71942.41",
+      "payout": "1366905.79",
+      "operating_net": "1164303.00",
+      "charging_cash": "58762.64",
+      "work_cash_surplus": "1164258.33",
+      "observed_km": "48233.90"
+    },
+    "reporting_at": "2026-12-11T18:00:00+05:30",
+    "downloaded_csvs": 21,
+    "repayment_rows": 80,
+    "notifications": 256,
+    "charts_points": 7,
+    "seconds": 69.2
+  },
+  "preservation": {
+    "tables": 72,
+    "changed_tables": [
+      "finance_assets",
+      "finance_ingest_batches",
+      "finance_ride_earnings"
+    ],
+    "unchanged_tables": 69,
+    "terms_and_payments_unchanged": true,
+    "source_files_unchanged": true,
+    "publication": false
+  },
+  "source_state_minutes": {
+    "driving": 168360.5900000003,
+    "waiting": 16884.869999999995,
+    "parked": 148744.13999999987,
+    "stationary": 302005.7699999997,
+    "unobserved": 573604.6300000005
+  },
+  "known_zero_days": {
+    "ckiv000000405": 7,
+    "ckiv000001287": 8,
+    "ckiv000001374": 7,
+    "ckiv000001432": 1,
+    "ckiv000001691": 15,
+    "ckiv000001804": 6,
+    "ckiv000002466": 3,
+    "ckiv000002742": 3,
+    "ckiv000003338": 2
+  },
+  "publication_status": "in_progress"
+}

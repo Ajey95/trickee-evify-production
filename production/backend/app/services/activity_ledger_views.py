@@ -1,0 +1,52 @@
+"""Shared read projections over immutable activity/financial workdays."""
+from datetime import date,timedelta
+from decimal import Decimal as D
+from statistics import mean
+
+def num(value):return D(str(value)) if value is not None else D(0)
+def cash(value):return str(value.quantize(D('.01')))
+
+def inventory_context(days,profile):
+    days=sorted(days,key=lambda d:d['date']);latest=days[-1] if days else {};ledger=latest.get('battery_ledger') or {}
+    first=str(date.fromisoformat(latest['date'])-timedelta(days=14)) if latest else ''
+    recent=[d for d in days if d['date']>=first];km=sum((num((d.get('totals') or {}).get('km')) for d in recent),D(0));energy=sum((num((d.get('battery_ledger') or {}).get('net_consumed_kwh')) for d in recent),D(0))
+    capacity=num(ledger.get('usable_kwh') or profile.get('scenario',{}).get('usable_kwh'));stock=ledger.get('closing_kwh')
+    return dict(capacity_kwh=str(capacity) if capacity else None,wh_per_km=str(energy*1000/km) if km>0 and energy>0 else None,consumption_source='Calculated from the selected activity revision; capacity and energy coefficients remain assumptions',consumption_start=recent[0]['date'] if recent else None,consumption_end=latest.get('date'),baseline_soc=str(num(stock)/capacity*100) if stock is not None and capacity else None,baseline_at=latest.get('date','')+'T18:29:00+00:00' if latest else None,baseline_source='seeded_inventory',activity_revision=latest.get('activity_revision'),provider_evidence_through=(latest.get('source_period') or {}).get('end'))
+
+def day_projection(day):
+    trips=day.get('trips',[]);minutes=sum((num(t.get('moving_minutes')) for t in trips),D(0));km=num(day.get('totals',{}).get('km'));energy=num(day.get('battery_ledger',{}).get('net_consumed_kwh'))
+    return dict(travel_minutes=float(minutes),average_speed_kmh=float(km/minutes*60) if minutes else 0,modelled_power_kw=float(energy/minutes*60) if minutes else 0,turnaround_minutes=float(sum((num(t.get('turnaround_minutes',3)) for t in trips),D(0))),evidence_status='calculated')
+
+def impact_projection(vehicles,report_date,pace=18):
+    pace=D(str(pace))
+    if not 1<=pace<=60:raise ValueError('Choose a comparison pace between 1 and 60 km/h')
+    reports=[]
+    for vehicle in vehicles:
+        day=next((d for d in vehicle['days'] if d['date']==str(report_date)),None)
+        if not day:continue
+        trips=day['trips'];travel=num(day['calculated']['travel_minutes']);km=num(day['aligned_km']);opportunity=max(D(0),km/pace*60-travel);turnaround=num(day['calculated']['turnaround_minutes']);charges=day['charges'];capacity=num(day['battery_ledger']['usable_kwh'])
+        topups=sum(num(c.get('starting_battery_kwh'))<capacity*D('.25')<=num(c.get('ending_battery_kwh')) for c in charges)
+        reports.append(dict(driver_id=vehicle['vehicle_id'],driver_code=vehicle['source_vehicle'],driver_name=vehicle['source_vehicle']+' · '+vehicle['oem'].title(),headline=f'{len(trips)} estimated work trips · {cash(km)} km' if trips else 'Zero-work day in the selected ledger',confidence='low',metrics=dict(operating_value_inr=float(num(day['operating_net'])),time_saved_min=round(float(opportunity),2),travel_minutes=float(travel),distance_km=float(km),delivered_orders=len(trips),charge_value_captured_inr=float(num(day['charging_cash'])),optimized_charging_sessions=len(charges),acknowledged_nudges=0,planning_prompts=len(charges),telemetry_rows=day.get('activity',{}).get('coordinate_count',0),wait_minutes=float(turnaround),charge_minutes_captured=sum(float(c.get('duration_minutes') or 0) for c in charges),extra_orders_enabled=int(opportunity/(travel/len(trips)+turnaround/len(trips))) if trips and travel+turnaround else 0,low_soc_risks_avoided=topups),source_minutes=day.get('activity',{}).get('minutes',{})))
+    fields=reports[0]['metrics'].keys() if reports else []
+    summary={key:round(sum(r['metrics'][key] for r in reports),2) for key in fields};summary.update(confidence='low',active_vehicles=sum(r['metrics']['delivered_orders']>0 for r in reports))
+    return dict(generated_at=str(report_date)+'T23:59:00+05:30',period=dict(date=str(report_date)),headline='Daily work ledger and planning opportunities',comparison_basis=f'Calculated from the same activity revision. Time opportunity compares estimated work durations with an editable {pace} km/h pace; it is not measured time saved. Source gaps and inferred movement remain separate from paid-work assumptions.',summary=summary,driver_reports=reports,tool_evidence=[dict(tool='Shared daily work ledger',records=len(reports),source='declared_scenario')],demo_only=True,decision_authorized=False,provenance='declared_scenario')
+
+
+def chart_projection(vehicles,start,end,days=7):
+    first=max(str(start),str(date.fromisoformat(str(end))-timedelta(days=days-1)))
+    work=[d for v in vehicles for d in v['days'] if first<=d['date']<=str(end)];dates=sorted({d['date'] for d in work});series=[];activity=[];energy_bins={};speed_bins={}
+    for key in dates:
+        rows=[d for d in work if d['date']==key];minutes=sum(num(d['calculated']['travel_minutes']) for d in rows);km=sum(num(d['aligned_km']) for d in rows);consumption=sum(num(d['battery_ledger']['net_consumed_kwh']) for d in rows)
+        soc=[float(num(d['battery_ledger']['closing_kwh'])/num(d['battery_ledger']['usable_kwh'])*100) for d in rows if num(d['battery_ledger']['usable_kwh'])>0]
+        series.append(dict(time=key,avg_soc=round(mean(soc),2) if soc else None,avg_speed=round(float(km/minutes*60),2) if minutes else 0,energy_kw=round(float(consumption/minutes*60),2) if minutes else 0))
+        activity.append(dict(time=key,trips=sum(len(d['trips']) for d in rows),charging_sessions=sum(len(d['charges']) for d in rows),charging_cash=round(float(sum(num(d['charging_cash']) for d in rows)),2)))
+    for day in work:
+        for trip in day['trips']:
+            minutes=num(trip.get('moving_minutes'))
+            if minutes<=0:continue
+            energy=max(D(0),num(trip.get('starting_battery_kwh'))-num(trip.get('ending_battery_kwh')));speed=float(num(trip['km'])/minutes*60);power=float(energy/minutes*60);band=min(29,int(speed//5));speed_bins.setdefault(band,[]).append((speed,power))
+            e=min(19,int(energy/D('.1')));energy_bins[e]=energy_bins.get(e,0)+1
+    speed_energy=[dict(speed=round(mean(v[0] for v in values),2),energy_kw=round(mean(v[1] for v in values),2),samples=len(values),band=f'{b*5}–{(b+1)*5} km/h') for b,values in sorted(speed_bins.items())]
+    distribution=[dict(band='≥1.9' if b==19 else f'{b/10:.1f}–{(b+1)/10:.1f}',trips=n) for b,n in sorted(energy_bins.items())]
+    summary=dict(telemetry_rows=len(work),prediction_rows=len(series),avg_soc=round(mean(s['avg_soc'] for s in series if s['avg_soc'] is not None),2) if any(s['avg_soc'] is not None for s in series) else None,avg_speed=round(mean(s['avg_speed'] for s in series),2) if series else 0,low_soc_events=sum(num(v.get('presentation',{}).get('estimated_soc'))<25 for v in vehicles),**{k:round(float(sum(num(d[k]) for d in work)),2) for k in ['payout','operating_net','charging_cash']})
+    return dict(summary=summary,telemetry_series=series,range_accuracy=[dict(time=s['time'],actual_soc=s['avg_soc'],predicted_soc=None,true_next_soc=series[i+1]['avg_soc'] if i+1<len(series) else None) for i,s in enumerate(series)],daily_activity=activity,speed_energy=speed_energy,energy_distribution=distribution,wait_type_counts=[dict(name='Assumed turnaround',value=sum(len(d['trips']) for d in work))],charging_decisions=[dict(name=d['time'],value=d['charging_sessions'],count=d['charging_sessions'],cost=d['charging_cash']) for d in activity],period=dict(start=first,end=str(end)),source='Calculated from the shared activity ledger; battery, fares and paid work are estimated',demo_only=True,decision_authorized=False,provenance='declared_scenario')

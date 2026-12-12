@@ -4,7 +4,7 @@ import type {SupervisorStatus} from '@/fleet-release/lib/supervisor-state';
 import {FAULT_INSTRUCTION} from '@/fleet-release/lib/supervisor-state';
 
 export function SupervisorPanel({status}: {status: SupervisorStatus | null}) {
-  if (activeFleetWorkspace()) return <section className="rounded-xl border border-bg-border bg-bg-card p-4"><p className="font-semibold">Finance dataset simulation</p><p className="text-xs text-text-dim">Battery, range and route examples use the dated seed ledger. No live supervision, dispatch approval or driving permission.</p></section>;
+  if (activeFleetWorkspace()) return <section className="rounded-xl border border-bg-border bg-bg-card p-4"><p className="font-semibold">Estimated planning context</p><p className="text-xs text-text-dim">Dated battery and work records support this outlook. Vehicle supervision remains a separate capability.</p></section>;
   const mode = status?.mode || 'unavailable';
   const estimated = mode === 'estimated' || mode === 'verified';
   return <section className="rounded-xl border border-bg-border bg-bg-card p-4" aria-live="polite">

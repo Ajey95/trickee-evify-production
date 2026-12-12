@@ -182,12 +182,12 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
               <option value="">Select company</option>
               {partners.map((p) => (
                 <option key={p.id} value={p.id} disabled={!p.is_active}>
-                  {p.name}
+                  {p.id === "dealer-finance-demo" ? "Trickee Finance" : p.name}
                 </option>
               ))}
             </select>
             {partnerId === "dealer-finance-demo" && (
-              <span className="f-demo">Demo data</span>
+              <span className="f-demo">Assumed financial records</span>
             )}
             <div className="f-scope-right">
               <details className="f-range">
@@ -262,7 +262,7 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
             </div>
           ) : (
             <React.Fragment key={`${user?.id}:${partnerId}`}>
-              {partnerId === "dealer-finance-demo" && <aside className="f-card f-caption" aria-label="Data sources"><strong>Dataset-anchored demo</strong><span> · Vehicle activity anchors estimated trips and earnings; gaps stay explicit. Published vehicle, EMI and policy references are retained. Customer identities and repayment examples remain synthetic; forecasts do not verify income.</span></aside>}
+              {partnerId === "dealer-finance-demo" && <details className="f-card f-caption" aria-label="Data sources"><summary className="cursor-pointer">Sources and assumptions</summary><p>Provider observations, inferred movement and estimated paid work are separate. Financial history, customer identities and receipts in this portfolio include assumed records. Original price, EMI and insurance references remain available in account explanations; forecasts do not verify income or payment.</p></details>}
               {children}
             </React.Fragment>
           )}

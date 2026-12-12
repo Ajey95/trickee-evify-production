@@ -110,9 +110,9 @@ export default function ReportsPage() {
       <div className="space-y-8 pb-12">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
-            <h1 className="page-title mb-1">{activeFleetWorkspace()?"Finance dataset report charts":"Live Report Charts"}</h1>
+            <h1 className="page-title mb-1">{activeFleetWorkspace()?"Fleet activity reports":"Live Report Charts"}</h1>
             <p className="max-w-3xl text-text-dim">
-              Daily Finance-ledger trends and grouped trip comparisons. Each chart uses the selected period; seeded estimates remain separate from measured telemetry.
+              Daily Finance-ledger trends and grouped trip comparisons. Each chart uses the selected period; estimated inputs remain separate from measured telemetry.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -210,9 +210,9 @@ export default function ReportsPage() {
                     <YAxis stroke={muted} tick={{ fontSize: 11 }} domain={[0, 100]} />
                     <Tooltip contentStyle={{ background: "var(--bg-card)", color: "var(--text-primary)", border: "1px solid var(--bg-border)", borderRadius: 10 }} />
                     <Legend />
-                    <Area type="monotone" dataKey="actual_soc" name={activeFleetWorkspace()?"Demo closing SOC":"Current SOC"} stroke={muted} fill={muted} fillOpacity={0.08} strokeWidth={2} />
+                    <Area type="monotone" dataKey="actual_soc" name={activeFleetWorkspace()?"Estimated closing SOC":"Current SOC"} stroke={muted} fill={muted} fillOpacity={0.08} strokeWidth={2} />
                     {!activeFleetWorkspace()&&<Area type="monotone" dataKey="predicted_soc" name={activeFleetWorkspace()?"Inventory replay SOC":"Predicted SOC"} stroke={teal} fill={teal} fillOpacity={0.15} strokeWidth={2.5} />}
-                    <Line type="monotone" dataKey="true_next_soc" name={activeFleetWorkspace()?"Next demo inventory SOC":"Observed Next SOC"} stroke={green} dot={false} strokeWidth={2} />
+                    <Line type="monotone" dataKey="true_next_soc" name={activeFleetWorkspace()?"Next inventory estimate":"Observed Next SOC"} stroke={green} dot={false} strokeWidth={2} />
                   </AreaChart>
                 </ResponsiveContainer>
               ) : <EmptyChart label="No prediction records for this window." />}
