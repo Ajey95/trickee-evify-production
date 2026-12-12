@@ -27,7 +27,8 @@ def summary_receipts(db, query, *, include_charging=True):
 
 
 # The SQL keeps the exact last fix and first fix in each of the first 24 stop
-# blocks. Entire coordinate/state arrays remain available in the detail read.
+# blocks. All waiting boundaries feed duration totals without transferring GPS;
+# entire coordinate/state arrays remain available in the detail read.
 FLEET_ACTIVITY = r"""jsonb_build_object(
  'minutes', receipt.doc#>'{breakdown,activity,minutes}',
  'coordinate_count', receipt.doc#>'{breakdown,activity,coordinate_count}',
@@ -35,6 +36,8 @@ FLEET_ACTIVITY = r"""jsonb_build_object(
  'geographic_note', receipt.doc#>'{breakdown,activity,geographic_note}',
  '_movement_count', jsonb_array_length(coalesce(receipt.doc#>'{breakdown,activity,movements}', '[]'::jsonb)),
  '_last_fix', receipt.doc#>'{breakdown,activity,coordinate_samples,-1}',
+ '_waiting_intervals', case when jsonb_typeof(receipt.doc#>'{breakdown,activity,states}')='array'
+   then jsonb_path_query_array(receipt.doc#>'{breakdown,activity,states}', '$[*] ? (@.state == "waiting")') else null end,
  '_stop_samples', (select coalesce(jsonb_agg(st.entry order by st.position), '[]'::jsonb) from (
    select s.position, jsonb_build_object('lat',p.value->'lat','lng',p.value->'lng',
        'observed_at',p.value->'observed_at','evidence_status','inferred','state',s.value->'state',

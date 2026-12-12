@@ -26,6 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/compon
 import { Button } from "@/fleet-release/components/ui/Button";
 import { api } from "@/lib/api";
 import { useVisibilityPolling } from "@/fleet-release/hooks/useVisibilityPolling";
+import {WaitingTimeChart} from '@/fleet-release/components/intelligence/WaitingTimeChart';
 
 const timeWindows = [
   { label: "24 hours", days: 1 },
@@ -275,6 +276,7 @@ export default function ReportsPage() {
           </Card>
         </div>
 
+        <WaitingTimeChart data={reportData?.waiting_time} period={reportData?.period} loading={isLoading}/>
         <p className="text-xs text-text-dim">
           {lastSync ? `Last refreshed ${lastSync.toLocaleTimeString()}` : "Waiting for first refresh"}
         </p>
