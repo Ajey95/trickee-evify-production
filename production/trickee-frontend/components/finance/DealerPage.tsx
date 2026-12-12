@@ -1104,6 +1104,14 @@ export function DealerPage({
   const [search, setSearch] = useState("");
   const route = assetId ? `/finance/assets/${assetId}/history` : oem ? `/finance/oems/${oem}` : "/finance/oems";
   const { data: history, error: failure } = useFinanceRead<HistoryPortfolio>(`${route}?${query}`, revision, asOf);
+  // Collections do not depend on provider-history decoding. Keep urgent accounts
+  // usable while the independent OEM read warms up or needs a retry.
+  if(data&&!assetId&&!oem&&!history)return <div className="f-page">
+    <div className="f-page-head"><div><h1>Portfolio overview</h1><p>{data.accounts.length} vehicles · {partner?.id==='dealer-finance-demo'?'Trickee Finance':partner?.name}</p></div><div className="f-actions"><Link className="f-button" href={`/finance/reports?${query}`}>Reports & email</Link><ExportButton path={`/finance/reports/showcase.csv?${query}`}/></div></div>
+    <FinancialCards data={data}/>
+    <UrgentAccounts data={data}/>
+    {failure?<div role="alert" className="f-error">Vehicle history: {failure}<button type="button" className="f-button" onClick={()=>window.dispatchEvent(new Event('trickee:finance-refresh'))}>Retry vehicle history</button></div>:<section className="f-card" role="status">Loading vehicle history and OEM charts… Financial accounts above are ready.</section>}
+  </div>;
   if (error || failure)
     return (
       <div role="alert" className="f-error">
