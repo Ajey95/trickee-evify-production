@@ -74,6 +74,7 @@ export interface Vehicle {
   vehicle_code: string;
   make: string;
   model: string;
+  vehicle_name_reference?: {name:string;evidence_status:string;source_url?:string|null;source_checked_on?:string|null};
   battery_capacity_kwh?: number;
   max_range_km: number;
   is_active?: boolean;

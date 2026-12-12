@@ -136,3 +136,28 @@ test('map status preserves unknowns, source type and shared backend priority ins
   assert.equal(positionEvidence({...point,location_evidence:'estimated',recorded_at:'2026-12-03T12:00:00Z'}).at,null);
  }finally{h.remove();}
 });
+
+test('AI vehicle choice uses explicit driver mapping and labels without duplicate manufacturer names',()=>{
+ const h=harness('/ai');try{
+  const {assignedVehicleDriver,vehicleChoiceLabel}=h.load('fleet-release/lib/ai-vehicle-selection.ts');
+  const v={id:'v2',vehicle_code:'CODE-2',make:'Euler',model:'Euler HiLoad DV',latest_driver:{id:'old-driver'}};
+  const drivers=[{id:'wrong',current_vehicle:'v1'},{id:'right',current_vehicle:'v2'}];
+  assert.equal(assignedVehicleDriver(v,drivers).id,'right');assert.equal(assignedVehicleDriver(v,drivers.slice(0,1)),undefined);
+  assert.equal(assignedVehicleDriver(v,[...drivers,{id:'ambiguous',current_vehicle:'v2'}]),undefined);
+  assert.equal(assignedVehicleDriver(v,[{id:'old-driver',current_vehicle:'v1'}]),undefined);
+  assert.equal(vehicleChoiceLabel(v),'CODE-2 — Euler HiLoad DV');assert.equal(vehicleChoiceLabel({...v,make:'jsa',model:'Dataset-linked vehicle'}),'CODE-2 — JSA');
+ }finally{h.remove();}
+});
+
+test('actual AI workspace has one codename/model selector and sends the matching vehicle and driver on change',async()=>{
+ const data=structuredClone(seed);data.vehicles[0].presentation.vehicle_name_reference={name:'Euler HiLoad DV',evidence_status:'assumed',source_url:'https://example.org/price',source_checked_on:'2026-12-09'};
+ const second=structuredClone(data.vehicles[0]);second.vehicle_id='fixture-second';second.source_vehicle='SECOND-CODE';second.oem='piaggio';second.presentation.vehicle_name_reference={name:'Piaggio Ape E-City',evidence_status:'assumed'};data.vehicles.push(second);
+ const h=harness('/ai',data);const Page=h.load('fleet-release/app/(dashboard)/ai/page.tsx').default;const requests=[];const send=h.api.assistant.message;h.api.assistant.message=body=>{requests.push(body);return send(body);};let ui;
+ try{
+  await act(async()=>{ui=render(React.createElement(Page));});assert.equal(ui.getAllByRole('combobox').length,1);const select=ui.getByLabelText('Vehicle');assert.match(select.options[0].textContent,/fixture-source — Euler HiLoad DV/);assert.equal(select.options[1].textContent,'SECOND-CODE — Piaggio Ape E-City');
+  await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Ask assistant',exact:true})));assert.equal(requests[0].vehicle_id,'fixture-v');assert.equal(requests[0].driver_id,'fixture-v');
+  await act(async()=>fireEvent.change(select,{target:{value:'fixture-second'}}));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Ask assistant',exact:true})));
+  assert.equal(requests.at(-1).vehicle_id,'fixture-second');assert.equal(requests.at(-1).driver_id,'fixture-second');assert.equal(select.value,'fixture-second');assert.equal(ui.getAllByRole('combobox').length,1);
+  assert.match(ui.container.textContent,/Assumed Finance model reference/);assert.ok(ui.getByRole('button',{name:'Driver Profile',exact:true}));assert.ok(ui.getByRole('button',{name:'Coaching',exact:true}));
+ }finally{cleanup();h.remove();}
+});

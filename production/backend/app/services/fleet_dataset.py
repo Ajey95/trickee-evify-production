@@ -149,6 +149,9 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             trips = insurance.get('eligible_trips', 0)
             score = driving_score(insurance.get('braking_events',0), insurance.get('acceleration_events',0), insurance.get('moving_seconds',trips*720), trips, qualified=bool(trips), provenance='declared_scenario')
             presentation = dict(presentations.get(asset.id) or {}, driving_score=score, style=score.get('style') or 'Estimated profile', maintenance=scenario.get('maintenance'), provenance='declared_scenario')
+            model_reference = asset.mapping.get('dealer_profile', {}).get('loan_estimate') or {}
+            if model_reference.get('assumed_model'):
+                presentation['vehicle_name_reference'] = dict(name=model_reference['assumed_model'], evidence_status='assumed', source_url=model_reference.get('source_url'), source_checked_on=model_reference.get('source_checked_on'))
             if asset.id in locations:
                 presentation.update(location=locations[asset.id]['location'], location_date=locations[asset.id]['date'])
                 presentation['location_observed_at']=presentation['location'].get('observed_at') if presentation['location'].get('evidence_status')=='provider_recorded' else None
