@@ -446,7 +446,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           opacity: 0.68,
           weight: 1.2,
         })
-          .bindTooltip(stopLines(zone)[1], { className: "trickee-map-tooltip" })
+          .bindTooltip(`${stopLines(zone)[1]} · ${zone.sample_count} map samples`, { className: "trickee-map-tooltip" })
           .bindPopup(`<strong>${escapeHtml(stopLabel(zone.state))} stop</strong><br>${stopLines(zone).map(escapeHtml).join('<br>')}`,{autoPan:false})
           .on('click',()=>setSelectedStopKey(stopKey(zone)))
           .addTo(map);
@@ -539,7 +539,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
                     onClick={()=>setSelectedStopKey(stopKey(zone))}
                     className="absolute -translate-x-1/2 -translate-y-1/2 rounded-full border border-[#c69b55]/60 bg-[#c69b55]/15"
                     style={{ ...pos, width: `${Math.min(150, 42 + zone.sample_count * 3)}px`, height: `${Math.min(150, 42 + zone.sample_count * 3)}px` }}
-                    title={stopLines(zone).join('\n')}
+                    title={`${stopLines(zone).join('\n')}\nMap samples: ${zone.sample_count}`}
                     aria-label={`${stopLabel(zone.state)} stop · ${zone.vehicle_code||'vehicle'} · ${zone.duration_minutes??'unknown'} minutes`}
                   />
                 );
