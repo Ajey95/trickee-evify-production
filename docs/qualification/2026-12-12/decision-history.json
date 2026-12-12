@@ -1,0 +1,411 @@
+{
+  "period": {
+    "start": "2026-11-30",
+    "end": "2026-12-06"
+  },
+  "all_20_vehicles_reconciled": true,
+  "source_audit": "Independent SQLite original immutable receipt states/trips/charging counts",
+  "financial_and_battery_rows_unchanged": true,
+  "totals": {
+    "stationary": 4566,
+    "turnarounds": 2032,
+    "gaps": 1739,
+    "wait_actions": 0,
+    "allocations": 2032,
+    "order_actions": 0,
+    "charging_recorded": 259,
+    "charging_estimated": 116,
+    "charging_actions": 0,
+    "examples": 20,
+    "nudge_actions": 0
+  },
+  "vehicles": [
+    {
+      "vehicle": "ckiv000000405",
+      "counts": {
+        "stationary": 160,
+        "turnarounds": 87,
+        "gaps": 47,
+        "wait_actions": 0,
+        "allocations": 87,
+        "order_actions": 0,
+        "charging_recorded": null,
+        "charging_estimated": 5,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": null
+    },
+    {
+      "vehicle": "ckiv000000518",
+      "counts": {
+        "stationary": 87,
+        "turnarounds": 59,
+        "gaps": 35,
+        "wait_actions": 0,
+        "allocations": 59,
+        "order_actions": 0,
+        "charging_recorded": 0,
+        "charging_estimated": 4,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": 0
+    },
+    {
+      "vehicle": "ckiv000000725",
+      "counts": {
+        "stationary": 106,
+        "turnarounds": 141,
+        "gaps": 50,
+        "wait_actions": 0,
+        "allocations": 141,
+        "order_actions": 0,
+        "charging_recorded": 0,
+        "charging_estimated": 7,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": 0
+    },
+    {
+      "vehicle": "ckiv000001287",
+      "counts": {
+        "stationary": 146,
+        "turnarounds": 41,
+        "gaps": 49,
+        "wait_actions": 0,
+        "allocations": 41,
+        "order_actions": 0,
+        "charging_recorded": 77,
+        "charging_estimated": 3,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": 76
+    },
+    {
+      "vehicle": "ckiv000001346",
+      "counts": {
+        "stationary": 66,
+        "turnarounds": 71,
+        "gaps": 35,
+        "wait_actions": 0,
+        "allocations": 71,
+        "order_actions": 0,
+        "charging_recorded": 0,
+        "charging_estimated": 6,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": 0
+    },
+    {
+      "vehicle": "ckiv000001374",
+      "counts": {
+        "stationary": 187,
+        "turnarounds": 96,
+        "gaps": 45,
+        "wait_actions": 0,
+        "allocations": 96,
+        "order_actions": 0,
+        "charging_recorded": null,
+        "charging_estimated": 6,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": null
+    },
+    {
+      "vehicle": "ckiv000001432",
+      "counts": {
+        "stationary": 106,
+        "turnarounds": 45,
+        "gaps": 61,
+        "wait_actions": 0,
+        "allocations": 45,
+        "order_actions": 0,
+        "charging_recorded": null,
+        "charging_estimated": 2,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": null
+    },
+    {
+      "vehicle": "ckiv000001493",
+      "counts": {
+        "stationary": 296,
+        "turnarounds": 91,
+        "gaps": 26,
+        "wait_actions": 0,
+        "allocations": 91,
+        "order_actions": 0,
+        "charging_recorded": 8,
+        "charging_estimated": 5,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": 8
+    },
+    {
+      "vehicle": "ckiv000001691",
+      "counts": {
+        "stationary": 391,
+        "turnarounds": 55,
+        "gaps": 183,
+        "wait_actions": 0,
+        "allocations": 55,
+        "order_actions": 0,
+        "charging_recorded": 17,
+        "charging_estimated": 4,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": 17
+    },
+    {
+      "vehicle": "ckiv000001710",
+      "counts": {
+        "stationary": 186,
+        "turnarounds": 104,
+        "gaps": 30,
+        "wait_actions": 0,
+        "allocations": 104,
+        "order_actions": 0,
+        "charging_recorded": 0,
+        "charging_estimated": 5,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": 0
+    },
+    {
+      "vehicle": "ckiv000001804",
+      "counts": {
+        "stationary": 11,
+        "turnarounds": 6,
+        "gaps": 16,
+        "wait_actions": 0,
+        "allocations": 6,
+        "order_actions": 0,
+        "charging_recorded": null,
+        "charging_estimated": 0,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": null
+    },
+    {
+      "vehicle": "ckiv000001968",
+      "counts": {
+        "stationary": 256,
+        "turnarounds": 134,
+        "gaps": 14,
+        "wait_actions": 0,
+        "allocations": 134,
+        "order_actions": 0,
+        "charging_recorded": null,
+        "charging_estimated": 8,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": null
+    },
+    {
+      "vehicle": "ckiv000002198",
+      "counts": {
+        "stationary": 196,
+        "turnarounds": 44,
+        "gaps": 53,
+        "wait_actions": 0,
+        "allocations": 44,
+        "order_actions": 0,
+        "charging_recorded": 2,
+        "charging_estimated": 2,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": 2
+    },
+    {
+      "vehicle": "ckiv000002217",
+      "counts": {
+        "stationary": 524,
+        "turnarounds": 182,
+        "gaps": 326,
+        "wait_actions": 0,
+        "allocations": 182,
+        "order_actions": 0,
+        "charging_recorded": null,
+        "charging_estimated": 11,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": null
+    },
+    {
+      "vehicle": "ckiv000002466",
+      "counts": {
+        "stationary": 587,
+        "turnarounds": 115,
+        "gaps": 201,
+        "wait_actions": 0,
+        "allocations": 115,
+        "order_actions": 0,
+        "charging_recorded": 52,
+        "charging_estimated": 6,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": 51
+    },
+    {
+      "vehicle": "ckiv000002742",
+      "counts": {
+        "stationary": 243,
+        "turnarounds": 98,
+        "gaps": 206,
+        "wait_actions": 0,
+        "allocations": 98,
+        "order_actions": 0,
+        "charging_recorded": null,
+        "charging_estimated": 6,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": null
+    },
+    {
+      "vehicle": "ckiv000003175",
+      "counts": {
+        "stationary": 369,
+        "turnarounds": 206,
+        "gaps": 214,
+        "wait_actions": 0,
+        "allocations": 206,
+        "order_actions": 0,
+        "charging_recorded": 103,
+        "charging_estimated": 13,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": 102
+    },
+    {
+      "vehicle": "ckiv000003338",
+      "counts": {
+        "stationary": 188,
+        "turnarounds": 51,
+        "gaps": 87,
+        "wait_actions": 0,
+        "allocations": 51,
+        "order_actions": 0,
+        "charging_recorded": null,
+        "charging_estimated": 3,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": null
+    },
+    {
+      "vehicle": "ckiv000003668",
+      "counts": {
+        "stationary": 234,
+        "turnarounds": 192,
+        "gaps": 32,
+        "wait_actions": 0,
+        "allocations": 192,
+        "order_actions": 0,
+        "charging_recorded": null,
+        "charging_estimated": 9,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": null
+    },
+    {
+      "vehicle": "ckiv000003677",
+      "counts": {
+        "stationary": 227,
+        "turnarounds": 214,
+        "gaps": 29,
+        "wait_actions": 0,
+        "allocations": 214,
+        "order_actions": 0,
+        "charging_recorded": null,
+        "charging_estimated": 11,
+        "charging_actions": 0,
+        "examples": 1,
+        "nudge_actions": 0
+      },
+      "charging_period_starts": null
+    }
+  ],
+  "history_matches_chart": true,
+  "pagination_checked": true,
+  "local_database_read_only": true,
+  "version": "decision-history-evidence-v1",
+  "publication_status": "review_only_not_deployed",
+  "base_commit": "204e3e25f47d01592fd537c26678e5f8a0f20edc",
+  "branch": "codex/decision-history-review-1212",
+  "deployed_frontend_source": "e1eab738e2f7803069096e7e2a969767e26e0775",
+  "deployed_frontend_id": "dpl_Dy8TFDeZ6DPKDFXe2QRtaeGHnGuq",
+  "deployed_backend": "trickee-backend-waitingtime1212b",
+  "deployment_inspection": "Read-only Vercel alias/deployment metadata and exact source; Cloud Run traffic inspected. Existing hosted Fleet QA token expired (401); fresh Google sign-in not repeated.",
+  "tests": {
+    "backend_passed": 416,
+    "backend_skipped": 1,
+    "backend_skip_reason": "Existing disposable PostgreSQL fixture URL absent",
+    "frontend_passed": 57,
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "final_focused_backend_passed": 10,
+    "final_focused_frontend_passed": 8
+  },
+  "evidence_cutoff": "2026-12-06T18:30:00+00:00",
+  "financial_reporting_at": "2026-12-11T18:00:00+05:30",
+  "charging_period_starts": 256,
+  "charging_carry_in_periods": 3,
+  "rendered": {
+    "page": "/decisions",
+    "real_local_backend": true,
+    "response_mocks": false,
+    "recorded_inferred_estimated_and_application_groups_checked": true,
+    "vehicles": [
+      "Montra1493",
+      "Mahindra1691 without GPS",
+      "Piaggio518 zero",
+      "JSA3668 unavailable"
+    ],
+    "dates": [
+      "2026-11-30 through 2026-12-06",
+      "2026-12-06"
+    ],
+    "history_and_graph_scope_match": true,
+    "pagination": true,
+    "background_refresh": true,
+    "mobile_width": 390,
+    "errors": [],
+    "unexpected_writes": []
+  }
+}

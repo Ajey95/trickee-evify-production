@@ -25,15 +25,19 @@ export function SocForecastPage() {
   </div>;
 }
 
-export function SocForecastCard({ assetId, vehicleId }: { assetId?: string; vehicleId?: string }) {
+export function SocForecastCard({ assetId, vehicleId, period }: { assetId?: string; vehicleId?: string; period?:{start:string;end:string} }) {
   const { partnerId, revision, asOf } = useFinance();
   const [comparison, compare] = useState(false);
   const path = vehicleId ? `/soc5/vehicles/${encodeURIComponent(vehicleId)}?comparison=false` : partnerId && assetId ? `/finance/soc5?${new URLSearchParams({ partner_id: partnerId, asset_id: assetId, comparison: String(comparison) })}` : null;
-  const { data, error } = useFinanceRead<Result>(path, revision, asOf);
+  const { data:source, error } = useFinanceRead<Result>(path, revision, asOf);
+  const begin=period?Date.parse(period.start+"T00:00:00+05:30"):-Infinity;
+  const finish=period?Date.parse(period.end+"T23:59:59.999+05:30"):Infinity;
+  const inPeriod=(at:string)=>Date.parse(at)>=begin&&Date.parse(at)<=finish;
+  const data=source&&period?{...source,forecasts:source.forecasts.filter(f=>inPeriod(f.target_at)&&inPeriod(f.issued_at)),measurements:source.measurements.filter(m=>inPeriod(m.event_time))}:source;
   if (error) return <section className="f-card"><h3>Battery forecast</h3><p role="alert">{error}</p></section>;
   if (!data) return <p role="status">Loading battery forecast…</p>;
   const forecast = data.forecasts[0];
-  if (!forecast) return <section className="f-card"><h3>Battery forecast</h3><strong>No compatible model result</strong><p>{data.reason || "Model evidence needs verification"}</p><small>Measured BMS SOC remains the operational reference. The dated trip budget remains available separately.</small></section>;
+  if (!forecast) return <section className="f-card"><h3>Battery forecast</h3><strong>No compatible model result</strong><p>{data.reason || (period?"No model result in the selected period; no forecast was manufactured.":"Model evidence needs verification")}</p><small>Measured BMS SOC remains the operational reference. The dated trip budget remains available separately.</small></section>;
   const rows = new Map<number, { label: string; time: number; measured?: number | null; ensemble?: number | null; guarded?: number | null }>();
   for (const point of data.measurements) { const stamp = Date.parse(point.event_time);rows.set(stamp, { label: time(point.event_time), time: stamp, measured: point.soc }); }
   for (const f of data.forecasts) { const stamp = Date.parse(f.target_at);rows.set(stamp, { ...rows.get(stamp), label: time(f.target_at), time: stamp, ensemble: f.lead.status === "ok" ? f.lead.predicted_soc : null, ...(comparison ? { guarded: f.shadow?.status === "ok" ? f.shadow.predicted_soc : null } : {}) }); }

@@ -7,7 +7,7 @@ import {downloadEstimateCsv} from '@/lib/finance-estimate-csv';
 
 type WaitingTime={bins:{band:string;count:number;minutes:string}[];count:number|null;known_count:number;unknown_duration_count:number;source_days:number;missing_source_days:number;total_minutes:string|null;average_minutes:string|null;unobserved_minutes:string|null;assumed_turnaround_count:number;method:string};
 const display=(value:number|string|null|undefined)=>value==null?'Needs verification':Number(value).toLocaleString('en-IN',{maximumFractionDigits:2});
-export function WaitingTimeChart({data,period,loading=false,className=''}:{data?:WaitingTime;period?:{start:string;end:string};loading?:boolean;className?:string}){
+export function WaitingTimeChart({data,period,loading=false,className='',scopeLabel='Fleet-wide'}:{data?:WaitingTime;period?:{start:string;end:string};loading?:boolean;className?:string;scopeLabel?:string}){
  const [measure,setMeasure]=useState<'count'|'minutes'>('count');
  const bins=data?.bins.map(row=>({...row,minutes:Number(row.minutes)}))||[];
  const csv=()=>{if(!data)return;downloadEstimateCsv([
@@ -19,7 +19,7 @@ export function WaitingTimeChart({data,period,loading=false,className=''}:{data?
   <CardHeader><CardTitle>Waiting time & frequency</CardTitle></CardHeader>
   <CardContent className="space-y-4">
    {loading?<p role="status">Loading waiting durations…</p>:<>
-    <p className="text-xs text-text-dim">Fleet-wide · {period?.start||'Period needs verification'}{period?.end?` to ${period.end}`:''} · Inferred from available observations</p>
+    <p className="text-xs text-text-dim">{scopeLabel} · {period?.start||'Period needs verification'}{period?.end?` to ${period.end}`:''} · Inferred from available observations</p>
     <dl className="grid grid-cols-3 gap-3 text-sm"><div><dt className="text-xs text-text-dim">Number of waits</dt><dd className="font-semibold">{display(data?.count)}</dd></div><div><dt className="text-xs text-text-dim">Total known waiting</dt><dd className="font-semibold">{display(data?.total_minutes)}{data?.total_minutes!=null?' min':''}</dd></div><div><dt className="text-xs text-text-dim">Average known wait</dt><dd className="font-semibold">{display(data?.average_minutes)}{data?.average_minutes!=null?' min':''}</dd></div></dl>
     {data&&data.known_count>0?<>
      <div role="group" aria-label="Waiting chart measure" className="flex flex-wrap gap-2"><Button type="button" size="sm" variant={measure==='count'?'primary':'outline'} aria-pressed={measure==='count'} onClick={()=>setMeasure('count')}>Number of times</Button><Button type="button" size="sm" variant={measure==='minutes'?'primary':'outline'} aria-pressed={measure==='minutes'} onClick={()=>setMeasure('minutes')}>Total waiting minutes</Button></div>

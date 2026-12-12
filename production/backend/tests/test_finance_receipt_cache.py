@@ -48,6 +48,9 @@ def test_company_and_projection_scope_do_not_share_receipt_cache_keys(monkeypatc
     cache.receipt_rows(db,Query([other]));assert store.requested[-1]!=first and len(calls)==2
     cache.receipt_rows(db,Query([row]),fleet=True,window_start=datetime(2026,12,3));plan=store.requested[-1]
     cache.receipt_rows(db,Query([row]),fleet=True,window_start=datetime(2026,12,1));assert store.requested[-1]!=plan
+    ordinary=store.requested[-1]
+    cache.receipt_rows(db,Query([row]),fleet=True,window_start=datetime(2026,12,1),include_history=True)
+    assert store.requested[-1] not in {ordinary,plan}
 
 
 def test_corrupt_or_failed_cache_reads_fall_back_to_source_and_details_bypass(monkeypatch):

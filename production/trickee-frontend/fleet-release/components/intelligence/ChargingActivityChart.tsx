@@ -15,7 +15,7 @@ const minutes=(value:number|string|null|undefined)=>value==null?'Needs verificat
 const coverageLabel=(value:string)=>({charging_observed:'Charging observed',no_charging_observed:'No charging observed in available records',no_valid_observations:'No usable observations in this range',unavailable:'Charging data unavailable'}[value]||'Needs verification');
 const boundaryLabel=(value?:string)=>({non_charging_status:'Adjacent non-charging status',excessive_gap:'Observation gap exceeded the limit',unplaced_clock_gap:'Untimed source gap',unknown_or_conflicting_status:'Unknown or conflicting observation',source_edge_or_cutoff:'Source edge or evidence cutoff'}[value||'']||'Not established');
 
-function RecordFacts({record,compact=false}:{record:ChargingRecord;compact?:boolean}){
+export function RecordFacts({record,compact=false}:{record:ChargingRecord;compact?:boolean}){
  const observed=record.evidence_type==='provider_recorded';
  return <article className="space-y-1 rounded-lg border border-bg-border p-3 text-xs" aria-label={`${observed?'Recorded period':'Estimated session'} ${record.vehicle}`}>
   <p className="font-semibold">{record.vehicle} · {record.oem.toUpperCase()}</p>
@@ -35,28 +35,28 @@ function RecordFacts({record,compact=false}:{record:ChargingRecord;compact?:bool
  </article>;
 }
 
-export function ChargingActivityChart({report,loading=false,className=''}:{report?:Report|null;loading?:boolean;className?:string}){
+export function ChargingActivityChart({report,loading=false,className='',lockedVehicleId}:{report?:Report|null;loading?:boolean;className?:string;lockedVehicleId?:string}){
  const auth=useAuth();const workspace=activeFleetWorkspace();
  const permitted=auth.status==='authenticated'&&!auth.reauthorizing&&Boolean(workspace)&&['fleet_operator','trickee_admin'].includes(auth.user?.role||'');
  const accepted=permitted&&report?.workspace_fingerprint===workspace?.fingerprint;
- const [vehicle,setVehicle]=useState('');const [focusDate,setFocusDate]=useState('');const [visibleRows,setVisibleRows]=useState(20);
+ const [choice,setVehicle]=useState('');const vehicle=lockedVehicleId??choice;const [focusDate,setFocusDate]=useState('');const [visibleRows,setVisibleRows]=useState(20);
  const details=useRef<HTMLDetailsElement>(null);
  const period=accepted?report?.period:undefined;
  const scope=JSON.stringify([auth.user?.id,auth.user?.role,auth.user?.fleet_id,workspace?.fingerprint,period,vehicle]);
  const [filtered,setFiltered]=useState<{scope:string;data:ChargingActivity|null;error:string}|null>(null);
  const validVehicle=!vehicle||workspace?.data.vehicles.some(v=>v.vehicle_id===vehicle);
  useEffect(()=>{
-  if(!accepted||!vehicle||!validVehicle||!period)return;
+  if(lockedVehicleId!==undefined||!accepted||!vehicle||!validVehicle||!period)return;
   const controller=new AbortController();
   const query=new URLSearchParams({start:period.start,end:period.end,vehicle_id:vehicle});
   fetcher<ChargingActivity>('/fleet/dataset/charging-activity?'+query,{signal:controller.signal,cacheTtlMs:0,cache:'no-store'})
    .then(result=>{if(!controller.signal.aborted)setFiltered({scope,data:result.success?result.data:null,error:result.success?'':result.error||'Charging evidence could not load'});}).catch(()=>{if(!controller.signal.aborted)setFiltered({scope,data:null,error:'Charging evidence could not load'});});
   return()=>controller.abort();
- },[accepted,vehicle,validVehicle,period,scope,report]);
- const data=accepted&&validVehicle?(vehicle?(filtered?.scope===scope?filtered.data:null):report?.charging_activity):null;
+ },[accepted,vehicle,validVehicle,period,scope,report,lockedVehicleId]);
+ const data=accepted&&validVehicle?(lockedVehicleId!==undefined?report?.charging_activity:vehicle?(filtered?.scope===scope?filtered.data:null):report?.charging_activity):null;
  const error=vehicle&&filtered?.scope===scope?filtered.error:'';
  // Older ledger readers can still display their explicitly estimated series without inventing observations.
- const series:ChargingDay[]=data?.series||(accepted&&!vehicle?(report?.charging_decisions||[]).map(row=>({date:row.name,recorded_periods:null,estimated_sessions:row.value})):[]);
+ const series:ChargingDay[]=data?.series||(accepted&&(!vehicle||lockedVehicleId!==undefined)?(report?.charging_decisions||[]).map(row=>({date:row.name,recorded_periods:null,estimated_sessions:row.value})):[]);
  const records=data?[...data.recorded_periods,...data.estimated_sessions]:[];
  const focused=data?.series.find(day=>day.date===focusDate);
  const focusedIds=new Set([...(focused?.recorded_ids||[]),...(focused?.continuing_ids||[]),...(focused?.estimated_ids||[])]);
@@ -65,9 +65,9 @@ export function ChargingActivityChart({report,loading=false,className=''}:{repor
  return <Card className={className}><section aria-label="Charging Activity">
   <CardHeader><CardTitle>Charging Activity</CardTitle></CardHeader>
   <CardContent className="space-y-4">
-   {accepted&&<label className="block text-xs text-text-dim">Charging vehicle<select aria-label="Charging vehicle" value={vehicle} onChange={event=>setVehicle(event.target.value)} className="mt-1 h-10 w-full rounded border border-bg-border bg-bg-primary px-2 text-text-primary"><option value="">All fleet vehicles</option>{workspace?.data.vehicles.map(v=><option key={v.vehicle_id} value={v.vehicle_id}>{v.source_vehicle||v.vehicle_code} · {v.oem.toUpperCase()}</option>)}</select></label>}
+   {accepted&&lockedVehicleId===undefined&&<label className="block text-xs text-text-dim">Charging vehicle<select aria-label="Charging vehicle" value={vehicle} onChange={event=>setVehicle(event.target.value)} className="mt-1 h-10 w-full rounded border border-bg-border bg-bg-primary px-2 text-text-primary"><option value="">All fleet vehicles</option>{workspace?.data.vehicles.map(v=><option key={v.vehicle_id} value={v.vehicle_id}>{v.source_vehicle||v.vehicle_code} · {v.oem.toUpperCase()}</option>)}</select></label>}
    <ul aria-label="Charging activity legend" className="flex flex-wrap gap-4 text-xs"><li><span className="mr-2 inline-block h-3 w-3 bg-accent-teal"/>Recorded charging periods</li><li><span className="mr-2 inline-block h-3 w-3 border-2 border-dashed border-accent-amber"/>Estimated charging sessions</li></ul>
-   {loading||(!data&&Boolean(vehicle)&&!error&&accepted)?<p role="status">Loading charging activity…</p>:error?<p role="alert">{error}</p>:<>
+   {loading||(!data&&Boolean(vehicle)&&!error&&accepted&&lockedVehicleId===undefined)?<p role="status">Loading charging activity…</p>:error?<p role="alert">{error}</p>:<>
     {data&&<><dl className="grid grid-cols-2 gap-3 text-sm"><div><dt className="text-xs text-text-dim">Observed period starts</dt><dd className="font-semibold">{count(data.totals.recorded_periods)}</dd></div><div><dt className="text-xs text-text-dim">Estimated ledger sessions</dt><dd className="font-semibold">{count(data.totals.estimated_sessions)}</dd></div></dl><p className="text-xs text-text-dim">{data.period.start} to {data.period.end} · Asia/Kolkata · Recorded coverage: {data.totals.recorded_available_vehicles}/{data.totals.selected_vehicles} vehicles. Counts remain separate.</p></>}
     {series.length?<div role="group" aria-label="Recorded and estimated charging counts" className="h-[280px]"><ResponsiveContainer width="100%" height="100%"><BarChart data={series} barSize={24} barGap={6} margin={{top:12,right:12,left:0,bottom:10}}>
      <CartesianGrid stroke="var(--bg-border)" vertical={false}/><XAxis dataKey="date" tick={{fill:'var(--text-dim)',fontSize:11}} minTickGap={24} tickFormatter={value=>new Date(value+'T12:00:00+05:30').toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short'})}/><YAxis allowDecimals={false} width={40} tick={{fill:'var(--text-dim)',fontSize:11}}/>

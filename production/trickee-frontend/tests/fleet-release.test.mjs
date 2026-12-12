@@ -17,6 +17,7 @@ const seed=JSON.parse(readFileSync(new URL('./fixtures/fleet-workspace.json',imp
 const emptyStationSearch={stations:[],radius_m:10000,searched_vehicles:[],excluded_vehicles:[],catalog:{source:'Open Charge Map Contributors',source_url:'https://github.com/openchargemap/ocm-export',source_revision:'catalogue-revision',published_at:'2026-04-22',checked_on:'2026-12-12',licence:'CC BY 4.0',licence_url:'https://creativecommons.org/licenses/by/4.0/'}};
 const originalFetch=globalThis.fetch;
 globalThis.fetch=async url=>{
+ if(String(url).includes('/fleet/dataset/decision-history?'))return Response.json({success:true,data:historyFixture()});
  if(String(url).includes('/soc5/vehicles/'))return Response.json({success:true,data:{forecasts:[],measurements:[],reason:'No compatible SOC model for this fixture'}});
  if(String(url).includes('/fleet/energy-plan?')){assert.equal(new URL(String(url),'https://dataset.example').searchParams.get('vehicle_id'),'fixture-v');return Response.json({success:true,data:{source:'seeded_inventory',mode:'planning',as_of:'2026-12-06',fallback_used:false,reasons:[],context:{consumption_source:'unit test fixture',consumption_start:'2026-12-05',consumption_end:'2026-12-06'},charge:{action:'enough_for_trip',battery_kwh:0,wall_kwh:0,estimated_cost:0}}});}
  assert.match(String(url),/\/fleet\/dataset\/chargers\?/);return Response.json({success:true,data:emptyStationSearch});
@@ -198,8 +199,8 @@ test('actual order details adds independent drafts, evaluates selected orders an
   await act(async()=>fireEvent.click(ui.getByLabelText('Select order ORDER-B')));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Evaluate selected orders (1)'})));
   assert.equal(calls.length,3);assert.ok(calls.filter(x=>x.body.order).every(x=>x.body.order.order_id==='ORDER-A'));assert.equal(calls[0].body.prep_min,0);assert.match(a.textContent,/0 min/);assert.match(a.textContent,/3 of 3/);assert.doesNotMatch(ui.getByRole('article',{name:'Order ORDER-B'}).textContent,/Request receipt/);
   await act(async()=>fireEvent.click(within(a).getByRole('button',{name:'Edit',exact:true})));await fillOrder(ui,orderDraft('ORDER-A',{distanceKm:'6'}));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Update order'})));assert.doesNotMatch(a.textContent,/Request receipt/);assert.match(a.textContent,/6 km/);
-  await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Single order',exact:true})));assert.ok(ui.getByRole('button',{name:'Run Decisions'}));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Multiple orders',exact:true})));assert.equal(ui.getAllByRole('article').length,2);
-  await act(async()=>fireEvent.click(within(ui.getByRole('article',{name:'Order ORDER-B'})).getByRole('button',{name:'Remove'})));assert.equal(ui.getAllByRole('article').length,1);
+  await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Single order',exact:true})));assert.ok(ui.getByRole('button',{name:'Run Decisions'}));await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Multiple orders',exact:true})));assert.equal(ui.getAllByRole('article',{name:/^Order /}).length,2);
+  await act(async()=>fireEvent.click(within(ui.getByRole('article',{name:'Order ORDER-B'})).getByRole('button',{name:'Remove'})));assert.equal(ui.getAllByRole('article',{name:/^Order /}).length,1);
  }finally{cleanup();h.remove();}
 });
 
@@ -229,7 +230,7 @@ test('changing accounts retires a pending multiple-order run and clears its cart
 
 test('Order Decisions plots the selected model with original timestamps and known zero; both modes retain it',async()=>{
  const h=harness('/decisions');const Page=h.load('fleet-release/app/(dashboard)/decisions/page.tsx').default;const previous=globalThis.fetch;const reads=[];
- const forecast={forecast_id:'observed-model-1',mode:'archived_replay',issued_at:'2026-11-29T05:00:00Z',target_at:'2026-11-29T05:05:00Z',observed_start_soc:1,start_event_time:'2026-11-29T05:00:00Z',start_available_at:'2026-11-29T05:00:00Z',lead:{status:'ok',predicted_soc:0,consumption_pp:1},profile:{}};
+ const forecast={forecast_id:'observed-model-1',mode:'archived_replay',issued_at:'2026-12-06T05:00:00Z',target_at:'2026-12-06T05:05:00Z',observed_start_soc:1,start_event_time:'2026-12-06T05:00:00Z',start_available_at:'2026-12-06T05:00:00Z',lead:{status:'ok',predicted_soc:0,consumption_pp:1},profile:{}};
  globalThis.fetch=async url=>{if(String(url).includes('/soc5/vehicles/')){reads.push(String(url));return Response.json({success:true,data:{forecasts:[forecast],measurements:[{event_time:forecast.issued_at,soc:1}]}});}return previous(url);};let ui;
  try{await act(async()=>{ui=render(React.createElement(Page));});const plot=ui.getByRole('region',{name:'Predicted SOC for selected vehicle'});assert.match(plot.textContent,/Predicted SOC.*fixture-source/);assert.match(plot.textContent,/0.00%/);assert.match(plot.textContent,/Archived data replay/);assert.doesNotMatch(ui.container.textContent,/No prediction records in this window/);assert.ok(reads.some(url=>url.includes('/soc5/vehicles/fixture-v?comparison=false')));
   const chart=[...plot.querySelectorAll('[data-chart]')].map(node=>JSON.parse(node.dataset.chart)).find(rows=>rows.some(row=>row.ensemble===0));assert.ok(chart);assert.equal(chart.find(row=>row.ensemble===0).time,Date.parse(forecast.target_at));assert.equal(chart.find(row=>row.measured===1).time,Date.parse(forecast.issued_at));
@@ -308,5 +309,41 @@ test('charging vehicle requests reject late results and clear evidence after wor
   const old=structuredClone(activity);old.recorded_periods[0].vehicle='OLD-SECRET';
   await act(async()=>pending[0].resolve(Response.json({success:true,data:old})));assert.ok(!ui.container.textContent.includes('OLD-SECRET'));assert.equal(ui.getByLabelText('Charging vehicle').value,'second-v');
   h.changeSession();await act(async()=>ui.rerender(React.createElement(Component,{report:{...report}})));assert.ok(!ui.container.textContent.includes('SECOND-CURRENT'));assert.equal(ui.queryByLabelText('Charging vehicle'),null);
+ }finally{cleanup();h.remove();globalThis.fetch=previous;}
+});
+
+
+function historyFixture(){
+ const example={id:'example',label:'Example recommendation',vehicle_id:'fixture-v',vehicle:'fixture-source',oem:'montra',evidence_type:'estimated',source_field:'workspace.example_recommendation',timestamp:'2026-12-06T12:30:00Z',timestamp_evidence:'assumed',message:'Review battery before the next work allocation.',trigger:'charging_opportunity',lifecycle:Object.fromEntries(['generated','sent','delivered','acknowledged','acted_on'].map(k=>[k,null])),note:'No application event proves send or acknowledgement.'};
+ const group=(id,table,label,evidence_type,rows=[],total=rows.length)=>({id,table,label,evidence_type,available:total!==null,total,offset:0,rows,has_more:false});
+ return {period:{start:'2026-12-05',end:'2026-12-06'},groups:[group('turnarounds','waits','Estimated turnaround','estimated',[{...example,id:'wait',label:'Estimated turnaround',duration_minutes:0,lifecycle:undefined}]),group('stationary','waits','Stationary activity','inferred',[],null),group('allocations','orders','Estimated work allocation','estimated'),group('order_actions','orders','Application assignment evaluations','application_action'),group('charging_recorded','charging','OEM-observed charging periods','provider_recorded',[],null),group('charging_estimated','charging','Estimated charging sessions','estimated'),group('examples','nudges','Example recommendation','estimated',[example]),group('nudge_actions','nudges','Application message events','application_action')],missing_interval_days:1,charging_count_convention:'Count starts once on the IST first-observation date.',charging_counts:{recorded_periods:null,estimated_sessions:0},charging_coverage:[],limits:'Only attributable source records are shown.',outcome_limit:'Delivery and acted-on evidence are unavailable.'};
+}
+
+test('decision history shows explicit evidence, actual example messages and unknown message states',async()=>{
+ const h=harness('/decisions');const Component=h.load('fleet-release/components/intelligence/DecisionEvidenceHistory.tsx').DecisionEvidenceHistory;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Component,{vehicleId:'fixture-v'}));});const history=ui.getByRole('region',{name:'Activity and Decision History'});assert.ok(!history.textContent.includes('Outcome History'));assert.match(history.textContent,/Review battery before the next work allocation/);assert.match(history.textContent,/Trigger: Charging plan review/);assert.match(history.textContent,/Span \/ allowance: 0 min/);assert.equal(within(history).getAllByText('No event record').length,5);assert.match(history.textContent,/Source data unavailable/);assert.ok(!history.textContent.includes('acknowledged=false'));assert.match(history.textContent,/No matching application assignment evaluations records/);
+ }finally{cleanup();h.remove();}
+});
+
+test('decision history rejects late vehicle reads and session withdrawal; failures do not become examples',async()=>{
+ const data=structuredClone(seed);const second=structuredClone(data.vehicles[0]);second.vehicle_id='second-v';data.vehicles.push(second);const h=harness('/decisions',data);const Component=h.load('fleet-release/components/intelligence/DecisionEvidenceHistory.tsx').DecisionEvidenceHistory;const previous=globalThis.fetch;const pending=[];globalThis.fetch=url=>new Promise(resolve=>pending.push({url:String(url),resolve}));let ui;
+ try{await act(async()=>{ui=render(React.createElement(Component,{vehicleId:'fixture-v'}));});assert.match(pending[0].url,/vehicle_id=fixture-v/);assert.match(pending[0].url,new RegExp('start='+seed.start));await act(async()=>ui.rerender(React.createElement(Component,{vehicleId:'second-v'})));assert.match(pending[1].url,/vehicle_id=second-v/);
+  await act(async()=>pending[1].resolve(Response.json({success:false,error:'Evidence read denied'})));assert.match(ui.getByRole('alert').textContent,/No example rows have been substituted/);await act(async()=>pending[0].resolve(Response.json({success:true,data:historyFixture()})));assert.ok(!ui.container.textContent.includes('Review battery'));h.changeSession();await act(async()=>ui.rerender(React.createElement(Component,{vehicleId:'fixture-v'})));assert.ok(!ui.container.textContent.includes('fixture-source'));
+ }finally{cleanup();h.remove();globalThis.fetch=previous;}
+});
+
+test('legacy nudge mapping has an explicit example type and selected-vehicle chart aggregation is isolated',async()=>{
+ const data=structuredClone(seed);const second=structuredClone(data.vehicles[0]);second.vehicle_id='other-v';second.source_vehicle='OTHER';for(const day of second.days)day.payout='999999';data.vehicles.push(second);const h=harness('/decisions',data);
+ try{const nudges=await h.api.intelligence.nudges(20);assert.ok(nudges.data.every(row=>row.nudge_type===row.alert_type&&row.evidence_type==='estimated'&&row.acknowledgement_evidence==='unavailable'));
+  const selected=await h.api.intelligence.reportCharts(7,'fixture-v');assert.equal(selected.data.summary.payout,seed.vehicles[0].days.reduce((sum,day)=>sum+Number(day.payout),0));const missing=await h.api.intelligence.reportCharts(7,'foreign');assert.equal(missing.status,404);
+ }finally{h.remove();}
+});
+
+test('SOC forecast date filter keeps original targets and exposes an empty selected period without a fallback',async()=>{
+ const h=harness('/decisions');const Component=h.load('components/finance/SocForecast.tsx').SocForecastCard;const previous=globalThis.fetch;
+ const forecast={forecast_id:'dated',mode:'archived_replay',issued_at:'2026-12-06T05:00:00Z',target_at:'2026-12-06T05:05:00Z',observed_start_soc:1,start_event_time:'2026-12-06T05:00:00Z',lead:{status:'ok',predicted_soc:0},profile:{}};
+ globalThis.fetch=async url=>String(url).includes('/soc5/vehicles/')?Response.json({success:true,data:{forecasts:[forecast],measurements:[{event_time:forecast.issued_at,soc:1}]}}):previous(url);let ui;
+ try{await act(async()=>{ui=render(React.createElement(Component,{vehicleId:'fixture-v',period:{start:'2026-12-05',end:'2026-12-05'}}));});assert.match(ui.container.textContent,/No model result in the selected period/);assert.equal(ui.container.querySelectorAll('[data-chart]').length,0);
+  await act(async()=>ui.rerender(React.createElement(Component,{vehicleId:'fixture-v',period:{start:'2026-12-06',end:'2026-12-06'}})));assert.match(ui.container.textContent,/0.00%/);const rows=JSON.parse(ui.container.querySelector('[data-chart]').dataset.chart);assert.ok(rows.some(row=>row.time===Date.parse(forecast.target_at)&&row.ensemble===0));
  }finally{cleanup();h.remove();globalThis.fetch=previous;}
 });

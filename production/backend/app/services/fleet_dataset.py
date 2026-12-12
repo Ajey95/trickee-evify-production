@@ -60,7 +60,7 @@ def review_priority(plan, source_flags):
     return result
 
 
-def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False, fleet_id=None, include_charging=False):
+def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False, fleet_id=None, include_charging=False, include_history=False):
     if user.role not in {'fleet_operator', 'trickee_admin'} or (user.role == 'fleet_operator' and not user.fleet_id):
         raise HTTPException(403, 'Fleet access required')
     if end < start or (end-start).days > 365:
@@ -110,7 +110,7 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             from itertools import chain
             # Earlier days contribute battery planning totals, not their full route traces.
             receipts=chain(receipt_rows(db,selected.filter(FinanceRideEarnings.completed_at<period_start),fleet=True,window_start=period_start),receipt_rows(db,selected.filter(FinanceRideEarnings.completed_at>=period_start),fleet=True,include_activity=True,window_start=period_start))
-        else:receipts=receipt_rows(db,selected,fleet=True,window_start=period_start) if heads else []
+        else:receipts=receipt_rows(db,selected,fleet=True,window_start=period_start,include_history=include_history) if heads else []
         for row in receipts:
             day = row.completed_at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(partner.timezone)).date()
             # This contract only exposes aligned illustrative work, never borrower transactions.
@@ -138,6 +138,8 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             projected=days[row.asset_id][-1];activity=breakdown.get('activity') or {}
             projected.update(activity_revision=breakdown.get('activity_revision'),activity_version=breakdown.get('version'),reporting_at=breakdown.get('reporting_at'),source_period=breakdown.get('source_period'),calculated=day_projection(breakdown),activity=activity if include_activity else {k:activity.get(k) for k in ('minutes','coordinate_count','source_period','geographic_note')},movement_count=activity.get('_movement_count',len(activity.get('movements',[]))), stop_samples=stop_details(activity))
             projected['waiting_time']=waiting_day(activity)
+            if include_history:
+                projected['history_intervals']=activity.get('_history_intervals',activity.get('states'))
             for projected_trip,trip in zip(projected['trips'],breakdown.get('trips',[])):
                 if not include_activity and breakdown.get('version')=='dataset-activity-v2':
                     projected_trip['energy']={'inputs':{'regen_fraction':(trip.get('energy') or {}).get('inputs',{}).get('regen_fraction')}}
