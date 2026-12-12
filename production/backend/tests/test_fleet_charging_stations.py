@@ -44,6 +44,14 @@ def test_ist_period_boundary_known_zero_distance_and_larger_radius():
     assert small['stations'][0]['distance_m'] == 0 and len(small['stations']) == 1 and len(large['stations']) == 2
 
 
+def test_earlier_retained_provider_fix_survives_later_estimated_day_without_becoming_fresh():
+    row = vehicle(status='estimated');row['activity_version']='dataset-activity-v2'
+    row['days']=[{'stop_samples':[{'lat':28.32,'lng':77.32,'observed_at':'2026-12-03T12:00:00Z','evidence_status':'inferred'}]}]
+    result=nearby_stations([row],date(2026,12,1),date(2026,12,6),1000,catalog={'stations':[{'id':'a','lat':28.32,'lng':77.32}]})
+    assert len(result['stations'])==1 and result['searched_vehicles'][0]['observed_at']=='2026-12-03T12:00:00Z'
+    assert not nearby_stations([row],date(2026,12,6),date(2026,12,6),1000,catalog={'stations':[]})['searched_vehicles']
+
+
 def test_bundled_catalogue_has_unique_real_provider_sources_and_explicit_dates():
     catalog = station_catalog(); rows = catalog['stations']
     assert len(rows) > 1000 and len({r['id'] for r in rows}) == len(rows)

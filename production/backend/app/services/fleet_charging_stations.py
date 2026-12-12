@@ -27,15 +27,24 @@ def nearby_stations(vehicles: list[dict], start: date, end: date, radius_m: int,
     centers, excluded = [], []
     for vehicle in vehicles:
         location = vehicle.get('presentation', {}).get('location') or {}
-        try:
-            observed = datetime.fromisoformat((location.get('observed_at') or '').replace('Z', '+00:00'))
-            in_period = observed.tzinfo is not None and start <= observed.astimezone(ZoneInfo('Asia/Kolkata')).date() <= end
-        except (ValueError, TypeError):
-            in_period = False
+        candidates = [location] if location.get('evidence_status') == 'provider_recorded' else []
+        # Retained stop coordinates come from qualified provider samples, even when a later day's work area is estimated.
+        if vehicle.get('activity_version') == 'dataset-activity-v2':
+            candidates += [dict(latitude=s.get('lat'), longitude=s.get('lng'), observed_at=s.get('observed_at'))
+                           for day in vehicle.get('days', []) for s in day.get('stop_samples', [])]
+        qualified = []
+        for candidate in candidates:
+            try:
+                observed = datetime.fromisoformat((candidate.get('observed_at') or '').replace('Z', '+00:00'))
+                if observed.tzinfo is not None and start <= observed.astimezone(ZoneInfo('Asia/Kolkata')).date() <= end and _coordinate(candidate.get('latitude'), candidate.get('longitude')):
+                    qualified.append((observed, candidate))
+            except (ValueError, TypeError):
+                continue
         identity = {'vehicle_id': vehicle['vehicle_id'], 'vehicle_code': vehicle['source_vehicle']}
-        if location.get('evidence_status') != 'provider_recorded' or not in_period or not _coordinate(location.get('latitude'), location.get('longitude')):
-            excluded.append({**identity, 'reason': 'No recorded position in this reporting period'})
+        if not qualified:
+            excluded.append({**identity, 'reason': 'No usable recorded search position for this selection'})
             continue
+        location = max(qualified, key=lambda item: item[0])[1]
         centers.append({**identity, 'lat': location['latitude'], 'lng': location['longitude'],
                         'observed_at': location['observed_at'], 'geographic_meaning': location.get('geographic_meaning', 'unconfirmed')})
 
