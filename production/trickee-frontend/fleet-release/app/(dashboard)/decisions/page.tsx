@@ -11,24 +11,15 @@ import { Badge } from "@/fleet-release/components/ui/Badge";
 import { PitchTelemetryCharts } from "@/fleet-release/components/intelligence/PitchTelemetryCharts";
 import { api } from "@/lib/api";
 import { Driver, Vehicle } from "@/fleet-release/types";
-import { buildDriverContext, parseOrderInput } from "@/fleet-release/lib/operational-inputs.mjs";
+import {MultipleOrders} from '@/fleet-release/components/intelligence/MultipleOrders';
+import {decisionContext,orderDecisionSteps,orderFields,emptyOrderInput,type OrderInput} from '@/fleet-release/lib/decision-orders';
+import { parseOrderInput } from "@/fleet-release/lib/operational-inputs.mjs";
 import { createDecisionRunCache, runCachedDecisionSteps } from "@/fleet-release/lib/decision-run-cache.mjs";
 import { useAuth } from '@/fleet-release/components/FleetAuthBridge';
 import { useOperationalResult } from '@/fleet-release/hooks/useOperationalResult';
 import { useSupervisorStatus } from '@/fleet-release/hooks/useSupervisorStatus';
 import { SupervisorPanel } from '@/fleet-release/components/vehicle/SupervisorPanel';
 import { subscribeOperationalWithdrawals } from '@/fleet-release/lib/supervisor-state';
-
-const orderFields = [
-  ["orderId", "Order ID", "text", undefined, undefined],
-  ["waitMinutes", "Preparation time (minutes)", "number", 0, 180],
-  ["distanceKm", "Delivery distance (km)", "number", 0.01, 200],
-  ["requiredRangeKm", "Required range (km)", "number", 0.01, 500],
-  ["pickupLat", "Pickup latitude", "number", -90, 90],
-  ["pickupLng", "Pickup longitude", "number", -180, 180],
-  ["dropLat", "Drop-off latitude", "number", -90, 90],
-  ["dropLng", "Drop-off longitude", "number", -180, 180],
-] as const;
 
 function fmt(value: any, digits = 1) {
   if (value == null) return 'Pending run';
@@ -58,6 +49,10 @@ export default function DecisionsPage() {
     nudges: [],
   });
   const [isRunning, setIsRunning] = useState(false);
+  const [batchRunning,setBatchRunning]=useState(false);
+  const [orderMode,setOrderMode]=useState({scope:accountScope,multiple:false});
+  const multiple=orderMode.scope===accountScope&&orderMode.multiple;
+  const controlsBusy=isRunning||batchRunning;
   const [error, setError] = useState("");
   const [runSummary, setRunSummary] = useState("");
   const [failedStepIds, setFailedStepIds] = useState<string[]>([]);
@@ -66,14 +61,19 @@ export default function DecisionsPage() {
   useEffect(() => subscribeOperationalWithdrawals(reason => {
     if (reason !== 'current_snapshot') decisionCacheRef.current.clear();
   }), []);
-  const [orderInput, setOrderInput] = useState(()=>fleetDemoOrder()||{ orderId: "", waitMinutes: "", distanceKm: "", requiredRangeKm: "", pickupLat: "", pickupLng: "", dropLat: "", dropLng: "" });
+  const [orderDraft,setOrderDraft]=useState<{scope:string;value:OrderInput}>(()=>({scope:accountScope,value:fleetDemoOrder()||emptyOrderInput()}));
+  const orderInput=useMemo(()=>orderDraft.scope===accountScope?orderDraft.value:emptyOrderInput(),[orderDraft,accountScope]);
+  const setOrderInput=React.useCallback((action:React.SetStateAction<OrderInput>)=>setOrderDraft(current=>{
+    const value=current.scope===accountScope?current.value:emptyOrderInput();
+    return {scope:accountScope,value:typeof action==='function'?action(value):action};
+  }),[accountScope]);
 
   useEffect(() => {
     setRunSummary("");
     setFailedStepIds([]);
     decisionCacheRef.current.clear();
     runningRef.current = false; setIsRunning(false);
-  }, [selectedDriverId, orderInput, accountScope]);
+  }, [selectedDriverId, orderInput, accountScope,multiple]);
 
   const loadHistory = React.useCallback(async () => {
     const requestedScope = accountScope;
@@ -108,10 +108,10 @@ export default function DecisionsPage() {
       if (driversResult.success) {
         setDrivers(driversResult.data);
         setSelectedDriverId(driversResult.data[0]?.id || "");
-      }
-      if (vehiclesResult.success) setVehicles(vehiclesResult.data);
-      if (mapResult.success) setLiveMap(mapResult.data);
-      if (fleetResult.success) setFleetLive(fleetResult.data);
+      } else {setDrivers([]);setSelectedDriverId('');}
+      setVehicles(vehiclesResult.success?vehiclesResult.data:[]);
+      setLiveMap(mapResult.success?mapResult.data:null);
+      setFleetLive(fleetResult.success?fleetResult.data:null);
       setLoadedScope(accountScope);
       if (!driversResult.success || !vehiclesResult.success) {
         setError(driversResult.error || vehiclesResult.error || "Unable to load decision context.");
@@ -129,12 +129,10 @@ export default function DecisionsPage() {
   const selectedVehicle = useMemo(() => {
     return loadedScope === accountScope ? vehicles.find((vehicle) => ((vehicle.latest_telemetry || vehicle.latest)?.driver_id ?? vehicle.latest_driver?.id) === selectedDriverId) : undefined;
   }, [selectedDriverId, vehicles, loadedScope, accountScope]);
-  useEffect(()=>{const example=fleetDemoOrder(selectedVehicle?.id);if(example&&selectedVehicle){setOrderInput(example);setSeededVehicleId(selectedVehicle.id);}},[selectedVehicle?.id]);
+  const selectedVehicleId=selectedVehicle?.id;
+  useEffect(()=>{const example=fleetDemoOrder(selectedVehicleId);if(example&&selectedVehicleId){setOrderInput(example);setSeededVehicleId(selectedVehicleId);}},[selectedVehicleId,setOrderInput]);
 
-  const selectedPoint = useMemo(() => {
-    return (liveMap?.vehicle_points || []).find((point: any) => point.driver_id === selectedDriverId);
-  }, [liveMap, selectedDriverId]);
-  const decisionScope = JSON.stringify([accountScope, selectedDriverId, selectedVehicle?.id, orderInput]);
+  const decisionScope = JSON.stringify([accountScope, selectedDriverId, selectedVehicle?.id, orderInput,multiple]);
   const currentDecision = React.useRef(decisionScope); currentDecision.current = decisionScope;
   const wait = useOperationalResult<any>(decisionScope + '/wait', selectedVehicle?.id);
   const order = useOperationalResult<any>(decisionScope + '/order', null, true);
@@ -153,46 +151,16 @@ export default function DecisionsPage() {
       setError("Select a driver before running the decision stack.");
       return;
     }
-    const driverPayload = buildDriverContext(selectedDriver, selectedVehicle, selectedLiveDriver, selectedPoint);
-    const latest = selectedVehicle?.latest_telemetry ?? selectedVehicle?.latest;
-    if (!driverPayload || !latest || !Number.isFinite(latest.speed)) {
-      setError("The selected driver needs an assigned vehicle with battery, GPS, speed, and range telemetry. Restore telemetry or select another driver.");
-      return;
-    }
-    let orderPayload;
-    try { orderPayload = parseOrderInput(orderInput); }
-    catch (error) { setError(error instanceof Error ? error.message : "Enter valid order details."); return; }
-    const availableDrivers = drivers.map((driver) => {
-      const vehicle = vehicles.find((row) => ((row.latest_telemetry ?? row.latest)?.driver_id ?? row.latest_driver?.id) === driver.id);
-      const liveDriver = fleetLive?.drivers?.find((row: any) => row.driver_id === driver.id);
-      const point = liveMap?.vehicle_points?.find((row: any) => row.driver_id === driver.id);
-      return buildDriverContext(driver, vehicle, liveDriver, point);
-    }).filter(Boolean);
+    let context,orderPayload;
+    try{context=decisionContext(drivers,vehicles,fleetLive,liveMap,selectedDriverId);orderPayload=parseOrderInput(orderInput);}
+    catch(error){setError(error instanceof Error?error.message:'Enter valid order details.');return;}
     runningRef.current = true;
     setIsRunning(true);
     const requestedScope = decisionScope;
     const requests = { wait: wait.begin(), order: order.begin(), charging: charging.begin() };
 
     try {
-    const waitPayload = { ...(activeFleetWorkspace()?{vehicle_id:selectedVehicle?.id,driver_id:selectedDriverId}:{}),
-        driver_location: driverPayload.current_location,
-        restaurant_location: orderPayload.pickup_location,
-        prep_min: orderPayload.restaurant_wait_min,
-        current_speed_kmph: latest.speed,
-        ignition_on: latest.ignition_on,
-        charge_plug: latest.charge_plug,
-        current_stop_duration_min: selectedLiveDriver?.wait?.current_stop_duration_min,
-      };
-    const assignmentPayload = { ...(activeFleetWorkspace()?{vehicle_id:selectedVehicle?.id,driver_id:selectedDriverId}:{}),
-        available_drivers: availableDrivers,
-        order: orderPayload,
-      };
-    const chargingPayload = { ...(activeFleetWorkspace()?{vehicle_id:selectedVehicle?.id,driver_id:selectedDriverId}:{}), driver: driverPayload, order: orderPayload };
-    const steps = [
-      { id: "wait", label: "Wait Decision", payload: waitPayload, run: () => api.intelligence.waitTime(waitPayload) },
-      { id: "order", label: "Order Assignment", payload: assignmentPayload, run: () => api.intelligence.assignOrder(assignmentPayload) },
-      { id: "charging", label: "Charging Decision", payload: chargingPayload, run: () => api.intelligence.chargingDecision(chargingPayload) },
-    ];
+    const steps=orderDecisionSteps(api,context,orderPayload,Boolean(activeFleetWorkspace()));
     const outcomes = await runCachedDecisionSteps(decisionCacheRef.current, steps);
     if (requestedScope !== currentDecision.current) return;
     wait.receive(requests.wait, outcomes.wait.result);
@@ -229,7 +197,7 @@ export default function DecisionsPage() {
   };
 
   useEffect(()=>{
-    if(activeFleetWorkspace()&&selectedDriver&&selectedVehicle&&seededVehicleId===selectedVehicle.id)void runDecisionStack();
+    if(!multiple&&activeFleetWorkspace()&&selectedDriver&&selectedVehicle&&seededVehicleId===selectedVehicle.id)void runDecisionStack();
     // Re-seed the selected vehicle only; editing the order retains the explicit Run control.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[accountScope,selectedDriverId,selectedVehicle?.id,seededVehicleId]);
@@ -246,7 +214,7 @@ export default function DecisionsPage() {
           <div className="flex flex-wrap gap-3">
             <select
               aria-label="Decision driver"
-              disabled={isRunning}
+              disabled={controlsBusy}
               value={selectedDriverId}
               onChange={(event) => setSelectedDriverId(event.target.value)}
               className="h-10 min-w-[240px] rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none focus:border-accent-teal"
@@ -255,32 +223,35 @@ export default function DecisionsPage() {
                 <option key={driver.id} value={driver.id}>{driver.driver_code} - {driver.full_name}</option>
               ))}
             </select>
-            <Button type="submit" form="decision-order" isLoading={isRunning} className="gap-2">
+            {!multiple&&<Button type="submit" form="decision-order" isLoading={isRunning} disabled={batchRunning} className="gap-2">
               <Sparkles className="w-4 h-4" />
               {failedStepIds.length ? "Retry failed decisions" : "Run Decisions"}
-            </Button>
+            </Button>}
           </div>
         </div>
 
-        {error && <Card className="border-accent-red/30 bg-accent-red/5"><p className="text-sm text-accent-red">{error}</p></Card>}
+        {!multiple&&error && <Card className="border-accent-red/30 bg-accent-red/5"><p className="text-sm text-accent-red">{error}</p></Card>}
         <SupervisorPanel status={supervision} />
-        {(order.error || charging.error) && <p role="status">{order.error || charging.error}</p>}
-        {runSummary && <Card className="border-accent-teal/30 bg-accent-teal/5"><p className="text-sm text-text-primary">{runSummary}</p></Card>}
+        {!multiple&&(order.error || charging.error) && <p role="status">{order.error || charging.error}</p>}
+        {!multiple&&runSummary && <Card className="border-accent-teal/30 bg-accent-teal/5"><p className="text-sm text-text-primary">{runSummary}</p></Card>}
 
         <Card>
           <CardHeader><CardTitle>Order details</CardTitle></CardHeader>
           <CardContent>
+            <div className="mb-4 flex flex-wrap gap-2" aria-label="Order entry mode"><Button type="button" variant={multiple?'outline':'primary'} disabled={controlsBusy} aria-pressed={!multiple} onClick={()=>setOrderMode({scope:accountScope,multiple:false})}>Single order</Button><Button type="button" variant={multiple?'primary':'outline'} disabled={controlsBusy} aria-pressed={multiple} onClick={()=>setOrderMode({scope:accountScope,multiple:true})}>Multiple orders</Button></div>
             <p className="mb-4 text-sm text-text-dim">Edit the selected vehicle’s latest working-trip example, or enter another order. The example keeps its Finance distance and pickup/drop-off locations.</p>
-            <form id="decision-order" onSubmit={(event) => { event.preventDefault(); void runDecisionStack(); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {multiple&&<p className="mb-3 text-xs text-text-dim">The battery planner above applies to the current order in this editor. Add it below, then enter another order ID and its details.</p>}
+            <form id="decision-order" onSubmit={(event) => { event.preventDefault(); if(!multiple)void runDecisionStack(); }} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {orderFields.map(([key, label, type, min, max]) => <label key={key} className="space-y-2 text-xs text-text-dim">
                 <span>{label}</span>
-                <input type={type} min={min} max={max} step={type === "number" ? "any" : undefined} maxLength={key === "orderId" ? 100 : undefined} required value={orderInput[key]} disabled={isRunning} onChange={(event) => setOrderInput((current) => ({...current, [key]: event.target.value}))} className="h-10 w-full rounded-lg border border-bg-border bg-bg-primary px-3 text-sm text-text-primary focus-visible:outline-accent-teal" />
+                <input type={type} min={min} max={max} step={type === "number" ? "any" : undefined} maxLength={key === "orderId" ? 100 : undefined} required value={orderInput[key]} disabled={controlsBusy} onChange={(event) => setOrderInput((current) => ({...current, [key]: event.target.value}))} className="h-10 w-full rounded-lg border border-bg-border bg-bg-primary px-3 text-sm text-text-primary focus-visible:outline-accent-teal" />
               </label>)}
             </form>
+            <div hidden={!multiple}><MultipleOrders key={accountScope} input={orderInput} onEdit={setOrderInput} drivers={loadedScope===accountScope?drivers:[]} vehicles={loadedScope===accountScope?vehicles:[]} fleetLive={loadedScope===accountScope?fleetLive:null} liveMap={loadedScope===accountScope?liveMap:null} driverId={selectedDriverId} accountScope={accountScope} enabled={multiple} blocked={isRunning} onRunningChange={setBatchRunning} refreshHistory={loadHistory}/></div>
           </CardContent>
         </Card>
 
-        <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        <div hidden={multiple}><div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <Card>
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
@@ -326,6 +297,7 @@ export default function DecisionsPage() {
           </Card>
         </div>
 
+        </div>
         <PitchTelemetryCharts compact />
 
         <Card>
