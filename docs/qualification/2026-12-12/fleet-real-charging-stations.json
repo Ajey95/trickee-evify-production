@@ -1,0 +1,110 @@
+{
+  "date": "2026-12-12",
+  "application_commit": "8067da96ebf9f710819ce8ceb24688146e9c9f3a",
+  "pull_request": 36,
+  "tests": {
+    "focused_backend": 25,
+    "fleet_frontend": 34,
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "pilot_ci137": "success",
+    "pilot_ci137_url": "https://github.com/Ajey95/trickee-evify-production/actions/runs/48952048953"
+  },
+  "api": {
+    "base": "https://realstations1212b---trickee-backend-pylmkxap6a-el.a.run.app",
+    "counts_by_radius_m": {
+      "5000": 12,
+      "10000": 22,
+      "25000": 63
+    },
+    "seconds": {
+      "5000": 6.2,
+      "10000": 3.44,
+      "25000": 4.17
+    },
+    "search_vehicle_count": 19,
+    "unlocated_vehicle_count": 1,
+    "catalog_station_count": 1812,
+    "catalog": {
+      "source": "Open Charge Map Contributors",
+      "source_url": "https://github.com/openchargemap/ocm-export",
+      "source_revision": "8e3bedca48ca94807d96b2f5e7ee02cffe63ae54",
+      "published_at": "2026-04-22T18:59:34+08:00",
+      "checked_on": "2026-12-12",
+      "licence": "CC BY 4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+      "attribution_url": "https://openchargemap.org/about/terms",
+      "scope": "India, approved contributor listings; excludes known private and non-operational sites"
+    },
+    "example": {
+      "station": "TML Autovikas",
+      "station_id": "ocm-306953",
+      "station_source_url": "https://openchargemap.org/site/poi/details/306953",
+      "vehicle_id": "df-ckiv000001346",
+      "vehicle_code": "ckiv000001346",
+      "selected_vehicle_25km_count": 30
+    },
+    "all_twenty_and_financial_totals_unchanged": true,
+    "earlier_provider_fix_dates_retained": true,
+    "foreign_and_anonymous_denied": true,
+    "radius_validated": true,
+    "source_listing_http_200": true,
+    "no_operational_writes": true
+  },
+  "rendered": {
+    "site": "http://127.0.0.1:18361/map",
+    "checks": [
+      {
+        "list_map_api_counts_match": true,
+        "real_source_links_and_dates": true,
+        "radius_5_10_25_control": true,
+        "vehicle_scope": true,
+        "station_marker_popup": true,
+        "banner_does_not_cover_station_popup": true,
+        "refresh_preserves_radius": true,
+        "stop_information_retained": true
+      },
+      {
+        "no_stations_invented_for_missing_GPS": true,
+        "switch_back_to_fleet_restores_results": true,
+        "mobile_390px": true
+      }
+    ],
+    "uncaught_errors": [],
+    "unexpected_writes": [],
+    "no_response_mocking": true
+  },
+  "publication": {
+    "status": "blocked",
+    "provider": "Vercel",
+    "http_status": 402,
+    "resource": "api-deployments-free-per-day",
+    "message": "Resource is limited - try again in 24 hours (more than 100)",
+    "retry_after_seconds": 86400,
+    "project_id": "prj_8NEG3O2xm2yEy95l5crnuiWLdI0Q",
+    "team_id": "team_yL8SZ4XsRnUSTEmFovJ7GajZ",
+    "production_website_unchanged": true,
+    "cli_fallback": "No installed Vercel CLI or local CLI session was available; the reported restriction is account-wide."
+  },
+  "backend": {
+    "candidate_revision": "trickee-backend-realstations1212b",
+    "candidate_default_traffic_percent": 0,
+    "production_revision": "trickee-backend-mapstops1212a",
+    "production_traffic_percent": 100
+  },
+  "unchanged_dataset_revision": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+  "no_schema_identity_payment_or_telemetry_changes": true,
+  "application_files": [
+    "production/backend/app/services/fleet_charging_stations.py",
+    "production/backend/app/routers/fleet.py",
+    "production/backend/app/data/charging_stations_india.json",
+    "production/backend/tests/test_fleet_charging_stations.py",
+    "production/backend/scripts/import_charging_station_catalog.py",
+    "production/trickee-frontend/fleet-release/lib/charging-stations.ts",
+    "production/trickee-frontend/fleet-release/lib/fleet-workspace.ts",
+    "production/trickee-frontend/fleet-release/components/map/FleetChargingStations.tsx",
+    "production/trickee-frontend/fleet-release/components/map/LiveMapPanel.tsx",
+    "production/trickee-frontend/fleet-release/app/(dashboard)/map/page.tsx",
+    "production/trickee-frontend/tests/fleet-release.test.mjs"
+  ]
+}
