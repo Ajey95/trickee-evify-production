@@ -29,15 +29,20 @@ async function roadRoute(start:Point,end:Point):Promise<Road>{
 export function TripRouteMap({trace,trip,large=false}:{trace:any;trip:any;large?:boolean}){
  const container=useRef<HTMLDivElement>(null);const map=useRef<import('leaflet').Map|null>(null);const [retry,setRetry]=useState(0);const [state,setState]=useState({loading:true,error:'',source:'',nodes:0,km:0,minutes:0});
  useEffect(()=>{
-  let retired=false;const points:Point[]=(trace?.path||[]).map((p:any)=>({lat:Number(p.lat),lng:Number(p.lng)})).filter(valid);
+  let retired=false;const activity=trace?.activity_version==='dataset-activity-v2';const points:Point[]=(trace?.path||[]).filter((p:any)=>p.lat!=null&&p.lng!=null).map((p:any)=>({lat:Number(p.lat),lng:Number(p.lng)})).filter(valid);
   setState({loading:true,error:'',source:'',nodes:0,km:0,minutes:0});
   async function draw(){
-   if(!container.current||points.length<2){setState(s=>({...s,loading:false,error:'This trip needs origin and destination coordinates.'}));return;}
+   if(!container.current||points.length<(activity?1:2)){setState(s=>({...s,loading:false,error:'Location needs verification for this work record.'}));return;}
    const L=await import('leaflet');if(retired||!container.current)return;
    const instance=L.map(container.current,{zoomControl:true,preferCanvas:true,scrollWheelZoom:false});map.current=instance;
    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(instance);
    const marker=(p:Point,color:string,label:string)=>L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).bindTooltip(label).addTo(instance);
-   marker(points[0],'#0d9488','Start');marker(points.at(-1)!,'#e11d48','Finish');instance.fitBounds(points.map(p=>[p.lat,p.lng] as [number,number]),{padding:[28,28],maxZoom:15});
+   marker(points[0],'#0d9488',activity?'First source sample / assumed departure area':'Start');marker(points.at(-1)!,'#e11d48',activity?'Last source sample / assumed arrival area':'Finish');instance.fitBounds(points.map(p=>[p.lat,p.lng] as [number,number]),{padding:[28,28],maxZoom:15});
+   if(activity){
+    const recorded=trace.source==='provider_coordinate_samples';
+    for(const p of points)L.circleMarker([p.lat,p.lng],{radius:3,color:recorded?'#0891b2':'#a16207',weight:1,fillOpacity:recorded?.65:0}).addTo(instance);
+    setState({loading:false,error:'',source:recorded?'Provider-recorded coordinate samples':'Estimated location pattern',nodes:points.length,km:0,minutes:0});return;
+   }
    const recorded=trace?.source==='telemetry'&&!trip?.demo_only;
    try{
     const route=recorded?{points,km:Number(trip.distance_km)||0,minutes:0}:trip?.demo_only?await roadRoute(points[0],points.at(-1)!):null;
@@ -52,8 +57,8 @@ export function TripRouteMap({trace,trip,large=false}:{trace:any;trip:any;large?
   return()=>{retired=true;try{map.current?.remove();}catch{/* A partially created renderer may not own a complete layer list. */}map.current=null;};
  },[trace,trip,retry]);
  return <div className="space-y-2" data-testid="trip-route-map" data-route-nodes={state.nodes}>
-  <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-medium text-text-primary">{state.loading?'Drawing road route…':state.source}</span><button type="button" className="rounded border border-bg-border px-3 py-1" onClick={()=>setRetry(n=>n+1)}>Reload trip map</button></div>
+  <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-medium text-text-primary">{state.loading?'Loading trip map…':state.source}</span><button type="button" className="rounded border border-bg-border px-3 py-1" onClick={()=>setRetry(n=>n+1)}>Reload trip map</button></div>
   <div style={{height:large?520:320}}><div ref={container} className="isolate z-0 h-full w-full rounded-xl border border-bg-border" aria-label="Interactive trip route map"/></div>
-  {state.error?<p role="alert" className="text-xs text-accent-amber">{state.error}</p>:!state.loading&&<p className="text-xs text-text-dim">{state.source} · {state.nodes} map points{state.km?` · ${state.km.toFixed(1)} km road estimate`:''}{state.minutes?` · ${Math.round(state.minutes)} min routing estimate`:''}. Ledger distance: {Number(trip?.distance_km||0).toFixed(1)} km. {trip?.demo_only?'The road shape connects seeded endpoints; it is not a recorded driven trace.':'Recorded coordinates are preserved.'}</p>}
+  {state.error?<p role="alert" className="text-xs text-accent-amber">{state.error}</p>:!state.loading&&<p className="text-xs text-text-dim">{state.source} · {state.nodes} map points{state.km?` · ${state.km.toFixed(1)} km road estimate`:''}{state.minutes?` · ${Math.round(state.minutes)} min routing estimate`:''}. Ledger distance: {Number(trip?.distance_km||0).toFixed(1)} km. {trace?.activity_version==='dataset-activity-v2'?'Samples retain source timestamps and recording gaps. No line or routing result is presented as the historical driven road path; geographic meaning is unconfirmed.':trip?.demo_only?'The road shape is an estimate connecting assumed endpoints.':'Recorded coordinates are preserved.'}</p>}
  </div>;
 }

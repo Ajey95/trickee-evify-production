@@ -38,10 +38,10 @@ function CalendarFields({ value, onChange, min }: { value: WorkCalendar; onChang
 
 function emiCsv(result: EmiOutlook, account: Account) {
   downloadEstimateCsv([
-    ["EMI funding outlook", "Synthetic work & savings example; not payment probability"],
+    ["EMI funding outlook", "Estimated work and savings; not payment probability"],
     ["Account", account.account_ref || account.vehicle_ref], ["Calculated as of", result.as_of],
     ["Payment source", result.source_ref || "Not supplied"], ["Payment statement as of", result.source_as_of || "Not supplied"],
-    ["Provenance", result.provenance], ["Work data source", result.baseline_source || "Synthetic demo workdays; independent of provider vehicle history"], ["Verified repayment capacity", "No"], ["Model version", result.version], ["Currency", result.currency], ["State", result.state],
+    ["Provenance", result.provenance], ["Work data source", result.baseline_source || "Estimated workdays; provider observations remain separate"], ["Verified repayment capacity", "No"], ["Model version", result.version], ["Currency", result.currency], ["State", result.state],
     ["Due date", result.due_date || "Not recorded"], ["Target balance", result.target_amount ?? "Unknown"],
     ...Object.entries(result.assumptions).map(([key, value]) => [key, Array.isArray(value) ? value.join("; ") : String(value ?? "Unknown")]),
     ["Earlier unpaid instalments reserved", result.earlier_instalments ?? "Unknown"],
@@ -53,7 +53,7 @@ function emiCsv(result: EmiOutlook, account: Account) {
     ["Earlier instalment", "Due date", "Reserved balance", "Payment verification"],
     ...(result.prior_payments || []).map((p) => [p.ref, p.due_date, p.reserved_amount, p.verification]),
     ["Work date", "Payout after fees", "Charging purchased", "Other work costs", "Cash contribution", "Estimated trips", "Aligned km", "Dataset km", "Gap estimate km", "Distance basis"],
-    ...(result.baseline || []).map((r) => [r.date, r.payout, r.charging, r.other, r.net, r.trips, r.km, r.alignment?.observed_available ? r.alignment.observed_km : "Needs verification", r.alignment?.estimated_km ?? "Unspecified", r.alignment?.estimate_basis ?? "Legacy demo assumption"]),
+    ...(result.baseline || []).map((r) => [r.date, r.payout, r.charging, r.other, r.net, r.trips, r.km, r.alignment?.observed_available ? r.alignment.observed_km : "Needs verification", r.alignment?.estimated_km ?? "Unspecified", r.alignment?.estimate_basis ?? "Earlier planning assumption"]),
     ["Projected date", "Low funding position", "Base funding position", "High funding position", "Target", "Cumulative base allocation"],
     ...result.rows.map((r) => [r.date, r.low ?? "Unknown", r.base ?? "Unknown", r.high ?? "Unknown", r.target, r.contribution]),
   ], `trickee-emi-outlook-${account.account_ref || "account"}.csv`);
@@ -64,14 +64,14 @@ export function EmiFundingOutlook({ account }: { account: Account }) {
   const seed = account.emi_outlook;
   if (!seed) return null;
   return <section className="f-card f-outlook">
-    <div className="f-section-head"><div><h3>Upcoming EMI outlook</h3><small>Due {day(seed.due_date)} · Synthetic work & savings example</small></div><Status value={seed.state} provenance={seed.provenance} /></div>
+    <div className="f-section-head"><div><h3>Upcoming EMI outlook</h3><small>Due {day(seed.due_date)} · Estimated work and savings</small></div><Status value={seed.state} provenance={seed.provenance} /></div>
     <div className="f-metrics">
       <Metric label="EMI target" value={amount(seed.target_amount)} />
       <Metric label="Base funding position" value={amount(seed.funds_base)} note="After earlier obligations" />
       <Metric label="Lower – higher scenario" value={seed.funds_low == null ? "More data needed" : `${amount(seed.funds_low)} – ${amount(seed.funds_high)}`} />
       <Metric label="Projected funding gap" value={amount(seed.gap)} tone={seed.state === "projected_gap" ? "danger" : ""} />
     </div>
-    <p className="f-caption">{account.alignment ? "Dataset-anchored work with explicit gap, fare and savings estimates." : "Synthetic earnings and savings; independent of dataset kilometres."} {seed.state === "needs_data" ? seed.reasons[0] : seed.suggestion}</p>
+    <p className="f-caption">{account.alignment ? "Dataset-anchored work with explicit gap, fare and savings estimates." : "Estimated earnings and assumed savings; provider observations remain separate."} {seed.state === "needs_data" ? seed.reasons[0] : seed.suggestion}</p>
     <Disclosure title="View EMI forecast, calculations & adjust plan"><EmiEditor key={`${partnerId}:${account.asset_id}:${asOf}`} account={account} seed={seed} /></Disclosure>
   </section>;
 }
@@ -111,11 +111,11 @@ function EmiEditor({ account, seed }: { account: Account; seed: EmiOutlook }) {
       <DataChart title="EMI funding position to due date" unit="INR · planning scenarios" data={result.rows.map((r) => ({ label: day(r.date), low: r.low == null ? null : Number(r.low), base: r.base == null ? null : Number(r.base), high: r.high == null ? null : Number(r.high), target: Number(r.target) }))} keys={[{ key: "low", name: "Lower" }, { key: "base", name: "Base" }, { key: "high", name: "Higher" }, { key: "target", name: "EMI target" }]} />
       <Disclosure title="Follow the money, step by step">
         <ol className="f-loan-steps">
-          <li>{result.observations} {account.alignment ? "aligned workdays (fares and gaps estimated)" : "synthetic demo workdays"}, from {day(result.lookback_start)}; latest {day(result.last_observation)}. Daily average: payout {amount(result.daily_payout)} − charging purchases {amount(result.daily_charging)} − other work costs {amount(result.daily_other)} = <strong>{amount(result.daily_net)}</strong>. Platform fees are already removed from payout.</li>
+          <li>{result.observations} {account.alignment ? "aligned workdays (fares and gaps estimated)" : "estimated workdays"}, from {day(result.lookback_start)}; latest {day(result.last_observation)}. Daily average: payout {amount(result.daily_payout)} − charging purchases {amount(result.daily_charging)} − other work costs {amount(result.daily_other)} = <strong>{amount(result.daily_net)}</strong>. Platform fees are already removed from payout.</li>
           <li>The calendar includes {result.planned_workdays ?? 0} planned working days. {result.settling_workdays ?? 0} settle strictly before {day(result.due_date)}, with a {result.assumptions.settlement_delay_days}-day payout delay. Same-day settlement on the due date is excluded.</li>
           <li>For each eligible workday use the weekday cash-contribution percentiles when at least 3 observations exist, otherwise the pooled observations. Lower / base / higher = 25th / 50th / 75th percentile × {result.assumptions.allocation_pct}% allocated to EMI. These are scenarios, not confidence intervals. Total base allocation = <strong>{amount(result.projected_allocation)}</strong>.</li>
           <li>Funding position = reserve {amount(result.assumptions.reserved_funds)} + base allocation {amount(result.projected_allocation)} − earlier instalments {amount(result.earlier_instalments)} − other commitments {amount(result.assumptions.other_commitments)} = <strong>{amount(result.funds_base)}</strong>. A negative value means earlier obligations also need funding.</li>
-          <li>Gap = max(0, target {amount(result.target_amount)} − funding position {amount(result.funds_base)}) = <strong>{amount(result.gap)}</strong>. {result.extra_trips != null && `Additional trips use the synthetic median contribution per trip, allocated at ${result.assumptions.allocation_pct}%, rounded up and checked against the ${result.assumptions.daily_capacity_km} km daily limit.`}</li>
+          <li>Gap = max(0, target {amount(result.target_amount)} − funding position {amount(result.funds_base)}) = <strong>{amount(result.gap)}</strong>. {result.extra_trips != null && `Additional trips use the estimated median contribution per trip, allocated at ${result.assumptions.allocation_pct}%, rounded up and checked against the ${result.assumptions.daily_capacity_km} km daily limit.`}</li>
         </ol>
         {!!result.prior_payments?.length && <div className="f-table-scroll" tabIndex={0}><table className="f-table"><caption>Earlier instalments reserved before this EMI</caption><thead><tr><th>Instalment</th><th>Due</th><th>Reserved balance</th><th>Verification</th></tr></thead><tbody>{result.prior_payments.map((p) => <tr key={p.ref}><td>{p.ref}</td><td>{day(p.due_date)}</td><td>{amount(p.reserved_amount)}</td><td>{p.verification}</td></tr>)}</tbody></table></div>}
         <p className="f-caption">Statement {result.source_ref || "not supplied"} · As of {day(result.source_as_of)}. {result.limitations}</p>
@@ -128,7 +128,7 @@ function EmiEditor({ account, seed }: { account: Account; seed: EmiOutlook }) {
 function renewalCsv(result: RenewalResult, account: Account) {
   downloadEstimateCsv([
     ["Insurance renewal outlook", "Conditional planning illustration; insurer approval required"], ["Account", account.account_ref || account.vehicle_ref],
-    ["As of", result.as_of], ["Assumed renewal", result.renewal_on], ["Provenance", result.provenance], ["Work data source", result.baseline_source || "Synthetic demo workdays; independent of provider vehicle history"], ["Insurer-approved policy", "No"], ["Version", result.version],
+    ["As of", result.as_of], ["Assumed renewal", result.renewal_on], ["Provenance", result.provenance], ["Work data source", result.baseline_source || "Estimated workdays; provider observations remain separate"], ["Insurer-approved policy", "No"], ["Version", result.version],
     ["Assumptions", JSON.stringify(result.assumptions)], ["Method", result.method], ["Limits", result.limitations],
     ["Insured value now", result.insured_value_now ?? "Unknown"], ["Assumed renewal insured value", result.insured_value_at_renewal ?? "Unknown"],
     ["Scenario", "Projected 30-day score", "Trips", "Moving minutes", "Braking events", "Acceleration events", "OD discount %", "Base OD", "NCB reduction", "Driving reduction", "Final OD", "Third party", "Personal accident", "Add-ons", "Tax", "Annual INR", "Reason"],
@@ -144,7 +144,7 @@ export function InsuranceRenewalOutlook({ account }: { account: Account }) {
   if (!seed) return null;
   const smoother = seed.scenarios.find((s) => s.key === "improved");
   return <section className="f-card f-outlook">
-    <div className="f-section-head"><div><h3>Insurance renewal outlook</h3><small>Assumed renewal {day(seed.renewal_on)} · Synthetic driving example</small></div><strong>{smoother ? `${amount(smoother.annual)} / year` : "More data needed"}</strong></div>
+    <div className="f-section-head"><div><h3>Insurance renewal outlook</h3><small>Assumed renewal {day(seed.renewal_on)} · Estimated driving exposure</small></div><strong>{smoother ? `${amount(smoother.annual)} / year` : "More data needed"}</strong></div>
     <p className="f-caption">{smoother ? `With smoother driving: ${smoother.score} / 100 after 30 days · ${amount(seed.improvement_saving)} lower than keeping the current pattern, using the same assumed renewal value.` : seed.reason}</p>
     <Disclosure title="Compare driving scenarios, renewal costs & calculations"><RenewalEditor key={`${partnerId}:${account.asset_id}:${asOf}`} account={account} seed={seed} /></Disclosure>
   </section>;

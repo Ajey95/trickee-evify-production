@@ -7,6 +7,7 @@ import {createFleetWorkspace} from '@/fleet-release/lib/fleet-workspace';
 import {installFleetWorkspace} from '@/fleet-release/lib/fleet-workspace-session';
 import {readAuthSessionVersion,AUTH_SESSION_EVENT} from '@/lib/auth-storage';
 import type {FleetDataset} from '@/fleet-release/types/fleet-dataset';
+import {SourceDetails} from '@/components/activity/ActivityEvidence';
 const routes=['/fleet','/vehicle','/trips','/map','/ai','/decisions','/routes','/schedule','/impact','/scorecards','/reports','/alerts','/data-quality'];
 const Context=createContext<{data:FleetDataset;setWindow:(start:string,end:string)=>void}|null>(null);
 export const useFleetWorkspace=()=>useContext(Context);
@@ -32,7 +33,8 @@ export function FleetWorkspaceBoundary({children}:{children:React.ReactNode}){
  const update=(start:string,end:string)=>{setDraft({start,end});setRange({start,end});};
  return <div>
   <aside className="border-b border-bg-border bg-bg-card px-4 pb-3 pt-[80px] text-xs text-text-dim md:pl-[256px] 2xl:pr-[280px]" aria-label="Fleet data source">
-   <p><strong>Finance dataset fleet · demo workspace.</strong> All fleet screens use the same dated vehicle history and seeded work ledger. Illustrated positions, profiles, planning and forecasts are simulations; no live dispatch or vehicle command is sent. Sensor illustrations assume 72 V, 30°C, 95% SOH and 80 mΩ; provider evidence remains separate.</p>
+   <p><strong>Shared vehicle activity ledger.</strong> Provider-recorded observations, inferred movement and estimated work use the same financial and battery records.</p>
+   {data?.vehicles[0]&&<SourceDetails period={data.provider_period||data.vehicles[0].provider_period} revision={data.vehicles[0].activity_revision} reportingAt={data.vehicles[0].reporting_at} note="Geographic meaning is unconfirmed. Each vehicle retains its own source period and quality checks. Where hardware signals are missing, planning context uses assumed 72 V, 30°C, 95% SOH and 80 mΩ values. These assumptions do not authorise vehicle commands."/>}
    <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();update(draft.start,draft.end);}}>
     <label>Fleet period from <input aria-label="Fleet period start" type="date" required value={draft.start} max={draft.end} onChange={e=>setDraft({...draft,start:e.target.value})} className="rounded border border-bg-border bg-bg-primary p-1"/></label>
     <label>to <input aria-label="Fleet period end" type="date" required value={draft.end} min={draft.start} onChange={e=>setDraft({...draft,end:e.target.value})} className="rounded border border-bg-border bg-bg-primary p-1"/></label>

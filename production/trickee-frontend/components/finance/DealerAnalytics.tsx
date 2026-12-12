@@ -132,7 +132,7 @@ export function ActivityCharts({ history }: { history: HistoryPortfolio }) {
     .filter((d) => d.distance_km !== null);
   return (
     <>
-      <p className="f-caption">Dataset history only. {history.assets.filter((a) => a.distance_status === "needs_verification").length} vehicles need distance verification. Synthetic work kilometres are excluded.</p>
+      <p className="f-caption">Dataset history only. {history.assets.filter((a) => a.distance_status === "needs_verification").length} vehicles need distance verification. Estimated work kilometres are shown separately.</p>
       <ActivityHeatmap history={history} />
       <div className="f-chart-grid">
         <DataChart

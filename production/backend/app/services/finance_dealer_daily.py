@@ -18,7 +18,7 @@ def cost_scope(data):
         earnings_basis='Gross trip charges − platform fees − consumed energy − other work expenses. Earnings are before EMI, income tax and depreciation.',
         cash_basis='Payout − charging purchases − other work expenses. Consumed energy is not deducted again from cash.',
         financing_basis='EMI is a separate funding target, not a running cost deducted here. Purchase-time insurance financed in the vehicle loan is not charged again as a daily expense.',
-        evidence='Declared demo receipts; the expenses list identifies the recorded categories. Unitemised other work expenses remain labelled as such.')
+        evidence='Assumed receipts; the expense list identifies estimated categories. Unitemised work expenses retain their assumptions.')
 
 
 def cash(value):
@@ -73,7 +73,8 @@ def demo_workday(account,day,km):
 
 def daily_details(db,scope,asset_id,local_date,cutoff=None):
     from app.services.finance_dealer import overview
-    cutoff=cutoff or datetime.now(timezone.utc)
+    from app.services.activity_reporting import reporting_cutoff
+    cutoff=reporting_cutoff(db,scope.partner_id,cutoff)
     asset=db.get(FinanceAsset,asset_id)
     if not asset or asset.partner_id!=scope.partner_id:raise HTTPException(404,'Account not found')
     if scope.partner_id!=DEALER_DEMO_PARTNER:raise HTTPException(404,'Open the recorded earnings ledger for this account')
@@ -89,6 +90,9 @@ def daily_details(db,scope,asset_id,local_date,cutoff=None):
         if row.status=='completed' and row.currency=='INR' and begin<=row.completed_at<end and row.completed_at<=cutoff.astimezone(timezone.utc).replace(tzinfo=None):selected.append(row)
     if len(selected)!=1 or not selected[0].raw_payload.get('breakdown'):raise HTTPException(404,'Trip and expense receipts are not available for this day')
     data=selected[0].raw_payload['breakdown']
+    if data.get('version')=='dataset-activity-v2':
+        from app.services.charging_costing import complete_cost_snapshot
+        data={**data,'charging':[{**c,'costing':complete_cost_snapshot(c['costing'])} for c in data['charging']]}
     alignment=data.get('alignment')
     if alignment and alignment.get('source_hash') and alignment.get('estimate_basis','').startswith('Sampled speed'):
         source=db.query(FinanceDailyMetric).filter_by(partner_id=scope.partner_id,asset_id=asset_id,input_hash=alignment['source_hash']).first()
@@ -102,13 +106,14 @@ def daily_details(db,scope,asset_id,local_date,cutoff=None):
     totals=data['totals'];net=D(totals['operating_net']);km=D(totals['km']);rate=net/km if km>0 else None
     balance=D(account['balance']) if account['balance'] is not None else None
     remaining=max(0,(date.fromisoformat(account['due_date'])-cutoff.astimezone(tz).date()).days) if account['due_date'] else 0
-    declared_goal=D(asset.mapping['dealer_profile']['scenario'].get('daily_goal','1500'))
+    scenario=asset.mapping.get('dealer_profile',{}).get('scenario') or {}
+    declared_goal=D(scenario.get('daily_goal','1500'))
     emi_target=balance/max(1,remaining) if balance is not None else None
     goal=max(declared_goal,emi_target) if emi_target is not None else None
     gap=max(D(0),goal-net) if goal is not None else None
     extra=gap/rate if gap is not None and rate is not None and rate>0 else None
     trips=int((gap/(net/len(data['trips']))).quantize(D('1'),rounding=ROUND_CEILING)) if gap is not None and net>0 and data['trips'] else None
-    capacity=D(asset.mapping['dealer_profile']['scenario'].get('daily_capacity_km','130'))
+    capacity=D(scenario.get('daily_capacity_km','130'))
     feasible=extra is not None and km+extra<=capacity
     outlook='unknown' if gap is None else 'goal_met' if gap==0 else 'more_work' if feasible else 'review_plan'
     return dict(**data,cost_scope=cost_scope(data),asset_id=asset_id,customer=account['customer'],account_ref=account['account_ref'],currency='INR',as_of=cutoff.isoformat(),earnings_source=selected[0].source_reference,goal=dict(declared_goal=cash(declared_goal),emi_daily_target=cash(emi_target),target=cash(goal),remaining_emi=cash(balance),due_date=account['due_date'],remaining_days=remaining,gap=cash(gap),extra_km=float(extra.quantize(D('.1'))) if extra is not None else None,extra_trips=trips,daily_capacity_km=float(capacity),state=outlook,emi_cash_status='Not confirmed: settled closing cash and allocation are not recorded',basis='Current EMI balance divided by remaining days, compared with the declared daily contribution goal; the larger amount is the target. Completed-day earnings are not proof of funds still available.'))
@@ -118,24 +123,30 @@ def daily_csv(data):
     import csv,io
     from app.services.oem_reports import csv_cell
     out=io.StringIO();writer=csv.writer(out)
-    writer.writerow(['date','account','section','reference','metric','quantity','unit','amount','currency','source','as_of'])
-    def row(section,reference,metric,quantity='',unit='',amount='',source='Declared demo receipt'):
-        writer.writerow([csv_cell(v) for v in [data['date'],data['account_ref'],section,reference,metric,quantity,unit,amount,data['currency'],source,data['as_of']]])
+    writer.writerow(['date','account','section','reference','metric','quantity','unit','amount','currency','source','as_of','evidence_status','reporting_at','provider_start','provider_end','activity_revision'])
+    period=data.get('source_period') or {}
+    def row(section,reference,metric,quantity='',unit='',amount='',source='Assumed financial record',evidence_status=None):
+        status=evidence_status or ('estimated' if section=='trip' else 'assumed' if section in {'charging','expense'} else 'calculated')
+        writer.writerow([csv_cell(v) for v in [data['date'],data['account_ref'],section,reference,metric,quantity,unit,amount,data['currency'],source,data['as_of'],status,data.get('reporting_at',''),period.get('start',''),period.get('end',''),data.get('activity_revision','')]])
     if data.get('alignment'):
-        for field in ['observed_km','estimated_km','total_km']:row('distance alignment','',field,('' if field=='observed_km' and not data['alignment']['observed_available'] else data['alignment'][field]),'km',source=data['alignment']['estimate_basis'])
+        for field in ['observed_km','estimated_km','total_km']:row('distance alignment','',field,('' if field=='observed_km' and not data['alignment']['observed_available'] else data['alignment'][field]),'km',source=data['alignment']['estimate_basis'],evidence_status=('provider_recorded' if data['alignment']['observed_available'] else 'unknown') if field=='observed_km' else 'estimated' if field=='estimated_km' else 'calculated')
         for key,value in (data['alignment'].get('estimate_inputs') or {}).items():row('distance estimate input','',key,quantity=value,source=data['alignment']['estimate_basis'])
         row('distance source','','Dataset reference',source=str(data['alignment'].get('source_hash'))+'; as of '+str(data['alignment'].get('dataset_as_of')))
     for trip in data['trips']:
         row('trip',trip['reference'],'Work distance',trip['km'],'km')
+        for kind in ['departure_window','arrival_window']:
+            if trip.get(kind):row('inferred boundary',trip['reference'],kind,quantity=' / '.join(trip[kind]),unit='ISO8601',source='Candidate movement boundary; not a confirmed paid journey',evidence_status='inferred')
         for field in ['gross','fees','payout','energy_cost','other_cost','operating_net']:row('trip',trip['reference'],field.replace('_',' '),amount=trip[field])
         if trip.get('energy'):
             for field in ['gross_traction_kwh','regen_kwh','auxiliary_kwh','net_battery_kwh','wall_equivalent_kwh']:row('trip energy',trip['reference'],field.replace('_',' '),trip['energy'][field],'kWh',source=trip['energy']['basis'])
-        if trip.get('origin'):row('trip location',trip['reference'],trip['route'],source=trip['maps_url'])
+        if trip.get('origin'):row('trip location',trip['reference'],trip['route'],source=trip.get('maps_url') or 'Estimated areas; geographic meaning unconfirmed',evidence_status=trip['origin'].get('evidence_status','assumed'))
+        for field in ['started_at','ended_at']:
+            if trip.get(field):row('trip timing',trip['reference'],field,quantity=trip[field],unit='ISO8601',source='Estimated paid-work allocation',evidence_status='estimated')
     for charge in data['charging']:
         row('charging',charge['reference'],'Before first trip' if charge['after_trip']==0 else f"After trip {charge['after_trip']}",charge['kwh'],'kWh',charge['cost'],charge['source'])
         if charge.get('costing'):
             row('charging source',charge['reference'],charge['costing']['evidence_kind'],source=charge['costing']['reference_estimate']['source_url'])
-            row('charging location',charge['reference'],charge['location']['station_name'],source=charge['location']['maps_url'])
+            row('charging location',charge['reference'],charge['location']['station_name'],source=charge['location'].get('maps_url') or 'Assumed location; geographic meaning unconfirmed')
     for expense in data['expenses']:row('expense',expense['reference'],expense['category'],amount=expense['cost'])
     for field,value in data['totals'].items():
         if field not in ['trip_count','km']:row('day total','',field.replace('_',' '),amount=value)
@@ -147,4 +158,8 @@ def daily_csv(data):
     scope=data.get('cost_scope') or cost_scope(data)
     for item in scope['included']:row('running cost','',item['label'],amount=item['amount'],source=item['basis'])
     for name in scope['excluded']:row('not deducted from work earnings','',name,source=scope['financing_basis'])
+    for state,minutes in (data.get('activity') or {}).get('minutes',{}).items():row('source activity','',state,quantity=minutes,unit='min',source='Qualified source-state coverage; gaps remain unobserved',evidence_status='unknown' if state=='unobserved' else 'inferred')
+    for point in (data.get('activity') or {}).get('coordinate_samples',[]):
+        row('coordinate sample',point['source_reference'],'latitude',quantity=point['lat'],unit='deg',source=point['observed_at'],evidence_status='provider_recorded')
+        row('coordinate sample',point['source_reference'],'longitude',quantity=point['lng'],unit='deg',source=point['observed_at'],evidence_status='provider_recorded')
     return out.getvalue()

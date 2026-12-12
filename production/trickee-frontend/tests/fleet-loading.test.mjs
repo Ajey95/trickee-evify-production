@@ -11,7 +11,7 @@ const {render,cleanup,fireEvent}=await import('@testing-library/react');
 test.afterEach(cleanup);test.after(()=>dom.window.close());
 test('failed fleet load stops loading, offers a retry, and recovers using the same scope',async()=>{
   const requests=[];const user={id:'existing-fleet-user',role:'fleet_operator',fleet_id:'existing-fleet'};
-  const modules={react:React,'next/navigation':{usePathname:()=>'/fleet'},'@/fleet-release/components/FleetAuthBridge':{useAuth:()=>({user,status:'authenticated',reauthorizing:false})},
+  const modules={'@/components/activity/ActivityEvidence':{SourceDetails:()=>null},react:React,'next/navigation':{usePathname:()=>'/fleet'},'@/fleet-release/components/FleetAuthBridge':{useAuth:()=>({user,status:'authenticated',reauthorizing:false})},
     '@/lib/api':{api:{fleet:{dataset:(...args)=>new Promise(resolve=>requests.push({args,resolve}))}}},
     '@/fleet-release/lib/fleet-workspace':{createFleetWorkspace:()=>({})},'@/fleet-release/lib/fleet-workspace-session':{installFleetWorkspace:()=>()=>{}},'@/lib/auth-storage':{readAuthSessionVersion:()=>1,AUTH_SESSION_EVENT:'qa:auth-session'}};
   const source=ts.transpileModule(readFileSync(new URL('../fleet-release/components/fleet/FleetWorkspaceBoundary.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;

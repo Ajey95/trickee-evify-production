@@ -22,6 +22,27 @@ def price_catalogue():
     return dict(operator='ANERT',currency='INR',areas=list(REFERENCE_AREAS),source_url=SOURCE_URL,source_published_on='2025-05-28',source_checked_on=SOURCE_CHECKED.isoformat(),rates={'AC':{'solar':'8','non_solar':'13'},'DC':{'solar':'13','non_solar':'18'}},solar_hours='09:00–16:00 Asia/Kolkata',note='Published retail references only; duty/service already included. Location and operator matching does not verify station availability, access, connectors or a live quote. Other places/operators use a driver-reported total until an applicable reviewed source is added.')
 
 
+def planning_cost_snapshot(*,wall_kwh,delivered_kwh,started_at,duration_minutes,charger_type,location):
+    """Retain a cited rate as an assumption without pretending geography matched."""
+    catalogue=price_catalogue();local=started_at.astimezone(ZoneInfo('Asia/Kolkata'))
+    band='solar' if 9<=local.hour<16 else 'non_solar';rate=D(catalogue['rates'][charger_type][band]);amount=cash(D(wall_kwh)*rate)
+    note='Retained published rate used only as a planning assumption; coordinate masking/shift is unconfirmed, so geographic eligibility, a station visit and a paid receipt are not established.'
+    energy=energy_breakdown(EnergyInputs(distance_km=0,duration_minutes=0))
+    energy.update(basis='estimated_inventory_refill',net_battery_kwh=quantity(delivered_kwh),wall_equivalent_kwh=quantity(wall_kwh),charging_loss_kwh=quantity(D(wall_kwh)-D(delivered_kwh)),assumption_note='Calculated inventory refill, not measured battery or meter evidence.')
+    return dict(version='charging-cost-v1',amount=amount,currency='INR',verification='assumed_not_a_receipt',source_kind='planning_assumption',evidence_kind='assumed',provenance='declared_scenario',quantity_basis='modelled_wall_energy',confidence='assumed',location=location,reference_estimate=dict(available=False,eligible=False,planning_assumption=True,unit_price=str(rate),energy_charge=amount,source_url=SOURCE_URL,source_checked_on=SOURCE_CHECKED.isoformat(),source_published_on=catalogue['source_published_on'],charger_type=charger_type,time_band=band,geographic_eligibility='unconfirmed',area=None,note=note),energy=energy,inputs=dict(source_kind='planning_assumption',started_at=started_at.isoformat(),duration_minutes=duration_minutes,charger_type=charger_type,meter_kwh=quantity(wall_kwh),reported_amount=None),method=note)
+
+
+def complete_cost_snapshot(cost):
+    """Preserve the existing read shape without changing immutable ledger amounts."""
+    if cost.get('source_kind')!='planning_assumption':return cost
+    import copy
+    result=copy.deepcopy(cost);ref=result['reference_estimate'];inputs=result['inputs'];wall=inputs['meter_kwh'];amount=result['amount'];start=datetime.fromisoformat(inputs['started_at'])
+    result.update(wall_kwh=wall,reference_note=ref.get('note'),extra_fee_note='Additional session, parking and idle fees are assumed zero in this work plan; they are not verified station charges.')
+    result['location'].setdefault('maps_url',None);result['location'].setdefault('operator','Unconfirmed')
+    ref.update(amount=amount,session_fee='0.00',parking_fee='0.00',idle_fee='0.00',extra_tax='0.00',discount='0.00',source_title='Retained published charging-rate reference',source_note=ref.get('note'),segments=[dict(start=inputs['started_at'],end=(start+timedelta(minutes=float(inputs['duration_minutes']))).isoformat(),period='Assumed rate selected at start time',kwh=wall,unit_price=ref['unit_price'],amount=amount)])
+    return result
+
+
 def quantity(value):
     return str(D(value).quantize(Q, rounding=ROUND_HALF_UP))
 

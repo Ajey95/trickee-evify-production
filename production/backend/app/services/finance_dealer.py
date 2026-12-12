@@ -66,7 +66,8 @@ def scenario(profile,days,balance,remaining_days,planning_date=None):
 
 def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_terms=None,renewal_terms=None,forecast_detail=False,work_start=None,work_end=None):
     partner=db.get(FinancePartner,scope.partner_id)
-    cutoff=cutoff or datetime.now(timezone.utc)
+    from app.services.activity_reporting import reporting_cutoff
+    cutoff=reporting_cutoff(db,scope.partner_id,cutoff)
     today=cutoff.astimezone(ZoneInfo(partner.timezone)).date()
     month=today.replace(day=1);last=today.replace(day=monthrange(today.year,today.month)[1])
     work_first=work_start or month;work_last=min(work_end or today,today)
@@ -90,7 +91,7 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
         latest.add(key)
         if start<=row.completed_at<=cutoff.astimezone(timezone.utc).replace(tzinfo=None):ids.append(row.id)
     # Read full receipts only after revision selection; moved/cancelled records cannot resurrect older facts.
-    earnings=db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(ids)).order_by(FinanceRideEarnings.revision.desc(),FinanceRideEarnings.created_at.desc()).all() if ids else []
+    earnings=db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(ids)).order_by(FinanceRideEarnings.revision.desc(),FinanceRideEarnings.created_at.desc()).yield_per(1) if ids else []
     seen=set();days_by_asset=defaultdict(list);forecast_days=defaultdict(list)
     for e in earnings:
         key=(e.asset_id,e.source,e.ride_id)
@@ -139,9 +140,11 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
     from app.services.finance_forecast import default_emi_terms,emi_outlook,renewal_outlook,RenewalForecastTerms
     by_id={a.id:a for a in assets}
     profiles={a.id:{**a.mapping.get('dealer_profile',{})} for a in assets}
-    for profile in profiles.values():
-        aligned=profile.get('work_alignment')
-        if aligned and datetime.fromisoformat(aligned['recorded_at'])>cutoff:profile.pop('work_alignment')
+    from app.services.finance_demo_alignment import alignment_at
+    for asset_id,profile in profiles.items():
+        aligned=alignment_at(db,scope.partner_id,asset_id,profile.get('work_alignment'),cutoff)
+        if aligned:profile['work_alignment']=aligned
+        else:profile.pop('work_alignment',None)
     for account in accounts:
         account['loan_estimate']=by_id[account['asset_id']].mapping.get('dealer_profile',{}).get('loan_estimate') if account['demo'] and currency=='INR' else None
         account['insurance_estimate']=demo_insurance(profiles[account['asset_id']],account['loan_estimate'],today=today) if account['demo'] else None

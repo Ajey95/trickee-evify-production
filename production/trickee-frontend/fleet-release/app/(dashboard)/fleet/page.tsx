@@ -84,7 +84,7 @@ export default function FleetPage() {
         <div className="flex justify-between items-end">
           <div>
             <h1 className="page-title mb-1">Fleet Overview</h1>
-            <p className="text-text-dim">Fleet vehicles shared with Finance. Seeded work estimates and dated provider readings; no live driving permission.</p>
+            <p className="text-text-dim">Fleet vehicles shared with Finance. Estimated work and dated provider readings; no live driving permission.</p>
           </div>
           <div className="text-right">
             <p className="text-[10px] text-text-dim uppercase tracking-widest mb-1">View refreshed</p>
@@ -100,7 +100,7 @@ export default function FleetPage() {
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <UsersRound className="w-4 h-4 text-accent-teal" />
-                Demo driver archetype mix
+                Estimated driving profile mix
               </CardTitle>
             </CardHeader>
             <CardContent className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -122,12 +122,12 @@ export default function FleetPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Demo profile coverage</CardTitle>
+              <CardTitle className="text-base">Profile coverage</CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {[
-                ["Demo vehicle profiles", fleetLive?.summary?.total_drivers || 0],
-                ["Dated demo work", fleetLive?.summary?.active_drivers || 0],
+                ["Dataset-linked vehicle profiles", fleetLive?.summary?.total_drivers || 0],
+                ["Dated work ledger", fleetLive?.summary?.active_drivers || 0],
                 ["Seeded profiles", behaviorHistory.length],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between rounded-lg border border-bg-border bg-bg-primary/40 p-3">
@@ -147,14 +147,14 @@ export default function FleetPage() {
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <BatteryWarning className="w-4 h-4 text-accent-teal" />
-                Demo fleet risk flags
+                Fleet review flags
               </CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-5">
                 {[
                   ["Dated work", fleetLive?.summary?.active_drivers ?? 'Unavailable'],
-                  ["Demo risk flags", fleetLive?.summary?.battery_risk_drivers ?? 'Unavailable'],
+                  ["Estimated risk flags", fleetLive?.summary?.battery_risk_drivers ?? 'Unavailable'],
                   ["Inefficient", fleetLive?.summary?.inefficient_drivers ?? 'Unavailable'],
                   ["Waiting", fleetLive?.summary?.stuck_or_waiting_drivers ?? 'Unavailable'],
                   ["Charge context", fleetLive?.summary?.charging_opportunities ?? 'Unavailable'],
@@ -174,13 +174,13 @@ export default function FleetPage() {
                       <p className="text-sm font-semibold text-text-primary">{row.driver_code} - {row.driver_name}</p>
                       <div className="flex flex-wrap items-center gap-2 mt-1">
                         <Badge variant="info">{row.archetype?.display_name || "Unknown"}</Badge>
-                        <p className="text-xs text-text-dim">Demo battery and source-quality context from the finance ledger.</p>
+                        <p className="text-xs text-text-dim">Battery assumptions and source-quality context from the finance ledger.</p>
                       </div>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-mono text-text-primary">{soc ? `${soc.value.toFixed(1)}% demo SOC estimate` : 'No selected battery estimate'}</p>
-                      {soc && <p className="text-[10px] text-text-dim">Demo day {new Date(soc.recordedAt).toLocaleString()}</p>}
-                      <p className="text-[10px] uppercase tracking-wider text-text-dim">Demo heuristic: {row.risk_level || "unknown"}</p>
+                      <p className="text-sm font-mono text-text-primary">{soc ? `${soc.value.toFixed(1)}% estimated SOC estimate` : 'No selected battery estimate'}</p>
+                      {soc && <p className="text-[10px] text-text-dim">Ledger date {new Date(soc.recordedAt).toLocaleString()}</p>}
+                      <p className="text-[10px] uppercase tracking-wider text-text-dim">Estimated indicator: {row.risk_level || "unknown"}</p>
                     </div>
                   </div>
                 ); })}
@@ -195,7 +195,7 @@ export default function FleetPage() {
             <CardHeader>
               <CardTitle className="text-base flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-accent-teal" />
-                Illustrated dataset map signals
+                Vehicle activity map
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -217,7 +217,7 @@ export default function FleetPage() {
                 const soc = point.soc == null ? null : {value: point.soc};
                 return (
                 <div key={`${point.driver_id}-${point.vehicle_id}`} className="text-xs text-text-dim font-mono">
-                  {point.driver_code} · last illustrated endpoint {point.location_date}: {Number(point.lat).toFixed(4)}, {Number(point.lng).toFixed(4)} - {soc ? `${soc.value.toFixed(1)}% demo SOC estimate` : 'No selected battery estimate'}
+                  {point.driver_code} · last illustrated endpoint {point.location_date}: {Number(point.lat).toFixed(4)}, {Number(point.lng).toFixed(4)} - {soc ? `${soc.value.toFixed(1)}% estimated SOC estimate` : 'No selected battery estimate'}
                 </div>
               ); })}
             </CardContent>

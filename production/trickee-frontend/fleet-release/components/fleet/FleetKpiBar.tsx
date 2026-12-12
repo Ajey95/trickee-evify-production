@@ -15,10 +15,10 @@ export const FleetKpiBar = ({ vehicles = [], dataset }: FleetKpiBarProps) => {
     const soc = dataset.vehicles.flatMap(v => v.presentation?.estimated_soc == null ? [] : [v.presentation.estimated_soc]);
     return <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[
       ['Dataset vehicles', dataset.vehicles.length],
-      ['Demo closing SOC', soc.length ? `${(soc.reduce((a,b)=>a+b,0)/soc.length).toFixed(1)}%` : 'Select a work period'],
-      ['Demo low battery estimates', soc.filter(s=>s<25).length],
-      ['Demo charging stops (last workday)', dataset.vehicles.reduce((n,v)=>n+(v.presentation?.charging_stops||0),0)],
-    ].map(([label,value])=><Card key={label} className="p-4"><p className="text-2xl font-bold">{value}</p><p className="text-xs text-text-dim">{label}</p></Card>)}<p className="col-span-full text-xs text-text-dim">Battery estimates use closing battery inventory in the finance demo work ledger. Historical and illustrative; no live telemetry or driving permission.</p></div>;
+      ['Estimated closing SOC', soc.length ? `${(soc.reduce((a,b)=>a+b,0)/soc.length).toFixed(1)}%` : 'Select a work period'],
+      ['Low battery estimates', soc.filter(s=>s<25).length],
+      ['Assumed charging stops (last workday)', dataset.vehicles.reduce((n,v)=>n+(v.presentation?.charging_stops||0),0)],
+    ].map(([label,value])=><Card key={label} className="p-4"><p className="text-2xl font-bold">{value}</p><p className="text-xs text-text-dim">{label}</p></Card>)}<p className="col-span-full text-xs text-text-dim">Battery estimates use closing battery inventory in the shared work ledger. Historical and illustrative; no live telemetry or driving permission.</p></div>;
   }
   const telemetry = vehicles.flatMap(vehicle => {
     const reading = vehicle.latest_telemetry || vehicle.latest;

@@ -20,10 +20,10 @@ export type CostInputs = {
 };
 export type BillPhoto = { id: string; filename: string; content_type: string; width: number; height: number; provenance: string };
 export type CostSnapshot = {
-  source_kind: CostInputs["source_kind"]; evidence_kind: string; verification: string; amount: string; currency: string;
+  source_kind: CostInputs["source_kind"] | 'planning_assumption'; evidence_kind: string; verification: string; amount: string; currency: string;
   wall_kwh: string; quantity_basis: string; energy: EnergyBreakdown; inputs: CostInputs;
   provenance?: string; ledger_amount_differs?: boolean; original_reported_amount?: string;
-  location: { station_name: string; operator: string; latitude: number; longitude: number; maps_url: string };
+  location: { station_name: string; operator: string; latitude: number | null; longitude: number | null; maps_url: string | null };
   reference_note: string | null; extra_fee_note: string;
   reference_estimate: null | {
     amount: string; energy_charge: string; unit_price: string; session_fee: string; parking_fee: string;

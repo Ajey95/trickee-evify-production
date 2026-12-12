@@ -7,7 +7,8 @@ export interface FleetDay {
   expenses: {category: string; amount: string}[];
 }
 export interface FleetDatasetVehicle {
-  presentation?: {location_date?: string; date?: string; estimated_soc?: number|null; charging_stops?: number; style?: string; location?: {name?: string; latitude: number; longitude: number}; maintenance?: {status?: string}; provenance: string};
+  activity_revision?:string;activity_version?:string;reporting_at?:string;provider_period?:import('@/types/activity').SourcePeriod;source_quality?:Record<string,number>;geographic_note?:string;
+  presentation?: {location_observed_at?:string|null;location_date?: string; date?: string; estimated_soc?: number|null; charging_stops?: number; style?: string; location?: {evidence_status?:string;name?: string; latitude: number; longitude: number}; maintenance?: {status?: string}; provenance: string};
   vehicle_id: string; vehicle_code: string; source_vehicle: string; oem: string;
   observed_km: string | null; distance_status: string; distance_reason: string | null; source_as_of: string | null;
   fields: Record<string, {unit: string; observed: number; total: number; states: string[]; mean: number | null}>;
@@ -15,7 +16,7 @@ export interface FleetDatasetVehicle {
   days: FleetDay[]; totals: FleetTotals;
 }
 export interface FleetDataset {
-  start: string; end: string; currency: string; vehicles: FleetDatasetVehicle[];
+  provider_period?:import('@/types/activity').SourcePeriod;start: string; end: string; currency: string; vehicles: FleetDatasetVehicle[];
   totals: FleetTotals; eligible_vehicles: number; evidence: string;
 }
 

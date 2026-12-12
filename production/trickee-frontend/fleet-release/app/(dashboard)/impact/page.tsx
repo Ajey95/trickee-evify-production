@@ -117,9 +117,9 @@ export default function DailyImpactPage() {
       icon: PackageCheck,
     },
     {
-      label: activeFleetWorkspace()?"Demo charging purchases":"Charging Value",
+      label: activeFleetWorkspace()?"Assumed charging purchases":"Charging Value",
       value: formatInr(summary.charge_value_captured_inr),
-      detail: activeFleetWorkspace()?"Same purchased energy as Finance":"Useful top-ups",
+      detail: activeFleetWorkspace()?"Same acquisition-cost ledger as Finance":"Useful top-ups",
       icon: BatteryCharging,
     },
   ];
@@ -171,7 +171,7 @@ export default function DailyImpactPage() {
               <Badge variant={summary.confidence === "high" ? "success" : summary.confidence === "medium" ? "warning" : "outline"}>
                 {String(summary.confidence || "pending")} confidence
               </Badge>
-              <Badge variant="info">{dataset ? 'Finance ledger scenarios' : 'Verified records'}</Badge>
+              <Badge variant="info">{dataset ? 'Estimated work ledger' : 'Verified records'}</Badge>
             </div>
           </div>
         </Card>

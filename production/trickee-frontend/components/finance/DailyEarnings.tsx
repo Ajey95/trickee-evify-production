@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import { WorkdayCharts } from "./WorkdayCharts";
+import {ActivityEvidence} from '@/components/activity/ActivityEvidence';
+import type {ActivityDay} from '@/types/activity';
 import { useFinanceRead } from "@/hooks/useFinanceRead";
 import { useFinance } from "./FinanceWorkspace";
 import {
@@ -16,7 +18,7 @@ import {
 import { CostExplanation, EnergyExplanation } from "@/components/charging/CostExplanation";
 import type { CostSnapshot, EnergyBreakdown, BillPhoto } from "@/types/charging-costing";
 
-export type DayDetail = {
+export type DayDetail = Omit<ActivityDay,'trips'|'alignment'> & {
   rates?: Record<string,string>;
   alignment?: {estimate_inputs?:{mean_speed:string;used_hours:string;signal_hours:string;max_hours:string;result_km:string};observed_available:boolean;observed_km:string;estimated_km:string;total_km:string;estimate_basis:string;method:string;dataset_as_of?:string;source_hash?:string};
   cost_scope?: {
@@ -34,7 +36,8 @@ export type DayDetail = {
     reference: string;
     time: string;
     route: string;
-    maps_url: string;
+    maps_url: string | null;
+    started_at?:string; ended_at?:string; departure_window?:string[]|null; arrival_window?:string[]|null;
     distance_basis: string;
     energy: EnergyBreakdown;
     starting_battery_kwh: string;
@@ -162,7 +165,7 @@ export function DailyEarnings({ account }: { account: Account }) {
       {summary && (
         <div className="f-day-flow">
           <div>
-            <small>Illustrated trips</small>
+            <small>Estimated work trips</small>
             <strong>{summary.trip_count}</strong>
           </div>
           <div>
@@ -198,7 +201,8 @@ export function DailyEarnings({ account }: { account: Account }) {
                 filename="trickee-day-breakdown.csv"
               />
             </div>
-            {data.alignment && <section className="f-card" aria-label="Daily distance alignment"><h3>Distance behind these earnings</h3><p>Dataset {data.alignment.observed_available ? count(Number(data.alignment.observed_km))+" km" : "not available for this day"} + estimated gaps {count(Number(data.alignment.estimated_km))} km = {count(Number(data.alignment.total_km))} km.</p><Disclosure title="How the gaps were estimated"><p>{data.alignment.estimate_basis}</p>{data.alignment.estimate_inputs && <p>Sampled speed mean {Number(data.alignment.estimate_inputs.mean_speed).toFixed(4)} km/h × {Number(data.alignment.estimate_inputs.used_hours).toFixed(2)} h (signal span capped at {data.alignment.estimate_inputs.max_hours} h) = {data.alignment.estimate_inputs.result_km} estimated km. Sparse samples are assumed representative; this is not integrated measured distance.</p>}<p>{data.alignment.method}</p><p style={{overflowWrap:"anywhere"}}>Dataset as of {day(data.alignment.dataset_as_of)} · Source {data.alignment.source_hash || "No day-specific dataset evidence; explicit gap estimate"}</p></Disclosure>{data.rates && <p className="f-caption">Demo fare assumptions: {amount(data.rates.gross_per_km)}/km gross − {amount(data.rates.fees_per_km)}/km fees; {amount(data.rates.other_per_km)}/km running allowance. The existing published charging tariff is applied to estimated purchased energy.</p>}</section>}
+            {data.alignment && <section className="f-card" aria-label="Daily distance alignment"><h3>Distance behind these earnings</h3><p>Dataset {data.alignment.observed_available ? count(Number(data.alignment.observed_km))+" km" : "not available for this day"} + estimated gaps {count(Number(data.alignment.estimated_km))} km = {count(Number(data.alignment.total_km))} km.</p><Disclosure title="How the gaps were estimated"><p>{data.alignment.estimate_basis}</p>{data.alignment.estimate_inputs && <p>Sampled speed mean {Number(data.alignment.estimate_inputs.mean_speed).toFixed(4)} km/h × {Number(data.alignment.estimate_inputs.used_hours).toFixed(2)} h (signal span capped at {data.alignment.estimate_inputs.max_hours} h) = {data.alignment.estimate_inputs.result_km} estimated km. Sparse samples are assumed representative; this is not integrated measured distance.</p>}<p>{data.alignment.method}</p><p style={{overflowWrap:"anywhere"}}>Dataset as of {day(data.alignment.dataset_as_of)} · Source {data.alignment.source_hash || "No day-specific dataset evidence; explicit gap estimate"}</p></Disclosure>{data.rates && <p className="f-caption">Assumed fare rates: {amount(data.rates.gross_per_km)}/km gross − {amount(data.rates.fees_per_km)}/km fees; {amount(data.rates.other_per_km)}/km running allowance. The retained charging rate is a planning assumption; geographic eligibility is unconfirmed.</p>}</section>}
+            {data.activity&&<ActivityEvidence data={data}/>}
             <div className="f-chart-grid">
               <DataChart
                 title="From trip charges to operating earnings"
@@ -246,7 +250,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                 <strong>{amount(data.goal.gap, data.currency)}</strong>
                 <p>
                   {data.goal.state === "more_work"
-                    ? `About ${count(data.goal.extra_km)} more km or ${data.goal.extra_trips} similar ${data.goal.extra_trips === 1 ? "trip" : "trips"} at this day’s recorded contribution.`
+                    ? `About ${count(data.goal.extra_km)} more km or ${data.goal.extra_trips} similar ${data.goal.extra_trips === 1 ? "trip" : "trips"} at this day’s calculated contribution.`
                     : data.goal.state === "review_plan"
                       ? "The target exceeds declared daily work capacity. Review the repayment plan with the account owner."
                       : data.goal.state === "goal_met"
@@ -278,7 +282,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                     {amount(data.goal.declared_goal, data.currency)}. EMI per
                     remaining day:{" "}
                     {amount(data.goal.emi_daily_target, data.currency)}. Gap =
-                    target − recorded operating earnings, floored at zero.
+                    target − calculated operating earnings, floored at zero.
                   </p>
                   <p>
                     Extra work uses this day’s contribution per km and average
@@ -329,10 +333,10 @@ export function DailyEarnings({ account }: { account: Account }) {
                           <small>
                             {t.route} · {t.payment_status}
                           </small>
-                          <Disclosure title="Trip receipt">
+                          <Disclosure title="Trip calculation and sources">
                             <p>{t.reference}</p>
                             <p>{t.source}</p>
-                            <a href={t.maps_url} target="_blank" rel="noopener noreferrer">{t.route} · Open route ↗</a>
+                            {t.maps_url?<a href={t.maps_url} target="_blank" rel="noopener noreferrer">{t.route} · Open route ↗</a>:<><p>Estimated ledger timing: {t.started_at?new Date(t.started_at).toLocaleString():t.time} – {t.ended_at?new Date(t.ended_at).toLocaleTimeString():"Needs verification"}.</p><p>Inferred departure window: {t.departure_window?.map(v=>new Date(v).toLocaleString()).join(" – ")||"Needs verification"}. Inferred arrival window: {t.arrival_window?.map(v=>new Date(v).toLocaleString()).join(" – ")||"Needs verification"}.</p></>}
                             <p>{t.distance_basis}</p>
                             <EnergyExplanation energy={t.energy} />
                             <p>{Number(t.starting_battery_kwh).toFixed(3)} → {Number(t.ending_battery_kwh).toFixed(3)} kWh in the battery. {Number(t.energy.net_battery_kwh).toFixed(3)} kWh consumed × {amount(t.unit_cost_per_battery_kwh, data.currency)}/battery kWh = {amount(t.energy_cost, data.currency)}.</p>
@@ -382,7 +386,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                     <span>
                       {e.category}
                       <Disclosure title="Expense receipt">
-                        <p>{e.reference} · Declared demo expense</p>
+                        <p>{e.reference} · Assumed expense</p>
                       </Disclosure>
                     </span>
                     <strong>{amount(e.cost, data.currency)}</strong>

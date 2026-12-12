@@ -288,7 +288,7 @@ export default function DecisionsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Badge variant="outline">{waitResult?.wait_type || "Seeded preparation preview"}</Badge>
+              <Badge variant="outline">{waitResult?.wait_type || "Assumed preparation preview"}</Badge>
               <p className="text-3xl font-bold text-text-primary">{fmt(waitResult?.estimated_wait_min ?? waitResult?.wait_min ?? Number(orderInput.waitMinutes||3))} min</p>
               <p className="text-sm text-text-dim">{waitResult?.message || "Run decisions to review pickup wait and charging opportunity."}</p>
             </CardContent>
@@ -302,7 +302,7 @@ export default function DecisionsPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
-              <Badge variant={orderResult ? 'success' : 'outline'}>{orderResult?.strategy || "Selected seed candidate"}</Badge>
+              <Badge variant={orderResult ? 'success' : 'outline'}>{orderResult?.strategy || "Selected vehicle candidate"}</Badge>
               <p className="text-3xl font-bold text-text-primary">{(orderResult?drivers.find(d=>d.id===orderResult.assigned_driver_id)?.full_name:undefined) || selectedDriver?.full_name || "Choose a vehicle"}</p>
               <p className="text-sm text-text-dim">Score {fmt(orderResult?.assignment_score ?? orderResult?.score ?? selectedLiveDriver?.driving_score?.value, 2)}</p>
             </CardContent>
@@ -317,7 +317,7 @@ export default function DecisionsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               <Badge variant={chargingResult?.chosen_option === "charge_now" ? "warning" : "info"}>
-                {chargingResult?.chosen_option || "Seed charging example"}
+                {chargingResult?.chosen_option || "Assumed charging plan"}
               </Badge>
               <p className="text-xl font-bold text-text-primary">{chargingResult?.chosen_option==="enough_for_trip"?"No top-up needed for this example":chargingResult?.selected_charger?.name || seedCharge?.location?.name || "Selected vehicle charging outlook"}</p>
               <p className="text-sm text-text-dim">{chargingResult?.message || "Run decisions to compare charging now vs continuing."}</p>
