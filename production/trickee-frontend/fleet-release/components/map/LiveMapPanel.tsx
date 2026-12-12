@@ -271,6 +271,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
   const mapObjRef = React.useRef<any>(null);
   const vehicleMarkersRef = React.useRef<Map<string, any>>(new Map());
   const staticLayersRef = React.useRef<any[]>([]);
+  const stopRendererRef=React.useRef<import('leaflet').Renderer|null>(null);
   const hasInitFit = React.useRef(false);
   const lastFitKeyRef = React.useRef<string | null>(null);
 
@@ -313,6 +314,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
         map.on("zoomend", () => setZoom(map.getZoom()));
         lModRef.current = L;
         mapObjRef.current = map;
+        stopRendererRef.current=L.svg()||null;
         scheduleInvalidate(map);
       })
       .catch(() => setMode("fallback"));
@@ -328,6 +330,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
         mapObjRef.current = null;
       }
       lModRef.current = null;
+      stopRendererRef.current=null;
       setMode("fallback");
     };
   }, []);
@@ -440,6 +443,8 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
       for (const zone of layers.frequent_stop_zones || []) {
         const layer = L.circle([zone.center.lat, zone.center.lng], {
           radius: Math.min(360, 70 + zone.sample_count * 6),
+          renderer:stopRendererRef.current||undefined,
+          className:'trickee-stop-area',
           color: "#c69b55",
           fillColor: "#c69b55",
           fillOpacity: 0.12,
@@ -450,6 +455,8 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           .bindPopup(`<strong>${escapeHtml(stopLabel(zone.state))} stop</strong><br>${stopLines(zone).map(escapeHtml).join('<br>')}`,{autoPan:false})
           .on('click',()=>setSelectedStopKey(stopKey(zone)))
           .addTo(map);
+        const element=layer.getElement();
+        if(element){element.setAttribute('role','button');element.setAttribute('tabindex','0');element.setAttribute('aria-label',`${stopLabel(zone.state)} stop · ${zone.vehicle_code||'vehicle'}`);element.addEventListener('keydown',event=>{if(event instanceof KeyboardEvent && (event.key==='Enter'||event.key===' ')){event.preventDefault();setSelectedStopKey(stopKey(zone));layer.openPopup();}});}
         if(stopKey(zone)===selectedStopKey)layer.openPopup();
         staticLayersRef.current.push(layer);
       }
