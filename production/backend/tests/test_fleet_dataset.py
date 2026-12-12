@@ -38,6 +38,31 @@ def test_scope_denials_and_bad_window(db_session):
     assert r['vehicles']==[] and r['totals']['payout'] is None
 
 
+def test_charging_endpoint_retains_fleet_vehicle_scope_and_financial_rows(db_session):
+    from fastapi import Response
+    from app.routers.fleet import fleet_charging_activity
+    fixture(db_session)
+    user=User(id='u',role='fleet_operator',fleet_id='mine')
+    start=end=date(2026,12,1)
+    before=dataset_view(db_session,user,start,end)
+    response=Response()
+    result=fleet_charging_activity(start,end,response,'v0','mine',db_session,user)['data']
+    assert response.headers['cache-control']=='no-store'
+    assert [v['vehicle_id'] for v in result['vehicles']]==['v0']
+    assert result['totals']['recorded_periods'] is None
+    assert result['series'][0]['recorded_periods'] is None
+    assert dataset_view(db_session,user,start,end)==before
+    with pytest.raises(HTTPException) as denied:
+        fleet_charging_activity(start,end,Response(),'v1',None,db_session,user)
+    assert denied.value.status_code==404
+    with pytest.raises(HTTPException) as denied:
+        fleet_charging_activity(start,end,Response(),None,'other',db_session,user)
+    assert denied.value.status_code==403
+    admin=User(id='admin',role='trickee_admin')
+    result=fleet_charging_activity(start,end,Response(),None,'other',db_session,admin)['data']
+    assert [v['vehicle_id'] for v in result['vehicles']]==['v1']
+
+
 
 
 def test_healthy_zero_latest_cancellation_and_deleted_binding(db_session):

@@ -4,8 +4,6 @@ import React, { useCallback, useEffect, useState } from "react";
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
   ComposedChart,
   Legend,
@@ -15,15 +13,15 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Activity, BatteryCharging, Gauge } from "lucide-react";
+import { Activity, Gauge } from "lucide-react";
 import {WaitingTimeChart} from './WaitingTimeChart';
+import {ChargingActivityChart} from './ChargingActivityChart';
 import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
 import { api } from "@/lib/api";
 import { useVisibilityPolling } from "@/fleet-release/hooks/useVisibilityPolling";
 
 const teal = "#4f9fb3";
 const amber = "#c69b55";
-const green = "#7aa889";
 const grey = "#8b949e";
 const grid = "#323945";
 
@@ -63,7 +61,6 @@ export function PitchTelemetryCharts({ compact = false, days = 7, prediction }: 
 
   const telemetrySeries = data?.telemetry_series || [];
   const rangeAccuracy = data?.range_accuracy || [];
-  const chargingDecisions = data?.charging_decisions || [];
 
   return (
     <div className={`grid grid-cols-1 ${compact ? "xl:grid-cols-2" : "xl:grid-cols-4"} gap-6`}>
@@ -118,27 +115,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7, prediction }: 
 
       <WaitingTimeChart data={data?.waiting_time} period={data?.period} loading={loading} className={compact?'':'xl:col-span-2'}/>
 
-      <Card className={compact ? "" : "xl:col-span-2"}>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <BatteryCharging className="w-4 h-4 text-accent-teal" />
-            Charging Decisions
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="h-[260px]">
-          {loading ? <ChartLoading /> : chargingDecisions.length ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={chargingDecisions}>
-                <CartesianGrid stroke={grid} strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="name" stroke={grey} tick={{ fontSize: 11 }} />
-                <YAxis stroke={grey} tick={{ fontSize: 11 }} allowDecimals={false} />
-                <Tooltip contentStyle={{ background: "#0f131a", border: "1px solid #252b35", borderRadius: 10 }} />
-                <Bar dataKey="value" name="Decisions" fill={green} radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : <ChartEmpty label="No charging decisions in this window." />}
-        </CardContent>
-      </Card>
+      <ChargingActivityChart report={data} loading={loading} className={compact?'':'xl:col-span-2'}/>
     </div>
   );
 }

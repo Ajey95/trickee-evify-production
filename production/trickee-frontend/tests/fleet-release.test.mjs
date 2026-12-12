@@ -330,3 +330,39 @@ test('late planning context cannot cross an account or fleet change',async()=>{
  try{await act(async()=>{ui=render(React.createElement(Auth.Provider,{value:auth},React.createElement(Page)));});h.changeSession();await act(async()=>ui.rerender(React.createElement(Auth.Provider,{value:{...auth,user:{...h.user,id:'another-actor',fleet_id:'another-fleet'}}},React.createElement(Page))));await act(async()=>finish());assert.equal(previews,1);assert.equal(contexts,2);assert.ok(!ui.container.textContent.includes('OLD-PRIVATE-CONTEXT'));assert.ok(ui.getByLabelText('Seven-day plan'));
  }finally{cleanup();h.remove();}
 });
+
+function chargingFixture(){
+ const record={id:'recorded-1',vehicle_id:'fixture-v',vehicle:'fixture-source',oem:'montra',evidence_type:'provider_recorded',source_field:'vehicle_status',source_values:['Charging'],source_clock:'event_utc_time',source_file:'montra.parquet',source_sha256:'immutable-source',source_row_ranges:[[1,2]],first_observation:'2026-12-05T18:29:00Z',last_observation:'2026-12-05T18:31:00Z',count_date:'2026-12-05',observed_span_seconds:120,sample_count:3,raw_sample_count:3,max_internal_gap_seconds:60,max_gap_seconds:180,boundary_status:'incomplete',session_boundaries_confirmed:false,counted_in_range:true};
+ return {version:'charging-status-periods-v1',timezone:'Asia/Kolkata',period:{start:'2026-12-05',end:'2026-12-06'},series:[{date:'2026-12-05',recorded_periods:1,estimated_sessions:1,recorded_ids:[record.id],continuing_ids:[],estimated_ids:[]},{date:'2026-12-06',recorded_periods:0,estimated_sessions:0,recorded_ids:[],continuing_ids:[record.id],estimated_ids:[]}],vehicles:[{vehicle_id:'fixture-v',vehicle:'fixture-source',oem:'montra',status:'charging_observed',source_field:'vehicle_status',source_clock:'event_utc_time',valid_observations:3,charging_observations:3,max_gap_seconds:180,median_cadence_seconds:60}],recorded_periods:[record],estimated_sessions:[],totals:{recorded_periods:1,estimated_sessions:1,recorded_available_vehicles:1,selected_vehicles:1},count_convention:'Count once by first observation in Asia/Kolkata.',limitation:'Status is not purchased energy or payment.'};
+}
+
+test('charging chart separates evidence, retains continuing period details and preserves selection on refresh',async()=>{
+ const h=harness('/decisions');const Component=h.load('fleet-release/components/intelligence/ChargingActivityChart.tsx').ChargingActivityChart;
+ const activity=chargingFixture();const report={workspace_fingerprint:'test',period:activity.period,charging_activity:activity};let ui;
+ try{
+  await act(async()=>{ui=render(React.createElement(Component,{report}));});
+  assert.ok(ui.getByRole('region',{name:'Charging Activity'}));assert.match(ui.getByLabelText('Charging activity legend').textContent,/Recorded charging periods.*Estimated charging sessions/);
+  let marks=JSON.parse(ui.container.querySelector('[data-chart]').dataset.chart);assert.equal(marks[0].recorded_periods,1);assert.equal(marks[0].estimated_sessions,1);
+  const list=ui.getByLabelText('Charging record list');assert.match(list.textContent,/vehicle_status = Charging/);assert.match(list.textContent,/Physical session boundaries unconfirmed/);assert.match(list.textContent,/3 unique samples/);
+  await act(async()=>fireEvent.change(ui.getByLabelText('Charging record date'),{target:{value:'2026-12-06'}}));assert.match(list.textContent,/fixture-source/,'continuing periods remain inspectable even when daily start count is zero');
+  await act(async()=>ui.rerender(React.createElement(Component,{report:{...report}})));assert.equal(ui.getByLabelText('Charging record date').value,'2026-12-06');
+  const unknown=structuredClone(activity);unknown.totals.recorded_periods=null;unknown.vehicles[0].status='unavailable';unknown.vehicles[0].reason='Numeric codes need a verified dictionary';unknown.recorded_periods=[];unknown.series[0].recorded_periods=null;
+  await act(async()=>ui.rerender(React.createElement(Component,{report:{...report,charging_activity:unknown}})));marks=JSON.parse(ui.container.querySelector('[data-chart]').dataset.chart);assert.equal(marks[0].recorded_periods,null);assert.match(ui.getByLabelText('Charging evidence coverage').textContent,/Charging data unavailable/);
+ }finally{cleanup();h.remove();}
+});
+
+test('charging vehicle requests reject late results and clear evidence after workspace withdrawal',async()=>{
+ const data=structuredClone(seed);const second=structuredClone(data.vehicles[0]);second.vehicle_id='second-v';second.source_vehicle='second-source';data.vehicles.push(second);
+ const h=harness('/decisions',data);const Component=h.load('fleet-release/components/intelligence/ChargingActivityChart.tsx').ChargingActivityChart;
+ const activity=chargingFixture();const report={workspace_fingerprint:'test',period:activity.period,charging_activity:activity};const previous=globalThis.fetch;const pending=[];globalThis.fetch=(url)=>new Promise(resolve=>pending.push({url:String(url),resolve}));let ui;
+ try{
+  await act(async()=>{ui=render(React.createElement(Component,{report}));});
+  await act(async()=>fireEvent.change(ui.getByLabelText('Charging vehicle'),{target:{value:'fixture-v'}}));assert.match(pending[0].url,/vehicle_id=fixture-v/);
+  await act(async()=>fireEvent.change(ui.getByLabelText('Charging vehicle'),{target:{value:'second-v'}}));assert.match(pending[1].url,/vehicle_id=second-v/);
+  const latest=structuredClone(activity);latest.recorded_periods[0].vehicle='SECOND-CURRENT';
+  await act(async()=>pending[1].resolve(Response.json({success:true,data:latest})));assert.match(ui.getByLabelText('Charging record list').textContent,/SECOND-CURRENT/);
+  const old=structuredClone(activity);old.recorded_periods[0].vehicle='OLD-SECRET';
+  await act(async()=>pending[0].resolve(Response.json({success:true,data:old})));assert.ok(!ui.container.textContent.includes('OLD-SECRET'));assert.equal(ui.getByLabelText('Charging vehicle').value,'second-v');
+  h.changeSession();await act(async()=>ui.rerender(React.createElement(Component,{report:{...report}})));assert.ok(!ui.container.textContent.includes('SECOND-CURRENT'));assert.equal(ui.queryByLabelText('Charging vehicle'),null);
+ }finally{cleanup();h.remove();globalThis.fetch=previous;}
+});

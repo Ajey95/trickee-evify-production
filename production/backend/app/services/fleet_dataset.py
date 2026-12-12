@@ -60,14 +60,18 @@ def review_priority(plan, source_flags):
     return result
 
 
-def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False):
+def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False, fleet_id=None, include_charging=False):
     if user.role not in {'fleet_operator', 'trickee_admin'} or (user.role == 'fleet_operator' and not user.fleet_id):
         raise HTTPException(403, 'Fleet access required')
     if end < start or (end-start).days > 365:
         raise HTTPException(422, 'Select 1–366 calendar days')
     query = db.query(FinanceAsset, Vehicle).join(Vehicle, FinanceAsset.operational_vehicle_id == Vehicle.id).join(FinancePartner, FinanceAsset.partner_id == FinancePartner.id).filter(Vehicle.deleted_at.is_(None), FinancePartner.is_active.is_(True), FinanceAsset.source == 'dealer-demo-history')
     if user.role == 'fleet_operator':
+        if fleet_id and fleet_id != user.fleet_id:
+            raise HTTPException(403, 'Fleet is outside your workspace')
         query = query.filter(Vehicle.fleet_id == user.fleet_id)
+    elif fleet_id:
+        query = query.filter(Vehicle.fleet_id == fleet_id)
     if vehicle_id:query=query.filter(Vehicle.id==vehicle_id)
     linked = query.order_by(FinanceAsset.external_asset_id).limit(501).all()
     if vehicle_id and not linked:raise HTTPException(404,'Vehicle is outside the selected fleet')
@@ -165,6 +169,9 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             output.append(dict(vehicle_id=vehicle.id, vehicle_code=vehicle.vehicle_code, source_vehicle=asset.external_asset_id, oem=h['profile'].get('oem') or 'unmapped', observed_km=money(h['distance_km']), distance_status=h['distance_status'], distance_reason=h['distance_reason'], source_as_of=asset.mapping.get('oem_history',{}).get('as_of'), fields=h['fields'], issues=sorted({i.get('rule','unknown') for i in h['issues']}), history_days=h['daily'], days=work, totals=totals(work), presentation=presentation))
             active=asset.mapping.get('dealer_profile',{}).get('work_alignment') or {}
             output[-1].update(activity_revision=active.get('manifest'),activity_version=active.get('version'),reporting_at=active.get('recorded_at'),source_quality=active.get('source_quality'),provider_period=active.get('source_period'),geographic_note=active.get('geographic_note'))
+            if include_charging:
+                from app.services.charging_activity import recorded_for_asset
+                output[-1]['recorded_charging'] = recorded_for_asset(asset, start, end)
     all_days = [d for v in output for d in v['days']]
     valid = [Decimal(v['observed_km']) for v in output if v['observed_km'] is not None]
     periods=[v.get('provider_period') or {} for v in output]

@@ -156,5 +156,14 @@ def fleet_impact(report_date: date,response: Response,comparison_kmh: float = Qu
 def fleet_charts(start:date,end:date,response:Response,days:int=Query(7,ge=1,le=366),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
     from app.services.fleet_dataset import dataset_view
     from app.services.activity_ledger_views import chart_projection
-    data=dataset_view(db,current_user,start,end);response.headers['Cache-Control']='no-store'
+    data=dataset_view(db,current_user,start,end,include_charging=True);response.headers['Cache-Control']='no-store'
     return ok(chart_projection(data['vehicles'],start,end,days))
+
+
+@router.get('/dataset/charging-activity')
+def fleet_charging_activity(start:date,end:date,response:Response,vehicle_id:str|None=Query(None,max_length=64),fleet_id:str|None=Query(None,max_length=64),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
+    from app.services.fleet_dataset import dataset_view
+    from app.services.charging_activity import charging_projection
+    data=dataset_view(db,current_user,start,end,vehicle_id=vehicle_id,fleet_id=fleet_id,include_charging=True)
+    response.headers['Cache-Control']='no-store'
+    return ok(charging_projection(data['vehicles'],start,end))

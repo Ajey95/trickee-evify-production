@@ -1,0 +1,22 @@
+export type ChargingBoundary={status:string;reason:string;observed_at?:string;gap_seconds:number|null};
+export type ChargingRecord={
+ id:string;vehicle_id:string;vehicle:string;oem:string;evidence_type:'provider_recorded'|'estimated';
+ source_field:string;source_clock?:string;source_values?:unknown[];source_value?:string;
+ source_file?:string;source_sha256?:string;source_row_ranges?:number[][];source_reference?:string;
+ first_observation?:string|null;last_observation?:string|null;count_date?:string;date?:string;
+ observed_span_seconds?:number;sample_count?:number|null;raw_sample_count?:number;
+ max_internal_gap_seconds?:number|null;max_gap_seconds?:number;
+ start_boundary?:ChargingBoundary;end_boundary?:ChargingBoundary;boundary_status:string;
+ session_boundaries_confirmed:false;counted_in_range?:boolean;
+ estimated_start?:string|null;estimated_end?:string|null;estimated_duration_minutes?:number|string|null;
+};
+export type ChargingDay={date:string;recorded_periods:number|null;estimated_sessions:number|null;
+ recorded_available_vehicles?:number;selected_vehicles?:number;charging_observations?:number;
+ recorded_ids?:string[];continuing_ids?:string[];estimated_ids?:string[];};
+export type ChargingCoverage={vehicle_id:string;vehicle:string;oem:string;status:string;reason?:string;
+ source_field?:string;source_clock?:string;source_file?:string;source_sha256?:string;evidence_cutoff?:string;
+ valid_observations:number;charging_observations:number;median_cadence_seconds?:number|null;max_gap_seconds?:number|null;gap_rule?:string;};
+export type ChargingActivity={version:string;timezone:string;period:{start:string;end:string};
+ series:ChargingDay[];vehicles:ChargingCoverage[];recorded_periods:ChargingRecord[];estimated_sessions:ChargingRecord[];
+ totals:{recorded_periods:number|null;estimated_sessions:number|null;recorded_available_vehicles:number;selected_vehicles:number};
+ count_convention:string;limitation:string;};

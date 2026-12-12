@@ -1,0 +1,478 @@
+{
+  "period": {
+    "start": "2026-11-30",
+    "end": "2026-12-06"
+  },
+  "totals": {
+    "recorded_periods": 256,
+    "estimated_sessions": 116,
+    "recorded_available_vehicles": 10,
+    "selected_vehicles": 20
+  },
+  "financial_baseline_unchanged": true,
+  "all_20_filtered_vehicles_reconciled": true,
+  "raw_source_periods": 1456,
+  "source_audit": [
+    {
+      "vehicle": "ckiv000001493",
+      "oem": "montra",
+      "source_rows": 60540,
+      "positive_instants": 7823,
+      "conflicting_instants": 26,
+      "periods": 59,
+      "gap_seconds": 180
+    },
+    {
+      "vehicle": "ckiv000002198",
+      "oem": "montra",
+      "source_rows": 60480,
+      "positive_instants": 3575,
+      "conflicting_instants": 22,
+      "periods": 25,
+      "gap_seconds": 180
+    },
+    {
+      "vehicle": "ckiv000001287",
+      "oem": "mahindra",
+      "source_rows": 54953,
+      "positive_instants": 25461,
+      "conflicting_instants": 0,
+      "periods": 458,
+      "gap_seconds": 192
+    },
+    {
+      "vehicle": "ckiv000001691",
+      "oem": "mahindra",
+      "source_rows": 59237,
+      "positive_instants": 7454,
+      "conflicting_instants": 0,
+      "periods": 76,
+      "gap_seconds": 255
+    },
+    {
+      "vehicle": "ckiv000002466",
+      "oem": "mahindra",
+      "source_rows": 59081,
+      "positive_instants": 8171,
+      "conflicting_instants": 0,
+      "periods": 233,
+      "gap_seconds": 207
+    },
+    {
+      "vehicle": "ckiv000003175",
+      "oem": "mahindra",
+      "source_rows": 59216,
+      "positive_instants": 20544,
+      "conflicting_instants": 0,
+      "periods": 605,
+      "gap_seconds": 189
+    },
+    {
+      "vehicle": "ckiv000000518",
+      "oem": "piaggio",
+      "source_rows": 7882,
+      "positive_instants": 0,
+      "conflicting_instants": 0,
+      "periods": 0,
+      "gap_seconds": 600
+    },
+    {
+      "vehicle": "ckiv000000725",
+      "oem": "piaggio",
+      "source_rows": 7037,
+      "positive_instants": 0,
+      "conflicting_instants": 0,
+      "periods": 0,
+      "gap_seconds": 600
+    },
+    {
+      "vehicle": "ckiv000001346",
+      "oem": "piaggio",
+      "source_rows": 2972,
+      "positive_instants": 0,
+      "conflicting_instants": 0,
+      "periods": 0,
+      "gap_seconds": 600
+    },
+    {
+      "vehicle": "ckiv000001710",
+      "oem": "piaggio",
+      "source_rows": 9822,
+      "positive_instants": 0,
+      "conflicting_instants": 0,
+      "periods": 0,
+      "gap_seconds": 600
+    }
+  ],
+  "vehicles": [
+    {
+      "vehicle": "ckiv000000405",
+      "oem": "euler",
+      "recorded_periods": null,
+      "estimated_sessions": 5,
+      "status": "unavailable"
+    },
+    {
+      "vehicle": "ckiv000000518",
+      "oem": "piaggio",
+      "recorded_periods": 0,
+      "estimated_sessions": 4,
+      "status": "no_charging_observed"
+    },
+    {
+      "vehicle": "ckiv000000725",
+      "oem": "piaggio",
+      "recorded_periods": 0,
+      "estimated_sessions": 7,
+      "status": "no_charging_observed"
+    },
+    {
+      "vehicle": "ckiv000001287",
+      "oem": "mahindra",
+      "recorded_periods": 76,
+      "estimated_sessions": 3,
+      "status": "charging_observed"
+    },
+    {
+      "vehicle": "ckiv000001346",
+      "oem": "piaggio",
+      "recorded_periods": 0,
+      "estimated_sessions": 6,
+      "status": "no_charging_observed"
+    },
+    {
+      "vehicle": "ckiv000001374",
+      "oem": "euler",
+      "recorded_periods": null,
+      "estimated_sessions": 6,
+      "status": "unavailable"
+    },
+    {
+      "vehicle": "ckiv000001432",
+      "oem": "bajaj",
+      "recorded_periods": null,
+      "estimated_sessions": 2,
+      "status": "unavailable"
+    },
+    {
+      "vehicle": "ckiv000001493",
+      "oem": "montra",
+      "recorded_periods": 8,
+      "estimated_sessions": 5,
+      "status": "charging_observed"
+    },
+    {
+      "vehicle": "ckiv000001691",
+      "oem": "mahindra",
+      "recorded_periods": 17,
+      "estimated_sessions": 4,
+      "status": "charging_observed"
+    },
+    {
+      "vehicle": "ckiv000001710",
+      "oem": "piaggio",
+      "recorded_periods": 0,
+      "estimated_sessions": 5,
+      "status": "no_charging_observed"
+    },
+    {
+      "vehicle": "ckiv000001804",
+      "oem": "bajaj",
+      "recorded_periods": null,
+      "estimated_sessions": 0,
+      "status": "unavailable"
+    },
+    {
+      "vehicle": "ckiv000001968",
+      "oem": "euler",
+      "recorded_periods": null,
+      "estimated_sessions": 8,
+      "status": "unavailable"
+    },
+    {
+      "vehicle": "ckiv000002198",
+      "oem": "montra",
+      "recorded_periods": 2,
+      "estimated_sessions": 2,
+      "status": "charging_observed"
+    },
+    {
+      "vehicle": "ckiv000002217",
+      "oem": "bajaj",
+      "recorded_periods": null,
+      "estimated_sessions": 11,
+      "status": "unavailable"
+    },
+    {
+      "vehicle": "ckiv000002466",
+      "oem": "mahindra",
+      "recorded_periods": 51,
+      "estimated_sessions": 6,
+      "status": "charging_observed"
+    },
+    {
+      "vehicle": "ckiv000002742",
+      "oem": "bajaj",
+      "recorded_periods": null,
+      "estimated_sessions": 6,
+      "status": "unavailable"
+    },
+    {
+      "vehicle": "ckiv000003175",
+      "oem": "mahindra",
+      "recorded_periods": 102,
+      "estimated_sessions": 13,
+      "status": "charging_observed"
+    },
+    {
+      "vehicle": "ckiv000003338",
+      "oem": "euler",
+      "recorded_periods": null,
+      "estimated_sessions": 3,
+      "status": "unavailable"
+    },
+    {
+      "vehicle": "ckiv000003668",
+      "oem": "jsa",
+      "recorded_periods": null,
+      "estimated_sessions": 9,
+      "status": "unavailable"
+    },
+    {
+      "vehicle": "ckiv000003677",
+      "oem": "jsa",
+      "recorded_periods": null,
+      "estimated_sessions": 11,
+      "status": "unavailable"
+    }
+  ],
+  "daily": [
+    {
+      "date": "2026-11-30",
+      "recorded_periods": 29,
+      "estimated_sessions": 16,
+      "recorded_available_vehicles": 10,
+      "selected_vehicles": 20,
+      "estimated_available_vehicles": 20,
+      "charging_observations": 1675
+    },
+    {
+      "date": "2026-12-01",
+      "recorded_periods": 74,
+      "estimated_sessions": 11,
+      "recorded_available_vehicles": 10,
+      "selected_vehicles": 20,
+      "estimated_available_vehicles": 20,
+      "charging_observations": 1818
+    },
+    {
+      "date": "2026-12-02",
+      "recorded_periods": 24,
+      "estimated_sessions": 19,
+      "recorded_available_vehicles": 10,
+      "selected_vehicles": 20,
+      "estimated_available_vehicles": 20,
+      "charging_observations": 1665
+    },
+    {
+      "date": "2026-12-03",
+      "recorded_periods": 15,
+      "estimated_sessions": 19,
+      "recorded_available_vehicles": 10,
+      "selected_vehicles": 20,
+      "estimated_available_vehicles": 20,
+      "charging_observations": 2138
+    },
+    {
+      "date": "2026-12-04",
+      "recorded_periods": 44,
+      "estimated_sessions": 19,
+      "recorded_available_vehicles": 10,
+      "selected_vehicles": 20,
+      "estimated_available_vehicles": 20,
+      "charging_observations": 1481
+    },
+    {
+      "date": "2026-12-05",
+      "recorded_periods": 41,
+      "estimated_sessions": 17,
+      "recorded_available_vehicles": 9,
+      "selected_vehicles": 20,
+      "estimated_available_vehicles": 20,
+      "charging_observations": 1327
+    },
+    {
+      "date": "2026-12-06",
+      "recorded_periods": 29,
+      "estimated_sessions": 15,
+      "recorded_available_vehicles": 9,
+      "selected_vehicles": 20,
+      "estimated_available_vehicles": 20,
+      "charging_observations": 1492
+    }
+  ],
+  "scope_denials": [
+    403,
+    404
+  ],
+  "publication_status": "review_only_not_deployed",
+  "branch": "codex/charging-activity-review-1212",
+  "base_commit": "318be3c59e85cfb40796d3b37e70a762178498ed",
+  "version": "charging-status-periods-v1",
+  "projection_fingerprint": "489bfd5ad3e68ca560c0360b47b5e75f1659b1e756265cbe3989a31f0da53c8c",
+  "source_fingerprint": "cee2c30a0e5db2c9fe6b5018df1094ccf853215a9a838e260bde50c274308e78",
+  "original_files": [
+    {
+      "name": "bajaj.parquet",
+      "rows": 242081,
+      "sha256": "58e2196860bb1f28f5cff1eaaef19fef4406ce6e7c7be7389207d2b0a42b8343"
+    },
+    {
+      "name": "euler.parquet",
+      "rows": 241793,
+      "sha256": "d1dc81ce4c2b517131675c47c4ab1b3ba145724067f4a5ed5cfb1ac961f7a2c1"
+    },
+    {
+      "name": "jsa.parquet",
+      "rows": 119365,
+      "sha256": "58dc96d0ba46660487534b4d4ef306729c776e918b8368768f6173e74ae1cd09"
+    },
+    {
+      "name": "mahindra.parquet",
+      "rows": 232487,
+      "sha256": "2dbcedb9eccb96f12fdc980f76e65a0c3a78a2e7dc3c0db602cc039ff00a7cc0"
+    },
+    {
+      "name": "montra.parquet",
+      "rows": 121020,
+      "sha256": "2b8d675289aa982f9a20e138b45e4d181a821252e77ca36e54fc6dfc970e889f"
+    },
+    {
+      "name": "piaggio.parquet",
+      "rows": 27713,
+      "sha256": "34f45d0ca8b94790ea8731c67a2d4c7b21810f62791bd4dfae56b2ceadc45fa0"
+    }
+  ],
+  "evidence_cutoff": "2026-12-06T18:30:00+00:00",
+  "report_prepared_on": "2026-12-12",
+  "financial_reporting_at": "2026-12-11T18:00:00+05:30",
+  "deployed_before": {
+    "url": "https://www.trickee.co.in/decisions",
+    "graph_title": "Charging Decisions",
+    "series": [
+      {
+        "name": "2026-11-30",
+        "count": 16,
+        "cost": 1301.93
+      },
+      {
+        "name": "2026-12-01",
+        "count": 11,
+        "cost": 878.38
+      },
+      {
+        "name": "2026-12-02",
+        "count": 19,
+        "cost": 1657.66
+      },
+      {
+        "name": "2026-12-03",
+        "count": 19,
+        "cost": 1686.0
+      },
+      {
+        "name": "2026-12-04",
+        "count": 19,
+        "cost": 1656.85
+      },
+      {
+        "name": "2026-12-05",
+        "count": 17,
+        "cost": 1403.49
+      },
+      {
+        "name": "2026-12-06",
+        "count": 15,
+        "cost": 1305.71
+      }
+    ],
+    "period": {
+      "start": "2026-11-30",
+      "end": "2026-12-06"
+    },
+    "estimated_session_total": 116,
+    "recorded_series_present": false,
+    "errors": [],
+    "writes": []
+  },
+  "rendered": {
+    "pages": [
+      "/decisions",
+      "/reports"
+    ],
+    "desktop": [
+      1440,
+      1100
+    ],
+    "mobile": [
+      390,
+      844
+    ],
+    "real_backend": true,
+    "response_mocks": false,
+    "svg_series": 2,
+    "daily_table_matches_api": true,
+    "tooltip_checked": true,
+    "vehicle_checks": [
+      "Montra ckiv000001493",
+      "Mahindra ckiv000001691 without GPS",
+      "Piaggio zero",
+      "JSA unavailable"
+    ],
+    "uncaught_errors": [],
+    "unexpected_writes": []
+  },
+  "limitations": [
+    "Unsupported JSA and Euler numeric status codes lack a verified OEM dictionary.",
+    "Bajaj overcharge is not ordinary charging evidence.",
+    "Piaggio false readings do not prove charging never happened.",
+    "Observed spans are not physical-session durations or delivered energy.",
+    "Original source has recording gaps and repeated/conflicting observations.",
+    "No power, energy, cost, payment, compliance or AC/DC inference from charging status."
+  ],
+  "tests": {
+    "backend": {
+      "passed": 411,
+      "skipped": 1,
+      "skip_reason": "Existing disposable PostgreSQL fixture URL absent"
+    },
+    "fleet_frontend": {
+      "passed": 53
+    },
+    "charging_frontend_final_visual_change": {
+      "passed": 2
+    },
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "repeat_build": "byte-identical immutable catalogue; original SHA-256 checked before/after"
+  },
+  "initial_dataset_comparison": {
+    "same_keys": true,
+    "financial_day_rows_exact": true,
+    "analytical_float_roundoff_only": {
+      "field_count": 19,
+      "max_absolute_difference": 1.4551915228366852e-11
+    }
+  },
+  "period_refresh": {
+    "one_day": "2026-12-06",
+    "recorded": 29,
+    "estimated": 15,
+    "selected_montra_recorded": 2,
+    "real_background_refresh_preserves_vehicle_and_date": true,
+    "light_theme": true,
+    "mobile": true,
+    "uncaught_errors": []
+  },
+  "estimated_charging_cash_2026_11_30_to_12_06": "9890.02"
+}
