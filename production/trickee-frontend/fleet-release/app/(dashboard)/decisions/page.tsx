@@ -2,6 +2,7 @@
 
 import {activeFleetWorkspace,fleetDemoOrder} from '@/fleet-release/lib/fleet-workspace-session';
 import {SocEnergyPlanning} from "@/components/finance/SocEnergyPlanning";
+import {SocForecastCard} from "@/components/finance/SocForecast";
 import React, { useEffect, useMemo, useState } from "react";
 import { BatteryCharging, Clock, History, PackageCheck, Sparkles } from "lucide-react";
 import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
@@ -298,7 +299,11 @@ export default function DecisionsPage() {
         </div>
 
         </div>
-        <PitchTelemetryCharts compact />
+        <PitchTelemetryCharts key={accountScope} compact prediction={<section aria-label="Predicted SOC for selected vehicle" className="finance-product space-y-4 xl:col-span-2">
+          <h2 className="text-lg font-semibold text-text-primary">Predicted SOC{selectedVehicle?` · ${selectedVehicle.vehicle_code}`:''}</h2>
+          {selectedVehicle?<SocForecastCard key={selectedVehicle.id} vehicleId={selectedVehicle.id}/>:<p className="text-sm text-text-dim">Select an assigned vehicle to view its SOC forecast.</p>}
+          <p className="text-xs text-text-dim">The five-minute model outlook uses battery observations at the displayed times. The order’s trip budget uses separate dated battery inventory; this plot does not predict the entire delivery or combined orders.</p>
+        </section>} />
 
         <Card>
           <CardHeader>

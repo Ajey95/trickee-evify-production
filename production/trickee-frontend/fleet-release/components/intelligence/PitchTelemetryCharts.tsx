@@ -29,6 +29,7 @@ const grid = "#323945";
 type PitchTelemetryChartsProps = {
   compact?: boolean;
   days?: number;
+  prediction?: React.ReactNode;
 };
 
 function ChartEmpty({ label }: { label: string }) {
@@ -43,7 +44,7 @@ function ChartLoading() {
   return <div className="h-full min-h-[220px] animate-pulse rounded-lg border border-bg-border bg-bg-primary/40" />;
 }
 
-export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemetryChartsProps) {
+export function PitchTelemetryCharts({ compact = false, days = 7, prediction }: PitchTelemetryChartsProps) {
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -66,7 +67,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
 
   return (
     <div className={`grid grid-cols-1 ${compact ? "xl:grid-cols-2" : "xl:grid-cols-4"} gap-6`}>
-      <Card className={compact ? "" : "xl:col-span-2"}>
+      <Card className={compact && !prediction ? "" : "xl:col-span-2"}>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <Gauge className="w-4 h-4 text-accent-teal" />
@@ -91,7 +92,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
         </CardContent>
       </Card>
 
-      <Card className={compact ? "" : "xl:col-span-2"}>
+      {prediction ?? <Card className={compact ? "" : "xl:col-span-2"}>
         <CardHeader>
           <CardTitle className="text-base flex items-center gap-2">
             <Activity className="w-4 h-4 text-accent-teal" />
@@ -113,7 +114,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
             </ResponsiveContainer>
           ) : <ChartEmpty label="No prediction records in this window." />}
         </CardContent>
-      </Card>
+      </Card>}
 
       <Card className={compact ? "" : "xl:col-span-2"}>
         <CardHeader>
