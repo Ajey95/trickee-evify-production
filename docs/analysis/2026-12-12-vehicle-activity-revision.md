@@ -1,6 +1,6 @@
 # Shared vehicle activity revision
 
-Status: **live on https://www.trickee.co.in** after the user's explicit production authorization. Backend `trickee-backend-activity1212e` serves 100% of traffic; the immutable activity revision is active for all twenty accounts.
+Status: **live on https://www.trickee.co.in** after the user's explicit production authorization. Backend `trickee-backend-activity1212f` serves 100% of traffic; the immutable activity revision is active for all twenty accounts.
 
 The release extends the existing Finance alignment, daily ledger, Fleet projection and shared driver calculators. It retains the multi-page navigation, authentication, source keys, loan/insurance inputs, old revisions and raw telemetry. It does not train a model or release an APK.
 
@@ -77,7 +77,7 @@ The backend release overlays the exact existing image and checks all prior API p
 
 ## Production verification and review
 
-Code commit: `d551de01fda50d505b01053a4d76eee162fe4c5f`. Website deployment: `dpl_DhL5NHAYCuJB7VpvD3yNqsdQm75t` (READY, custom-domain aliases checked). The backend overlay preserves the existing image/runtime, all 170 original API paths and the existing 0019 schema; it adds ten API paths. Configuration and secret references are unchanged.
+Code commit: `d551de01fda50d505b01053a4d76eee162fe4c5f`. Website deployment: `dpl_7vGLvmNagvjnKTu7BzHJ1hhhJqvT` (READY, custom-domain aliases checked). The backend overlay preserves the existing image/runtime, all 170 original API paths and the existing 0019 schema; it adds ten API paths. Secret references, CPU, service account, volumes and timeout are unchanged. Final capacity is 2 GiB memory and four concurrent requests per instance; see the capacity follow-up below.
 
 The production transaction appended 1,220 daily earnings rows, activated exactly twenty account mappings and checked all prior rows across 48 protected tables. Repeat activation returned `already_present`, zero appended earnings and zero account updates. The fresh successful backup remains available. Previous revisions, repayment head, raw telemetry, identities and unrelated work remain intact.
 
@@ -165,3 +165,7 @@ No approved driver account is actively assigned to this cohort in production, so
 - `production/trickee-frontend/types/charging-costing.ts`
 
 </details>
+
+## Final capacity follow-up
+
+The final error-log audit found one 1,024 MiB instance using 1,028 MiB and restarting during functional qualification. The same tested image was redeployed as `trickee-backend-activity1212f` with 2 GiB memory and concurrency 4 (previously 1 GiB / 80). This bounds simultaneous heavy ledger reads and permits earlier instance scaling. Candidate health, all twenty Finance/Fleet totals, retained API paths and unauthorized-scope denials passed again before traffic promotion. No data, schema, CPU, secret, service-account or calculation changes were made. This configuration can increase active-instance cost; hosted-load testing remains paused, so no capacity guarantee is claimed.

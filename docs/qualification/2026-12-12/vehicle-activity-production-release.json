@@ -1,8 +1,8 @@
 {
   "status": "live",
-  "checked_at": "2026-12-12T05:37:45.698917+00:00",
+  "checked_at": "2026-12-12T05:43:20.255891+00:00",
   "website": {
-    "id": "dpl_DhL5NHAYCuJB7VpvD3yNqsdQm75t",
+    "id": "dpl_7vGLvmNagvjnKTu7BzHJ1hhhJqvT",
     "state": "READY",
     "url": "https://www.trickee.co.in",
     "aliases": [
@@ -12,16 +12,18 @@
       "trickee-evify-live-ajeyas-projects-ac1f8c11.vercel.app",
       "trickee-evify-live-git-main-ajeyas-projects-ac1f8c11.vercel.app"
     ],
-    "code_commit": "d551de01fda50d505b01053a4d76eee162fe4c5f"
+    "code_commit": "ce57362662a2747a03048c68d814ac322fb1058c"
   },
   "backend": {
     "service": "trickee-backend",
-    "revision": "trickee-backend-activity1212e",
+    "revision": "trickee-backend-activity1212f",
     "traffic_percent": 100,
     "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/activity-api:2bc9c7a7-1212e",
     "schema_migration": false,
     "prior_api_paths_preserved": 170,
-    "current_api_paths": 180
+    "current_api_paths": 180,
+    "memory": "2Gi",
+    "container_concurrency": 4
   },
   "code_commit": "d551de01fda50d505b01053a4d76eee162fe4c5f",
   "activation": {
@@ -45,10 +47,17 @@
     "updated_accounts": 0
   },
   "configuration": {
+    "image_unchanged": true,
     "environment_and_secret_references_retained": true,
-    "resources_and_service_account_retained": true,
+    "service_account_volumes_timeout_cpu_retained": true,
     "schema_migration": false,
-    "current_ready": "trickee-backend-activity1212e"
+    "memory_before": "1Gi",
+    "memory_after": "2Gi",
+    "concurrency_before": 80,
+    "concurrency_after": 4,
+    "reason": "One 1024 MiB instance exceeded its memory limit during functional qualification; capacity increased and simultaneous requests bounded",
+    "revision": "trickee-backend-activity1212f",
+    "hosted_load_testing": "paused"
   },
   "live_http": {
     "accounts": [
@@ -417,7 +426,8 @@
     "Movement is not confirmed passenger activity; paid work, battery stock, tariffs and payment examples retain their evidence status",
     "No actively assigned approved driver login was present for a production driver-account check; scoped driver service tests and API compatibility passed",
     "Fresh interactive Google OAuth was not repeated; existing approved account authentication and role boundaries were exercised",
-    "Hosted load testing, email sending, model training and APK publication were not resumed"
+    "Hosted load testing, email sending, model training and APK publication were not resumed",
+    "An earlier 1 GiB revision exceeded memory once during functional checks; the identical image now uses 2 GiB and concurrency 4. Hosted-load qualification remains paused."
   ],
   "changed_files": [
     "docs/analysis/2026-12-12-vehicle-activity-revision.md",
@@ -490,5 +500,44 @@
     "production/trickee-frontend/tests/vehicle-activity.test.mjs",
     "production/trickee-frontend/types/activity.ts",
     "production/trickee-frontend/types/charging-costing.ts"
-  ]
+  ],
+  "configuration_before_capacity_adjustment": {
+    "environment_and_secret_references_retained": true,
+    "resources_and_service_account_retained": true,
+    "schema_migration": false,
+    "current_ready": "trickee-backend-activity1212e"
+  },
+  "capacity_smoke_check": {
+    "base": "https://activity1212f---trickee-backend-pylmkxap6a-el.a.run.app",
+    "old_paths": 180,
+    "new_paths": 180,
+    "cohort": 20,
+    "legacy_totals": {
+      "estimated_km": "23708.51",
+      "aligned_km": "71942.41",
+      "payout": "1366905.79",
+      "operating_net": "1164303.00",
+      "charging_cash": "58762.64",
+      "work_cash_surplus": "1164258.33",
+      "observed_km": "48233.90"
+    },
+    "checks": [
+      {
+        "path": "/health",
+        "status": 200,
+        "seconds": 0.08
+      },
+      {
+        "path": "/api/v1/fleet/dataset?start=2026-10-26&end=2026-12-06",
+        "status": 200,
+        "seconds": 26.17
+      },
+      {
+        "path": "/api/v1/finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+        "status": 200,
+        "seconds": 30.12
+      }
+    ],
+    "no_mutations": true
+  }
 }
