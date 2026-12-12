@@ -7,7 +7,7 @@ let binding:Binding|null=null;
 export function installFleetWorkspace(next:Binding){binding=next;return ()=>{if(binding===next)binding=null;};}
 export function activeFleetWorkspace(){return binding&&binding.version===readAuthSessionVersion()?binding.workspace:null;}
 export function fleetWorkspaceRequest(endpoint:string,options:RequestInit,user:User|null|undefined){
- if(endpoint.startsWith('/auth/')||endpoint.startsWith('/fleet/dataset')||endpoint.startsWith('/finance/')||endpoint.startsWith('/fleet/energy-plan'))return null;
+ if(endpoint.startsWith('/auth/')||endpoint.startsWith('/fleet/dataset')||endpoint.startsWith('/finance/')||endpoint.startsWith('/fleet/energy-plan')||endpoint.startsWith('/soc5/vehicles/'))return null;
  if(!binding)return null;
  if(binding.version!==readAuthSessionVersion()||!user||user.id!==binding.user.id||user.role!==binding.user.role||user.fleet_id!==binding.user.fleet_id)return {success:false,data:null,status:403,error:'Fleet dataset session changed. Reload the workspace.'};
  if(options.signal?.aborted)return {success:false,data:null,status:499,error:'Request cancelled'};
