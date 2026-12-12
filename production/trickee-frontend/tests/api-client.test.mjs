@@ -40,9 +40,13 @@ test('the full fleet ledger has a longer transfer budget without changing ordina
   const deadlines=[];
   const c=client(async()=>response({success:true,data:[]}),{access_token:'access'},{setTimeout(callback,ms){deadlines.push(ms);return setTimeout(callback,ms);},clearTimeout});
   await c.api.fleet.dataset('2026-10-26','2026-12-06');
+  await c.fetcher('/fleet/dataset/impact?report_date=2026-12-06');
+  await c.fetcher('/fleet/dataset/charts?days=7');
   await c.api.auth.me();
   assert.equal(deadlines[0],60000);
-  assert.equal(deadlines[1],12000);
+  assert.equal(deadlines[1],60000);
+  assert.equal(deadlines[2],60000);
+  assert.equal(deadlines[3],12000);
 });
 
 test('concurrent expired sessions rotate once and authenticate both reads', async () => {
