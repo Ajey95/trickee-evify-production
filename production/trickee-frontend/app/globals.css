@@ -224,6 +224,16 @@ html[data-theme="light"] {
   background: #c69b55;
 }
 
+.trickee-vehicle-marker.risk-critical .trickee-marker-core,
+.trickee-vehicle-marker.risk-critical .trickee-marker-pulse {
+  background: #c63d47;
+}
+
+.trickee-vehicle-marker.risk-unknown .trickee-marker-core,
+.trickee-vehicle-marker.risk-unknown .trickee-marker-pulse {
+  background: #7b828c;
+}
+
 .trickee-vehicle-marker.risk-high .trickee-marker-core,
 .trickee-vehicle-marker.risk-high .trickee-marker-pulse {
   background: #df6d63;

@@ -2,7 +2,7 @@
 
 import React from "react";
 import { BatteryCharging, Car, MapPin, TriangleAlert, type LucideIcon } from "lucide-react";
-import { observedSoc } from '@/fleet-release/lib/observed-telemetry';
+import {mapReview,mapSoc,type ReviewPriority} from '@/fleet-release/lib/map-vehicle-status';
 import {stationLines,type ChargingStation} from '@/fleet-release/lib/charging-stations';
 import {stopLabel,stopLines,type MapStop} from '@/fleet-release/lib/map-stops';
 
@@ -16,6 +16,9 @@ type VehiclePoint = LatLng & {
   speed: number;
   risk_level?: string | null;
   recorded_at?: string;
+  soc_as_of?:string|null;
+  soc_evidence_status?:string;
+  review_priority?:ReviewPriority;
   demo_only?: boolean;
 };
 
@@ -92,13 +95,14 @@ function project(point: LatLng, bounds: ReturnType<typeof boundsFor>) {
 }
 
 function riskTone(risk?: string | null) {
+  if (risk === "critical") return "risk-critical";
   if (risk === "high") return "risk-high";
   if (risk === "medium") return "risk-medium";
   return risk === 'low' ? 'risk-low' : 'risk-unknown';
 }
 function socLabel(point: VehiclePoint, digits = 0) {
-  const value = observedSoc(point);
-  return value ? `${value.value.toFixed(digits)}% ${point.demo_only?'estimated SOC':'reported SOC'}` : 'SOC unavailable';
+  const {value,label}=mapSoc(point);
+  return value ? `${value.value.toFixed(digits)}% ${label.toLowerCase()}` : 'SOC needs verification';
 }
 
 function escapeHtml(value: string | number | undefined | null) {
@@ -115,7 +119,7 @@ const stopKey=(zone:ZonePoint)=>zone.id||`${zone.center.lat},${zone.center.lng}:
 function vehicleIconHtml(point: VehiclePoint) {
   const soc = socLabel(point);
   return `
-    <div class="trickee-vehicle-marker ${riskTone(point.risk_level)}">
+    <div class="trickee-vehicle-marker ${riskTone(mapReview(point).level)}">
       <span class="trickee-marker-pulse"></span>
       <span class="trickee-marker-core">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -124,7 +128,7 @@ function vehicleIconHtml(point: VehiclePoint) {
       </span>
       <span class="trickee-marker-label">
         <b>${escapeHtml(point.driver_code)}</b>
-        <em>${escapeHtml(soc)}</em>
+        <em>${escapeHtml(soc)} · ${escapeHtml(mapReview(point).label)} review</em>
       </span>
     </div>`;
 }
@@ -142,7 +146,7 @@ function chargerIconHtml(point: ChargerPoint) {
 
 function VehicleMarker({ point }: { point: VehiclePoint }) {
   return (
-    <div className={`trickee-vehicle-marker ${riskTone(point.risk_level)}`}>
+    <div className={`trickee-vehicle-marker ${riskTone(mapReview(point).level)}`}>
       <span className="trickee-marker-pulse" />
       <span className="trickee-marker-core">
         <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -151,7 +155,7 @@ function VehicleMarker({ point }: { point: VehiclePoint }) {
       </span>
       <span className="trickee-marker-label">
         <b>{point.driver_code}</b>
-        <em>{socLabel(point)}</em>
+        <em>{socLabel(point)} · {mapReview(point).label} review</em>
       </span>
     </div>
   );
@@ -375,10 +379,10 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           existing.setIcon(icon);
         } else {
           const marker = L.marker(ll, {
-            title: `${point.driver_code} - ${socLabel(point, 1)}`,
+            title: `${point.driver_code} - ${socLabel(point, 1)} - ${mapReview(point).label} review priority`,
             icon,
           })
-            .bindTooltip(`${point.driver_code} - ${socLabel(point, 1)}`, {
+            .bindTooltip(`${point.driver_code} - ${socLabel(point, 1)} - ${mapReview(point).label} review priority`, {
               className: "trickee-map-tooltip",
               direction: "top",
               offset: [0, -18],
@@ -604,7 +608,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
 
         <div hidden={hasMapPopup||Boolean(visible.stops&&selectedStop)} className="absolute left-4 top-4 max-w-[calc(100%-2rem)] rounded-2xl border border-white/55 bg-white/72 px-4 py-3 text-[#1b1f26] shadow-sm backdrop-blur-xl">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#6f7782]">Fleet surface</p>
-          {vehicles.some(v=>v.demo_only)&&<p className="text-xs text-text-dim">Dated source positions and estimated missing locations. Station listings use recorded coordinates; geographic meaning is unconfirmed.</p>}<p className="mt-1 text-sm font-semibold">{vehicles.some(v=>v.demo_only)?"Reported coordinate frame":"Fleet reported positions"}</p>
+          {vehicles.some(v=>v.demo_only)&&<p className="text-xs text-text-dim">Dated source positions and estimated missing locations. Station listings use recorded coordinates; geographic meaning is unconfirmed.</p>}<p className="mt-1 text-sm font-semibold">{vehicles.some(v=>v.demo_only)?"Recorded / estimated positions":"Fleet positions"}</p>
           <p className="mt-0.5 text-xs text-[#6f7782]">{vehicles.length} vehicles visible · zoom {zoom}</p>
         </div>
 

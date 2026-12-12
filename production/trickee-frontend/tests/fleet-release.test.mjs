@@ -113,3 +113,26 @@ test('a fleet-wide station distance names its nearest recorded vehicle',()=>{
   assert.match(lines[2],/0.5 km.*nearest recorded position: Vehicle A/);assert.doesNotMatch(lines[2],/Vehicle B/);
  }finally{h.remove();}
 });
+
+test('vehicle positions show every vehicle with Critical/High first and keep SOC clocks separate from positions',async()=>{
+ const h=harness('/map');const Component=h.load('fleet-release/components/map/VehiclePositions.tsx').VehiclePositions;
+ const points=Array.from({length:10},(_,index)=>({vehicle_id:`v${index}`,driver_id:`v${index}`,driver_code:`Vehicle ${index}`,lat:28,lng:77,soc:index===9?0:20,recorded_at:'2026-12-03T12:00:00Z',soc_as_of:'2026-12-06T18:29:00Z',soc_evidence_status:'estimated',location_evidence:index===8?'estimated':'provider_recorded',location_estimated_for:'2026-12-06',demo_only:true,review_priority:{level:index===9?'critical':index===8?'high':'low',evidence_status:'estimated',as_of:'2026-12-06T18:29:00Z',basis:'Dated planning inventory.'}}));
+ let ui;try{await act(async()=>{ui=render(React.createElement(Component,{points}));});
+  const rows=ui.getByRole('region',{name:'Vehicle position list'}).querySelectorAll('article');assert.equal(rows.length,10);assert.match(rows[0].textContent,/Vehicle 9/);assert.match(rows[1].textContent,/Vehicle 8/);
+  assert.match(rows[0].textContent,/Estimated SOC: 0.0%/);assert.match(rows[0].textContent,/Position recorded:/);assert.match(rows[0].textContent,/Battery value as of/);assert.match(rows[1].textContent,/Estimated position/);assert.doesNotMatch(rows[1].textContent,/Position recorded:/);
+  assert.ok(!ui.container.textContent.toLowerCase().includes('heuristic'));
+  await act(async()=>fireEvent.change(ui.getByLabelText('Vehicle review priority'),{target:{value:'high'}}));assert.equal(ui.getByRole('region',{name:'Vehicle position list'}).querySelectorAll('article').length,1);
+  await act(async()=>{ui.rerender(React.createElement(Component,{points:points.slice()}));});assert.equal(ui.getByLabelText('Vehicle review priority').value,'high');
+  await act(async()=>fireEvent.change(ui.getByLabelText('Vehicle review priority'),{target:{value:'unknown'}}));assert.match(ui.container.textContent,/No vehicles match/);
+ }finally{cleanup();h.remove();}
+});
+
+test('map status preserves unknowns, source type and shared backend priority instead of deriving severity in the browser',async()=>{
+ const data=structuredClone(seed);data.vehicles[0].presentation.review_priority={level:'critical',planning_soc:'0.00',source:'seeded_inventory',evidence_status:'estimated',soc_evidence_status:'estimated',as_of:'2026-12-06T18:29:00Z'};
+ const h=harness('/map',data);try{
+  const response=await h.api.intelligence.liveMap();const point=response.data.vehicle_points[0];assert.equal(point.risk_level,'critical');assert.equal(point.soc,0);assert.equal(point.soc_as_of,'2026-12-06T18:29:00Z');
+  const {mapReview,mapSoc,positionEvidence}=h.load('fleet-release/lib/map-vehicle-status.ts');assert.equal(mapReview({risk_level:'CRITICAL'}).label,'Critical');assert.equal(mapReview({risk_level:'bad-enum'}).label,'Needs verification');
+  assert.equal(mapSoc({...point,soc_as_of:null}).value,null);assert.equal(mapSoc({...point,soc_evidence_status:'provider_recorded'}).label,'Provider recorded SOC');
+  assert.equal(positionEvidence({...point,location_evidence:'estimated',recorded_at:'2026-12-03T12:00:00Z'}).at,null);
+ }finally{h.remove();}
+});
