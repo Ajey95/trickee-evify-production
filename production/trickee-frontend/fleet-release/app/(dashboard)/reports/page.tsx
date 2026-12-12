@@ -26,6 +26,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/compon
 import { Button } from "@/fleet-release/components/ui/Button";
 import { api } from "@/lib/api";
 import { useVisibilityPolling } from "@/fleet-release/hooks/useVisibilityPolling";
+import {ChargingActivityChart} from '@/fleet-release/components/intelligence/ChargingActivityChart';
 import {WaitingTimeChart} from '@/fleet-release/components/intelligence/WaitingTimeChart';
 
 const timeWindows = [
@@ -260,7 +261,7 @@ export default function ReportsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Clock3 className="h-4 w-4 text-accent-teal" />
-                Daily Trips And Charging Sessions
+                Daily Trips And Estimated Charging Sessions
               </CardTitle>
             </CardHeader>
             <CardContent className="h-[300px]">
@@ -273,7 +274,7 @@ export default function ReportsPage() {
                     <Tooltip contentStyle={{ background: "var(--bg-card)", color: "var(--text-primary)", border: "1px solid var(--bg-border)", borderRadius: 10 }} />
                     <Legend wrapperStyle={{fontSize:11,paddingTop:8}} />
                     <Bar dataKey={dailyActivity.length?"trips":"value"} name="Completed trips" fill={teal} radius={[4,4,0,0]} maxBarSize={32}/>
-                    {dailyActivity.length>0&&<Bar dataKey="charging_sessions" name="Charging sessions" fill={amber} radius={[4,4,0,0]} maxBarSize={32}/>}
+                    {dailyActivity.length>0&&<Bar dataKey="charging_sessions" name="Estimated charging sessions" fill={amber} radius={[4,4,0,0]} maxBarSize={32}/>}
                   </BarChart>
                 </ResponsiveContainer>
               ) : <EmptyChart label="No wait or charging outcomes for this window." />}
@@ -282,6 +283,7 @@ export default function ReportsPage() {
           </Card>
         </div>
 
+        <ChargingActivityChart report={reportData} loading={isLoading}/>
         <WaitingTimeChart data={reportData?.waiting_time} period={reportData?.period} loading={isLoading}/>
         <p className="text-xs text-text-dim">
           {lastSync ? `Last refreshed ${lastSync.toLocaleTimeString()}` : "Waiting for first refresh"}

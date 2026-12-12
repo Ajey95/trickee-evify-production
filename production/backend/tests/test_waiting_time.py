@@ -37,7 +37,7 @@ def test_compact_projection_retains_all_waits_instead_of_the_24_map_samples():
 def test_chart_period_and_scope_match_underlying_day_rows():
     from app.services.activity_ledger_views import chart_projection
     def day(key,minutes):return dict(date=key,trips=[],charges=[],aligned_km='0',payout='0',operating_net='0',charging_cash='0',battery_ledger={'usable_kwh':'8','closing_kwh':'4','net_consumed_kwh':'0'},calculated={'travel_minutes':0},waiting_time=waiting_day({'states':[block(minutes)]}))
-    source=[dict(days=[day('2026-12-01',10),day('2026-12-02',20),day('2026-12-03',30)])]
+    source=[dict(vehicle_id='v',source_vehicle='fixture',oem='montra',days=[day('2026-12-01',10),day('2026-12-02',20),day('2026-12-03',30)])]
     result=chart_projection(source,date(2026,12,1),date(2026,12,3),days=2)
     assert result['period']=={'start':'2026-12-02','end':'2026-12-03'}
     assert result['waiting_time']['count']==2 and result['waiting_time']['total_minutes']=='50.00'
