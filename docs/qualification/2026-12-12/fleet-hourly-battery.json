@@ -1,0 +1,279 @@
+{
+  "checked_at": "2026-12-12T07:36:30.237526+00:00",
+  "source_pr": 29,
+  "source_head": "f00ce5cfb3170a4f7af773c719095c17d6d3e14c",
+  "source_merge": "9272db2357c426de7e9bc003f56ae2bdf73786f2",
+  "visual_followup_pr": 30,
+  "visual_head": "f380511dee6c631df6c3b5838561396eb7a5c65f",
+  "visual_merge": "58fcb2e364fb6c21471261e9f9c49221c4c94ba4",
+  "frontend_deployment": "dpl_9vJPmvZLW2pWdKKR3vHnmRgeMqei",
+  "backend_revision": "trickee-backend-hourly1212b",
+  "production_traffic_percent": 100,
+  "api": {
+    "base": "https://hourly1212b---trickee-backend-pylmkxap6a-el.a.run.app",
+    "checks": [
+      {
+        "vehicle": "ckiv000000405",
+        "date": "2026-11-28",
+        "hourly_points": 25,
+        "provider_samples": 9,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 6.01
+      },
+      {
+        "vehicle": "ckiv000000518",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 0,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.14
+      },
+      {
+        "vehicle": "ckiv000000725",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 0,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.58
+      },
+      {
+        "vehicle": "ckiv000001287",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 0,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.08
+      },
+      {
+        "vehicle": "ckiv000001346",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 0,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.17
+      },
+      {
+        "vehicle": "ckiv000001374",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 12,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.26
+      },
+      {
+        "vehicle": "ckiv000001432",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 12,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.19
+      },
+      {
+        "vehicle": "ckiv000001493",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 12,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.27
+      },
+      {
+        "vehicle": "ckiv000001691",
+        "date": "2026-12-02",
+        "hourly_points": 25,
+        "provider_samples": 12,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.01
+      },
+      {
+        "vehicle": "ckiv000001710",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 0,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.09
+      },
+      {
+        "vehicle": "ckiv000001804",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 4,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.25
+      },
+      {
+        "vehicle": "ckiv000001968",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 12,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 3.0
+      },
+      {
+        "vehicle": "ckiv000002198",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 10,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.16
+      },
+      {
+        "vehicle": "ckiv000002217",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 13,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.25
+      },
+      {
+        "vehicle": "ckiv000002466",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 10,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.09
+      },
+      {
+        "vehicle": "ckiv000002742",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 0,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.17
+      },
+      {
+        "vehicle": "ckiv000003175",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 12,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 3.83
+      },
+      {
+        "vehicle": "ckiv000003338",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 14,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 2.81
+      },
+      {
+        "vehicle": "ckiv000003668",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 12,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 4.38
+      },
+      {
+        "vehicle": "ckiv000003677",
+        "date": "2026-12-06",
+        "hourly_points": 25,
+        "provider_samples": 12,
+        "status": "estimated",
+        "closing_difference_kwh": 0.0,
+        "seconds": 5.83
+      }
+    ],
+    "all_twenty_closing_balances_match": true,
+    "all_fleet_totals_unchanged": true,
+    "foreign_and_anonymous_denied": true
+  },
+  "rendered": {
+    "site": "https://www.trickee.co.in",
+    "checks": [
+      {
+        "vehicle": "ckiv000000405",
+        "date": "2026-11-28",
+        "rows": 25,
+        "provider_samples": 9,
+        "actual_svg_line_bars_and_dots": true,
+        "zoom_passed": true
+      },
+      {
+        "light_theme_rendered": true,
+        "mobile_portrait_width": 390,
+        "chart_fits_viewport": true,
+        "hour_ticks_and_zoom_colors_correct": true
+      },
+      {
+        "date_switch_correct": true,
+        "stationary_day_retained_flat": true
+      },
+      {
+        "piaggio_estimated_hourly_curve_visible": true,
+        "no_fabricated_provider_dots": true
+      }
+    ],
+    "uncaught_errors": [],
+    "unexpected_writes": [],
+    "no_response_mocking": true
+  },
+  "reconciliation": {
+    "vehicles": 20,
+    "days": 840,
+    "all_closing_balances_reconcile": true,
+    "losses_and_regen_not_deducted_twice": true
+  },
+  "runtime": {
+    "runtime_settings_and_secrets_unchanged": true,
+    "active_revision": "trickee-backend-hourly1212b",
+    "production_traffic_percent": 100,
+    "memory": "2Gi",
+    "concurrency": 4,
+    "schema_migration": false
+  },
+  "tests": {
+    "focused_backend": 41,
+    "frontend_regressions": 22,
+    "targeted_chart_regressions_after_visual_fix": 2,
+    "typescript": "passed",
+    "targeted_lint_errors": 0,
+    "existing_hook_warning": 1,
+    "pilot_ci120": {
+      "id": 48946801193,
+      "conclusion": "success"
+    },
+    "pilot_ci122_id": 48947513260,
+    "pilot_ci122_conclusion": "success"
+  },
+  "unchanged_dataset_revision": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+  "dataset_reporting_at": "2026-12-11T18:00:00+05:30",
+  "provider_latest_date": "2026-12-06",
+  "no_schema_or_ledger_writes": true,
+  "paused": [
+    "email",
+    "hosted load suite",
+    "model training",
+    "APK release"
+  ],
+  "changed_files": [
+    "production/trickee-frontend/fleet-release/components/vehicle/HourlyBatteryChart.tsx",
+    "production/trickee-frontend/fleet-release/components/vehicle/VehicleActivity.tsx",
+    "production/trickee-frontend/fleet-release/app/(dashboard)/vehicle/[id]/page.tsx",
+    "production/trickee-frontend/tests/hourly-battery.test.mjs",
+    "production/trickee-frontend/package.json",
+    "production/backend/app/services/hourly_battery.py",
+    "production/backend/app/routers/fleet.py",
+    "production/backend/tests/test_hourly_battery.py",
+    "production/backend/app/services/fleet_dataset.py"
+  ]
+}
