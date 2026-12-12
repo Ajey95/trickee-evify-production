@@ -87,7 +87,9 @@ def fleet_activity(vehicle_id: str, report_date: date, response: Response, trip_
         recorded=trip.get('recorded_path') or []
         assumed=[dict(lat=p['latitude'],lng=p['longitude'],evidence_status=p.get('evidence_status','estimated')) for p in [trip.get('origin') or {},trip.get('destination') or {}] if p.get('latitude') is not None and p.get('longitude') is not None]
         return ok(dict(trip=trip,path=recorded or assumed,source='provider_coordinate_samples' if recorded else 'estimated_locations',activity_version=day.get('activity_version'),source_quality=vehicle.get('source_quality'),source_period=day.get('source_period'),geographic_note=vehicle.get('geographic_note'),coordinate_count=len(recorded),activity=day.get('activity'),distance_km=trip['km']))
-    return ok(dict(vehicle_id=vehicle_id,vehicle_label=vehicle['source_vehicle'],day=day,source_quality=vehicle.get('source_quality'),provider_period=vehicle.get('provider_period'),activity_revision=vehicle.get('activity_revision'),reporting_at=vehicle.get('reporting_at'),geographic_note=vehicle.get('geographic_note')))
+    from app.services.hourly_battery import hourly_battery,vehicle_provider_soc
+    battery=hourly_battery(day,vehicle_provider_soc(db,current_user,vehicle_id,report_date))
+    return ok(dict(vehicle_id=vehicle_id,vehicle_label=vehicle['source_vehicle'],day=day,hourly_battery=battery,source_quality=vehicle.get('source_quality'),provider_period=vehicle.get('provider_period'),activity_revision=vehicle.get('activity_revision'),reporting_at=vehicle.get('reporting_at'),geographic_note=vehicle.get('geographic_note')))
 
 
 @router.get('/dataset/impact')

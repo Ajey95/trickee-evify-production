@@ -54,14 +54,14 @@ export default function VehiclePage() {
     {activeFleetWorkspace()&&<VehicleActivity vehicleId={id}/>}
     {activeFleetWorkspace()&&visible?.vehicle&&<Card><CardHeader><CardTitle>Estimated range and next-trip outlook</CardTitle></CardHeader><CardContent><p>Battery reserve range: {visible.vehicle.latest_dynamic_range_km?.toFixed(1)} km under the same shared energy ledger and 15% reserve.</p><p className="text-xs text-text-dim">Calculated from dated battery inventory and estimated consumption. Sources and assumptions are expandable.</p></CardContent></Card>}
     {visible?.error && <Card><p>{visible.error}</p></Card>}
-    <Card>
+    {!activeFleetWorkspace()&&<Card>
       <CardHeader><CardTitle>{activeFleetWorkspace()?"Calculated battery inventory":"Observed battery history"}</CardTitle><CardDescription>Past measurements; separate from the current reserve and future SOC estimate.</CardDescription></CardHeader>
       <CardContent>
         <p>{observation ? `${activeFleetWorkspace()?"Estimated":"Observed"} SOC ${observation.value.toFixed(1)}% · recorded ${new Date(observation.recordedAt).toLocaleString()}` : 'SOC observation unavailable'}</p>
         {visible && <p className="text-xs text-text-dim">Records fetched {visible.refreshed}</p>}
         <SocLineChart data={chartData} />
       </CardContent>
-    </Card>
+    </Card>}
     <Card>
       <CardHeader><CardTitle>{activeFleetWorkspace()?"Recorded and assumed planning signals":"Recorded vehicle signals"}</CardTitle><CardDescription>Values belong to the dated telemetry record, with missing measurements unavailable.</CardDescription></CardHeader>
       <CardContent className="space-y-2">
