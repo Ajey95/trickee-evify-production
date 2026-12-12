@@ -152,12 +152,12 @@ export default function AiFeaturesPage() {
       if (driverList.success) {
         const nextDrivers = driverList.data;
         setDrivers(nextDrivers);
-      }
+      } else setDrivers([]);
       if (vehicleList.success) {
         const nextVehicles = vehicleList.data;
         setVehicles(nextVehicles);
         setSelectedVehicleId(nextVehicles[0]?.id || "");
-      }
+      } else {setVehicles([]);setSelectedVehicleId('');}
       if (!driverList.success || !vehicleList.success) {
         setError(driverList.error || vehicleList.error || "Unable to load fleet context.");
         setNotice("Fleet context is unavailable. Please reload to retry.");

@@ -161,3 +161,13 @@ test('actual AI workspace has one codename/model selector and sends the matching
   assert.match(ui.container.textContent,/Assumed Finance model reference/);assert.ok(ui.getByRole('button',{name:'Driver Profile',exact:true}));assert.ok(ui.getByRole('button',{name:'Coaching',exact:true}));
  }finally{cleanup();h.remove();}
 });
+
+test('AI selector cannot reveal the previous account when new context reads fail',async()=>{
+ const h=harness('/ai');const Page=h.load('fleet-release/app/(dashboard)/ai/page.tsx').default;let ui;
+ const context={status:'authenticated',reauthorizing:false,user:h.user};
+ try{
+  await act(async()=>{ui=render(React.createElement(Auth.Provider,{value:context},React.createElement(Page)));});assert.equal(ui.getByLabelText('Vehicle').options.length,1);assert.match(ui.getByLabelText('Vehicle').textContent,/fixture-source/);
+  h.changeSession();await act(async()=>{ui.rerender(React.createElement(Auth.Provider,{value:{...context,user:{...h.user,id:'other-user',fleet_id:'other-fleet'}}},React.createElement(Page)));});
+  assert.equal(ui.getByLabelText('Vehicle').value,'');assert.equal(ui.getByLabelText('Vehicle').textContent,'No assigned vehicles');assert.ok(!ui.container.textContent.includes('fixture-source'));
+ }finally{cleanup();h.remove();}
+});
