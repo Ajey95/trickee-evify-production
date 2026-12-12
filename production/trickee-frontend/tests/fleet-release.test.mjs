@@ -105,3 +105,11 @@ test('station reads do not block the map; late radius results cannot replace the
   assert.match(ui.container.textContent,/recorded vehicle position is needed/);assert.equal(JSON.parse(ui.getByTestId('map').textContent).charger_points.length,0);
  }finally{cleanup();h.remove();globalThis.fetch=previous;}
 });
+
+test('a fleet-wide station distance names its nearest recorded vehicle',()=>{
+ const h=harness('/map');try{
+  const {stationLines}=h.load('fleet-release/lib/charging-stations.ts');
+  const lines=stationLines({name:'Station',distance_m:500,nearby_vehicles:[{vehicle_code:'Vehicle A',distance_m:500},{vehicle_code:'Vehicle B',distance_m:3000}]});
+  assert.match(lines[2],/0.5 km.*nearest recorded position: Vehicle A/);assert.doesNotMatch(lines[2],/Vehicle B/);
+ }finally{h.remove();}
+});
