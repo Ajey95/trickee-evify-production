@@ -1615,3 +1615,6 @@ Focused self-review resolved map lifetime/timer work after removal, preserved al
 ## 12 December 2026 — Route Intel and seven-day picker
 
 Corrected shared Fleet point selection, missing map marker assets, departure result mapping and selected-vehicle schedule requests. Replaced the coordinate button wall with a searchable vehicle-scoped select; preserve every saved point and original uncertainty. Fixed destination is default; optional daily rotation remains explicit.70 general/54 Fleet tests and40 final affected checks, TypeScript, lint and real-API local browser checks passed. No financial/data/backend changes. Branch codex/route-picker-departure-1212; publishing frontend then verifying live. Details: docs/analysis/2026-12-12-route-picker-departure.md.
+
+
+Route picker release complete: e7402a5 / dpl_8w2hDa1TEWLZ77vm92pgw2S8PWjR READY on both custom domains.125 automated checks, TypeScript/lint/build and6 live dark-mode plus local light-mode journeys passed. All20 financial payloads and backend traffic unchanged. No route/timing evidence is invented. Qualification: docs/qualification/2026-12-12/route-picker-departure.json.

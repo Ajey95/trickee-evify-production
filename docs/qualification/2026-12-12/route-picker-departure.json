@@ -1,0 +1,133 @@
+{
+  "checked_at": "2026-12-12T23:02:27.427558+05:30",
+  "application_commit": "e7402a517ba00087ac23d3ad166616ff471b82df",
+  "deployment": "dpl_8w2hDa1TEWLZ77vm92pgw2S8PWjR",
+  "state": "READY",
+  "domains": [
+    "www.trickee.co.in",
+    "trickee.co.in"
+  ],
+  "baseline": {
+    "location_buttons": 23,
+    "markers": [
+      {
+        "tag": "IMG",
+        "src": "marker-icon.png",
+        "width": 25,
+        "height": 41,
+        "complete": true,
+        "naturalWidth": 0
+      },
+      {
+        "tag": "IMG",
+        "src": "marker-icon.png",
+        "width": 25,
+        "height": 41,
+        "complete": true,
+        "naturalWidth": 0
+      }
+    ],
+    "marker_panes": 1,
+    "map_paths": 0,
+    "route_pending": true,
+    "errors": []
+  },
+  "rendered_live": {
+    "origin": "https://www.trickee.co.in",
+    "theme": "dark",
+    "checks": [
+      {
+        "check": "Compact picker changes one endpoint and plots two circles plus a dashed connector",
+        "options": 25,
+        "plot_paths": 3
+      },
+      {
+        "check": "Departure outlook displays the planning route, estimated battery and honest timing state"
+      },
+      {
+        "check": "Seven-day schedule renders seven rows with destination rotation explicitly off"
+      },
+      {
+        "check": "Schedule rebuilds for one selected point and the newly selected vehicle"
+      },
+      {
+        "check": "Optional destination rotation remains usable"
+      },
+      {
+        "check": "390px mobile location controls stay within screen"
+      }
+    ],
+    "errors": [],
+    "unexpected_writes": []
+  },
+  "rendered_local": {
+    "origin": "http://localhost:3031",
+    "checks": [
+      {
+        "check": "Compact picker changes one endpoint and plots two circles plus a dashed connector",
+        "options": 25,
+        "plot_paths": 3
+      },
+      {
+        "check": "Departure outlook displays the planning route, estimated battery and honest timing state"
+      },
+      {
+        "check": "Seven-day schedule renders seven rows with destination rotation explicitly off"
+      },
+      {
+        "check": "Schedule rebuilds for one selected point and the newly selected vehicle"
+      },
+      {
+        "check": "Optional destination rotation remains usable"
+      },
+      {
+        "check": "390px mobile location controls stay within screen"
+      }
+    ],
+    "errors": [],
+    "unexpected_writes": []
+  },
+  "financial_preservation": {
+    "accounts": 20,
+    "complete_financial_payload_unchanged": true,
+    "backend_traffic": [
+      {
+        "revision": "trickee-backend-emiinfo1212b",
+        "percent": 100
+      }
+    ],
+    "no_mutations": true
+  },
+  "tests": {
+    "general": 70,
+    "fleet": 55,
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "production_build": "passed"
+  },
+  "review": {
+    "type": "defect-focused self-review",
+    "resolved": [
+      "Exact point selection replaces the broad proximity highlight.",
+      "Coordinate metadata remains scoped to its source vehicle; no source coordinates removed or merged.",
+      "SVG marker assets remain visible without marker-icon.png.",
+      "Only estimated views can use an informational route; blocked operational routes never become recommendations.",
+      "Vehicle id is sent explicitly; stale seven-day builds retire when inputs change.",
+      "Point connector and timing estimates retain their evidence limits."
+    ],
+    "critical_or_high_findings_remaining": []
+  },
+  "unchanged": [
+    "backend revision and traffic",
+    "financial calculations",
+    "original datasets and source timestamps",
+    "database and activity revisions",
+    "navigation, authentication and roles",
+    "existing Finance EMI explanation"
+  ],
+  "limitations": [
+    "The plotted dashed connector joins selected endpoints; it is not road routing or measured historical road coverage.",
+    "Current source records support an estimated battery/work comparison; they do not supply an exact scheduled departure.",
+    "Held hosted-load tests, notification sending, model training and APK publication remain paused."
+  ]
+}
