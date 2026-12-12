@@ -358,7 +358,8 @@ def get_current_user(
         method = request.method.upper()
         mock_sos_path = f"{settings.api_prefix}/admin/mock-sos"
         mock_sos_allowed = request.url.path == mock_sos_path and has_capability(current_user, "mock_sos")
-        if method not in {"GET", "HEAD", "OPTIONS"} and not mock_sos_allowed:
+        planning_preview = method == 'POST' and request.url.path == f'{settings.api_prefix}/fleet/planning/week/preview'
+        if method not in {"GET", "HEAD", "OPTIONS"} and not mock_sos_allowed and not planning_preview:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="This account has view-only access",

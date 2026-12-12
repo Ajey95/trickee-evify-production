@@ -5,11 +5,11 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { resolveBrowserBackendUrl } from '../lib/backend-url.mjs';
 
-function client(handler, initial = { refresh_token: 'refresh-old' }, timers = {setTimeout,clearTimeout}) {
+function client(handler, initial = { refresh_token: 'refresh-old' }, timers = {setTimeout,clearTimeout}, readOnly=false) {
   let session = initial;
   const storage = {
-    readCachedProfile:()=>null,
-    isReadOnlyAccount:()=>false,
+    readCachedProfile:()=>readOnly?{role:"fleet_operator",access_mode:"read_only"}:null,
+    isReadOnlyAccount:()=>readOnly,
     readAccessToken: () => session?.access_token,
     readRefreshToken: () => session?.refresh_token,
     writeAuthSession: (value) => { session = value; },
@@ -104,4 +104,11 @@ test('logout reset prevents a pending refresh from restoring a session', async (
   finish(response({ success: true, data: { access_token: 'new', refresh_token: 'rotated' } }));
   await pending;
   assert.equal(c.session()?.access_token, undefined);
+});
+
+test('view-only Fleet preview is pure; saving and other actions remain blocked',async()=>{
+ const calls=[];const c=client(async(url,options)=>{calls.push({url,options});return response({success:true,data:{}});},{access_token:'access'},{setTimeout,clearTimeout},true);
+ assert.equal((await c.api.fleet.weekPreview({vehicle_id:'owned',start_date:'2026-12-13'})).success,true);
+ assert.equal((await c.api.fleet.weekSave({vehicle_id:'owned',start_date:'2026-12-13'})).status,403);
+ assert.equal((await c.api.fleet.summary({})).status,403);assert.equal(calls.length,1);assert.match(calls[0].url,/fleet\/planning\/week\/preview$/);
 });

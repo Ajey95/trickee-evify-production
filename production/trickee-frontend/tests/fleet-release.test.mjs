@@ -14,6 +14,7 @@ Object.defineProperty(navigator,'onLine',{value:true,configurable:true});
 const {render,cleanup,fireEvent,within}=await import('@testing-library/react');
 const local=createRequire(import.meta.url);const root=path.resolve(new URL('..',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1'));
 const seed=JSON.parse(readFileSync(new URL('./fixtures/fleet-workspace.json',import.meta.url),'utf8'));
+const weekFixture=JSON.parse(readFileSync(new URL('./fixtures/week-plan.json',import.meta.url),'utf8'));
 const emptyStationSearch={stations:[],radius_m:10000,searched_vehicles:[],excluded_vehicles:[],catalog:{source:'Open Charge Map Contributors',source_url:'https://github.com/openchargemap/ocm-export',source_revision:'catalogue-revision',published_at:'2026-04-22',checked_on:'2026-12-12',licence:'CC BY 4.0',licence_url:'https://creativecommons.org/licenses/by/4.0/'}};
 const originalFetch=globalThis.fetch;
 globalThis.fetch=async url=>{
@@ -49,16 +50,20 @@ function harness(route,input=seed){
 }
 for(const name of ['vehicle','vehicle/[id]','trips','map','ai','decisions','routes','schedule','impact','scorecards','reports','alerts','data-quality'])test(`actual ${name} screen renders only Finance seed data`,async()=>{
  const h=harness('/'+name.replace('/[id]','/fixture-v'));
+ if(name==='schedule'){
+  h.override('@/fleet-release/components/fleet/FleetWorkspaceBoundary',{useFleetWorkspace:()=>({data:seed,period:{start:'2026-10-26',end:'2026-12-06'},setWindow(){}})});
+  h.api.fleet.weekContext=async()=>({success:true,data:weekFixture.context});h.api.fleet.weekPreview=async()=>({success:true,data:weekFixture.plan});h.api.fleet.weekSaved=async()=>({success:true,data:[]});
+ }
  const Page=h.load(`fleet-release/app/(dashboard)/${name}/page.tsx`).default;let view;
  try{
   await act(async()=>{view=render(React.createElement(Page));});
-  assert.ok(h.calls()>0,'existing page API calls run');
+  assert.ok(h.calls()>0||name==='schedule','existing page API calls run');
   assert.ok(!view.container.textContent.includes('OLD-SECRET'));
   assert.ok(!view.container.textContent.includes('Unable to load'),view.container.textContent.slice(0,700));
   assert.ok(view.container.querySelectorAll('[data-chart]').length||view.container.textContent.includes('fixture-source')||name==='alerts'||name==='data-quality'||(name==='vehicle'&&h.router.destination==='/vehicle/fixture-v'),'seeded data is visible');
   if(name==='trips'){await act(async()=>fireEvent.click(view.container.querySelector('tbody tr')));await act(async()=>fireEvent.click(view.getByText('Large view')));assert.ok(view.container.textContent.includes('Estimated energy cost'),view.container.textContent.slice(-2500));}
   if(name==='routes'){await act(async()=>fireEvent.click(view.getByText(/^Score$/)));assert.ok(view.container.textContent.includes('Estimated'),'comparison retains an estimated evidence label');}
-  if(name==='schedule'){await act(async()=>fireEvent.click(view.getByText('Build Schedule')));assert.equal(view.getAllByText('ETA').length,7,'seven planning scenarios remain');}
+  if(name==='schedule'){assert.equal(view.getByLabelText('Seven-day plan').querySelectorAll('button').length,7);assert.equal(view.getAllByLabelText('Schedule vehicle').length,1);assert.equal(view.queryByLabelText('Schedule driver'),null);assert.ok(view.getByLabelText('Full-day activity table'));}
   if(name==='alerts'){const resolve=view.queryAllByText(/Resolve/)[0];if(resolve)await act(async()=>fireEvent.click(resolve));}
  }finally{cleanup();h.remove();}
 });
@@ -284,14 +289,20 @@ test('departure card presents the available informational route and SOC without 
  }finally{cleanup();h.remove();}
 });
 
-test('seven-day schedule uses the selected vehicle and fixed destination unless rotation is explicitly selected',async()=>{
- const data=structuredClone(seed);const second=structuredClone(data.vehicles[0]);second.vehicle_id='fixture-second';second.source_vehicle='SECOND';for(const day of second.days)for(const trip of day.trips)trip.reference='second-'+trip.reference;data.vehicles.push(second);
- const h=harness('/schedule',data);const Page=h.load('fleet-release/app/(dashboard)/schedule/page.tsx').default;const score=h.api.routes.score;const calls=[];h.api.routes.score=async body=>{calls.push(body);return score(body)};let ui;
- try{await act(async()=>{ui=render(React.createElement(Page));});assert.equal(ui.getByRole('checkbox',{name:'Use a different saved destination each day'}).checked,false);
-  await act(async()=>fireEvent.change(ui.getByLabelText('Schedule vehicle'),{target:{value:'fixture-second'}}));assert.equal(ui.getAllByText('ETA').length,7);
-  const selected=calls.filter(b=>b.vehicle_id==='fixture-second');assert.ok(selected.length>=7);assert.equal(new Set(selected.slice(-7).map(b=>JSON.stringify(b.destination))).size,1);
-  await act(async()=>fireEvent.click(ui.getByRole('checkbox',{name:'Use a different saved destination each day'})));assert.equal(ui.getAllByText('ETA').length,7);assert.equal(calls.at(-1).vehicle_id,'fixture-second');
-  assert.ok(h.workspace.places.every(p=>p.vehicle_id==='fixture-v'||p.vehicle_id==='fixture-second'));
+test('week planner uses one model/number selector, explicit updates, isolated day selection and the same CSV rows',async()=>{
+ const data=structuredClone(seed);data.planning_today='2026-12-12';const second=structuredClone(data.vehicles[0]);second.vehicle_id='fixture-second';second.source_vehicle='SECOND';data.vehicles.push(second);
+ const h=harness('/schedule',data);const calls=[];let exported;
+ h.override('@/fleet-release/components/fleet/FleetWorkspaceBoundary',{useFleetWorkspace:()=>({data,period:{start:'2026-10-26',end:'2026-12-06'},setWindow(){}})});
+ h.api.fleet.weekContext=async vehicle=>({success:true,data:{...weekFixture.context,vehicle:{...weekFixture.context.vehicle,id:vehicle}}});
+ h.api.fleet.weekPreview=async terms=>{calls.push(terms);return {success:true,data:{...weekFixture.plan,vehicle:{...weekFixture.plan.vehicle,id:terms.vehicle_id},inputs:terms}};};
+ h.api.fleet.weekSaved=async()=>({success:true,data:[]});h.load('lib/finance-estimate-csv.ts').downloadEstimateCsv=(rows,name)=>{exported={rows,name};};
+ const Page=h.load('fleet-release/app/(dashboard)/schedule/page.tsx').default;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});assert.equal(ui.getAllByLabelText('Schedule vehicle').length,1);assert.equal(ui.queryByLabelText('Schedule driver'),null);
+  const days=ui.getByLabelText('Seven-day plan').querySelectorAll('button');assert.equal(days.length,7);await act(async()=>fireEvent.click(days[3]));assert.equal([...days].filter(x=>x.getAttribute('aria-pressed')==='true').length,1);assert.equal(days[3].getAttribute('aria-pressed'),'true');
+  const count=calls.length;await act(async()=>fireEvent.click(ui.getByLabelText('Rotate saved destinations by day')));assert.equal(calls.length,count);assert.match(ui.container.textContent,/previous applied inputs/);
+  await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Update plan',exact:true})));assert.equal(calls.at(-1).rotate_destinations,true);
+  await act(async()=>fireEvent.change(ui.getByLabelText('Schedule vehicle'),{target:{value:'fixture-second'}}));assert.equal(calls.at(-1).vehicle_id,'fixture-second');assert.equal(calls.at(-1).rotate_destinations,false);
+  await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Download plan CSV'})));assert.equal(exported.rows.filter(r=>r[0]==='Day').length,7);assert.equal(exported.rows.filter(r=>r[0]==='Hour').length,175);assert.equal(exported.rows.find(r=>r[0]==='Day')[4],weekFixture.plan.days[0].distance_km);
  }finally{cleanup();h.remove();}
 });
 
@@ -307,5 +318,15 @@ test('an explicitly blocked operational route is never substituted into the reco
  const h=harness('/routes');const data={decision_authorized:true,ranked_routes:[{route_id:'blocked',route_name:'BLOCKED-ROUTE',distance_km:10,is_feasible:false,soc_end_pct:2}],nudge:{message:'Review charging before assigning work'}};
  h.override('@/fleet-release/hooks/useOperationalResult',{useOperationalResult:()=>({data,error:'',supervision:null,begin(){return {}},receive(){}})});const Page=h.load('fleet-release/app/(dashboard)/routes/page.tsx').default;let ui;
  try{await act(async()=>{ui=render(React.createElement(Page));});const card=ui.getByText('Departure Recommendation',{exact:true}).closest('section');assert.ok(!card.textContent.includes('BLOCKED-ROUTE'));assert.match(card.textContent,/No route returned; review the scoring result/);assert.match(card.textContent,/battery estimate was not returned/);
+ }finally{cleanup();h.remove();}
+});
+
+test('late planning context cannot cross an account or fleet change',async()=>{
+ const h=harness('/schedule');let finish,contexts=0,previews=0;
+ h.override('@/fleet-release/components/fleet/FleetWorkspaceBoundary',{useFleetWorkspace:()=>({data:{...seed,planning_today:'2026-12-12'},period:{start:'2026-10-26',end:'2026-12-06'},setWindow(){}})});
+ h.api.fleet.weekContext=async()=>{if(++contexts===1)return new Promise(resolve=>{finish=()=>resolve({success:true,data:{...weekFixture.context,vehicle:{...weekFixture.context.vehicle,model:'OLD-PRIVATE-CONTEXT'}}});});return {success:true,data:weekFixture.context};};
+ h.api.fleet.weekPreview=async()=>{previews++;return {success:true,data:weekFixture.plan};};h.api.fleet.weekSaved=async()=>({success:true,data:[]});
+ const Page=h.load('fleet-release/app/(dashboard)/schedule/page.tsx').default;const auth={status:'authenticated',reauthorizing:false,user:h.user};let ui;
+ try{await act(async()=>{ui=render(React.createElement(Auth.Provider,{value:auth},React.createElement(Page)));});h.changeSession();await act(async()=>ui.rerender(React.createElement(Auth.Provider,{value:{...auth,user:{...h.user,id:'another-actor',fleet_id:'another-fleet'}}},React.createElement(Page))));await act(async()=>finish());assert.equal(previews,1);assert.equal(contexts,2);assert.ok(!ui.container.textContent.includes('OLD-PRIVATE-CONTEXT'));assert.ok(ui.getByLabelText('Seven-day plan'));
  }finally{cleanup();h.remove();}
 });

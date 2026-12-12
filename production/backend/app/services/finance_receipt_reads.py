@@ -4,7 +4,7 @@ from sqlalchemy.dialects.postgresql import JSONB, array
 from app.models.finance import FinanceRideEarnings as Earnings
 
 
-def summary_receipts(db, query, *, include_charging=True):
+def summary_receipts(db, query, *, include_charging=True, include_places=False):
     """Do not transfer GPS samples or every trip to financial summary readers."""
     raw = Earnings.raw_payload
     if db.get_bind().dialect.name == 'postgresql':
@@ -17,12 +17,16 @@ def summary_receipts(db, query, *, include_charging=True):
                 payload = payload.op('#-')(array(['breakdown',key]))
         sample = func.jsonb_build_object('km', raw['breakdown']['trips'][0]['km'], 'moving_minutes', raw['breakdown']['trips'][0]['moving_minutes'])
         payload = payload.op('||')(func.jsonb_build_object('_planning_trip', sample))
+        if include_places:
+            payload=payload.op('||')(func.jsonb_build_object('_planning_origin',raw['breakdown']['trips'][0]['origin'],'_planning_destination',raw['breakdown']['trips'][-1]['destination'],'_recorded_fix',raw['breakdown']['activity']['coordinate_samples'][-1]))
     else:
         sample = func.json_object('km', func.json_extract(raw, '$.breakdown.trips[0].km'), 'moving_minutes', func.json_extract(raw, '$.breakdown.trips[0].moving_minutes'))
         removed = ['$.breakdown.activity', '$.breakdown.trips']
         if not include_charging:
             removed.extend('$.breakdown.'+key for key in ('charging','expenses','cost_scope','source_quality'))
         payload = type_coerce(func.json_set(func.json_remove(raw, *removed), '$._planning_trip', sample), JSON)
+        if include_places:
+            payload=type_coerce(func.json_set(payload,'$._planning_origin',func.json_extract(raw,'$.breakdown.trips[0].origin'),'$._planning_destination',func.json_extract(raw,'$.breakdown.trips[#-1].destination'),'$._recorded_fix',func.json_extract(raw,'$.breakdown.activity.coordinate_samples[#-1]')),JSON)
     return query.with_entities(*[c for c in Earnings.__table__.c if c.name != 'raw_payload'], payload.label('raw_payload'))
 
 

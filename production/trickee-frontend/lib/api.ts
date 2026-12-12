@@ -172,7 +172,7 @@ export async function fetcher<T>(
   const method = (requestOptions.method || "GET").toUpperCase();
   const publicAuth = ['/auth/google-login', '/auth/refresh', '/auth/logout', '/auth/access-request', '/auth/signup-options'].includes(endpoint);
   const mockSosRequest = endpoint === "/admin/mock-sos";
-  if (!publicAuth && !["GET", "HEAD", "OPTIONS"].includes(method) && isReadOnlyAccount(readCachedProfile()) && !mockSosRequest) {
+  if (!publicAuth && !["GET", "HEAD", "OPTIONS"].includes(method) && isReadOnlyAccount(readCachedProfile()) && !mockSosRequest && !(method === "POST" && endpoint === "/fleet/planning/week/preview")) {
     return {
       success: false,
       data: null as T,
@@ -676,6 +676,12 @@ export const api = {
       }),
   },
   fleet: {
+    weekCatalog:(start:string,end:string)=>fetcher<import('@/fleet-release/types/fleet-dataset').FleetDataset>(`/fleet/planning/week/catalog?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,{cacheTtlMs:0,cache:'no-store',timeoutMs:60_000}),
+    weekContext:(vehicle:string,start:string,end:string,signal?:AbortSignal)=>fetcher<import('@/fleet-release/types/week-plan').WeekContext>(`/fleet/planning/week/context?vehicle_id=${encodeURIComponent(vehicle)}&start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,{cacheTtlMs:0,cache:'no-store',timeoutMs:60_000,signal}),
+    weekPreview:(terms:import('@/fleet-release/types/week-plan').WeekTerms,signal?:AbortSignal)=>fetcher<import('@/fleet-release/types/week-plan').WeekPlan>('/fleet/planning/week/preview',{method:'POST',body:JSON.stringify(terms),cacheTtlMs:0,timeoutMs:60_000,signal}),
+    weekSave:(terms:import('@/fleet-release/types/week-plan').WeekTerms)=>fetcher<import('@/fleet-release/types/week-plan').SavedPlan>('/fleet/planning/week/saved',{method:'POST',body:JSON.stringify(terms),timeoutMs:60_000}),
+    weekSaved:(vehicle:string)=>fetcher<import('@/fleet-release/types/week-plan').SavedPlanRef[]>(`/fleet/planning/week/saved?vehicle_id=${encodeURIComponent(vehicle)}`,{cacheTtlMs:0}),
+    weekLoad:(id:string)=>fetcher<import('@/fleet-release/types/week-plan').SavedPlan>(`/fleet/planning/week/saved/${encodeURIComponent(id)}`,{cacheTtlMs:0}),
     dataset:(start:string,end:string)=>fetcher<import('@/fleet-release/types/fleet-dataset').FleetDataset>(`/fleet/dataset?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,{cacheTtlMs:0,cache:"no-store",timeoutMs:60_000}),
     summary: (data: any) =>
       fetcher<any>("/fleet/summary", {

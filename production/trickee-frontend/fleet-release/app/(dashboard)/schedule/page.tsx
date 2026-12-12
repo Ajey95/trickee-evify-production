@@ -1,311 +1,116 @@
 "use client";
+import React,{useEffect,useRef,useState} from 'react';
+import {ResponsiveContainer,LineChart,Line,XAxis,YAxis,CartesianGrid,Tooltip,ReferenceLine,Brush} from 'recharts';
+import {api} from '@/lib/api';
+import {useAuth} from '@/fleet-release/components/FleetAuthBridge';
+import {useFleetWorkspace} from '@/fleet-release/components/fleet/FleetWorkspaceBoundary';
+import {MapPicker,type PickedPoint} from '@/fleet-release/components/intelligence/MapPicker';
+import {downloadEstimateCsv} from '@/lib/finance-estimate-csv';
+import {weekPlanCsv} from '@/fleet-release/lib/week-plan-csv';
+import type {WeekTerms,WeekPlan,WeekContext,SavedPlanRef,DayTerms} from '@/fleet-release/types/week-plan';
 
-import {activeFleetWorkspace,fleetDemoPoint} from '@/fleet-release/lib/fleet-workspace-session';
-import React, { useEffect, useMemo, useState } from "react";
-import { CalendarDays, CheckCircle2, MapPinned, RefreshCcw, Route as RouteIcon } from "lucide-react";
-import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
-import { MapPicker, mapPresets, PickedPoint } from "@/fleet-release/components/intelligence/MapPicker";
-import { Button } from "@/fleet-release/components/ui/Button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
-import { Badge } from "@/fleet-release/components/ui/Badge";
-import { api } from "@/lib/api";
-import { Driver, Vehicle } from "@/fleet-release/types";
-import { useAuth } from "@/fleet-release/components/FleetAuthBridge";
-import { readSoc, scheduleDayType, scheduleRouteStatus } from "@/fleet-release/lib/operational-inputs.mjs";
+const num=(v:string|number|null|undefined,suffix='')=>v==null?'Needs verification':`${Number(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})}${suffix}`;
+const money=(v:string|null)=>v==null?'Needs verification':new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR',minimumFractionDigits:2}).format(Number(v));
+const plus=(day:string,n:number)=>new Date(Date.parse(day+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+const dayLabel=(day:string)=>new Date(day+'T12:00:00Z').toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short'});
+const cleanPoint=(p:PickedPoint|undefined|null)=>p?{lat:p.lat,lng:p.lng,label:p.label}:null;
+const activityLabel:Record<string,string>={driving:'Driving',work_stop:'Estimated turnaround',charging:'Planned charging',break:'Rest break',inspection:'Vehicle check',parked:'Parked / unallocated'};
+const statusLabel:Record<string,string>={rest_day:'Rest / zero work',needs_review:'Needs review',within_budget:'Within planning budget'};
+const inputClass='mt-1 w-full min-w-0 rounded-lg border border-bg-border bg-bg-primary px-3 py-2 text-sm text-text-primary';
+const buttonClass='rounded-lg border border-bg-border bg-bg-card px-3 py-2 text-sm text-text-primary disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-teal';
+function defaults(vehicle:string,today:string,start:string,end:string):WeekTerms{return {vehicle_id:vehicle,start_date:today,history_start:start,history_end:end,opening_soc:null,reserve_pct:'15',charger_kw:'2.2',charging_enabled:true,mid_shift_charging:true,tariff_per_kwh:null,leg_km:null,use_planning_coordinates:false,origin:null,destination:null,rotate_destinations:false,days:[]};}
+function dayTerms(terms:WeekTerms,date:string):DayTerms{return terms.days.find(d=>d.date===date)||{date,working:new Date(date+'T12:00:00Z').getUTCDay()!==0,start:'09:00',end:'19:00',distance_km:null};}
 
-const defaultOrigin: PickedPoint = { label: "Ring Road Depot", lat: 21.1702, lng: 72.8311 };
-const defaultDestination: PickedPoint = { label: "Varachha Pickup", lat: 21.2131, lng: 72.8708 };
-const slots = ["morning", "lunch_peak", "evening", "night"];
-const legacyDestinationPlan = mapPresets.filter((point) => point.label !== defaultOrigin.label);
-
-function dateLabel(offset: number) {
-  const date = new Date();
-  date.setDate(date.getDate() + offset);
-  return date.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+export default function RouteSchedulePage(){
+ const workspace=useFleetWorkspace();const {user}=useAuth();
+ if(!workspace)return <p role="status">Loading vehicle planning context…</p>;
+ // A new account or fleet receives a separate mounted planner and storage key.
+ return <Planner key={`${user?.id}:${user?.fleet_id}`} workspace={workspace} actor={`${user?.id}:${user?.fleet_id}`} readOnly={user?.access_mode==='read_only'}/>;
+}
+function Planner({workspace,actor,readOnly}:{workspace:NonNullable<ReturnType<typeof useFleetWorkspace>>;actor:string;readOnly:boolean}){
+ const {data}=workspace;const period=workspace.period||data.history_window||{start:data.start,end:data.end};
+ const today=data.planning_today||new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ const storageKey=`trickee:week-plan:v1:${actor}`;
+ const [draft,setDraft]=useState<WeekTerms>(()=>{let remembered:WeekTerms|null=null;try{remembered=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(remembered&&(!Array.isArray(remembered.days)||remembered.days.length>7||!/^\d{4}-\d{2}-\d{2}$/.test(remembered.start_date)||!Number.isFinite(Date.parse(remembered.start_date))||remembered.days.some(d=>!d||typeof d.date!=='string'||typeof d.start!=='string'||typeof d.end!=='string')))remembered=null;}catch{}const vehicle=data.vehicles.some(v=>v.vehicle_id===remembered?.vehicle_id)?remembered!.vehicle_id:data.vehicles[0]?.vehicle_id||'';return remembered&&vehicle===remembered.vehicle_id?{...defaults(vehicle,today,period.start,period.end),...remembered,history_start:period.start,history_end:period.end}:defaults(vehicle,today,period.start,period.end);});
+ const [context,setContext]=useState<WeekContext|null>(null);const [plan,setPlan]=useState<WeekPlan|null>(null);const [applied,setApplied]=useState('');
+ const [selectedDay,setSelectedDay]=useState(()=>{try{const n=Number(sessionStorage.getItem(storageKey+':day'));return Number.isInteger(n)&&n>=0&&n<7?n:0;}catch{return 0;}});const previousVehicle=useRef(draft.vehicle_id);const [loading,setLoading]=useState(false);const [saving,setSaving]=useState(false);const [error,setError]=useState('');const [message,setMessage]=useState('');
+ const [saved,setSaved]=useState<SavedPlanRef[]>([]);const [mapEdited,setMapEdited]=useState(false);const [history,setHistory]=useState(period);
+ const request=useRef(0);const controller=useRef<AbortController|null>(null);const activeVehicle=useRef(draft.vehicle_id);activeVehicle.current=draft.vehicle_id;
+ const visible=plan?.vehicle.id===draft.vehicle_id?plan:null;const dirty=JSON.stringify(draft)!==applied;const day=visible?.days[selectedDay];
+ useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify(draft));sessionStorage.setItem(storageKey+':day',String(selectedDay));}catch{}},[draft,selectedDay,storageKey]);
+ async function build(terms:WeekTerms){
+  controller.current?.abort();const abort=new AbortController();controller.current=abort;const generation=++request.current;setLoading(true);setError('');setMessage('Calculating seven full days…');
+  try{const response=await api.fleet.weekPreview(terms,abort.signal);if(generation!==request.current||abort.signal.aborted)return;if(!response.success){setError(response.error||'Unable to calculate this plan.');setMessage('');return;}setPlan(response.data);setApplied(JSON.stringify(terms));setMapEdited(false);setMessage('Plan updated. Future activity and charging remain estimates.');}
+  catch{if(generation===request.current&&!abort.signal.aborted){setError('Unable to calculate the plan. Retry without changing your inputs.');setMessage('');}}
+  finally{if(generation===request.current)setLoading(false);}
+ }
+ useEffect(()=>{
+  const abort=new AbortController();const generation=++request.current;controller.current?.abort();controller.current=abort;setLoading(true);setContext(null);setPlan(null);setSaved([]);setError('');setMessage('Loading this vehicle’s work history…');if(previousVehicle.current!==draft.vehicle_id){setSelectedDay(0);previousVehicle.current=draft.vehicle_id;}setMapEdited(false);
+  const terms={...draft,history_start:period.start,history_end:period.end};
+  api.fleet.weekContext(terms.vehicle_id,period.start,period.end,abort.signal).then(response=>{if(abort.signal.aborted||generation!==request.current)return;if(!response.success){setError(response.error||'Work history needs verification.');setLoading(false);setMessage('');return;}setContext(response.data);const next={...terms,origin:terms.origin||cleanPoint(response.data.locations[0]),destination:terms.destination||cleanPoint(response.data.locations[1]||response.data.locations[0])};setDraft(next);void build(next);}).catch(()=>{if(!abort.signal.aborted&&generation===request.current){setError('Vehicle history could not load. Refresh to retry.');setLoading(false);setMessage('');}});
+  api.fleet.weekSaved(terms.vehicle_id).then(r=>{if(!abort.signal.aborted&&activeVehicle.current===terms.vehicle_id&&r.success)setSaved(r.data);}).catch(()=>{});
+  return()=>{abort.abort();controller.current?.abort();};
+  // Source refresh remounts this component; input edits are explicitly applied by Build plan.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+ },[draft.vehicle_id,period.start,period.end]);
+ const update=(changes:Partial<WeekTerms>)=>{setDraft(old=>({...old,...changes}));setMessage('Inputs changed. Choose Update plan to apply them.');};
+ const changeDay=(date:string,changes:Partial<DayTerms>)=>update({days:[...draft.days.filter(d=>d.date!==date),{...dayTerms(draft,date),...changes}].sort((a,b)=>a.date.localeCompare(b.date))});
+ async function save(){if(!visible||dirty)return;const vehicle=draft.vehicle_id;setSaving(true);setError('');try{const r=await api.fleet.weekSave(draft);if(activeVehicle.current!==vehicle)return;if(!r.success)throw new Error(r.error);setMessage('Planning snapshot saved. No work or charging booking was sent.');const list=await api.fleet.weekSaved(vehicle);if(activeVehicle.current===vehicle&&list.success)setSaved(list.data);}catch(error){if(activeVehicle.current===vehicle)setError(error instanceof Error&&error.message?error.message:'The plan could not be saved. Retry; identical saves will not create duplicates.');}finally{setSaving(false);}}
+ async function load(id:string){const vehicle=draft.vehicle_id;setSaving(true);try{const r=await api.fleet.weekLoad(id);if(activeVehicle.current!==vehicle)return;if(!r.success||r.data.plan.vehicle.id!==vehicle)throw new Error();setDraft(r.data.plan.inputs);setPlan(r.data.plan);setApplied(JSON.stringify(r.data.plan.inputs));setSelectedDay(0);setMapEdited(false);setMessage(`Saved snapshot from ${r.data.saved_at}. Update its start date before recalculating a past plan.`);}catch{if(activeVehicle.current===vehicle)setError('This saved plan could not load in the current workspace.');}finally{setSaving(false);}}
+ const shownOrigin=(!mapEdited&&day?.origin)||draft.origin;const shownDestination=(!mapEdited&&day?.destination)||draft.destination;
+ return <div className="space-y-5 pb-10" aria-busy={loading}>
+  <header className="flex flex-wrap items-end justify-between gap-3"><div><h1 className="page-title">7-Day Vehicle Plan</h1><p className="text-sm text-text-dim">Whole-day work, charging and rest · Asia/Kolkata (IST) · Estimated</p></div><button type="button" className={buttonClass} onClick={()=>workspace.refresh?.()} disabled={loading||saving}>Refresh source data</button></header>
+  <div className="grid gap-3 rounded-xl border border-bg-border bg-bg-card p-4 sm:grid-cols-[minmax(0,1fr)_180px_auto]">
+   <label className="text-xs text-text-dim">Vehicle · model and number<select aria-label="Schedule vehicle" className={inputClass} value={draft.vehicle_id} disabled={loading||saving} onChange={e=>{setDraft(defaults(e.target.value,draft.start_date,period.start,period.end));setPlan(null);}}>{data.vehicles.map(v=><option key={v.vehicle_id} value={v.vehicle_id}>{v.catalog?.label||`${v.presentation?.vehicle_name_reference?.name||v.oem} · ${v.source_vehicle}`}</option>)}</select><span className="mt-1 block break-words text-xs sm:hidden">{context?.vehicle.model} · {context?.vehicle.code}</span></label>
+   <label className="text-xs text-text-dim">Week starts (IST)<input aria-label="Week starts" type="date" className={inputClass} value={draft.start_date} min={today} max={plus(today,90)} disabled={loading||saving} onChange={e=>{if(e.target.value)update({start_date:e.target.value,days:[]});}}/></label>
+   <button type="button" className={`${buttonClass} self-end border-accent-teal`} disabled={loading||saving||!context} onClick={()=>void build(draft)}>{loading?'Calculating…':visible?'Update plan':'Build plan'}</button>
+  </div>
+  <p role="status" aria-live="polite" className="text-sm text-text-dim">{message}{dirty&&visible?' The displayed result uses the previous applied inputs.':''}</p>
+  {error&&<p role="alert" className="rounded-lg border border-accent-red p-3 text-sm text-accent-red">{error}</p>}
+  {visible&&<>
+   <p className="text-xs text-text-dim">{visible.inputs.opening_soc!=null?'Opening battery is user-entered for this plan.':`Opening battery: dated estimate as of ${visible.source.inventory_as_of?.slice(0,10)||'an unverified date'}. Intervening activity is unknown.`} This is not a current battery reading.</p>
+   <section aria-label="Weekly planning totals" className="grid grid-cols-2 gap-3 xl:grid-cols-4">{[['Allocated work',num(visible.summary.distance_km,' km')],['Energy used',num(visible.summary.used_kwh,' kWh')],['Charging budget',money(visible.summary.charging_cost)],['Unallocated work',num(visible.summary.unserved_km,' km')]].map(([label,value])=><div key={label} className="rounded-xl border border-bg-border bg-bg-card p-4"><p className="text-xs text-text-dim">{label}</p><p className="mt-1 break-words text-lg font-semibold">{value}</p></div>)}</section>
+   <p className="text-xs text-text-dim">{visible.summary.review_days} days need review. “Within planning budget” assumes charger access and work availability; check the actual vehicle before dispatch.</p>
+   <section aria-label="Seven-day plan" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{visible.days.map((d,index)=><button type="button" key={d.date} aria-pressed={selectedDay===index} onClick={()=>{setSelectedDay(index);setMapEdited(false);}} className={`min-w-0 rounded-xl border p-4 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent-teal ${selectedDay===index?'border-accent-teal bg-accent-teal/5':'border-bg-border bg-bg-card'}`}>
+    <div className="flex flex-wrap items-start justify-between gap-2"><strong className="text-sm">{dayLabel(d.date)}</strong><span className={`rounded px-2 py-1 text-[11px] ${d.status==='needs_review'?'bg-accent-amber/10 text-accent-amber':'bg-bg-primary text-text-dim'}`}>{statusLabel[d.status]||'Needs review'}</span></div>
+    <p className="mt-2 text-xs text-text-dim">{d.working?`${d.shift_start}–${d.shift_end} shift`:'Rest day'} · 24-hour coverage</p>
+    <p className="mt-2 text-sm">{num(d.distance_km,' km')} · {d.driving_minutes} driving min</p><p className="text-xs text-text-dim">Battery {num(d.opening_soc,'%')} → {num(d.closing_soc,'%')} · minimum {num(d.minimum_soc,'%')}</p>
+    <p className="mt-1 text-xs text-text-dim">Used {num(d.used_kwh,' kWh')} · charging {money(d.charging_cost)}</p>{d.reasons[0]&&<p className="mt-2 text-xs text-accent-amber">{d.reasons[0]}</p>}
+   </button>)}</section>
+   <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass} disabled={loading||saving||dirty||readOnly} onClick={()=>void save()}>{saving?'Saving…':'Save planning snapshot'}</button><button type="button" className={buttonClass} onClick={()=>downloadEstimateCsv(weekPlanCsv(visible),`trickee-week-${visible.vehicle.code}-${visible.days[0].date}.csv`)}>Download plan CSV</button>{readOnly&&<span className="self-center text-xs text-text-dim">View-only access · previews and CSV remain available.</span>}</div>
+  </>}
+  <details className="rounded-xl border border-bg-border bg-bg-card p-4"><summary className="cursor-pointer font-semibold">Edit shifts, rest days and planning assumptions</summary>
+   <fieldset disabled={loading||saving} className="mt-4 space-y-4">
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[['Opening battery (%)','opening_soc',0,100,'Use dated inventory'],['Reserve (%)','reserve_pct',5,50,'15'],['Charger power (kW)','charger_kw',0.2,150,'2.2'],['Planning rate (₹/kWh)','tariff_per_kwh',0,100,'Use Finance rate'],['Work leg distance (km)','leg_km',0.01,250,'Use own history']].map(([label,key,min,max,placeholder])=><label key={String(key)} className="text-xs text-text-dim">{label}<input aria-label={String(label)} type="number" step="0.01" min={min} max={max} placeholder={String(placeholder)} className={inputClass} value={String(draft[key as keyof WeekTerms]??'')} onChange={e=>update({[key]:e.target.value||null})}/></label>)}</div>
+    <div className="flex flex-wrap gap-4 text-sm"><label><input type="checkbox" checked={draft.charging_enabled} onChange={e=>update({charging_enabled:e.target.checked})}/> Assume charger access</label><label><input type="checkbox" checked={draft.mid_shift_charging} onChange={e=>update({mid_shift_charging:e.target.checked})}/> Allow charging during shift</label><label><input type="checkbox" checked={draft.rotate_destinations} onChange={e=>update({rotate_destinations:e.target.checked})}/> Rotate saved destinations by day</label></div>
+    <p className="text-xs text-text-dim">Daily distance uses this vehicle’s weekday history, including zero-work days. Blank overrides retain that estimate. Shifts stay within one IST calendar day; split overnight work across adjacent days.</p>
+    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{Array.from({length:7},(_,i)=>plus(draft.start_date,i)).map(date=>{const d=dayTerms(draft,date);return <fieldset key={date} className="min-w-0 rounded-lg border border-bg-border p-3"><legend className="px-1 text-sm">{dayLabel(date)}</legend><label className="text-sm"><input type="checkbox" checked={d.working} onChange={e=>changeDay(date,{working:e.target.checked})}/> Work day</label><div className="mt-2 grid grid-cols-2 gap-2"><label className="text-xs">Start<input aria-label={`${date} shift start`} type="time" className={inputClass} value={d.start} onChange={e=>changeDay(date,{start:e.target.value})}/></label><label className="text-xs">End<input aria-label={`${date} shift end`} type="time" className={inputClass} value={d.end} onChange={e=>changeDay(date,{end:e.target.value})}/></label></div><label className="mt-2 block text-xs">Daily work distance (km)<input aria-label={`${date} distance`} type="number" min="0" max="500" step="0.01" placeholder="Own-history estimate" value={d.distance_km??''} className={inputClass} onChange={e=>changeDay(date,{distance_km:e.target.value||null})}/></label></fieldset>;})}</div>
+    <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass} onClick={()=>void build(draft)}>Apply planning changes</button><button type="button" className={buttonClass} onClick={()=>update(defaults(draft.vehicle_id,today,period.start,period.end))}>Reset planning inputs</button></div>
+   </fieldset>
+  </details>
+  {day&&<section className="space-y-4 rounded-xl border border-bg-border bg-bg-card p-4" aria-label="Selected day details">
+   <div><h2 className="text-lg font-semibold">{dayLabel(day.date)} · full-day plan</h2><p className="text-xs text-text-dim">{day.basis} · Estimated · {num(day.wall_kwh,' kWh')} from wall / {num(day.added_kwh,' kWh')} delivered to battery</p></div>
+   {day.reasons.map(reason=><p role="note" key={reason} className="text-sm text-accent-amber">{reason}</p>)}
+   <h3 className="font-semibold">Hourly battery plan</h3><p className="text-xs text-text-dim">Estimated inventory, 00:00–24:00 IST. Charging adds energy after losses; battery carries into tomorrow. Dated opening inventory: {visible?.source.inventory_as_of||'Needs verification'}.</p>
+   <BatteryPlot key={`${draft.vehicle_id}:${day.date}`} day={day} reserve={visible?.inputs.reserve_pct||'15'} storageKey={`${storageKey}:${draft.vehicle_id}:${day.date}:zoom`}/>
+   <details><summary className="cursor-pointer text-sm text-accent-teal">View hourly battery values</summary><div className="mt-2 grid grid-cols-3 gap-2 text-xs sm:grid-cols-5">{day.hours.map(h=><div key={h.hour}>{h.hour} · {num(h.soc,'%')}</div>)}</div></details>
+   <h3 className="font-semibold">Activity timeline · 24 hours</h3><div className="max-h-[460px] overflow-auto rounded border border-bg-border" tabIndex={0} aria-label="Full-day activity table"><table className="w-full min-w-[600px] text-left text-xs"><thead className="sticky top-0 bg-bg-primary"><tr>{['Time (IST)','Planned activity','Distance','Battery','Energy used / added'].map(h=><th className="p-3" key={h}>{h}</th>)}</tr></thead><tbody>{day.activities.map((a,i)=><tr key={i} className="border-t border-bg-border"><td className="whitespace-nowrap p-3">{a.start}–{a.end}</td><td className="p-3"><details><summary className="cursor-pointer">{activityLabel[a.kind]||'Estimated activity'}</summary><p className="mt-2 max-w-xs text-text-dim">Estimated · {a.note}</p></details></td><td className="p-3">{num(a.distance_km,' km')}</td><td className="whitespace-nowrap p-3">{num(a.start_soc,'%')} → {num(a.end_soc,'%')}</td><td className="p-3">{num(a.used_kwh)} / {num(a.added_kwh)} kWh</td></tr>)}</tbody></table></div>
+   <h3 className="font-semibold">Planning locations · selected day</h3>
+   {shownOrigin&&shownDestination?<><MapPicker key={`${draft.vehicle_id}:${day.date}`} vehicleId={draft.vehicle_id} presets={visible?.locations||context?.locations||[]} origin={shownOrigin} destination={shownDestination} onOriginChange={p=>{setMapEdited(true);update({origin:cleanPoint(p)});}} onDestinationChange={p=>{setMapEdited(true);update({destination:cleanPoint(p),rotate_destinations:false});}}/><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={draft.use_planning_coordinates} onChange={e=>update({use_planning_coordinates:e.target.checked})}/> Assume these coordinates have geographic meaning and estimate leg distance as straight-line × 1.30</label><p className="text-xs text-text-dim">{day.distance_basis}. Editing locations requires Update plan. A manual work-leg distance takes precedence. Without coordinate-distance mode, locations do not change the own-history distance budget.</p></>:<p className="text-sm text-text-dim">No qualified or assumed planning locations are available. The energy plan uses work-distance history without inventing a map position.</p>}
+  </section>}
+  <details className="rounded-xl border border-bg-border bg-bg-card p-4"><summary className="cursor-pointer font-semibold">Sources, calculation and saved plans</summary><div className="mt-3 space-y-3 text-xs text-text-dim">
+   <p>Model reference: {context?.vehicle.model||'Needs verification'} · {context?.vehicle.model_evidence||'Needs verification'}. {context?.vehicle.model_checked_on||''} {context?.vehicle.model_source&&<a href={context.vehicle.model_source} target="_blank" rel="noreferrer" className="text-accent-teal underline">Model source</a>}</p>
+   <p>Provider evidence cutoff: {visible?.source.evidence_through||context?.source.evidence_through||'Needs verification'} · inventory: {visible?.source.inventory_as_of||context?.inventory.baseline_at||'Needs verification'}. These dates are not current vehicle evidence.</p>
+   <p>{visible?.method||'Work history and retained battery assumptions support the planning calculation.'}</p><p>{context?.inventory.consumption_source}</p>
+   {visible&&<><dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">{Object.entries(visible.assumptions).map(([key,value])=><div key={key}><dt className="capitalize">{key.replaceAll('_',' ')}</dt><dd className="text-text-primary">{value??'Needs verification'}</dd></div>)}</dl>{visible.notes.map(note=><p key={note}>{note}</p>)}<p>Calculated at {visible.calculated_at} · revision {visible.source.activity_revision||'Needs verification'} · plan {visible.plan_id.slice(0,12)}</p></>}
+   <form className="flex flex-wrap items-end gap-2" onSubmit={e=>{e.preventDefault();workspace.setWindow(history.start,history.end);}}><label>History from<input type="date" required className={inputClass} value={history.start} max={history.end} onChange={e=>setHistory({...history,start:e.target.value})}/></label><label>History to<input type="date" required className={inputClass} value={history.end} min={history.start} onChange={e=>setHistory({...history,end:e.target.value})}/></label><button type="submit" className={buttonClass}>Apply source period</button></form>
+   <h3 className="font-semibold text-text-primary">Saved planning snapshots</h3>{saved.length?saved.map(s=><div key={s.id} className="flex flex-wrap items-center gap-2"><span>Week of {s.start_date} · saved {s.saved_at}</span><button type="button" className={buttonClass} disabled={saving||loading} onClick={()=>void load(s.id)}>Open snapshot</button></div>):<p>No saved planning snapshots for this vehicle and account.</p>}
+  </div></details>
+ </div>;
 }
 
-export default function RouteSchedulePage() {
-  const { user } = useAuth();
-  const [drivers, setDrivers] = useState<Driver[]>([]);
-  const [vehicles, setVehicles] = useState<Vehicle[]>([]);
-  const [selectedDriverId, setSelectedDriverId] = useState("");
-  const [selectedVehicleId, setSelectedVehicleId] = useState("");
-  const [origin, setOrigin] = useState<PickedPoint>(()=>fleetDemoPoint(0)||defaultOrigin);
-  const [originAuto, setOriginAuto] = useState(true);
-  const [destination, setDestination] = useState<PickedPoint>(()=>fleetDemoPoint(1)||defaultDestination);
-  const [useRotatingDestinations,setRotatingDestinations]=useState(false);
-  const previousVehicle=React.useRef('');
-  const [schedule, setSchedule] = useState<any[]>([]);
-  const [isBuilding, setIsBuilding] = useState(false);
-  const [error, setError] = useState("");
-  const buildingRef = React.useRef(false);
-  const buildGeneration=React.useRef(0);
-
-  useEffect(() => {
-    async function load() {
-      const [driversResult, vehiclesResult] =
-        user?.role === "driver"
-          ? await Promise.all([api.drivers.me().then((result) => ({ ...result, data: result.success ? [result.data] : [] })), api.vehicles.mine()])
-          : await Promise.all([api.drivers.list(), api.vehicles.list()]);
-      if (driversResult.success) {
-        setDrivers(driversResult.data);
-        setSelectedDriverId(driversResult.data[0]?.id || "");
-      }
-      if (vehiclesResult.success) {
-        setVehicles(vehiclesResult.data);
-        setSelectedVehicleId(vehiclesResult.data[0]?.id || "");
-      }
-      if (!driversResult.success || !vehiclesResult.success) {
-        setError(driversResult.error || vehiclesResult.error || "Unable to load schedule context.");
-      }
-    }
-    load();
-  }, [user?.role]);
-
-  const selectedVehicle = useMemo(
-    () =>
-      vehicles.find((vehicle) => vehicle.id === selectedVehicleId) ||
-      vehicles.find((vehicle) => (vehicle.latest_telemetry || vehicle.latest)?.driver_id === selectedDriverId) ||
-      vehicles[0],
-    [selectedDriverId, selectedVehicleId, vehicles]
-  );
-  const socStart = readSoc(selectedVehicle?.latest_telemetry || selectedVehicle?.latest);
-  const selectedVehiclePoint = useMemo(() => {
-    const latest: any = selectedVehicle?.latest_telemetry || selectedVehicle?.latest;
-    const lat = Number(latest?.lat);
-    const lng = Number(latest?.lng);
-    if (latest?.lat == null || latest?.lng == null || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
-    return {
-      label: `${selectedVehicle?.vehicle_code || "Vehicle"} ${activeFleetWorkspace()?"illustrated endpoint":"live GPS"}`,
-      lat,
-      lng,
-    };
-  }, [selectedVehicle]);
-  const scheduleDestinationPlan = activeFleetWorkspace()?.places.filter(p=>p.vehicle_id===selectedVehicle?.id) || legacyDestinationPlan;
-
-  useEffect(()=>{if(selectedVehicle?.id&&previousVehicle.current!==selectedVehicle.id){previousVehicle.current=selectedVehicle.id;setOriginAuto(true);const point=fleetDemoPoint(1,selectedVehicle.id);if(point)setDestination(point);}},[selectedVehicle?.id]);
-
-  useEffect(() => {
-    const requests=buildGeneration;
-    requests.current++;
-    buildingRef.current=false;
-    setIsBuilding(false);
-    setSchedule([]);
-    return()=>{requests.current++;};
-  }, [selectedDriverId, selectedVehicleId, origin, destination, socStart,useRotatingDestinations]);
-
-  useEffect(() => {
-    if (originAuto && selectedVehiclePoint) {
-      setOrigin(selectedVehiclePoint);
-    }
-  }, [originAuto, selectedVehiclePoint]);
-
-  const handleOriginChange = (point: PickedPoint) => {
-    setOriginAuto(false);
-    setOrigin(point);
-  };
-
-  const buildSchedule = async () => {
-    if (buildingRef.current) return;
-    if (!selectedDriverId || !selectedVehicle) {
-      setError("Select a driver and vehicle before building a schedule.");
-      return;
-    }
-    if (socStart === null) {
-      setError("Current battery telemetry is unavailable. Restore vehicle telemetry before building a schedule.");
-      return;
-    }
-    buildingRef.current = true;
-    const generation=++buildGeneration.current;
-    setIsBuilding(true);
-    setError("");
-    setSchedule([]);
-    const startedAt = new Date();
-    const rows: any[] = [];
-    try {
-    for (let day = 0; day < 7; day += 1) {
-      const dayDestination = useRotatingDestinations
-        ? scheduleDestinationPlan[day % scheduleDestinationPlan.length] || destination
-        : destination;
-      const slot = slots[day % slots.length];
-      const result = await api.routes.score({
-        vehicle_id:selectedVehicle.id,
-        driver_id: selectedDriverId,
-        soc_start: socStart,
-        day_type: scheduleDayType(startedAt, day),
-        slot,
-        origin: { lat: origin.lat, lng: origin.lng },
-        destination: { lat: dayDestination.lat, lng: dayDestination.lng },
-        origin_label: origin.label,
-        dest_label: dayDestination.label,
-      });
-      if(generation!==buildGeneration.current)return;
-      const best: any = result.success ? result.data.ranked_routes?.[0] : null;
-      rows.push({
-        day,
-        label: dateLabel(day),
-        slot,
-        destination: dayDestination.label,
-        status: result.success ? scheduleRouteStatus(result.data) : "needs_review",
-        error: result.success ? undefined : result.error || "Route scoring failed. Rebuild to retry.",
-        route: best?.route_name || best?.name || "Route unavailable",
-        eta: best?.personalized_eta_min ?? best?.duration_min ?? null,
-        soc_end: best?.soc_end_pct ?? best?.soc_end ?? null,
-        energy: best?.ev_kwh_used ?? best?.energy_kwh ?? null,
-      });
-    }
-    setSchedule(rows);
-    } catch {
-      if(generation===buildGeneration.current)setError("Unable to complete the schedule. Please try again.");
-    } finally {
-      if(generation===buildGeneration.current){buildingRef.current = false;setIsBuilding(false);}
-    }
-  };
-
-  useEffect(()=>{if(activeFleetWorkspace()&&selectedDriverId&&selectedVehicle)void buildSchedule();
-    // Refresh the planning rows when the selected vehicle changes.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[selectedDriverId,selectedVehicle?.id,origin,destination,socStart,useRotatingDestinations]);
-
-  return (
-    <RoleGuard allowedRoles={["trickee_admin", "fleet_operator", "driver"]}>
-      <div className="space-y-5 pb-12 sm:space-y-8">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div>
-            <h1 className="page-title mb-1">7-Day Route Schedule</h1>
-            <p className="text-text-dim">Build a route-readiness plan using the selected driver, vehicle SOC, origin, destination, weekday/weekend pattern, and time slots.</p>
-          </div>
-          <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap lg:w-auto">
-            <select
-              aria-label="Schedule driver"
-              disabled={isBuilding}
-              value={selectedDriverId}
-              onChange={(event) => setSelectedDriverId(event.target.value)}
-              className="h-10 w-full rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none focus:border-accent-teal sm:min-w-[240px] sm:w-auto"
-            >
-              {drivers.map((driver) => (
-                <option key={driver.id} value={driver.id}>{driver.driver_code} - {driver.full_name}</option>
-              ))}
-            </select>
-            <select
-              aria-label="Schedule vehicle"
-              disabled={isBuilding}
-              value={selectedVehicle?.id || selectedVehicleId}
-              onChange={(event) => setSelectedVehicleId(event.target.value)}
-              className="h-10 w-full rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none focus:border-accent-teal sm:min-w-[180px] sm:w-auto"
-            >
-              {vehicles.map((vehicle) => (
-                <option key={vehicle.id} value={vehicle.id}>{vehicle.vehicle_code}</option>
-              ))}
-            </select>
-            <Button onClick={buildSchedule} isLoading={isBuilding} className="min-h-10 w-full gap-2 sm:w-auto">
-              <RefreshCcw className="w-4 h-4" />
-              Build Schedule
-            </Button>
-          </div>
-        </div>
-
-        {error && <Card className="border-accent-red/30 bg-accent-red/5"><p className="text-sm text-accent-red">{error}</p></Card>}
-        <p className="text-sm text-text-dim">Each day compares the selected driver&apos;s profile with the selected vehicle&apos;s current battery level. You can compare a different driver and vehicle pairing. These are separate planning scenarios, not battery forecasts or saved dispatch bookings. Review telemetry before dispatch.</p>
-
-        <Card>
-          <CardContent className="grid grid-cols-1 gap-3 p-4 md:grid-cols-4">
-            {[
-              ["Driver", drivers.find((driver) => driver.id === selectedDriverId)?.full_name || "No driver selected"],
-              ["Vehicle", selectedVehicle?.vehicle_code || "No vehicle selected"],
-              ["Start SOC", socStart === null ? "Unavailable" : `${socStart}%`],
-              ["Plan basis", "Route score + battery margin"],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-lg border border-bg-border bg-bg-primary/40 p-3">
-                <p className="text-[10px] uppercase tracking-wider text-text-dim">{label}</p>
-                <p className="mt-1 text-sm font-semibold text-text-primary">{value}</p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <MapPinned className="w-4 h-4 text-accent-teal" />
-              Origin and Destination
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <fieldset disabled={isBuilding} className={isBuilding ? "pointer-events-none opacity-60" : ""}>
-              <MapPicker key={selectedVehicle?.id} vehicleId={selectedVehicle?.id} origin={origin} destination={destination} onOriginChange={handleOriginChange} onDestinationChange={setDestination} />
-              <label className="mt-3 flex items-center gap-2 text-sm text-text-dim"><input type="checkbox" checked={useRotatingDestinations} onChange={e=>setRotatingDestinations(e.target.checked)}/>Use a different saved destination each day</label>
-            </fieldset>
-          </CardContent>
-        </Card>
-
-        <div className="grid grid-cols-1 xl:grid-cols-7 gap-4">
-          {Array.from({ length: 7 }, (_, index) => schedule[index] || {
-            day: index,
-            label: dateLabel(index),
-            slot: slots[index % slots.length],
-            status: "draft",
-            route: "Run schedule",
-            eta: null,
-            soc_end: null,
-            energy: null,
-          }).map((row) => (
-            <Card key={row.day} className="p-4">
-              <div className="flex items-start justify-between gap-2 mb-4">
-                <div>
-                  <p className="text-sm font-bold text-text-primary">{row.label}</p>
-                  <p className="text-xs text-text-dim capitalize">{row.slot.replaceAll("_", " ")}</p>
-                </div>
-                <Badge variant={row.status === "planned" ? "success" : row.status === "draft" ? "outline" : "warning"}>
-                  {row.status}
-                </Badge>
-              </div>
-              <div className="space-y-3">
-                <div className="flex items-center gap-2">
-                  <RouteIcon className="w-4 h-4 text-accent-teal" />
-                  <p className="text-xs text-text-primary font-semibold">{row.route}</p>
-                </div>
-                {row.destination && <p className="text-xs text-text-dim">{row.destination}</p>}
-                {row.error && <p role="alert" className="text-xs text-accent-red">{row.error}</p>}
-                <div className="grid grid-cols-2 gap-2 text-xs">
-                  <div className="rounded-lg border border-bg-border bg-bg-primary/40 p-2">
-                    <p className="text-text-dim">ETA</p>
-                    <p className="font-bold text-text-primary">{row.eta == null ? "—" : `${Number(row.eta).toFixed(0)}m`}</p>
-                  </div>
-                  <div className="rounded-lg border border-bg-border bg-bg-primary/40 p-2">
-                    <p className="text-text-dim">SOC end</p>
-                    <p className="font-bold text-text-primary">{row.soc_end == null ? "—" : `${Number(row.soc_end).toFixed(0)}%`}</p>
-                  </div>
-                </div>
-              </div>
-            </Card>
-          ))}
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <CalendarDays className="w-4 h-4 text-accent-teal" />
-              Dispatch Readiness
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {[
-              ["Origin", origin.label],
-              ["Destination", useRotatingDestinations ? "Different saved destination each day" : destination.label],
-              ["Vehicle SOC", socStart === null ? "Unavailable" : `${socStart}%`],
-            ].map(([label, value]) => (
-              <div key={label} className="rounded-lg border border-bg-border bg-bg-primary/40 p-4">
-                <div className="flex items-center gap-2 mb-2">
-                  <CheckCircle2 className="w-4 h-4 text-accent-green" />
-                  <p className="text-[10px] uppercase tracking-wider text-text-dim">{label}</p>
-                </div>
-                <p className="text-sm font-semibold text-text-primary">{value}</p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
-      </div>
-    </RoleGuard>
-  );
+function BatteryPlot({day,reserve,storageKey}:{day:NonNullable<WeekPlan['days'][0]>;reserve:string;storageKey:string}){
+ const [zoom,setZoom]=useState(()=>{try{const value=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(Number.isInteger(value?.start)&&Number.isInteger(value?.end)&&value.start>=0&&value.end<=24&&value.start<value.end)return value as {start:number;end:number};}catch{}return {start:0,end:24};});
+ useEffect(()=>{try{sessionStorage.setItem(storageKey,JSON.stringify(zoom));}catch{}},[zoom,storageKey]);
+ return <><button type="button" className={buttonClass} disabled={zoom.start===0&&zoom.end===24} onClick={()=>setZoom({start:0,end:24})}>Reset battery zoom</button><div style={{height:280,width:'100%',minWidth:0}} role="img" aria-label={`Estimated hourly battery for ${day.date}; values in the activity table and CSV`}><ResponsiveContainer width="100%" height="100%"><LineChart data={day.hours.map(h=>({...h,soc:Number(h.soc)}))} margin={{top:10,right:12,left:0,bottom:0}}><CartesianGrid stroke="var(--bg-border)" strokeDasharray="3 3"/><XAxis dataKey="hour" minTickGap={35} stroke="var(--text-dim)"/><YAxis domain={[0,100]} unit="%" width={45} stroke="var(--text-dim)"/><Tooltip contentStyle={{background:'var(--bg-card)',color:'var(--text-primary)',border:'1px solid var(--bg-border)'}} formatter={v=>[num(Number(v),'%'),'Estimated battery']} labelFormatter={v=>`${v} IST`}/><ReferenceLine y={Number(reserve)} stroke="var(--accent-amber)" strokeDasharray="4 4" label={{value:'Reserve',fill:'var(--text-dim)',position:'insideTopRight'}}/><Line type="linear" dataKey="soc" stroke="var(--accent-teal)" strokeWidth={2.5} dot={false} isAnimationActive={false}/><Brush dataKey="hour" height={24} stroke="var(--accent-teal)" fill="var(--bg-card)" startIndex={zoom.start} endIndex={zoom.end} onChange={({startIndex,endIndex})=>{if(startIndex!=null&&endIndex!=null&&startIndex<endIndex)setZoom({start:startIndex,end:endIndex});}}/></LineChart></ResponsiveContainer></div></>;
 }

@@ -535,3 +535,8 @@ Corrected shared Fleet point selection, missing map marker assets, departure res
 
 
 Route picker release complete: e7402a5 / dpl_8w2hDa1TEWLZ77vm92pgw2S8PWjR READY on both custom domains.125 automated checks, TypeScript/lint/build and6 live dark-mode plus local light-mode journeys passed. All20 financial payloads and backend traffic unchanged. No route/timing evidence is invented. Qualification: docs/qualification/2026-12-12/route-picker-departure.json.
+
+
+## 12 December 2026 — seven-day Fleet plan correction
+
+Branch `codex/fleet-week-plan-1212` replaces repeated route scenarios with the shared full-day planner, a small scoped catalog, one model/number selector, hourly battery carry, explicit charging assumptions and deficits, compact plotted maps, CSV and immutable saved snapshots. Existing Finance/EMI/payment inputs and published v2 activity remain unchanged. See `docs/fleet-week-plan-2026-12-12.md` for rules, all-20 mapping, checks and release status. Hosted candidate verification passes all 20 vehicles, unchanged Finance/Fleet financial responses and existing API contracts. Final build, TypeScript, ESLint, 44 backend and 127 frontend checks pass. The release is prepared; production traffic has not yet switched.

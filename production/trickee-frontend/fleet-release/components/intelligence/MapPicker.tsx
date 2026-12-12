@@ -17,6 +17,7 @@ type MapPickerProps = {
   onOriginChange: (point: PickedPoint) => void;
   onDestinationChange: (point: PickedPoint) => void;
   vehicleId?: string;
+  presets?: PickedPoint[];
 };
 
 export const mapPresets = [
@@ -109,8 +110,8 @@ function scheduleInvalidate(map: { invalidateSize: () => void }) {
   return () => {cancelled=true;timers.forEach((timer) => window.clearTimeout(timer));frames.forEach(frame=>window.cancelAnimationFrame(frame));};
 }
 
-export function MapPicker({ origin, destination, onOriginChange, onDestinationChange,vehicleId }: MapPickerProps) {
-  const allPresets = activeFleetWorkspace()?.places || mapPresets;
+export function MapPicker({ origin, destination, onOriginChange, onDestinationChange,vehicleId,presets:providedPresets }: MapPickerProps) {
+  const allPresets = providedPresets ?? activeFleetWorkspace()?.places ?? mapPresets;
   const presets=React.useMemo(()=>allPresets.filter(p=>validPoint(p)&&(!vehicleId||!('vehicle_id' in p)||p.vehicle_id===vehicleId)),[allPresets,vehicleId]);
   const [search,setSearch]=React.useState('');
   const [presetIndex,setPresetIndex]=React.useState(0);

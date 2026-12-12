@@ -17,6 +17,49 @@ from app.services.rate_limit import check_rate_limit
 
 router = APIRouter(prefix="/fleet", tags=["fleet"])
 
+from app.services.fleet_week_plan import WeekTerms, TZ
+from app.services import fleet_week_data
+from datetime import timezone
+
+
+@router.get('/planning/week/catalog')
+def week_catalog(start: date, end: date, response: Response, db: Session=Depends(get_db), user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
+    response.headers['Cache-Control']='no-store'
+    return ok(fleet_week_data.catalog(db,user,start,end))
+
+
+@router.get('/planning/week/context')
+def week_context(vehicle_id: str, start: date, end: date, response: Response, db: Session=Depends(get_db), user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
+    response.headers['Cache-Control']='no-store'
+    if end<start or (end-start).days>365 or not 1<=len(vehicle_id)<=64:raise HTTPException(422,'Choose a vehicle and up to 366 days of source history')
+    terms=WeekTerms(vehicle_id=vehicle_id,start_date=datetime.now(TZ).date(),history_start=start,history_end=end)
+    return ok(fleet_week_data.context(db,user,terms))
+
+
+@router.post('/planning/week/preview')
+def week_preview(payload: WeekTerms, response: Response, db: Session=Depends(get_db), user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
+    # Pure calculation: allowed for view-only accounts, with no database writes.
+    response.headers['Cache-Control']='no-store'
+    return ok(fleet_week_data.preview(db,user,payload))
+
+
+@router.post('/planning/week/saved')
+def week_save(payload: WeekTerms, response: Response, db: Session=Depends(get_db), user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
+    response.headers['Cache-Control']='no-store'
+    return ok(fleet_week_data.save(db,user,payload))
+
+
+@router.get('/planning/week/saved')
+def week_saved_list(vehicle_id: str, response: Response, db: Session=Depends(get_db), user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
+    response.headers['Cache-Control']='no-store'
+    return ok(fleet_week_data.saved_list(db,user,vehicle_id))
+
+
+@router.get('/planning/week/saved/{identifier}')
+def week_saved(identifier: str, response: Response, db: Session=Depends(get_db), user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
+    response.headers['Cache-Control']='no-store'
+    return ok(fleet_week_data.saved(db,user,identifier))
+
 
 class FleetSummaryRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
