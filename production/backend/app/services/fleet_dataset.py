@@ -20,6 +20,23 @@ def totals(days):
     return {field: money(sum(Decimal(str(d[field])) for d in days)) if days and all(d.get(field) is not None for d in days) else None for field in FIELDS}
 
 
+def stop_details(activity):
+    from app.services.soc_energy_planning import stamp
+    if '_stop_samples' in activity:
+        stops=[dict(s) for s in (activity.get('_stop_samples') or [])]
+    else:
+        stops=[]
+        for block in activity.get('states',[]):
+            if block['state'] not in ('waiting','parked','stationary'):continue
+            point=next((p for p in activity.get('coordinate_samples',[]) if block['start']<=p['observed_at']<=block['end']),{})
+            stops.append(dict(lat=point.get('lat'),lng=point.get('lng'),observed_at=point.get('observed_at'),state=block['state'],start=block['start'],end=block['end'],evidence_status='inferred'))
+            if len(stops)==24:break
+    for stop in stops:
+        start,end=stamp(stop.get('start')),stamp(stop.get('end'))
+        stop['duration_minutes']=round((end-start).total_seconds()/60,2) if start and end and end>=start else None
+    return stops
+
+
 def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False):
     if user.role not in {'fleet_operator', 'trickee_admin'} or (user.role == 'fleet_operator' and not user.fleet_id):
         raise HTTPException(403, 'Fleet access required')
@@ -91,7 +108,7 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             days[row.asset_id].append(dict(date=str(day), battery_ledger={k:ledger.get(k) for k in ('usable_kwh','opening_kwh','closing_kwh','net_consumed_kwh','wall_purchased_kwh','consumed_energy_value')}, observed_km=alignment.get('observed_km') if alignment.get('observed_available') else None, estimated_km=alignment.get('estimated_km'), aligned_km=alignment.get('total_km'), payout=money(row.payout), **{k:summary.get(k) for k in ('operating_net','charging_cash','work_cash_surplus','trip_count')}, trips=[{k:t.get(k) for k in ('reference','time','route','km','payout','energy_cost','operating_net','origin','destination','moving_minutes','starting_battery_kwh','ending_battery_kwh','energy','other_cost','gross','fees')} for t in breakdown.get('trips',[])], charges=[{k:c.get(k) for k in ('reference','time','kwh','cost','source','duration_minutes','location','starting_battery_kwh','ending_battery_kwh','battery_delivered_kwh')} for c in breakdown.get('charging',[])], expenses=[dict(category=e.get('category'),amount=e.get('cost')) for e in breakdown.get('expenses',[])]))
             from app.services.activity_ledger_views import day_projection
             projected=days[row.asset_id][-1];activity=breakdown.get('activity') or {}
-            projected.update(activity_revision=breakdown.get('activity_revision'),activity_version=breakdown.get('version'),reporting_at=breakdown.get('reporting_at'),source_period=breakdown.get('source_period'),calculated=day_projection(breakdown),activity=activity if include_activity else {k:activity.get(k) for k in ('minutes','coordinate_count','source_period','geographic_note')},movement_count=activity.get('_movement_count',len(activity.get('movements',[]))), stop_samples=activity.get('_stop_samples') if '_stop_samples' in activity else [dict(lat=p['lat'],lng=p['lng'],observed_at=p['observed_at'],evidence_status='inferred',state=block['state']) for block in activity.get('states',[]) if block['state'] in ('waiting','parked','stationary') for p in (next((p for p in activity.get('coordinate_samples',[]) if block['start']<=p['observed_at']<=block['end']),None),) if p][:24])
+            projected.update(activity_revision=breakdown.get('activity_revision'),activity_version=breakdown.get('version'),reporting_at=breakdown.get('reporting_at'),source_period=breakdown.get('source_period'),calculated=day_projection(breakdown),activity=activity if include_activity else {k:activity.get(k) for k in ('minutes','coordinate_count','source_period','geographic_note')},movement_count=activity.get('_movement_count',len(activity.get('movements',[]))), stop_samples=stop_details(activity))
             for projected_trip,trip in zip(projected['trips'],breakdown.get('trips',[])):
                 if not include_activity and breakdown.get('version')=='dataset-activity-v2':
                     projected_trip['energy']={'inputs':{'regen_fraction':(trip.get('energy') or {}).get('inputs',{}).get('regen_fraction')}}

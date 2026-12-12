@@ -12,6 +12,7 @@ import { useVisibilityPolling } from "@/fleet-release/hooks/useVisibilityPolling
 import { useAuth } from "@/fleet-release/components/FleetAuthBridge";
 import { readAuthSessionVersion } from '@/lib/auth-storage';
 import { observedSoc } from '@/fleet-release/lib/observed-telemetry';
+import {FleetStopInfo} from '@/fleet-release/components/map/FleetStopInfo';
 
 const MAP_POLL_MS = 30_000;
 const MAP_REQUEST_TIMEOUT_MS = 20_000;
@@ -216,6 +217,7 @@ export default function LiveMapPage() {
           </div>
           <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
             <select
+              aria-label="Map vehicle"
               value={selectedDriverId}
               onChange={(event) => setSelectedDriverId(event.target.value)}
               className="h-10 w-full rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none focus:border-accent-teal sm:min-w-[220px] sm:w-auto"
@@ -245,11 +247,12 @@ export default function LiveMapPage() {
           </div>
         </div>
 
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
           {[
             ["Vehicles", visibleVehicles.length, Activity],
             ["Recorded risk flags", fleetLive?.summary?.battery_risk_drivers ?? 'Unavailable', TriangleAlert],
-            ["Waiting", fleetLive?.summary?.stuck_or_waiting_drivers ?? 'Unavailable', Clock],
+            [mapData?.stop_summary?'Waiting stops':"Waiting", mapData?.stop_summary?.waiting??fleetLive?.summary?.stuck_or_waiting_drivers ?? 'Unavailable', Clock],
+            ["Stops",mapData?.stop_summary?.total??mapData?.frequent_stop_zones?.length??0,MapPin],
             ["Chargers", mapData?.charger_points?.length || 0, BatteryCharging],
             ["Low SOC Zones", mapData?.low_soc_zones?.length || 0, MapPin],
           ].map(([label, value, Icon]) => (
@@ -291,6 +294,8 @@ export default function LiveMapPage() {
             />
           )}
         </Card>
+
+        {mapData?.stop_events&&mapData?.stop_summary&&<FleetStopInfo key={accountScope} events={mapData.stop_events} summary={mapData.stop_summary}/>}
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <Card>

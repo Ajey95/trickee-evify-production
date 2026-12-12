@@ -37,13 +37,14 @@ FLEET_ACTIVITY = r"""jsonb_build_object(
  '_last_fix', receipt.doc#>'{breakdown,activity,coordinate_samples,-1}',
  '_stop_samples', (select coalesce(jsonb_agg(st.entry order by st.position), '[]'::jsonb) from (
    select s.position, jsonb_build_object('lat',p.value->'lat','lng',p.value->'lng',
-       'observed_at',p.value->'observed_at','evidence_status','inferred','state',s.value->'state') entry
+       'observed_at',p.value->'observed_at','evidence_status','inferred','state',s.value->'state',
+       'start',s.value->'start','end',s.value->'end') entry
    from jsonb_array_elements(coalesce(receipt.doc#>'{breakdown,activity,states}','[]'::jsonb)) with ordinality s(value,position)
    cross join lateral (
      select jsonb_path_query_first(coalesce(receipt.doc#>'{breakdown,activity,coordinate_samples}','[]'::jsonb),
        '$[*] ? (@.observed_at >= $start && @.observed_at <= $end)'::jsonpath,
        jsonb_build_object('start',s.value->'start','end',s.value->'end')) value offset 0
-   ) p where s.value->>'state' in ('waiting','parked','stationary') and p.value is not null order by s.position limit 24
+   ) p where s.value->>'state' in ('waiting','parked','stationary') order by s.position limit 24
  ) st)
 )"""
 
