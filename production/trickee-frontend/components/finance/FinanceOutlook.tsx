@@ -1,29 +1,33 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback,useEffect, useId, useRef, useState } from "react";
 import { fetcher } from "@/lib/api";
 import { downloadEstimateCsv } from "@/lib/finance-estimate-csv";
 import { useFinanceRead } from "@/hooks/useFinanceRead";
 import type { EmiOutlook, EmiForecastTerms, RenewalOutlook as RenewalResult, RenewalTerms, WorkCalendar } from "@/types/finance-outlook";
 import { useFinance } from "./FinanceWorkspace";
 import { amount, count, day, DataChart, Disclosure, Metric, Status, type Account } from "./dealer";
+import {CalculationInfo,EmiCashTable,cashAmount} from './EmiCashExplanation';
 
-function usePreview<T>() {
+function usePreview<T>(scope='') {
   const [preview, setPreview] = useState<T | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
+  const currentScope=useRef(scope);currentScope.current=scope;
   useEffect(() => () => request.current?.abort(), []);
-  async function calculate(path: string, terms: unknown) {
+  useEffect(()=>{request.current?.abort();setPreview(null);setBusy(false);setError('');},[scope]);
+  const calculate=useCallback(async (path: string, terms: unknown) => {
+    const startedScope=currentScope.current;
     request.current?.abort();const controller = new AbortController();request.current = controller;
     setBusy(true);setError("");
     try {
       const response = await fetcher<T>(path, { method: "POST", body: JSON.stringify(terms), cacheTtlMs: 0, signal: controller.signal });
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted||currentScope.current!==startedScope) return false;
       if (!response.success) throw new Error(response.error || "Check the assumptions and try again.");
       setPreview(response.data);return true;
-    } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : "Unable to calculate this outlook.");return false; }
-    finally { if (!controller.signal.aborted) setBusy(false); }
-  }
+    } catch (e) { if (!controller.signal.aborted&&currentScope.current===startedScope) setError(e instanceof Error ? e.message : "Unable to calculate this outlook.");return false; }
+    finally { if (!controller.signal.aborted&&currentScope.current===startedScope) setBusy(false); }
+  },[]);
   return { preview, busy, error, calculate };
 }
 
@@ -40,6 +44,7 @@ function emiCsv(result: EmiOutlook, account: Account) {
   downloadEstimateCsv([
     ["EMI funding outlook", "Estimated work and savings; not payment probability"],
     ["Account", account.account_ref || account.vehicle_ref], ["Calculated as of", result.as_of],
+    ["Vehicle",account.vehicle_ref], ["Selected day",result.cash_explanation?.reference_day?.date||'Unavailable'], ["Target instalment",result.target_ref||'Unavailable'],
     ["Payment source", result.source_ref || "Not supplied"], ["Payment statement as of", result.source_as_of || "Not supplied"],
     ["Provenance", result.provenance], ["Work data source", result.baseline_source || "Estimated workdays; provider observations remain separate"], ["Verified repayment capacity", "No"], ["Model version", result.version], ["Currency", result.currency], ["State", result.state],
     ["Due date", result.due_date || "Not recorded"], ["Target balance", result.target_amount ?? "Unknown"],
@@ -56,6 +61,12 @@ function emiCsv(result: EmiOutlook, account: Account) {
     ...(result.baseline || []).map((r) => [r.date, r.payout, r.charging, r.other, r.net, r.trips, r.km, r.alignment?.observed_available ? r.alignment.observed_km : "Needs verification", r.alignment?.estimated_km ?? "Unspecified", r.alignment?.estimate_basis ?? "Earlier planning assumption"]),
     ["Projected date", "Low funding position", "Base funding position", "High funding position", "Target", "Cumulative base allocation"],
     ...result.rows.map((r) => [r.date, r.low ?? "Unknown", r.base ?? "Unknown", r.high ?? "Unknown", r.target, r.contribution]),
+    ["Cash explanation", "Value", "Currency / unit", "Evidence", "Percentage", "Percentage evidence"],
+    ...(result.cash_explanation?.rows||[]).map(r=>[r.label,String(r.value??'Unavailable'),r.kind==='count'?'workdays':result.currency,r.provenance,r.percentage??'',r.percentage_provenance??'']),
+    ["Late charges",result.cash_explanation?.late_charges.value??'Unavailable',result.currency,result.cash_explanation?.late_charges.detail||'Not separately supplied'],
+    ["Forecast average basis",result.cash_explanation?.average_basis||'Unavailable'],
+    ["Eligible workday", "Settlement date", "Payout", "Charging purchases", "Other work expenses", "Cash contribution", "EMI allocation", "Basis"],
+    ...(result.cash_explanation?.workdays||[]).map(d=>[d.date,d.settlement_date,d.payout,d.charging,d.other,d.net,d.allocated,d.basis]),
   ], `trickee-emi-outlook-${account.account_ref || "account"}.csv`);
 }
 
@@ -76,20 +87,24 @@ export function EmiFundingOutlook({ account }: { account: Account }) {
   </section>;
 }
 
-function EmiEditor({ account, seed }: { account: Account; seed: EmiOutlook }) {
+export function EmiEditor({ account, seed,compact=false,selectedDay='' }: { account: Account; seed: EmiOutlook;compact?:boolean;selectedDay?:string }) {
   const { partnerId, revision, asOf } = useFinance();
-  const path = `/finance/dealer/emi-outlook?${new URLSearchParams({ partner_id: partnerId, asset_id: account.asset_id })}`;
+  const path = `/finance/dealer/emi-outlook?${new URLSearchParams({ partner_id: partnerId, asset_id: account.asset_id,...(selectedDay?{selected_day:selectedDay}:{}) })}`;
   const { data, error: readError } = useFinanceRead<EmiOutlook>(path, revision, asOf);
-  const { preview, busy, error, calculate } = usePreview<EmiOutlook>();
+  const requestScope=JSON.stringify([partnerId,account.asset_id,revision,asOf,selectedDay]);
+  const { preview, busy, error, calculate } = usePreview<EmiOutlook>(requestScope);
   const [terms, setTerms] = useState<EmiForecastTerms>(seed.assumptions), [dirty, setDirty] = useState(false);
   const id = useId();
   const result = preview || data;
-  const change = (value: Partial<EmiForecastTerms>) => { setTerms((old) => ({ ...old, ...value }));setDirty(true); };
-  if (readError) return <p className="f-error" role="alert">{readError}</p>;
-  return <>
-    <form onSubmit={async (e) => { e.preventDefault();if (await calculate(path, terms)) setDirty(false); }}>
+  const generation=useRef(0);
+  const formRef=useRef<HTMLFormElement>(null);const previousScope=useRef(requestScope);
+  const change = (value: Partial<EmiForecastTerms>) => {generation.current++; setTerms((old) => ({ ...old, ...value }));setDirty(true); };
+  useEffect(()=>{if(previousScope.current!==requestScope&&preview){generation.current++;setDirty(true);}previousScope.current=requestScope;},[requestScope,preview]);
+  useEffect(()=>{if(!compact||!dirty)return;const changeId=generation.current;const timer=setTimeout(async()=>{if(!formRef.current?.checkValidity())return;if(await calculate(path,terms)&&generation.current===changeId)setDirty(false);},400);return()=>clearTimeout(timer);},[compact,dirty,path,terms,calculate]);
+  if (readError) return <div className="f-error" role="alert">{readError}<button className="f-button" type="button" onClick={()=>window.dispatchEvent(new Event('trickee:finance-refresh'))}>Retry calculation</button></div>;
+  const form=<form ref={formRef} onSubmit={async (e) => { e.preventDefault();const changeId=generation.current;if (await calculate(path, terms)&&generation.current===changeId) setDirty(false); }}>
       <fieldset className="f-loan-fields" disabled={busy}><legend>EMI plan assumptions · INR</legend>
-        <label htmlFor={`${id}-target`}>Upcoming instalment<select id={`${id}-target`} className="f-input" value={terms.target_ref || ""} required onChange={(e) => change({ target_ref: e.target.value })}>{seed.options.map((o) => <option key={o.ref} value={o.ref}>{day(o.due_date)} · {amount(o.scheduled)}</option>)}</select></label>
+        <label htmlFor={`${id}-target`}>Upcoming instalment<select aria-label="Upcoming instalment" id={`${id}-target`} className="f-input" value={terms.target_ref || ""} required onChange={(e) => change({ target_ref: e.target.value })}>{seed.options.map((o) => <option key={o.ref} value={o.ref}>{day(o.due_date)} · {cashAmount(o.scheduled,seed.currency)}</option>)}</select></label>
         {([
           ["reserved_funds", "Funds already set aside · ₹", 10000000, "0.01"],
           ["allocation_pct", "Share of work contribution for EMI · %", 100, "0.01"],
@@ -100,11 +115,14 @@ function EmiEditor({ account, seed }: { account: Account; seed: EmiOutlook }) {
         <CalendarFields value={terms} min={seed.as_of} onChange={change} />
         <div className="f-actions"><button className="f-button primary" type="submit" disabled={!terms.work_weekdays.length}>{busy ? "Calculating…" : "Update EMI forecast"}</button></div>
       </fieldset>
-    </form>
-    <p className="f-caption">Seeded reserve, allocation, work calendar and other commitments are assumptions. Change them to explore your plan. Changes stay in this preview.</p>
+    </form>;
+  return <>
+    {compact?<details className="f-disclosure"><summary>Adjust target instalment and planning inputs</summary>{form}</details>:form}
+    <p className="f-caption">Reserve, allocation, work calendar and commitments are planning inputs. {compact?'Valid changes refresh this explanation automatically. ':''}Changes stay in this preview.</p>
     {error && <p role="alert" className="f-error">{error}</p>}
-    {dirty ? <p role="status">Update the forecast to use the changed assumptions.</p> : !result ? <p role="status">Loading forecast detail…</p> : <>
-      <div className="f-section-head"><div><Status value={result.state} provenance={result.provenance} /><small> · As of {day(result.as_of)}{preview ? " · Unsaved what-if" : ""}</small></div><button className="f-button" type="button" onClick={() => emiCsv(result, account)}>Download EMI forecast CSV</button></div>
+    {dirty ? <p role="status">{compact?'Recalculating valid changes. Complete any missing or invalid planning inputs.':'Update the forecast to use the changed assumptions.'}</p> : !result ? <p role="status">Loading forecast detail…</p> : <>
+      <div className="f-section-head"><div><Status value={result.state} provenance={result.provenance} /><small> · As of {day(result.as_of)}{preview ? " · Unsaved what-if" : ""}</small></div>{!compact&&<CalculationInfo><EmiCashTable result={result}/></CalculationInfo>}<button className="f-button" type="button" onClick={() => emiCsv(result, account)}>Download EMI forecast CSV</button></div>
+      {compact?<EmiCashTable result={result}/>:<>
       {!!result.reasons.length && <ul className="f-caption">{result.reasons.map((r) => <li key={r}>{r}</li>)}</ul>}
       <div className="f-metrics"><Metric label="Base funding position" value={amount(result.funds_base)} /><Metric label="Projected gap" value={amount(result.gap)} /><Metric label="Workdays settling in time" value={`${result.settling_workdays ?? "—"} / ${result.planned_workdays ?? "—"}`} /><Metric label="Additional trips within capacity" value={result.extra_trips == null ? "Review plan" : count(result.extra_trips)} note={result.extra_km ? `${result.extra_km} extra km across the plan` : "No work target is guaranteed"} /></div>
       <p>{result.suggestion}</p>
@@ -121,6 +139,7 @@ function EmiEditor({ account, seed }: { account: Account; seed: EmiOutlook }) {
         <p className="f-caption">Statement {result.source_ref || "not supplied"} · As of {day(result.source_as_of)}. {result.limitations}</p>
         <p className="f-caption">This projection uses cash spent on charging. Consumed-energy accounting is shown separately in Daily earnings and is not charged again here. Purchase-time insurance and loan costs are not repeated as running expenses.</p>
       </Disclosure>
+      </>}
     </>}
   </>;
 }

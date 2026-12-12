@@ -1198,3 +1198,26 @@ html[data-theme="light"] .f-status-verification,
 html[data-theme="light"] .f-alert-note,
 html[data-theme="light"] .f-seed-label,
 html[data-theme="light"] .f-heat-cell.review {color:#785600;}
+
+
+.f-calculation-heading { display: flex; align-items: center; gap: 8px; }
+.f-calculation-info { display: inline-flex; }
+.f-calculation-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid #9aabae; border-radius: 50%; background: #fff; color: #086a62; font-size: 21px; }
+.f-emi-info-popover { position: fixed; margin: 0; box-sizing: border-box; padding: 0 20px 20px; border: 1px solid #bdcbd2; border-radius: 14px; background: #fff; color: #162435; overflow: auto; overscroll-behavior: contain; box-shadow: 0 15px 55px #16243540; font-size: 14px; line-height: 1.55; min-height: 0; }
+.f-emi-info-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; position: sticky; top: 0; background: #fff; z-index: 2; padding: 16px 0 12px; border-bottom: 1px solid #dce3ea; margin-bottom: 12px; }
+.f-emi-info-heading h2 { margin: 0; font-size: 18px; }
+.f-emi-info-heading button { flex-shrink: 0; }
+.f-emi-vehicle-picker { display: grid; gap: 6px; margin: 12px 0; }
+.f-emi-info-popover details { margin: 12px 0; }
+.f-emi-info-popover summary { font-weight: 650; cursor: pointer; }
+.f-emi-info-popover p { margin: 12px 0; }
+.f-emi-cash-table { width: 100%; border-collapse: collapse; margin: 14px 0; }
+.f-emi-cash-table caption { text-align: left; color: #5d6e80; font-size: 12px; padding-bottom: 8px; }
+.f-emi-cash-table th, .f-emi-cash-table td { text-align: left; border-bottom: 1px solid #dce3ea; padding: 10px 8px; vertical-align: top; }
+.f-emi-cash-table tbody th { font-weight: 500; width: 68%; }
+.f-emi-cash-table td { text-align: right; font-variant-numeric: tabular-nums; }
+.f-emi-cash-table small { display: block; color: #5d6e80; font-size: 11px; }
+.f-emi-source { display: inline-block; border: 1px solid #c7d8d7; border-radius: 5px; padding: 0 5px; color: #32605d; font-size: 11px; font-weight: 550; margin-left: 5px; }
+.f-emi-cash-table tr[data-cash-row="available_funds"], .f-emi-cash-table tr[data-cash-row="shortfall_surplus"] { background: #edf6f4; font-weight: 650; }
+.f-emi-info-warning { padding: 10px; border: 1px solid #d5b97f; border-radius: 8px; background: #fff8e9; color: #684708; }
+@media(max-width: 500px) { .f-emi-info-popover { padding: 0 12px 16px; } .f-emi-cash-table th, .f-emi-cash-table td { padding: 8px 4px; } .f-emi-info-popover .f-loan-fields { grid-template-columns: minmax(0,1fr); } }

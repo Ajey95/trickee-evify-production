@@ -1414,26 +1414,32 @@ def dealer_insurance_estimate(terms:InsuranceTerms,partner_id:str,asset_id:str,d
     return ok(quote(terms,example['driving_score'],qualifying_trips=example['qualifying_trips'],distinct_days=example['distinct_days']))
 
 
-def forecast_account(db,user,partner_id,asset_id,**terms):
+def forecast_account(db,user,partner_id,asset_id,selected_day=None,**terms):
     from app.services.finance_dealer import overview
     from app.services.demo_replay import replay_view
     scope=require_finance_scope(db,user,partner_id)
     assert_finance_asset(db,scope,asset_id)
     replay=replay_view(db,partner_id)
     cutoff=datetime.fromisoformat(replay['cutoff']) if replay and replay.get('cutoff') else None
-    account=overview(db,scope,asset_id=asset_id,cutoff=cutoff,forecast_detail=True,**terms)['accounts'][0]
+    window=dict(work_start=selected_day,work_end=selected_day) if selected_day else {}
+    account=overview(db,scope,asset_id=asset_id,cutoff=cutoff,forecast_detail=True,**window,**terms)['accounts'][0]
     if not account.get('emi_outlook'):raise HTTPException(422,'Complete shared work and repayment inputs are required for an outlook')
+    if selected_day:
+        day=next((d for d in account['days'] if d['date']==str(selected_day)),None)
+        account['emi_outlook']['cash_explanation']['reference_day']=dict(date=str(selected_day),summary=day.get('summary') if day else None,
+            complete_day=((day.get('alignment') or {}).get('complete_day') if (day.get('alignment') or {}).get('version')=='recorded-distance-v3' else day.get('summary') is not None) if day else None,
+            provenance=('Estimated' if account.get('demo') or day.get('alignment') else 'Recorded') if day else 'Unavailable')
     return account
 
 
 @router.get('/dealer/emi-outlook')
-def dealer_emi_outlook(partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    return ok(forecast_account(db,user,partner_id,asset_id)['emi_outlook'])
+def dealer_emi_outlook(partner_id:str,asset_id:str,selected_day:date|None=None,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    return ok(forecast_account(db,user,partner_id,asset_id,selected_day=selected_day)['emi_outlook'])
 
 
 @router.post('/dealer/emi-outlook')
-def dealer_emi_preview(terms:EmiForecastTerms,partner_id:str,asset_id:str,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
-    return ok(forecast_account(db,user,partner_id,asset_id,emi_terms=terms)['emi_outlook'])
+def dealer_emi_preview(terms:EmiForecastTerms,partner_id:str,asset_id:str,selected_day:date|None=None,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    return ok(forecast_account(db,user,partner_id,asset_id,selected_day=selected_day,emi_terms=terms)['emi_outlook'])
 
 
 @router.post('/dealer/renewal-outlook')

@@ -169,7 +169,7 @@ def overview(db,scope,*,asset_id=None,oem=None,currency='INR',cutoff=None,emi_te
         if account['demo'] and currency=='INR':
             profile=profiles[account['asset_id']]
             foreign=[r for r in records['records'] if r['asset_id']==account['asset_id'] and r['currency']!=currency]
-            account['emi_outlook']=emi_outlook(account,forecast_days[account['asset_id']],today,emi_terms or default_emi_terms(account,profile,today),detailed=forecast_detail,foreign_obligations=foreign)
+            account['emi_outlook']=emi_outlook(account,forecast_days[account['asset_id']],today,emi_terms or default_emi_terms(account,profile,today),detailed=forecast_detail,foreign_obligations=foreign,entered_fields=emi_terms.model_fields_set if emi_terms else ())
             if account['insurance_estimate']:
                 account['insurance_estimate']['renewal_outlook']=renewal_outlook(account['insurance_estimate'],forecast_days[account['asset_id']],today,renewal_terms or RenewalForecastTerms())
         if account['work'] and account['insurance_estimate']:

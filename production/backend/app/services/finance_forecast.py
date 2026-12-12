@@ -56,6 +56,7 @@ def work_baseline(days,today):
     for row in sorted(days,key=lambda r:r['date'],reverse=True):
         when=date.fromisoformat(row['date'])
         if when in seen or not today-timedelta(days=28)<=when<today:continue
+        if (row.get('alignment') or {}).get('version')=='recorded-distance-v3' and not row['alignment'].get('complete_day'):continue
         seen.add(when);totals=row.get('summary') or {}
         try:
             payout,charging,other,km,trips=(D(str(totals[k])) for k in ('payout','charging_cash','other_cost','km','trip_count'))
@@ -77,8 +78,14 @@ def default_emi_terms(account,profile,today):
         settlement_delay_days=index%3,days_off=[service_day] if service_day and service_day>=today else [],other_commitments='250')
 
 
-def emi_outlook(account,days,today,terms,*,detailed=False,foreign_obligations=()):
+def emi_outlook(account,days,today,terms,*,detailed=False,foreign_obligations=(),entered_fields=()):
     samples,groups,qualified=work_baseline(days,today)
+    projected_workdays=[]
+    def finish(result):
+        if detailed:
+            from app.services.finance_emi_explanation import explain_cash
+            result['cash_explanation']=explain_cash(result,account,projected_workdays,entered_fields)
+        return result
     options=[p for p in account['payments'] if today<=date.fromisoformat(p['due_date'])<=today+timedelta(days=62) and D(p['scheduled_amount'])>0 and (p['verification']!='reconciled' or p['confirmed_paid'] is None or D(p['confirmed_paid'])<D(p['scheduled_amount']))]
     options.sort(key=lambda p:(p['due_date'],p['instalment_ref']))
     next_month=today.replace(day=1)+timedelta(days=32);next_month=next_month.replace(day=1)
@@ -96,7 +103,7 @@ def emi_outlook(account,days,today,terms,*,detailed=False,foreign_obligations=()
     if account.get('alignment'):
         result['baseline_source']='Dataset-anchored activity plus explicit gap estimates; trip boundaries, fares and work costs remain estimates'
         result['limitations']='Qualified vehicle distance anchors the activity. Missing distance, trip partitions, fares, operating conditions, driving events and locations remain explicit estimates. '+result['limitations']
-    if not target:reasons.append('No upcoming repayment schedule is recorded');return result
+    if not target:reasons.append('No upcoming repayment schedule is recorded');return finish(result)
     due=date.fromisoformat(target['due_date'])
     if any(date.fromisoformat(p['due_date'])<=due and (p.get('confirmed_paid') is None or p.get('verification')!='reconciled' or D(p['confirmed_paid'])<D(p['scheduled_amount'])) for p in foreign_obligations):
         reasons.append('Other-currency obligations require reconciliation and an agreed conversion; no exchange rate is assumed')
@@ -109,13 +116,14 @@ def emi_outlook(account,days,today,terms,*,detailed=False,foreign_obligations=()
     if terms.reserved_funds is None:reasons.append('Funds already set aside for EMI have not been provided')
     if not qualified:reasons.append('At least 7 complete observation days and a work record within the last 7 days are required')
     if account.get('source_as_of') and (today-date.fromisoformat(account['source_as_of'][:10])).days>7:reasons.append('Repayment statement is more than 7 days old')
-    if not samples:return result
+    earlier=sum((unpaid(p) for p in prior),D(0))
+    result.update(earlier_instalments=money(earlier),prior_payments=[dict(ref=p['instalment_ref'],due_date=p['due_date'],reserved_amount=money(unpaid(p)),verification=p['verification']) for p in prior])
+    if not samples:return finish(result)
     median=lambda key:quantile([r[key] for r in samples],D('.5'))
     average=lambda key:sum((r[key] for r in samples),D(0))/len(samples)
     daily_km=median('km');daily_trips=median('trips')
     if daily_trips<=0:reasons.append('The typical workday has no paid trips; no additional-trip target is inferred')
     if daily_km>terms.daily_capacity_km:reasons.append('The observed work distance exceeds the declared daily capacity; review the plan')
-    earlier=sum((unpaid(p) for p in prior),D(0))
     balance=None if terms.reserved_funds is None else terms.reserved_funds-earlier-terms.other_commitments
     cumulative=[D(0),D(0),D(0)];events=defaultdict(lambda:[D(0),D(0),D(0)])
     off=set(terms.days_off);planned=settling=0
@@ -126,7 +134,16 @@ def emi_outlook(account,days,today,terms,*,detailed=False,foreign_obligations=()
         if settled>=due:continue
         settling+=1
         values=groups[workday.weekday()] if len(groups[workday.weekday()])>=3 else [r['net'] for r in samples]
-        for i,q in enumerate((D('.25'),D('.5'),D('.75'))):events[settled][i]+=D(money(quantile(values,q)*terms.allocation_pct/100))
+        allocations=[D(money(quantile(values,q)*terms.allocation_pct/100)) for q in (D('.25'),D('.5'),D('.75'))]
+        for i,allocation in enumerate(allocations):events[settled][i]+=allocation
+        if detailed:
+            pool=[r for r in samples if r['date'].weekday()==workday.weekday()] if len(groups[workday.weekday()])>=3 else samples
+            ordered=sorted(pool,key=lambda r:(r['net'],r['date']));mid=(len(ordered)-1)//2
+            central=ordered[mid:mid+1] if len(ordered)%2 else ordered[mid:mid+2]
+            components={k:sum((r[k] for r in central),D(0))/len(central) for k in ('payout','charging','other','net')}
+            projected_workdays.append(dict(date=str(workday),settlement_date=str(settled),eligible=True,**{k:str(v) for k,v in components.items()},
+                allocated=money(allocations[1]),source_dates=[str(r['date']) for r in central],
+                basis='Weekday median' if len(groups[workday.weekday()])>=3 else 'Pooled median',provenance='Estimated'))
     for offset in range((due-today).days+1):
         when=today+timedelta(days=offset)
         for i in range(3):cumulative[i]+=events[when][i]
@@ -145,9 +162,9 @@ def emi_outlook(account,days,today,terms,*,detailed=False,foreign_obligations=()
     elif state=='tight':suggestion='The base case reaches the target but the lower scenario does not; review the buffer and settlement timing.'
     elif state=='on_track':suggestion='The illustrated allocation reaches the EMI target even in the lower scenario; actual availability still needs confirmation.'
     result.update(state=state,funds_low=money(funds[0]),funds_base=money(funds[1]),funds_high=money(funds[2]),gap=money(gap),extra_trips=extra if feasible else None,extra_km=money(extra_km) if feasible else None,suggestion=suggestion,
-                  planned_workdays=planned,settling_workdays=settling,earlier_instalments=money(earlier),prior_payments=[dict(ref=p['instalment_ref'],due_date=p['due_date'],reserved_amount=money(unpaid(p)),verification=p['verification']) for p in prior],
+                  planned_workdays=planned,settling_workdays=settling,
                   projected_allocation=money(cumulative[1]),daily_payout=money(average('payout')),daily_charging=money(average('charging')),daily_other=money(average('other')),daily_net=money(D(money(average('payout')))-D(money(average('charging')))-D(money(average('other')))),daily_trips=float(daily_trips),daily_km=float(daily_km),allocated_per_trip=money(trip_contribution),baseline=[dict(date=str(r['date']),payout=money(r['payout']),charging=money(r['charging']),other=money(r['other']),net=money(r['net']),km=float(r['km']),trips=int(r['trips']),alignment=r.get('alignment')) for r in samples] if detailed else [])
-    return result
+    return finish(result)
 
 
 def renewal_outlook(insurance,days,today,terms):

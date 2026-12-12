@@ -3,6 +3,7 @@
 import {activeFleetWorkspace} from '@/fleet-release/lib/fleet-workspace-session';
 import React from "react";
 import { LocateFixed, Navigation } from "lucide-react";
+import {presetPage} from '@/fleet-release/lib/preset-page.mjs';
 
 export type PickedPoint = {
   lat: number;
@@ -98,16 +99,21 @@ function osmEmbedUrl(origin: PickedPoint, destination: PickedPoint) {
 }
 
 function scheduleInvalidate(map: { invalidateSize: () => void }) {
+  let cancelled=false;
+  const frames:number[]=[];
   const timers = [0, 250, 700].map((delay) =>
     window.setTimeout(() => {
-      window.requestAnimationFrame(() => map.invalidateSize());
+      if(!cancelled)frames.push(window.requestAnimationFrame(() => {if(!cancelled)map.invalidateSize();}));
     }, delay)
   );
-  return () => timers.forEach((timer) => window.clearTimeout(timer));
+  return () => {cancelled=true;timers.forEach((timer) => window.clearTimeout(timer));frames.forEach(frame=>window.cancelAnimationFrame(frame));};
 }
 
 export function MapPicker({ origin, destination, onOriginChange, onDestinationChange }: MapPickerProps) {
   const presets = activeFleetWorkspace()?.places || mapPresets;
+  const [search,setSearch]=React.useState('');
+  const [presetIndex,setPresetIndex]=React.useState(0);
+  const shown=React.useMemo(()=>presetPage(presets,search,presetIndex),[presets,search,presetIndex]);
   const initialCenter = React.useRef<[number,number]>([origin.lat,origin.lng]);
   const mapRef = React.useRef<HTMLDivElement | null>(null);
   const leafletRef = React.useRef<typeof import("leaflet") | null>(null);
@@ -116,10 +122,13 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
   const destMarkerRef = React.useRef<any>(null);
   const [target, setTarget] = React.useState<"origin" | "destination">("origin");
   const [mode, setMode] = React.useState<"map" | "fallback">("fallback");
+  const selection=React.useRef({target,onOriginChange,onDestinationChange});
+  selection.current={target,onOriginChange,onDestinationChange};
 
   React.useEffect(() => {
     if (!mapRef.current) return;
     let cancelled = false;
+    let cancelInvalidate=()=>{};
     loadLeaflet()
       .then((L) => {
         if (cancelled || !mapRef.current || mapObjRef.current) return;
@@ -134,25 +143,26 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
           const point = {
             lat: Number(event.latlng.lat.toFixed(6)),
             lng: Number(event.latlng.lng.toFixed(6)),
-            label: target === "origin" ? "Picked origin" : "Picked destination",
+            label: selection.current.target === "origin" ? "Picked origin" : "Picked destination",
           };
-          if (target === "origin") onOriginChange(point);
-          else onDestinationChange(point);
+          if (selection.current.target === "origin") selection.current.onOriginChange(point);
+          else selection.current.onDestinationChange(point);
         });
         mapObjRef.current = map;
-        scheduleInvalidate(map);
+        cancelInvalidate=scheduleInvalidate(map);
       })
-      .catch(() => setMode("fallback"));
+      .catch(() => {if(!cancelled)setMode("fallback");});
 
     return () => {
       cancelled = true;
+      cancelInvalidate();
       if (mapObjRef.current) mapObjRef.current.remove();
       mapObjRef.current = null;
       leafletRef.current = null;
       originMarkerRef.current = null;
       destMarkerRef.current = null;
     };
-  }, [onDestinationChange, onOriginChange, target]);
+  }, []);
 
   React.useEffect(() => {
     const L = leafletRef.current;
@@ -177,7 +187,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
     map.fitBounds(L.latLngBounds([originLatLng, destLatLng]), { padding: [42, 42], maxZoom: 14 });
 
     return cancelInvalidate;
-  }, [origin, destination]);
+  }, [origin, destination,mode]);
 
   const choosePreset = (preset: PickedPoint) => {
     if (target === "origin") onOriginChange(preset);
@@ -238,9 +248,13 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
           ))}
 
           <div className="grid grid-cols-1 gap-2">
-            {presets.map((preset) => (
+            <label className="text-xs text-text-dim">Search saved locations
+              <input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPresetIndex(0);}} className="mt-1 w-full rounded border border-bg-border bg-bg-card p-2" placeholder="Name or coordinates"/>
+            </label>
+            <p className="text-xs text-text-dim" role="status">{shown.total} locations · page {shown.page+1} of {Math.max(1,shown.pages)}</p>
+            {shown.rows.map((preset:PickedPoint) => (
               <button
-                key={preset.label}
+                key={`${preset.lat},${preset.lng}`}
                 type="button"
                 onClick={() => choosePreset(preset)}
                 className={`text-left rounded-lg border px-3 py-2 text-xs transition-colors ${
@@ -250,8 +264,13 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
                 }`}
               >
                 {preset.label}
+                <span className="block text-[10px]">{preset.lat.toFixed(5)}, {preset.lng.toFixed(5)}</span>
               </button>
             ))}
+            <div className="flex gap-2">
+              <button type="button" className="rounded border border-bg-border px-3 py-2 text-xs" disabled={shown.page===0} onClick={()=>setPresetIndex(shown.page-1)}>Previous locations</button>
+              <button type="button" className="rounded border border-bg-border px-3 py-2 text-xs" disabled={shown.page+1>=shown.pages} onClick={()=>setPresetIndex(shown.page+1)}>Next locations</button>
+            </div>
           </div>
         </div>
       </div>

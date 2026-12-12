@@ -19,6 +19,18 @@ import {
 } from "./dealer";
 import { FinanceEarningsView } from "./FinanceEarningsView";
 import PartnerPage from "@/components/product/PartnerPage";
+import {CalculationInfo} from './EmiCashExplanation';
+import {EmiEditor} from './FinanceOutlook';
+import type {Account} from './dealer';
+
+function DailyEmiInfo({accounts,selectedDay}:{accounts:Account[];selectedDay:string}){
+  const [vehicle,setVehicle]=useState('');
+  const account=accounts.find(a=>a.asset_id===vehicle)||accounts[0];
+  return <CalculationInfo>
+    <label className="f-emi-vehicle-picker">Vehicle<select aria-label="Vehicle" className="f-input" value={account?.asset_id||''} onChange={e=>setVehicle(e.target.value)}>{accounts.map(a=><option key={a.asset_id} value={a.asset_id}>{a.vehicle_ref} · {a.model||a.oem}</option>)}</select></label>
+    {account?.emi_outlook?<EmiEditor key={account.asset_id} account={account} seed={account.emi_outlook} compact selectedDay={selectedDay}/>:<p>Unavailable: this account has no shared EMI forecast inputs.</p>}
+  </CalculationInfo>;
+}
 
 export function DealerAccounts() {
   const { query, partnerId } = useFinance();
@@ -250,7 +262,7 @@ export function DealerEarnings() {
       </div>
       <section className="f-card">
         <div className="f-section-head">
-          <h3>Open a day’s calculation</h3>
+          <div className="f-calculation-heading"><h3>Open a day’s calculation</h3><DailyEmiInfo accounts={data.accounts} selectedDay={selectedDay||days.at(-1)||''}/></div>
           <small>Trips, charging and other expenses</small>
         </div>
         <div className="f-table-scroll" tabIndex={0}>
@@ -301,6 +313,7 @@ export function DealerEarnings() {
           <label>
             Recorded day
             <select
+              aria-label="Recorded day"
               className="f-input"
               value={selectedDay}
               onChange={(e) => {

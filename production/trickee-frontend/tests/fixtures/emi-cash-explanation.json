@@ -1,0 +1,356 @@
+{
+  "version": "finance-outlook-v1",
+  "as_of": "2026-12-11",
+  "currency": "INR",
+  "provenance": "declared_scenario",
+  "baseline_provenance": "declared_scenario",
+  "baseline_source": "Synthetic demo workdays; independent of provider vehicle history",
+  "verified_repayment_capacity": false,
+  "state": "projected_gap",
+  "assumptions": {
+    "target_ref": "next",
+    "reserved_funds": "100",
+    "allocation_pct": "50",
+    "settlement_delay_days": 2,
+    "work_weekdays": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "days_off": [],
+    "other_commitments": "50",
+    "daily_capacity_km": "130"
+  },
+  "options": [
+    {
+      "ref": "next",
+      "due_date": "2026-12-14",
+      "scheduled": "1000"
+    }
+  ],
+  "due_date": "2026-12-14",
+  "target_ref": "next",
+  "target_amount": "1000.00",
+  "funds_low": "350.00",
+  "funds_base": "350.00",
+  "funds_high": "350.00",
+  "gap": "650.00",
+  "extra_trips": null,
+  "extra_km": null,
+  "suggestion": "The gap cannot be closed within the declared work capacity under this baseline; review the payment plan with the account owner.",
+  "rows": [
+    {
+      "date": "2026-12-11",
+      "low": "-50.00",
+      "base": "-50.00",
+      "high": "-50.00",
+      "target": "1000.00",
+      "contribution": "0.00"
+    },
+    {
+      "date": "2026-12-12",
+      "low": "-50.00",
+      "base": "-50.00",
+      "high": "-50.00",
+      "target": "1000.00",
+      "contribution": "0.00"
+    },
+    {
+      "date": "2026-12-13",
+      "low": "350.00",
+      "base": "350.00",
+      "high": "350.00",
+      "target": "1000.00",
+      "contribution": "400.00"
+    },
+    {
+      "date": "2026-12-14",
+      "low": "350.00",
+      "base": "350.00",
+      "high": "350.00",
+      "target": "1000.00",
+      "contribution": "400.00"
+    }
+  ],
+  "observations": 10,
+  "lookback_start": "2026-11-13",
+  "last_observation": "2026-12-10",
+  "source_as_of": "2026-12-10",
+  "source_ref": "Declared example",
+  "reasons": [],
+  "method": "Observed net contribution = payout \u2212 charging purchases \u2212 other work expenses. Allocate the selected percentage when the payout settles, strictly before the EMI due date. EMI funding position = reserve + projected allocations \u2212 earlier instalments \u2212 other commitments. A negative position means earlier obligations are not yet covered.",
+  "limitations": "Synthetic demo earnings, trips and reserves; not derived from provider vehicle history or verified driver income. Indicative planning scenarios, not payment probability or verified bank funds. Low/base/high use observed 25th/50th/75th percentiles; they are not confidence intervals. Working capital and work availability are assumed. No household budget is inferred; no loan or purchase-time insurance is deducted twice.",
+  "earlier_instalments": "100.00",
+  "prior_payments": [
+    {
+      "ref": "old",
+      "due_date": "2026-12-09",
+      "reserved_amount": "100.00",
+      "verification": "reconciled"
+    }
+  ],
+  "planned_workdays": 3,
+  "settling_workdays": 1,
+  "projected_allocation": "400.00",
+  "daily_payout": "1000.00",
+  "daily_charging": "100.00",
+  "daily_other": "100.00",
+  "daily_net": "800.00",
+  "daily_trips": 5.0,
+  "daily_km": 50.0,
+  "allocated_per_trip": "80.00",
+  "baseline": [
+    {
+      "date": "2026-12-01",
+      "payout": "1000.00",
+      "charging": "100.00",
+      "other": "100.00",
+      "net": "800.00",
+      "km": 50.0,
+      "trips": 5,
+      "alignment": null
+    },
+    {
+      "date": "2026-12-02",
+      "payout": "1000.00",
+      "charging": "100.00",
+      "other": "100.00",
+      "net": "800.00",
+      "km": 50.0,
+      "trips": 5,
+      "alignment": null
+    },
+    {
+      "date": "2026-12-03",
+      "payout": "1000.00",
+      "charging": "100.00",
+      "other": "100.00",
+      "net": "800.00",
+      "km": 50.0,
+      "trips": 5,
+      "alignment": null
+    },
+    {
+      "date": "2026-12-04",
+      "payout": "1000.00",
+      "charging": "100.00",
+      "other": "100.00",
+      "net": "800.00",
+      "km": 50.0,
+      "trips": 5,
+      "alignment": null
+    },
+    {
+      "date": "2026-12-05",
+      "payout": "1000.00",
+      "charging": "100.00",
+      "other": "100.00",
+      "net": "800.00",
+      "km": 50.0,
+      "trips": 5,
+      "alignment": null
+    },
+    {
+      "date": "2026-12-06",
+      "payout": "1000.00",
+      "charging": "100.00",
+      "other": "100.00",
+      "net": "800.00",
+      "km": 50.0,
+      "trips": 5,
+      "alignment": null
+    },
+    {
+      "date": "2026-12-07",
+      "payout": "1000.00",
+      "charging": "100.00",
+      "other": "100.00",
+      "net": "800.00",
+      "km": 50.0,
+      "trips": 5,
+      "alignment": null
+    },
+    {
+      "date": "2026-12-08",
+      "payout": "1000.00",
+      "charging": "100.00",
+      "other": "100.00",
+      "net": "800.00",
+      "km": 50.0,
+      "trips": 5,
+      "alignment": null
+    },
+    {
+      "date": "2026-12-09",
+      "payout": "1000.00",
+      "charging": "100.00",
+      "other": "100.00",
+      "net": "800.00",
+      "km": 50.0,
+      "trips": 5,
+      "alignment": null
+    },
+    {
+      "date": "2026-12-10",
+      "payout": "1000.00",
+      "charging": "100.00",
+      "other": "100.00",
+      "net": "800.00",
+      "km": 50.0,
+      "trips": 5,
+      "alignment": null
+    }
+  ],
+  "cash_explanation": {
+    "version": "emi-cash-explanation-v1",
+    "vehicle": null,
+    "account_ref": null,
+    "asset_id": null,
+    "currency": "INR",
+    "as_of": "2026-12-11",
+    "target_ref": "next",
+    "due_date": "2026-12-14",
+    "rows": [
+      {
+        "key": "daily_payout",
+        "label": "Daily payout after platform fees",
+        "value": "1000.00",
+        "provenance": "Estimated",
+        "kind": "money"
+      },
+      {
+        "key": "charging_purchases",
+        "label": "Less charging purchases",
+        "value": "100.00",
+        "provenance": "Estimated",
+        "kind": "money"
+      },
+      {
+        "key": "other_work_expenses",
+        "label": "Less other work expenses",
+        "value": "100.00",
+        "provenance": "Estimated",
+        "kind": "money"
+      },
+      {
+        "key": "daily_cash_contribution",
+        "label": "Daily cash contribution",
+        "value": "800.00",
+        "provenance": "Calculated",
+        "kind": "money"
+      },
+      {
+        "key": "emi_allocation",
+        "label": "Percentage reserved for EMI and resulting \u20b9/workday",
+        "value": "400.00",
+        "provenance": "Calculated",
+        "kind": "money",
+        "percentage": "50",
+        "percentage_provenance": "Estimated"
+      },
+      {
+        "key": "eligible_workdays",
+        "label": "Eligible workdays whose receipts settle by the payment deadline",
+        "value": 1,
+        "provenance": "Calculated",
+        "kind": "count"
+      },
+      {
+        "key": "workday_contribution",
+        "label": "Estimated contribution from those workdays",
+        "value": "400.00",
+        "provenance": "Estimated",
+        "kind": "money"
+      },
+      {
+        "key": "earmarked_funds",
+        "label": "Plus money already earmarked",
+        "value": "100.00",
+        "provenance": "Estimated",
+        "kind": "money"
+      },
+      {
+        "key": "earlier_obligations",
+        "label": "Less earlier unpaid EMI obligations reserved before this target",
+        "value": "100.00",
+        "provenance": "Calculated",
+        "kind": "money"
+      },
+      {
+        "key": "other_commitments",
+        "label": "Less other commitments",
+        "value": "50.00",
+        "provenance": "Estimated",
+        "kind": "money"
+      },
+      {
+        "key": "available_funds",
+        "label": "Estimated funds available for the target EMI",
+        "value": "350.00",
+        "provenance": "Calculated",
+        "kind": "money"
+      },
+      {
+        "key": "remaining_target",
+        "label": "Remaining target EMI amount",
+        "value": "1000.00",
+        "provenance": "Calculated",
+        "kind": "money"
+      },
+      {
+        "key": "shortfall_surplus",
+        "label": "Estimated shortfall or surplus",
+        "value": "-650.00",
+        "provenance": "Calculated",
+        "kind": "money",
+        "position": "shortfall"
+      }
+    ],
+    "average_basis": "Forecast average across eligible workdays",
+    "workdays": [
+      {
+        "date": "2026-12-11",
+        "settlement_date": "2026-12-13",
+        "eligible": true,
+        "payout": "1000",
+        "charging": "100",
+        "other": "100",
+        "net": "800",
+        "allocated": "400.00",
+        "source_dates": [
+          "2026-12-05",
+          "2026-12-06"
+        ],
+        "basis": "Pooled median",
+        "provenance": "Estimated"
+      }
+    ],
+    "prior_payments": [
+      {
+        "ref": "old",
+        "due_date": "2026-12-09",
+        "reserved_amount": "100.00",
+        "verification": "reconciled"
+      }
+    ],
+    "payment_provenance": "Recorded",
+    "late_charges": {
+      "value": null,
+      "provenance": null,
+      "detail": "The shared repayment ledger does not separately supply late charges. None are assumed or added to this scheduled-EMI forecast."
+    },
+    "notes": [
+      "Daily cash contribution = payout after platform fees \u2212 charging purchases \u2212 other work expenses.",
+      "Future days use the engine\u2019s weekday median when at least three observations exist, otherwise its pooled median. The exact date-level allocations below sum to the forecast contribution.",
+      "Amounts are displayed to two decimals. Rounded averages need not multiply to the total; individual daily allocations are rounded once by the forecast engine.",
+      "Confirmed-paid obligations are not deducted again. Earlier unpaid balances are reserved once; the target is compared once and is not deducted from available funds.",
+      "Charging purchases are deducted once. Consumed battery energy is an operating-cost measure and is not deducted again from this cash calculation.",
+      "Earmarked money is an opening planning input, not another forecast receipt. It must exclude money already allocated to other commitments.",
+      "Estimated funds are planning figures, not verified bank funds. Missing inputs remain unavailable; existing evidence and settlement gates still apply."
+    ]
+  }
+}

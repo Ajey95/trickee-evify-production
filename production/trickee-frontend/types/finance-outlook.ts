@@ -6,6 +6,7 @@ export type EmiForecastTerms = WorkCalendar & {
   settlement_delay_days: number; other_commitments: string; daily_capacity_km: string;
 };
 export type EmiOutlook = {
+  cash_explanation?: EmiCashExplanation;
   version: string; as_of: string; currency: string; provenance: string; baseline_source?: string; baseline_provenance?: string; verified_repayment_capacity?: boolean;
   state: "on_track" | "tight" | "projected_gap" | "needs_data";
   assumptions: EmiForecastTerms; options: { ref: string; due_date: string; scheduled: string }[];
@@ -20,6 +21,15 @@ export type EmiOutlook = {
   prior_payments?: { ref: string; due_date: string; reserved_amount: string; verification: string }[];
   rows: { date: string; low: string | null; base: string | null; high: string | null; target: string; contribution: string }[];
   baseline?: { date: string; payout: string; charging: string; other: string; net: string; km: number; trips: number; alignment?: {observed_available?:boolean;observed_km:string;estimated_km:string;estimate_basis:string}|null }[];
+};
+export type EmiCashExplanation = {
+  version: string; vehicle: string; account_ref?: string; asset_id?: string; currency: string; as_of: string;
+  target_ref: string|null; due_date: string|null; average_basis: string; notes: string[];
+  rows: { key:string; label:string; value:string|number|null; provenance:string; kind:string; percentage?:string; percentage_provenance?:string; position?:string }[];
+  workdays: {date:string;settlement_date:string;eligible:boolean;payout:string;charging:string;other:string;net:string;allocated:string;source_dates:string[];basis:string;provenance:string}[];
+  prior_payments: {ref:string;due_date:string;reserved_amount:string;verification:string}[];
+  payment_provenance: string; late_charges:{value:string|null;provenance:string|null;detail:string};
+  reference_day?: {date:string;complete_day:boolean|null;provenance:string;summary:Record<string,string|number|null>|null};
 };
 export type RenewalTerms = WorkCalendar & {
   policy?: InsuranceTerms | null; depreciation_pct: string; event_change_pct: string;
