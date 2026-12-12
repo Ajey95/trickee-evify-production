@@ -33,7 +33,7 @@ export function HourlyBatteryChart({data}:{data:HourlyBattery}){
      <YAxis yAxisId="change" orientation="right" unit=" pp" stroke="var(--text-dim)" width={65}/>
      <ReferenceLine yAxisId="change" y={0} stroke="var(--bg-border)"/>
      <Tooltip labelFormatter={label=>`${clock(Number(label))} IST`} contentStyle={{background:'var(--bg-card)',color:'var(--text-primary)',border:'1px solid var(--bg-border)',borderRadius:10}} formatter={(n,name)=>[value(typeof n==='number'?n:null,name==='Hourly change'?' pp':'%'),name]}/>
-     <Bar yAxisId="change" dataKey="change_pp" name="Hourly change" maxBarSize={16} isAnimationActive={false}>{data.hours.map(h=><Cell key={h.time} fill={h.change_pp!=null&&h.change_pp<0?'var(--accent-red)':'var(--accent-green)'} fillOpacity={.45}/>)}</Bar>
+     <Bar yAxisId="change" dataKey="change_pp" name="Hourly change" maxBarSize={16} isAnimationActive={false}>{data.hours.map(h=><Cell key={h.time} fill={h.change_pp!=null&&h.change_pp<0?'var(--accent-red)':'var(--accent-teal)'} fillOpacity={.8}/>)}</Bar>
      <Line yAxisId="soc" type="linear" dataKey="estimated_soc" name="Estimated battery" stroke="var(--accent-teal)" strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false}/>
      <Scatter yAxisId="soc" data={recorded} dataKey="recorded_soc" name="Provider SOC" fill="var(--accent-amber)" isAnimationActive={false}/>
      <Brush dataKey="hour" height={24} travellerWidth={8} stroke="var(--accent-teal)" fill="var(--bg-card)" startIndex={bounds.start} endIndex={bounds.end} onChange={({startIndex,endIndex})=>{if(startIndex!=null&&endIndex!=null)setWindow(startIndex===0&&endIndex===data.hours.length-1?null:{start:startIndex,end:endIndex});}}/>
