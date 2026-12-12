@@ -1,0 +1,87 @@
+{
+  "date": "2026-12-12",
+  "application_commit": "dfd85f77f910ce076b452322fa08897706fe1e6c",
+  "application_files": [
+    "production/trickee-frontend/fleet-release/app/(dashboard)/decisions/page.tsx",
+    "production/trickee-frontend/fleet-release/components/intelligence/PitchTelemetryCharts.tsx",
+    "production/trickee-frontend/tests/fleet-release.test.mjs"
+  ],
+  "pull_request": 40,
+  "merge_commit": "8cf56d7aaf579d9d71b8cca9ef49a36b6496f55c",
+  "frontend": {
+    "status": "production_publication_blocked",
+    "deployment": "dpl_Dy8TFDeZ6DPKDFXe2QRtaeGHnGuq",
+    "source": "e1eab738e2f7803069096e7e2a969767e26e0775",
+    "project_id": "prj_8NEG3O2xm2yEy95l5crnuiWLdI0Q",
+    "team_id": "team_yL8SZ4XsRnUSTEmFovJ7GajZ",
+    "reason": "The application branch and merged-main production builds were rejected by Vercel's daily build limit. Both Git status checks link to the build-rate-limit gate. No production deployment was created for this source.",
+    "build_status": "failure",
+    "build_status_url": "https://vercel.com/ajeyas-projects-ac1f8c11?upgradeToPro=build-rate-limit",
+    "production_rendered_new_plot": false
+  },
+  "tests": {
+    "fleet_frontend": 46,
+    "new_decisions_soc_cases": 2,
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "pilot_ci146": "passed",
+    "ci_url": "https://github.com/Ajey95/trickee-evify-production/actions/runs/48959227819"
+  },
+  "rendered": {
+    "site": "http://127.0.0.1:18361/decisions",
+    "checks": [
+      {
+        "vehicle": "ckiv000000405",
+        "mode": "archived_replay",
+        "prediction": 61.62821066164834,
+        "issued_at": "2026-11-29T05:00:13.604778+00:00",
+        "target_at": "2026-11-29T05:05:13.604778+00:00",
+        "visible_model_dots": 11,
+        "csv_rows": 11,
+        "csv_matches_api": true
+      },
+      {
+        "vehicle": "ckiv000002217",
+        "mode": "archived_replay",
+        "prediction": 78.58278224992775,
+        "issued_at": "2026-11-29T01:00:46.874887+00:00",
+        "target_at": "2026-11-29T01:05:46.874887+00:00",
+        "visible_model_dots": 49,
+        "csv_rows": 49,
+        "csv_matches_api": true
+      },
+      {
+        "vehicle": "ckiv000001691",
+        "mode": "archived_replay",
+        "prediction": 82.0,
+        "issued_at": "2026-11-29T09:40:00.548834+00:00",
+        "target_at": "2026-11-29T09:45:00.548834+00:00",
+        "visible_model_dots": 13,
+        "csv_rows": 13,
+        "csv_matches_api": true
+      },
+      {
+        "vehicle": "ckiv000000518",
+        "unsupported_model_not_fabricated": true,
+        "reason": "No verified compatible profile; Piaggio has no supported SOC model"
+      }
+    ],
+    "all_twenty_options": true,
+    "chart_zoom_works": true,
+    "single_and_multiple_order_modes_keep_plot": true,
+    "mobile_390px_fits": true,
+    "no_response_mocking": true,
+    "uncaught_errors": [],
+    "unexpected_writes": []
+  },
+  "unchanged": [
+    "backend revision",
+    "model release and training",
+    "activity dataset revision",
+    "financial calculations and terms",
+    "payment histories",
+    "raw telemetry and evidence clocks",
+    "auth and roles"
+  ],
+  "dataset_revision": "2bc9c7a7-0c44-53b8-a9b4-58847d754439"
+}
