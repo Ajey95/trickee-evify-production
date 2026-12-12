@@ -557,3 +557,8 @@ Branch `codex/finance-scroll-cards-1213` makes account counts primary, amounts s
 ### Finance scroll/card release — live verified
 
 Commit `2eeb4c984d762f1af9804a8320c2abaae0c02589` is live on both Trickee domains via Vercel `dpl_6gvTitdqkGKgJPMbiVH3m2mD5ipJ`; Cloud Run `trickee-backend-financescroll1213` serves 100%. Account-first summary/OEM cards and continuous Finance scrolling/sticky headers pass live checks across all affected routes, both themes and mobile/desktop. All 20 accounts / 42 daily rows remain accessible; the 80-row actual repayment CSV is unchanged. No page/console/API errors or unexpected writes. 40 backend and 132 frontend checks, production build/type/lint gates and complete runtime-spec comparison pass. Details and rollback are in `docs/finance-scroll-2026-12-13.md`.
+
+
+### All-Finance table pagination follow-up
+
+Branch `codex/finance-all-scroll-1213` removes the last legacy portfolio Next/Previous controls, while all active Finance routes already use scrolling and sticky headers. The legacy table appends scoped API pages, preserves rows on retry/refresh, and discards late previous-company results. Seven focused scroll tests and 78 general frontend tests pass; financial services/data are unchanged. See `docs/finance-scroll-2026-12-13.md` for verification and release status.

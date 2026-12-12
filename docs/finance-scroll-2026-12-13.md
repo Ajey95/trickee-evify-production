@@ -10,7 +10,7 @@ Objective: show account counts prominently, monetary amounts in smaller text, an
 - Shared table containers scroll vertically up to 65vh / 32rem; top column cells stay sticky with an opaque theme background. Wide tables retain horizontal scrolling. Activity heatmaps retain every date and a sticky vehicle-name column. Focusable containers support keyboard scrolling.
 - Calculation/EMI tables and non-scenario earnings tables use the same scrolling/header behavior. Source explanations, chart zoom, account actions, CSV controls, filters, navigation and role boundaries remain.
 - Charging cost cards render eight at a time and append another eight on scroll. Server-backed recorded-insurance reviews append 25-row API pages with cancellation, duplicate guards, retry, company/date isolation and in-place refresh of already-visible pages. This avoids rendering every detailed cost card at initial load.
-- The unused, unrouted LegacyPortfolio component remains unchanged. No dependencies, database schema, seeds, financial terms, payment histories or raw datasets are changed.
+- The initial release left the unused LegacyPortfolio component unchanged; the follow-up below removes its remaining pagination too. No dependencies, database schema, seeds, financial terms, payment histories or raw datasets are changed.
 
 ## Qualification
 
@@ -42,3 +42,9 @@ Rollback: restore Vercel `dpl_B9eaaCQXYVFpHhMR9Np1EWEK3A97` first, then return b
 Checks run: `python -m pytest tests/test_finance_dealer.py tests/test_finance_emi.py tests/test_finance_forecast.py tests/test_finance_emi_explanation.py tests/test_demo_repayment_examples.py -q`; frontend `npm test` (76), `npm run test:fleet` (56), `tsc --noEmit`, targeted ESLint, and `next build --webpack` under Node 24. Existing unrelated deprecation warnings remain. Local QA servers were stopped after candidate checks.
 
 Additional live mobile overview check: four summary cards and six OEM cards remain within a 390 px viewport. Primary count font is 26 px and secondary amount font is 13 px; no page overflow.
+
+## Follow-up: every Finance table
+
+A second source audit found no remaining pagination buttons on active Finance routes, but found Next/Previous controls in the retained legacy portfolio component. That table now uses the same focusable vertical scroll frame and fixed headings, appends API pages on scroll, keeps already-loaded rows during network failures, supports retry and refresh, deduplicates assets, and cancels old company/date requests. Graph summaries explicitly describe loaded assets. Export, source details, empty states and account links remain.
+
+Seven focused scroll tests (including two new legacy cases) and all 78 general frontend tests pass; TypeScript and targeted lint pass. The new cases cover retained rows, retry, repeated scroll events, background refresh, pagination removal and a pending previous-company response. No financial service, API contract, stored record or calculation is changed by this follow-up.
