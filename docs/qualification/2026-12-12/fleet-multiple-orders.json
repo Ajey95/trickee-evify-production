@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-12",
+  "application_commit": "b55295bc6e39c87e232c143206b842a10caac9fd",
+  "application_files": [
+    "production/trickee-frontend/fleet-release/app/(dashboard)/decisions/page.tsx",
+    "production/trickee-frontend/fleet-release/components/intelligence/MultipleOrders.tsx",
+    "production/trickee-frontend/fleet-release/lib/decision-orders.ts",
+    "production/trickee-frontend/fleet-release/lib/fleet-workspace.ts",
+    "production/trickee-frontend/tests/fleet-release.test.mjs"
+  ],
+  "pull_request": 38,
+  "merge_commit": "e4e6b19062669d45e5f101ec8873aff62b7bd2c1",
+  "frontend": {
+    "status": "production_publication_blocked",
+    "project_id": "prj_8NEG3O2xm2yEy95l5crnuiWLdI0Q",
+    "team_id": "team_yL8SZ4XsRnUSTEmFovJ7GajZ",
+    "deployment": "dpl_Dy8TFDeZ6DPKDFXe2QRtaeGHnGuq",
+    "source": "e1eab738e2f7803069096e7e2a969767e26e0775",
+    "preview_deployment": "dpl_8V816GfvJ5aX5DoCYoKvpmHRFzCT",
+    "preview_state": "READY",
+    "preview_source": "b55295bc6e39c87e232c143206b842a10caac9fd",
+    "preview_promoted": false,
+    "reason": "Both the main Git production build and an explicit production deployment were blocked by the Vercel daily build limit (>100). Explicit request returned HTTP402 api-deployments-free-per-day, retryAfter86400seconds.",
+    "error_status": 402,
+    "error_resource": "api-deployments-free-per-day",
+    "retry_after_seconds": 86400,
+    "production_rendered_new_controls": false
+  },
+  "tests": {
+    "fleet_frontend": 44,
+    "new_multiple_order_cases": 5,
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "pilot_ci143": "passed",
+    "ci_url": "https://github.com/Ajey95/trickee-evify-production/actions/runs/48958356432"
+  },
+  "rendered": {
+    "site": "http://127.0.0.1:18361/decisions",
+    "checks": [
+      {
+        "all_twenty_driver_options": true,
+        "two_independent_orders_added": true,
+        "only_selected_order_evaluated": true,
+        "known_zero_preparation_preserved": true
+      },
+      {
+        "both_selected_orders_evaluated": true,
+        "edit_invalidates_only_changed_order": true,
+        "single_order_option_retained": true,
+        "mode_toggle_keeps_cart": true
+      },
+      {
+        "mobile_390px_controls_fit": true,
+        "remove_order_works": true
+      }
+    ],
+    "uncaught_errors": [],
+    "unexpected_writes": [],
+    "no_response_mocking": true,
+    "hosted_backend": "trickee-backend-aiselector1212a"
+  },
+  "no_backend_schema_financial_identity_telemetry_or_dataset_revision_changes": true,
+  "dataset_revision_unchanged": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+  "draft_storage": "mounted account workspace only; cleared on account change or navigation",
+  "evaluation_scope": "independent requests; no combined route, driver reservation or shared battery allocation"
+}
