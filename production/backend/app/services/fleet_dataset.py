@@ -61,7 +61,13 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
         from app.services.finance_receipt_cache import receipt_rows
         period_start=datetime.combine(start,datetime.min.time(),tzinfo=ZoneInfo(partner.timezone)).astimezone(timezone.utc).replace(tzinfo=None)
         period_end=datetime.combine(end+timedelta(days=1),datetime.min.time(),tzinfo=ZoneInfo(partner.timezone)).astimezone(timezone.utc).replace(tzinfo=None)
-        for row in receipt_rows(db,db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(heads),FinanceRideEarnings.completed_at<period_end),fleet=True,include_activity=include_activity,window_start=period_start) if heads else []:
+        selected=db.query(FinanceRideEarnings).filter(FinanceRideEarnings.id.in_(heads),FinanceRideEarnings.completed_at<period_end)
+        if include_activity and heads:
+            from itertools import chain
+            # Earlier days contribute battery planning totals, not their full route traces.
+            receipts=chain(receipt_rows(db,selected.filter(FinanceRideEarnings.completed_at<period_start),fleet=True,window_start=period_start),receipt_rows(db,selected.filter(FinanceRideEarnings.completed_at>=period_start),fleet=True,include_activity=True,window_start=period_start))
+        else:receipts=receipt_rows(db,selected,fleet=True,window_start=period_start) if heads else []
+        for row in receipts:
             day = row.completed_at.replace(tzinfo=timezone.utc).astimezone(ZoneInfo(partner.timezone)).date()
             # This contract only exposes aligned illustrative work, never borrower transactions.
             raw = row.raw_payload or {}; alignment = raw.get('alignment'); breakdown = raw.get('breakdown') or {}

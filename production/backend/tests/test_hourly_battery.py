@@ -57,3 +57,20 @@ def test_provider_battery_trace_is_scoped_and_read_only(db_session):
  assert not db_session.dirty and not db_session.new
  with pytest.raises(HTTPException):vehicle_provider_soc(db_session,user,'v1',date(2026,12,1))
  with pytest.raises(HTTPException):vehicle_provider_soc(db_session,User(role='driver'),'v0',date(2026,12,1))
+
+def test_detail_read_loads_full_traces_only_inside_selected_day(db_session,monkeypatch):
+ from datetime import date
+ from test_fleet_dataset import fixture
+ from app.models import User
+ from app.services.fleet_dataset import dataset_view
+ from app.services import finance_receipt_cache
+ fixture(db_session);calls=[];original=finance_receipt_cache.receipt_rows
+ def capture(db,query,**options):
+  calls.append((str(query.statement.compile(compile_kwargs={'literal_binds':True})),options))
+  return original(db,query,**options)
+ monkeypatch.setattr(finance_receipt_cache,'receipt_rows',capture)
+ result=dataset_view(db_session,User(id='u',role='fleet_operator',fleet_id='mine'),date(2026,12,1),date(2026,12,1),include_activity=True)
+ assert result['vehicles'][0]['days'][0]['payout']=='190.00'
+ full=[sql for sql,options in calls if options.get('include_activity')]
+ assert len(full)==1 and "completed_at >= '2026-11-30 18:30:00'" in full[0]
+ assert any(not options.get('include_activity') for _,options in calls)
