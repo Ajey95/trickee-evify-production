@@ -11,6 +11,7 @@ const clock=(time:number)=>new Date(time).toLocaleTimeString('en-IN',{timeZone:'
 export function HourlyBatteryChart({data}:{data:HourlyBattery}){
  const [window,setWindow]=useState<ChartWindow>(null);
  const bounds=chartBounds(data.hours.length,window);const first=data.hours[bounds.start]?.time;const last=data.hours[bounds.end]?.time;
+ const visibleHours=data.hours.slice(bounds.start,bounds.end+1);
  const recorded=data.recorded.filter(p=>p.time>=first&&p.time<=last);
  const valid=data.hours.some(h=>h.estimated_soc!=null)||recorded.length>0;
  return <div className="finance-product"><section className="f-card" aria-label="Hourly battery change">
@@ -28,12 +29,12 @@ export function HourlyBatteryChart({data}:{data:HourlyBattery}){
    <div style={{height:350,width:'100%'}} role="img" aria-label="Battery percentage and hourly gains or drops by time in IST; values available below">
     <ResponsiveContainer width="100%" height="100%"><ComposedChart data={data.hours} margin={{top:15,right:15,left:0,bottom:5}}>
      <CartesianGrid stroke="var(--bg-border)" strokeDasharray="3 3"/>
-     <XAxis dataKey="time" type="number" scale="time" domain={[first,last]} allowDataOverflow tickFormatter={clock} stroke="var(--text-dim)" minTickGap={28}/>
+     <XAxis dataKey="time" type="number" scale="time" domain={[first,last]} ticks={visibleHours.map(h=>h.time)} interval="preserveStartEnd" allowDataOverflow tickFormatter={clock} stroke="var(--text-dim)" minTickGap={28}/>
      <YAxis yAxisId="soc" domain={[0,100]} unit="%" stroke="var(--text-dim)" width={48}/>
      <YAxis yAxisId="change" orientation="right" unit=" pp" stroke="var(--text-dim)" width={65}/>
      <ReferenceLine yAxisId="change" y={0} stroke="var(--bg-border)"/>
-     <Tooltip labelFormatter={label=>`${clock(Number(label))} IST`} contentStyle={{background:'var(--bg-card)',color:'var(--text-primary)',border:'1px solid var(--bg-border)',borderRadius:10}} formatter={(n,name)=>[value(typeof n==='number'?n:null,name==='Hourly change'?' pp':'%'),name]}/>
-     <Bar yAxisId="change" dataKey="change_pp" name="Hourly change" maxBarSize={16} isAnimationActive={false}>{data.hours.map(h=><Cell key={h.time} fill={h.change_pp!=null&&h.change_pp<0?'var(--accent-red)':'var(--accent-teal)'} fillOpacity={.8}/>)}</Bar>
+     <Tooltip labelFormatter={label=>Number.isFinite(Number(label))?`${clock(Number(label))} IST`:'Provider SOC sample'} contentStyle={{background:'var(--bg-card)',color:'var(--text-primary)',border:'1px solid var(--bg-border)',borderRadius:10}} formatter={(n,name)=>name==='time'?[`${clock(Number(n))} IST`,'Time']:[value(typeof n==='number'?n:null,name==='Hourly change'?' pp':'%'),name]}/>
+     <Bar yAxisId="change" dataKey="change_pp" name="Hourly change" maxBarSize={16} isAnimationActive={false}>{visibleHours.map(h=><Cell key={h.time} fill={h.change_pp!=null&&h.change_pp<0?'var(--accent-red)':'var(--accent-teal)'} fillOpacity={.8}/>)}</Bar>
      <Line yAxisId="soc" type="linear" dataKey="estimated_soc" name="Estimated battery" stroke="var(--accent-teal)" strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false}/>
      <Scatter yAxisId="soc" data={recorded} dataKey="recorded_soc" name="Provider SOC" fill="var(--accent-amber)" isAnimationActive={false}/>
      <Brush dataKey="hour" height={24} travellerWidth={8} stroke="var(--accent-teal)" fill="var(--bg-card)" startIndex={bounds.start} endIndex={bounds.end} onChange={({startIndex,endIndex})=>{if(startIndex!=null&&endIndex!=null)setWindow(startIndex===0&&endIndex===data.hours.length-1?null:{start:startIndex,end:endIndex});}}/>
