@@ -15,7 +15,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { Activity, BatteryCharging, Gauge, TrendingUp } from "lucide-react";
+import { Activity, BatteryCharging, Gauge } from "lucide-react";
+import {WaitingTimeChart} from './WaitingTimeChart';
 import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
 import { api } from "@/lib/api";
 import { useVisibilityPolling } from "@/fleet-release/hooks/useVisibilityPolling";
@@ -63,7 +64,6 @@ export function PitchTelemetryCharts({ compact = false, days = 7, prediction }: 
   const telemetrySeries = data?.telemetry_series || [];
   const rangeAccuracy = data?.range_accuracy || [];
   const chargingDecisions = data?.charging_decisions || [];
-  const waitCounts = data?.wait_type_counts || [];
 
   return (
     <div className={`grid grid-cols-1 ${compact ? "xl:grid-cols-2" : "xl:grid-cols-4"} gap-6`}>
@@ -116,27 +116,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7, prediction }: 
         </CardContent>
       </Card>}
 
-      <Card className={compact ? "" : "xl:col-span-2"}>
-        <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
-            <TrendingUp className="w-4 h-4 text-accent-teal" />
-            Wait Events
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="h-[260px]">
-          {loading ? <ChartLoading /> : waitCounts.length ? (
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={waitCounts}>
-                <CartesianGrid stroke={grid} strokeDasharray="3 3" vertical={false} />
-                <XAxis dataKey="name" stroke={grey} tick={{ fontSize: 11 }} />
-                <YAxis stroke={grey} tick={{ fontSize: 11 }} allowDecimals={false} />
-                <Tooltip contentStyle={{ background: "#0f131a", border: "1px solid #252b35", borderRadius: 10 }} />
-                <Bar dataKey="value" name="Events" fill={teal} radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          ) : <ChartEmpty label="No wait events in this window." />}
-        </CardContent>
-      </Card>
+      <WaitingTimeChart data={data?.waiting_time} period={data?.period} loading={loading} className={compact?'':'xl:col-span-2'}/>
 
       <Card className={compact ? "" : "xl:col-span-2"}>
         <CardHeader>
