@@ -1,0 +1,720 @@
+{
+  "checked_at": "2026-12-12T20:19:00.146923+05:30",
+  "frontend": {
+    "commit": "0ab2c13ceb9eff4b5f8d0cb4713c802d68f9b452",
+    "deployment": "dpl_5v2qpjXPDHm8BF8UA213tg8zhDHa",
+    "domains": [
+      "trickee.co.in",
+      "www.trickee.co.in"
+    ],
+    "state": "READY"
+  },
+  "backend": {
+    "revision": "trickee-backend-emiinfo1212b",
+    "traffic_percent": 100,
+    "image_digest": "sha256:54c565f102052b3b71bb7ffdca0c7b0b78f6641e2aea605952967e92c352a922"
+  },
+  "dataset_revision": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+  "no_database_or_original_dataset_mutations": true,
+  "dataset_distance_v3_remains_local_only": true,
+  "automated_checks": {
+    "backend": 19,
+    "frontend": 69,
+    "fleet": 51,
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "remote_production_build": "passed"
+  },
+  "rendered_main_pages": {
+    "results": [
+      {
+        "route": "/finance?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+        "seconds": 33.47,
+        "body_chars": 2590,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "auth/me",
+            "status": 200
+          },
+          {
+            "path": "finance/partners",
+            "status": 200
+          },
+          {
+            "path": "finance/oems?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+            "status": 200
+          },
+          {
+            "path": "finance/attention?partner_id=dealer-finance-demo",
+            "status": 200
+          },
+          {
+            "path": "finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/fleet",
+        "seconds": 6.62,
+        "body_chars": 11739,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "fleet/dataset?start=2026-10-26&end=2026-12-06",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/vehicle/df-ckiv000000405",
+        "seconds": 10.44,
+        "body_chars": 3977,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "auth/me",
+            "status": 200
+          },
+          {
+            "path": "fleet/dataset?start=2026-10-26&end=2026-12-06",
+            "status": 200
+          },
+          {
+            "path": "soc5/vehicles/df-ckiv000000405?comparison=false",
+            "status": 200
+          },
+          {
+            "path": "fleet/energy-plan?route_km=10&reserve_pct=15&end=2026-12-06&vehicle_id=df-ckiv000000405",
+            "status": 200
+          },
+          {
+            "path": "fleet/dataset/activity/df-ckiv000000405?report_date=2026-12-06",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/trips",
+        "seconds": 1.06,
+        "body_chars": 6912,
+        "not_found": false,
+        "requests": [],
+        "error_screen": false
+      },
+      {
+        "route": "/map",
+        "seconds": 5.62,
+        "body_chars": 12590,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "fleet/dataset/activity/df-ckiv000000405?report_date=2026-12-05&trip_id=EST-TF-1001-2026-12-05-T18",
+            "status": 200
+          },
+          {
+            "path": "fleet/dataset/chargers?start=2026-10-26&end=2026-12-06&radius_m=10000",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/ai",
+        "seconds": 1.38,
+        "body_chars": 2720,
+        "not_found": false,
+        "requests": [],
+        "error_screen": false
+      },
+      {
+        "route": "/decisions",
+        "seconds": 1.19,
+        "body_chars": 3413,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "soc5/vehicles/df-ckiv000000405?comparison=false",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/routes",
+        "seconds": 4.51,
+        "body_chars": 4368,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "fleet/energy-plan?vehicle_id=df-ckiv000000405&route_km=9.29&end=2026-12-06",
+            "status": 200
+          },
+          {
+            "path": "fleet/energy-plan?route_km=10&reserve_pct=15&end=2026-12-06&vehicle_id=df-ckiv000000405",
+            "status": 200
+          },
+          {
+            "path": "fleet/dataset/charts?start=2026-10-26&end=2026-12-06&days=7",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/schedule",
+        "seconds": 1.25,
+        "body_chars": 3883,
+        "not_found": false,
+        "requests": [],
+        "error_screen": false
+      },
+      {
+        "route": "/impact",
+        "seconds": 6.0,
+        "body_chars": 5051,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "fleet/dataset/impact?report_date=2026-12-06&comparison_kmh=18",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/scorecards",
+        "seconds": 1.11,
+        "body_chars": 2679,
+        "not_found": false,
+        "requests": [],
+        "error_screen": false
+      },
+      {
+        "route": "/reports",
+        "seconds": 1.08,
+        "body_chars": 1141,
+        "not_found": false,
+        "requests": [],
+        "error_screen": false
+      },
+      {
+        "route": "/alerts",
+        "seconds": 1.14,
+        "body_chars": 5024,
+        "not_found": false,
+        "requests": [],
+        "error_screen": false
+      },
+      {
+        "route": "/data-quality",
+        "seconds": 1.16,
+        "body_chars": 4103,
+        "not_found": false,
+        "requests": [],
+        "error_screen": false
+      },
+      {
+        "route": "/finance/attention",
+        "seconds": 7.64,
+        "body_chars": 2156,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "auth/me",
+            "status": 200
+          },
+          {
+            "path": "finance/partners",
+            "status": 200
+          },
+          {
+            "path": "finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+            "status": 200
+          },
+          {
+            "path": "finance/attention?partner_id=dealer-finance-demo",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/finance/earnings",
+        "seconds": 3.67,
+        "body_chars": 2442,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/finance/costs",
+        "seconds": 4.14,
+        "body_chars": 1421,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/finance/soc5",
+        "seconds": 3.55,
+        "body_chars": 1547,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/finance/shared",
+        "seconds": 3.56,
+        "body_chars": 1347,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/finance/recommendations",
+        "seconds": 3.23,
+        "body_chars": 1707,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      },
+      {
+        "route": "/finance/reports",
+        "seconds": 1.64,
+        "body_chars": 1249,
+        "not_found": false,
+        "requests": [
+          {
+            "path": "finance/reports/subscription?partner_id=dealer-finance-demo",
+            "status": 200
+          }
+        ],
+        "error_screen": false
+      }
+    ],
+    "errors": []
+  },
+  "rendered_nested_pages": {
+    "checks": [
+      {
+        "route": "/finance/oems/piaggio",
+        "seconds": 4.52,
+        "body_chars": 3111
+      },
+      {
+        "route": "/finance/oems/montra",
+        "seconds": 4.64,
+        "body_chars": 2390
+      },
+      {
+        "route": "/finance/assets/d075bf36-8a53-5c77-9870-b7555f1abec8",
+        "seconds": 5.91,
+        "body_chars": 2086
+      },
+      {
+        "route": "/finance/assets/ea463b4b-5904-5057-9005-6fdf37029211",
+        "seconds": 4.39,
+        "body_chars": 2030
+      },
+      {
+        "route": "/finance/assets/2514d602-4385-598e-bbfe-b532db2c7f6a",
+        "seconds": 4.45,
+        "body_chars": 2117
+      },
+      {
+        "route": "/finance/assets/adf00940-acce-56f7-bdf4-94132cadc9ef",
+        "seconds": 4.42,
+        "body_chars": 2182
+      },
+      {
+        "route": "/finance/assets/04d20147-31ac-5084-8198-bef3fe35015b",
+        "seconds": 4.44,
+        "body_chars": 1998
+      },
+      {
+        "route": "/finance/assets/9360b1c4-8f8f-5eab-be9e-9397c6469266",
+        "seconds": 4.97,
+        "body_chars": 2064
+      },
+      {
+        "route": "/finance/assets/3e8d65bc-f8ea-5134-9de9-f632fca1f859",
+        "seconds": 5.69,
+        "body_chars": 1993
+      },
+      {
+        "route": "/vehicle/df-ckiv000001691",
+        "body_chars": 1965
+      }
+    ],
+    "errors": [],
+    "portfolio_csv_accounts": 20,
+    "payout": "1366905.79"
+  },
+  "account_reconciliation": {
+    "checks": [
+      {
+        "vehicle": "ckiv000001346",
+        "oem": "piaggio",
+        "seconds": 1.75,
+        "funds": "-25634.13",
+        "target": "11241.30",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000003677",
+        "oem": "jsa",
+        "seconds": 1.69,
+        "funds": "9627.11",
+        "target": "8268.40",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000001710",
+        "oem": "piaggio",
+        "seconds": 1.52,
+        "funds": "-19200.96",
+        "target": "11210.34",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000000405",
+        "oem": "euler",
+        "seconds": 1.7,
+        "funds": "-10231.39",
+        "target": "13625.82",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000001287",
+        "oem": "mahindra",
+        "seconds": 1.62,
+        "funds": "-4086.90",
+        "target": "13254.21",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000002217",
+        "oem": "bajaj",
+        "seconds": 1.62,
+        "funds": "2586.10",
+        "target": "12356.24",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000002198",
+        "oem": "montra",
+        "seconds": 1.47,
+        "funds": "-3960.47",
+        "target": "12820.66",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000001968",
+        "oem": "euler",
+        "seconds": 1.59,
+        "funds": "15279.08",
+        "target": "11705.82",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000001804",
+        "oem": "bajaj",
+        "seconds": 1.5,
+        "funds": "-8262.38",
+        "target": "14400.02",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000001691",
+        "oem": "mahindra",
+        "seconds": 1.92,
+        "funds": "-8489.55",
+        "target": "13254.21",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000002466",
+        "oem": "mahindra",
+        "seconds": 1.53,
+        "funds": "3374.92",
+        "target": "11953.56",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000002742",
+        "oem": "bajaj",
+        "seconds": 1.52,
+        "funds": "2334.02",
+        "target": "14400.02",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000001432",
+        "oem": "bajaj",
+        "seconds": 1.56,
+        "funds": "-9810.91",
+        "target": "14400.02",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000001374",
+        "oem": "euler",
+        "seconds": 1.48,
+        "funds": "-4550.34",
+        "target": "13625.82",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000003175",
+        "oem": "mahindra",
+        "seconds": 1.45,
+        "funds": "3546.85",
+        "target": "11922.59",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000000725",
+        "oem": "piaggio",
+        "seconds": 1.56,
+        "funds": "18841.23",
+        "target": "11241.30",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000000518",
+        "oem": "piaggio",
+        "seconds": 1.53,
+        "funds": "5776.20",
+        "target": "11241.30",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000003668",
+        "oem": "jsa",
+        "seconds": 1.5,
+        "funds": "27531.03",
+        "target": "8268.40",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000001493",
+        "oem": "montra",
+        "seconds": 1.58,
+        "funds": "21161.29",
+        "target": "12789.69",
+        "rows": 13
+      },
+      {
+        "vehicle": "ckiv000003338",
+        "oem": "euler",
+        "seconds": 1.44,
+        "funds": "6991.62",
+        "target": "13656.79",
+        "rows": 13
+      }
+    ],
+    "source": "live same-origin API",
+    "accounts": 20,
+    "no_mutations": true
+  },
+  "api": {
+    "phase": "live",
+    "base": "https://trickee-backend-397358873357.asia-south1.run.app",
+    "accounts": 20,
+    "times": [
+      {
+        "path": "/api/v1/auth/me",
+        "seconds": 0.75,
+        "bytes": 449
+      },
+      {
+        "path": "/api/v1/fleet/dataset?start=2026-10-26&end=2026-12-06",
+        "seconds": 5.56,
+        "bytes": 19147722
+      },
+      {
+        "path": "/api/v1/finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+        "seconds": 2.16,
+        "bytes": 3181105
+      },
+      {
+        "path": "/api/v1/finance/dealer/emi-outlook?partner_id=dealer-finance-demo&asset_id=d075bf36-8a53-5c77-9870-b7555f1abec8&selected_day=2026-12-06",
+        "seconds": 1.47,
+        "bytes": 49191
+      }
+    ],
+    "totals": {
+      "estimated_km": "23708.51",
+      "aligned_km": "71942.41",
+      "payout": "1366905.79",
+      "operating_net": "1164303.00",
+      "charging_cash": "58762.64",
+      "work_cash_surplus": "1164258.33",
+      "observed_km": "48233.90"
+    },
+    "finance_and_fleet_unchanged": true
+  },
+  "api_compatibility": {
+    "old_paths": 181,
+    "live_paths": 181,
+    "all_prior_path_methods_preserved": true,
+    "source_file_hashes_match_built_api": true
+  },
+  "popover": {
+    "checks": [
+      {
+        "check": "Keyboard focus, Tab, Escape and focus return"
+      },
+      {
+        "check": "Hover, bounded readable table and 13 server rows"
+      },
+      {
+        "check": "Plan refresh uses shared engine and User-entered provenance"
+      },
+      {
+        "check": "Downloaded forecast CSV reconciles all 13 values and evidence labels",
+        "rows": 140
+      },
+      {
+        "check": "Closing preserves current plan"
+      },
+      {
+        "check": "Vehicle switch refreshes account scope"
+      },
+      {
+        "check": "Mobile tap, viewport containment, scrolling and Close"
+      }
+    ],
+    "errors": [],
+    "unexpected_writes": []
+  },
+  "progressive_loading_interaction": {
+    "urgent_cards_usable_seconds": 5.91,
+    "induced_history_request_delay_seconds": 15,
+    "finance_usable_before_history_request_released": true,
+    "real_backend_responses": true,
+    "errors": []
+  },
+  "finance_timing": [
+    {
+      "mode": "fresh browser",
+      "urgent_cards_seconds": 7.08,
+      "history_charts_seconds": 7.11,
+      "api": [
+        {
+          "path": "auth/me",
+          "duration_ms": 651,
+          "encoded_bytes": 449,
+          "decoded_bytes": 449
+        },
+        {
+          "path": "finance/partners",
+          "duration_ms": 1119,
+          "encoded_bytes": 174,
+          "decoded_bytes": 207
+        },
+        {
+          "path": "finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+          "duration_ms": 2327,
+          "encoded_bytes": 458623,
+          "decoded_bytes": 3181105
+        },
+        {
+          "path": "finance/oems?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+          "duration_ms": 2610,
+          "encoded_bytes": 59740,
+          "decoded_bytes": 472477
+        }
+      ]
+    },
+    {
+      "mode": "repeat navigation",
+      "urgent_cards_seconds": 5.09,
+      "history_charts_seconds": 5.11,
+      "api": [
+        {
+          "path": "auth/me",
+          "duration_ms": 926,
+          "encoded_bytes": 449,
+          "decoded_bytes": 449
+        },
+        {
+          "path": "finance/partners",
+          "duration_ms": 835,
+          "encoded_bytes": 174,
+          "decoded_bytes": 207
+        },
+        {
+          "path": "finance/attention?partner_id=dealer-finance-demo",
+          "duration_ms": 2880,
+          "encoded_bytes": 20966,
+          "decoded_bytes": 180081
+        },
+        {
+          "path": "finance/dealer?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+          "duration_ms": 2441,
+          "encoded_bytes": 458623,
+          "decoded_bytes": 3181105
+        },
+        {
+          "path": "finance/oems?partner_id=dealer-finance-demo&start=2026-10-26&end=2026-12-06",
+          "duration_ms": 2457,
+          "encoded_bytes": 59740,
+          "decoded_bytes": 472477
+        }
+      ]
+    }
+  ],
+  "logs": {
+    "revision": "trickee-backend-emiinfo1212b",
+    "error_log_entries_since_revision_start": 0,
+    "bounded_single_user_checks": true
+  },
+  "limits": [
+    "Single-user sequential verification; hosted load testing remains paused.",
+    "Initial Finance/Fleet and detailed reads remain several seconds; no zero-latency or capacity claim.",
+    "A delayed OEM history read can still delay history charts; collection cards now become usable independently.",
+    "No production seed/migration/model/APK/email changes; unpublished recorded-distance-v3 work is excluded."
+  ],
+  "review": {
+    "type": "self-review",
+    "resolved": [
+      "Preserved latest main Fleet namespace and prior features instead of overwriting from dirty development checkout.",
+      "Retained exact current financial outputs for all 20 accounts and full Fleet response.",
+      "Cancelled map timers/animation frames and retained current selection handlers without map recreation.",
+      "Kept every saved coordinate accessible while rendering only 24 presets at once.",
+      "Kept financial cards and exports usable when the independent history request is pending or fails."
+    ],
+    "critical_or_high_findings_remaining": []
+  }
+}
