@@ -1,0 +1,251 @@
+{
+  "date": "2026-12-12",
+  "application_commit": "b483c1ee862a9cda183ab35dc07bc088720c9cce",
+  "pull_request": 36,
+  "backend_candidate": "trickee-backend-vehiclepriority1212a",
+  "default_traffic_percent": 0,
+  "tests": {
+    "focused_backend": 35,
+    "fleet_frontend": 36,
+    "typescript": "passed",
+    "targeted_eslint": "passed",
+    "pilot_ci138": "success",
+    "ci_url": "https://github.com/Ajey95/trickee-evify-production/actions/runs/48953628035"
+  },
+  "api": {
+    "base": "https://vehiclepriority1212a---trickee-backend-pylmkxap6a-el.a.run.app",
+    "levels": {
+      "low": 10,
+      "medium": 8,
+      "high": 2
+    },
+    "vehicles": [
+      {
+        "vehicle_id": "df-ckiv000000405",
+        "vehicle_code": "ckiv000000405",
+        "level": "low",
+        "soc": "61.17",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T18:29:38+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000000518",
+        "vehicle_code": "ckiv000000518",
+        "level": "medium",
+        "soc": "74.92",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T18:26:47+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000000725",
+        "vehicle_code": "ckiv000000725",
+        "level": "medium",
+        "soc": "26.61",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T16:41:11+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000001287",
+        "vehicle_code": "ckiv000001287",
+        "level": "medium",
+        "soc": "67.38",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "estimated",
+        "position_observed_at": null
+      },
+      {
+        "vehicle_id": "df-ckiv000001346",
+        "vehicle_code": "ckiv000001346",
+        "level": "medium",
+        "soc": "77.35",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T05:15:14+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000001374",
+        "vehicle_code": "ckiv000001374",
+        "level": "low",
+        "soc": "76.83",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T18:19:13+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000001432",
+        "vehicle_code": "ckiv000001432",
+        "level": "low",
+        "soc": "32.96",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T11:23:09.587000+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000001493",
+        "vehicle_code": "ckiv000001493",
+        "level": "medium",
+        "soc": "53.52",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T17:33:44+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000001691",
+        "vehicle_code": "ckiv000001691",
+        "level": "medium",
+        "soc": "51.44",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "estimated",
+        "position_observed_at": null
+      },
+      {
+        "vehicle_id": "df-ckiv000001710",
+        "vehicle_code": "ckiv000001710",
+        "level": "low",
+        "soc": "53.86",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T18:27:58+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000001804",
+        "vehicle_code": "ckiv000001804",
+        "level": "medium",
+        "soc": "29.14",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T13:52:19.460000+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000001968",
+        "vehicle_code": "ckiv000001968",
+        "level": "high",
+        "soc": "15.62",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T18:09:15+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000002198",
+        "vehicle_code": "ckiv000002198",
+        "level": "medium",
+        "soc": "29.72",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T18:26:30+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000002217",
+        "vehicle_code": "ckiv000002217",
+        "level": "low",
+        "soc": "70.74",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T16:26:25+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000002466",
+        "vehicle_code": "ckiv000002466",
+        "level": "high",
+        "soc": "20.07",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T18:29:11+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000002742",
+        "vehicle_code": "ckiv000002742",
+        "level": "low",
+        "soc": "70.55",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "estimated",
+        "position_observed_at": null
+      },
+      {
+        "vehicle_id": "df-ckiv000003175",
+        "vehicle_code": "ckiv000003175",
+        "level": "low",
+        "soc": "68.39",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T18:29:35+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000003338",
+        "vehicle_code": "ckiv000003338",
+        "level": "low",
+        "soc": "61.64",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T18:29:53+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000003668",
+        "vehicle_code": "ckiv000003668",
+        "level": "low",
+        "soc": "25.95",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T12:51:58+00:00"
+      },
+      {
+        "vehicle_id": "df-ckiv000003677",
+        "vehicle_code": "ckiv000003677",
+        "level": "low",
+        "soc": "54.48",
+        "soc_as_of": "2026-12-06T18:29:00+00:00",
+        "position_status": "provider_recorded",
+        "position_observed_at": "2026-12-06T14:35:23+00:00"
+      }
+    ],
+    "all_twenty_and_vehicle_portfolio_totals_unchanged": true,
+    "priority_uses_shared_plan_and_original_clock": true,
+    "station_and_stop_features_retained": true,
+    "critical_supported_but_not_fabricated_in_current_period": true,
+    "no_operational_writes": true
+  },
+  "rendered": {
+    "site": "http://127.0.0.1:18361/map",
+    "checks": [
+      {
+        "twenty_scrollable_cards": true,
+        "high_first_and_high_filter": true,
+        "critical_option_does_not_fabricate_critical_vehicles": true,
+        "separate_position_SOC_dates_and_evidence": true,
+        "refresh_retains_priority_filter": true,
+        "marker_card_priority_agree": true
+      },
+      {
+        "missing_GPS_remains_estimated": true,
+        "mobile_390px": true,
+        "stops_and_real_station_controls_preserved": true
+      }
+    ],
+    "uncaught_errors": [],
+    "unexpected_writes": [],
+    "no_response_mocking": true
+  },
+  "publication": {
+    "status": "blocked",
+    "project_id": "prj_8NEG3O2xm2yEy95l5crnuiWLdI0Q",
+    "latest_commit_status": "failure",
+    "reason": "Vercel daily deployment/build limit",
+    "production_website_unchanged": true
+  },
+  "dataset_revision_unchanged": "2bc9c7a7-0c44-53b8-a9b4-58847d754439",
+  "files": [
+    "production/backend/app/services/fleet_dataset.py",
+    "production/backend/tests/test_fleet_review_priority.py",
+    "production/trickee-frontend/fleet-release/lib/map-vehicle-status.ts",
+    "production/trickee-frontend/fleet-release/components/map/VehiclePositions.tsx",
+    "production/trickee-frontend/fleet-release/lib/fleet-workspace.ts",
+    "production/trickee-frontend/fleet-release/components/map/LiveMapPanel.tsx",
+    "production/trickee-frontend/fleet-release/app/(dashboard)/map/page.tsx",
+    "production/trickee-frontend/fleet-release/types/fleet-dataset.ts",
+    "production/trickee-frontend/app/globals.css",
+    "production/trickee-frontend/tests/fleet-release.test.mjs"
+  ]
+}
