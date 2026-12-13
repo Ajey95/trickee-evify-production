@@ -1,3 +1,9 @@
+## 13 December 2026 — Signed-in live verification completed
+
+Normal Google sign-in with the existing approved work account succeeded. All eight Finance navigation pages rendered: portfolio, accounts, earnings, costs, battery forecast, shared plans, insurance and reports. Live checks cover all 20 accounts, five-row ageing selection and refresh retention, vehicle Data filter for 6 December and full-period reset, preserved score calculation/provenance, and 390px date controls with no horizontal page overflow (page 382px; popup 16–366.4px). Forecast point selection isolates one forecast-series row; zoom changes 49 to 25 points and reset restores 49. Checked console errors: none. The four displayed portfolio amounts exactly match the prior production API receipt. Current application remains ed4a0ae on both domains.
+
+The repayment CSV download event started, but the browser could not save the file while E: had zero free bytes; the CSV was not parsed or compared. Stop-span/overnight totals and refresh cases passed in component tests; the account screens toured did not expose the Energy workday selector, so no live stop-chart claim is made. Cold full-page navigation showed delays; normal in-app navigation succeeded. No latency/load guarantee is inferred. Held hosted-load/email/APK actions remain paused.
+
 ## 13 December 2026 — Finance-only production release verified
 
 The five requested Rohith Finance commits are integrated into codex/alerts-evidence-1213 (application head 4f38c3d). Production release codex/finance-only-release-1213 isolates that Finance delta on f85bdf8; application ed4a0aefec5d2cd336fa0808e91f4fb8d5cfe71e is READY on both trickee.co.in and www.trickee.co.in through dpl_8yAJgGkKhnsRUEQ82pab614HrMhR. Final 84 general frontend, 56 Fleet and 13 focused Finance checks pass (focused checks overlap the general suite), with TypeScript and targeted ESLint. Hosted production compilation and TypeScript pass under locked Next.js 16.3.3.
