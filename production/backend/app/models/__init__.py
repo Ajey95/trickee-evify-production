@@ -30,12 +30,15 @@ from app.models.entities import (
     WaitEvent,
 )
 from app.models import finance  # register finance-only tables with SQLAlchemy/Alembic
+from app.models.email_otp import EmailOtpChallenge, EmailOtpRateLimit
 
 from .finance_economics import FinanceRateCard, FinanceTripStatement, FinanceExpense, FinanceDayCoverage
 
 from .finance_charging import FinanceChargingTariff, FinanceChargingCost
 
 __all__ = [
+    "EmailOtpChallenge",
+    "EmailOtpRateLimit",
     "FinanceChargingTariff",
     "FinanceChargingCost",
     "Alert",

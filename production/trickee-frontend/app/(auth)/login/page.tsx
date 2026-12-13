@@ -6,14 +6,17 @@ import { useRouter } from "next/navigation";
 import { AlertCircle, CheckCircle2, ShieldCheck, Zap } from "lucide-react";
 import { useAuth } from "@/components/AuthProvider";
 import { GoogleSignInButton } from "@/components/GoogleSignInButton";
+import { EmailOtpLogin } from "@/components/EmailOtpLogin";
 import { Button } from "@/components/ui/Button";
-import { api, resetApiClientState } from "@/lib/api";
+import { api, resetApiClientState, type SignInSession } from "@/lib/api";
 import { writeAuthSession } from "@/lib/auth-storage";
 import { homeForRole } from "@/lib/roles";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 export default function LoginPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
+  const [emailLoading, setEmailLoading] = useState(false);
+  const emailBusy = useRef(false);
   const [error, setError] = useState("");
   const [pendingApproval, setPendingApproval] = useState(false);
   const [workspaceRetryAvailable, setWorkspaceRetryAvailable] =
@@ -37,7 +40,33 @@ export default function LoginPage() {
     }
   }, [router, status, user]);
 
+  const acceptSession = async (session: SignInSession, attempt: number) => {
+    if (!mountedRef.current || authAttemptRef.current !== attempt) return;
+    writeAuthSession(session);
+    resetApiClientState();
+    const mappedUser = await refreshUser();
+    if (!mountedRef.current || authAttemptRef.current !== attempt) return;
+    if (mappedUser) router.replace(homeForRole(mappedUser.role));
+    else {
+      setError("Signed in, but your workspace could not be loaded. Retry workspace access.");
+      setWorkspaceRetryAvailable(true);
+    }
+  };
+
+  const handleEmailSession = async (session: SignInSession) => {
+    const attempt = ++authAttemptRef.current;
+    setError(""); setPendingApproval(false); setWorkspaceRetryAvailable(false);
+    try { await acceptSession(session, attempt); }
+    catch {
+      if (mountedRef.current && authAttemptRef.current === attempt) {
+        setError("Signed in, but your workspace could not be loaded. Retry workspace access.");
+        setWorkspaceRetryAvailable(true);
+      }
+    }
+  };
+
   const handleGoogleSignIn = async (idToken: string) => {
+    if (emailBusy.current) return;
     const attempt = ++authAttemptRef.current;
     const isCurrent = () =>
       mountedRef.current && authAttemptRef.current === attempt;
@@ -58,18 +87,7 @@ export default function LoginPage() {
         return;
       }
 
-      writeAuthSession(result.data);
-      resetApiClientState();
-      const mappedUser = await refreshUser();
-      if (!isCurrent()) return;
-      if (mappedUser) {
-        router.replace(homeForRole(mappedUser.role));
-      } else {
-        setError(
-          "Signed in, but your workspace could not be loaded. Retry workspace access.",
-        );
-        setWorkspaceRetryAvailable(true);
-      }
+      await acceptSession(result.data, attempt);
     } catch (err) {
       if (!isCurrent()) return;
       setError(
@@ -180,16 +198,19 @@ export default function LoginPage() {
               Welcome back
             </h2>
             <p className="mt-2 text-sm leading-6 text-text-dim">
-              Sign in with your approved Google account.
+              Sign in with Google or use a code sent to your approved work email.
             </p>
 
             <div className="mt-7">
               <GoogleSignInButton
-                disabled={googleLoading}
+                disabled={googleLoading || emailLoading}
                 onCredential={handleGoogleSignIn}
                 onError={setError}
               />
             </div>
+
+            <EmailOtpLogin disabled={googleLoading} onSession={handleEmailSession}
+              onBusyChange={value => { emailBusy.current = value; setEmailLoading(value); }} />
 
             {error && (
               <div className="mt-5 rounded-lg border border-accent-red/30 bg-accent-red/8 p-3 text-sm text-accent-red">
@@ -202,7 +223,7 @@ export default function LoginPage() {
                     type="button"
                     variant="outline"
                     className="mt-3 h-9 w-full"
-                    disabled={googleLoading}
+                    disabled={googleLoading || emailLoading}
                     onClick={() => void retryWorkspace()}
                   >
                     Retry workspace

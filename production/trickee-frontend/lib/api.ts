@@ -37,6 +37,14 @@ type ApiResult<T> = {
   error?: string;
   status?: number;
 };
+
+export type SignInSession = {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  expires_in_seconds: number;
+  user: User;
+};
 type FetcherOptions = RequestInit & {
   cacheTtlMs?: number;
   timeoutMs?: number;
@@ -170,7 +178,7 @@ export async function fetcher<T>(
   const { cacheTtlMs, timeoutMs, ...requestOptions } = options;
   const requestDeadline = timeoutMs ?? (endpoint.startsWith('/fleet/dataset') ? 60_000 : REQUEST_TIMEOUT_MS);
   const method = (requestOptions.method || "GET").toUpperCase();
-  const publicAuth = ['/auth/google-login', '/auth/refresh', '/auth/logout', '/auth/access-request', '/auth/signup-options'].includes(endpoint);
+  const publicAuth = ['/auth/google-login', '/auth/email-otp/request', '/auth/email-otp/verify', '/auth/refresh', '/auth/logout', '/auth/access-request', '/auth/signup-options'].includes(endpoint);
   const mockSosRequest = endpoint === "/admin/mock-sos";
   if (!publicAuth && !["GET", "HEAD", "OPTIONS"].includes(method) && isReadOnlyAccount(readCachedProfile()) && !mockSosRequest && !(method === "POST" && endpoint === "/fleet/planning/week/preview")) {
     return {
@@ -313,6 +321,14 @@ async function runNetworkRequest<T>(
 export const api = {
   // 6.1 Auth
   auth: {
+    requestEmailOtp: (email: string, signal?: AbortSignal) =>
+      fetcher<{ challenge_id: string; expires_in_seconds: number; resend_after_seconds: number; message: string }>("/auth/email-otp/request", {
+        method: "POST", body: JSON.stringify({ email }), signal, timeoutMs: 20_000, cacheTtlMs: 0,
+      }),
+    verifyEmailOtp: (email: string, challenge_id: string, code: string, signal?: AbortSignal) =>
+      fetcher<SignInSession>("/auth/email-otp/verify", {
+        method: "POST", body: JSON.stringify({ email, challenge_id, code }), signal, timeoutMs: 20_000, cacheTtlMs: 0,
+      }),
     signupOptions: () =>
       fetcher<{
         vehicles: Array<{

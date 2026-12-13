@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import get_db
 from app.models import AccessRequest, RefreshSession, User
-from app.services.account_policy import has_capability
+from app.services.account_policy import email_otp_eligible, has_capability
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
@@ -64,6 +64,8 @@ def _decode_trickee_token(token: str, settings) -> dict[str, Any] | None:
 
 
 def _provider_allowed(payload: dict[str, Any], settings) -> bool:
+    if payload.get('auth_provider') == 'email_otp':
+        return settings.email_otp_enabled
     required = (settings.auth_required_provider or "legacy").lower()
     if required in {"", "legacy", "any"}:
         return settings.legacy_auth_enabled or payload.get("auth_provider") in {"google", "firebase", "supabase"}
@@ -133,6 +135,9 @@ def rotate_refresh_session(db: Session, refresh_token: str, request=None) -> tup
 
     user = db.get(User, session.user_id)
     if not user or not user.is_active or user.deleted_at is not None:
+        raise _credentials_error()
+
+    if session.auth_provider == 'email_otp' and (not get_settings().email_otp_enabled or not email_otp_eligible(user)):
         raise _credentials_error()
 
     new_raw_token = generate_refresh_token()
@@ -323,6 +328,8 @@ def get_current_user(
             raise credentials_error
         user = db.get(User, str(trickee_payload["sub"]))
         if not user or not user.is_active or user.deleted_at is not None:
+            raise credentials_error
+        if trickee_payload.get('auth_provider') == 'email_otp' and not email_otp_eligible(user):
             raise credentials_error
         current_user = user
     else:

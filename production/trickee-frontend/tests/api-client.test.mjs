@@ -112,3 +112,15 @@ test('view-only Fleet preview is pure; saving and other actions remain blocked',
  assert.equal((await c.api.fleet.weekSave({vehicle_id:'owned',start_date:'2026-12-13'})).status,403);
  assert.equal((await c.api.fleet.summary({})).status,403);assert.equal(calls.length,1);assert.match(calls[0].url,/fleet\/planning\/week\/preview$/);
 });
+
+test('email OTP requests are public and never reuse or refresh a cached session',async()=>{
+ const calls=[];
+ const c=client(async(url,options)=>{calls.push({url,options});return response({success:true,data:{challenge_id:'opaque'}});},{access_token:'old-access',refresh_token:'old-refresh'},{setTimeout,clearTimeout},true);
+ await c.api.auth.requestEmailOtp('viewer@example.com');
+ await c.api.auth.verifyEmailOtp('viewer@example.com','opaque','000007');
+ assert.equal(calls.length,2);
+ assert.match(calls[0].url,/\/auth\/email-otp\/request$/);
+ assert.deepEqual(JSON.parse(calls[1].options.body),{email:'viewer@example.com',challenge_id:'opaque',code:'000007'});
+ for(const call of calls)assert.equal(new Headers(call.options.headers).get('Authorization'),null);
+ assert.equal(c.session().access_token,'old-access');
+});

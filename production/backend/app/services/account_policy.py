@@ -31,3 +31,11 @@ def fixed_google_policy(email: str | None) -> AccountPolicy | None:
 
 def has_capability(user, capability: str) -> bool:
     return capability in (getattr(user, "capabilities", None) or [])
+
+
+def email_otp_eligible(user) -> bool:
+    # Finance and administrator accounts retain their existing Google-only policy.
+    return bool(user and user.is_active and user.deleted_at is None
+                and user.role in {'fleet_operator', 'driver'}
+                and user.auth_provider != 'demo'
+                and not fixed_google_policy(user.email))

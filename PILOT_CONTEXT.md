@@ -1,3 +1,13 @@
+## Email OTP in progress — 14 December 2026
+
+Current task: add email OTP for the approved external fleet viewer without Google, preserve Google/permissions, test and deploy. Work is isolated on `codex/email-otp-login-1214` from 5923fd1; production remains the forecast-consolidation release below. No production OTP migration, feature enablement, publication or customer email has occurred.
+
+Implemented six-digit, ten-minute single-use challenges, SQL-shared quotas/atomic consumption, generic request responses, mail acknowledgement gating and current-role/read-only checks. Admin/Finance remain Google-only. Refresh keeps the original provider. Two new auth tables are migration 0020; no financial engine/data/identity changes. UI retains Google and adds accessible request/verify/resend/cancel controls. Details: `docs/email-otp-2026-12-14.md`.
+
+External blocker: existing Resend key returns 401; sender is a Gmail address. A secure configuration update was requested asynchronously for the existing Resend key and a verified sender, or another already configured mail service. No secret value was printed. Local Redis ping failed, so OTP uses PostgreSQL and does not depend on Redis. Firebase config read was denied; no permission workaround was attempted.
+
+Initial API OTP/migration/Google regression subset: 31 passed; client OTP/API subset: 16 passed; TypeScript passed. Full checks and isolated PostgreSQL integration are pending. Automatic review blocked starting the local browser-login test server without a detailed reason; the already-started dummy fixture API was stopped, with no production credentials used. Hosted layout checks remain possible. QA: `C:/Users/AJEYA/.codex/qa/email-otp-1214`.
+
 ## Forecast consolidation deployed — 14 December 2026
 
 Finance no longer lists Battery forecast; legacy `/finance/soc5` redirects to Fleet `/vehicle`. Fleet retains model/evidence/chart/export features and now exposes the former administrator comparison and workspace evaluation there, preserving permissions. Financial/energy/EMI/insurance engines are unchanged. UI source `f25c3ca052be3dc94b30f8bacc3435e9f70e167d`, Vercel `dpl_7hSraj9X2t8sZdoE5EwCuehZS9fv` READY on both domains. Backend source `01abde8`, revision `trickee-backend-forecast1214`, image digest `c047312d0a391ad8828f0f479c23debf850be43a2700bcc40b15fee85d7eaf8f`, 100% traffic. All 60 settings retained.

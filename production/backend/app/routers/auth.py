@@ -1,12 +1,12 @@
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.config import get_settings
-from app.models import AccessRequest, DevicePushToken, Fleet, User, Vehicle
+from app.models import AccessRequest, DevicePushToken, Fleet, RefreshSession, User, Vehicle
 from app.schemas.api import ok
 from app.services.audit import record_security_event
 from app.services.account_policy import fixed_google_policy
@@ -16,6 +16,7 @@ from app.services.auth import (
     get_current_user,
     revoke_refresh_session,
     rotate_refresh_session,
+    refresh_token_hash,
     verify_password,
 )
 from app.services.firebase_service import verify_firebase_id_token
@@ -58,6 +59,16 @@ class RefreshRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     refresh_token: str = Field(min_length=20, max_length=512)
+
+
+class EmailOtpRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    email: EmailStr = Field(max_length=254)
+
+
+class EmailOtpVerify(EmailOtpRequest):
+    challenge_id: str = Field(pattern=r'^[A-Za-z0-9_-]{43}$')
+    code: str = Field(pattern=r'^[0-9]{6}$')
 
 
 class LogoutRequest(BaseModel):
@@ -368,7 +379,33 @@ def refresh_session(
     user, refresh_token = rotate_refresh_session(db, payload.refresh_token, request)
     record_security_event(db, event_type="refresh_token_rotated", request=request, user=user)
     db.commit()
-    return ok(_session_payload(user, auth_provider="google", refresh_token=refresh_token))
+    provider = db.query(RefreshSession.auth_provider).filter(
+        RefreshSession.token_hash == refresh_token_hash(refresh_token)).scalar()
+    if not provider:
+        raise HTTPException(401, 'Could not validate credentials')
+    return ok(_session_payload(user, auth_provider=provider, refresh_token=refresh_token))
+
+
+@router.post('/email-otp/request', status_code=202)
+async def request_email_otp(payload: EmailOtpRequest, request: Request, response: Response,
+                            db: Session = Depends(get_db),
+                            _: None = Depends(ip_rate_limit('email-otp-request', lambda: get_settings().auth_rate_limit_per_minute))):
+    from app.services.email_otp import request_code
+    response.headers['Cache-Control'] = 'no-store'
+    return ok(await request_code(db, request, payload.email))
+
+
+@router.post('/email-otp/verify')
+def verify_email_otp(payload: EmailOtpVerify, request: Request, response: Response,
+                     db: Session = Depends(get_db),
+                     _: None = Depends(ip_rate_limit('email-otp-verify', lambda: get_settings().auth_rate_limit_per_minute))):
+    from app.services.email_otp import verify_code
+    response.headers['Cache-Control'] = 'no-store'
+    user = verify_code(db, request, payload.email, payload.challenge_id, payload.code)
+    token = create_refresh_session(db, user, request, auth_provider='email_otp')
+    record_security_event(db, event_type='email_otp_login_success', request=request, user=user)
+    db.commit()
+    return ok(_session_payload(user, auth_provider='email_otp', refresh_token=token))
 
 
 @router.post("/access-request")

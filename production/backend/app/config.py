@@ -60,6 +60,8 @@ class Settings(BaseSettings):
     auth_required_provider: str = "legacy"
     finance_enabled: bool = False
     legacy_auth_enabled: bool = True
+    email_otp_enabled: bool = False
+    email_otp_from_email: str | None = None
     refresh_token_expire_days: int = 30
     llm_provider: str = "gemini"
     gemini_api_key: str | None = None
