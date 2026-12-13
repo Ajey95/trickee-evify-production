@@ -467,7 +467,13 @@ export function DataChart({
             <span className="f-caption"><strong>X</strong> · {xAxis}</span>
             <span className="f-caption"><strong>Y</strong> · {title}{suffix}</span>
           </div>
-          <p className="f-caption">Click a point or bar to see only that reading below.</p>
+          <p className="f-caption" aria-live="polite">
+            {selected ? <><strong>{selected.label}</strong> · {columns.map(k => {
+              const value = selected[k.key];
+              return (k.name === "Value" ? title : k.name) + " " +
+                (value == null || value === "" ? "Not available" : String(value) + " " + unit.split(" · ")[0]);
+            }).join(" · ")}</> : "Click a point or bar to see only that reading below."}
+          </p>
           <div
             className="f-chart-plot cursor-pointer"
             role="group"
@@ -510,22 +516,7 @@ export function DataChart({
                     tickLine={false}
                     width={46}
                   />
-                  <Tooltip
-                    labelFormatter={
-                      temporal
-                        ? (v) =>
-                            new Date(Number(v)).toLocaleString("en-IN", {
-                              timeZone: partner?.timezone || "Asia/Kolkata",
-                            })
-                        : undefined
-                    }
-                    contentStyle={{
-                      background: "var(--bg-card)",
-                      color: "var(--text-primary)",
-                      border: "1px solid var(--bg-border)",
-                      borderRadius: 10,
-                    }}
-                  />
+                  <Tooltip content={() => null} cursor={false} />
                   {waterfall && (
                     <Bar
                       dataKey="base"
@@ -588,22 +579,7 @@ export function DataChart({
                     tickLine={false}
                     width={48}
                   />
-                  <Tooltip
-                    labelFormatter={
-                      temporal
-                        ? (v) =>
-                            new Date(Number(v)).toLocaleString("en-IN", {
-                              timeZone: partner?.timezone || "Asia/Kolkata",
-                            })
-                        : undefined
-                    }
-                    contentStyle={{
-                      background: "var(--bg-card)",
-                      color: "var(--text-primary)",
-                      border: "1px solid var(--bg-border)",
-                      borderRadius: 10,
-                    }}
-                  />
+                  <Tooltip content={() => null} cursor={false} />
                   {keys.map((k, i) => (
                     <Line
                       key={k.key}
@@ -623,11 +599,21 @@ export function DataChart({
                         k.key === "projected_net" || k.key === "target" ? "6 4" : undefined
                       }
                       connectNulls={false}
-                      dot={
-                        pointsOnly || data.slice(bounds.start, bounds.end + 1).filter((d) => d[k.key] != null).length === 1
-                          ? { r: 3 }
-                          : false
-                      }
+                      dot={(props: unknown) => {
+                        const {cx, cy, index, payload} = props as {
+                          cx?: number; cy?: number; index: number; payload: ChartRow;
+                        };
+                        // Isolated samples between gaps have no line segment to click.
+                        const isolated = visible[index - 1]?.[k.key] == null && visible[index + 1]?.[k.key] == null;
+                        if (cx == null || cy == null || payload[k.key] == null ||
+                            (!pointsOnly && !isolated && visible.length > 80)) return <g key={index} />;
+                        return <circle key={index} cx={cx} cy={cy} r={3} fill={colors[i % colors.length]}
+                          stroke="transparent" strokeWidth={8}
+                          onClick={event => {
+                            event.stopPropagation();
+                            inspect(bounds.start + index, k.key);
+                          }} />;
+                      }}
                       isAnimationActive={false}
                     />
                   ))}

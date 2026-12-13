@@ -1337,3 +1337,13 @@ html[data-theme="light"] .f-heat-cell.review {color:#785600;}
 @media (prefers-reduced-motion: reduce) {
   .trip-fold, .trip-toggle svg, .trip-summary td { transition: none; }
 }
+
+.f-metric.battery-red { --battery-tone: #ff7474; }
+.f-metric.battery-orange { --battery-tone: #ff9948; }
+.f-metric.battery-yellow { --battery-tone: #f5d747; }
+.f-metric.battery-green { --battery-tone: #48dc91; }
+html[data-theme="light"] .f-metric.battery-red { --battery-tone: #bc2020; }
+html[data-theme="light"] .f-metric.battery-orange { --battery-tone: #aa4900; }
+html[data-theme="light"] .f-metric.battery-yellow { --battery-tone: #826800; }
+html[data-theme="light"] .f-metric.battery-green { --battery-tone: #087342; }
+.f-metric[class*="battery-"] :is(strong, small) { color: var(--battery-tone); }

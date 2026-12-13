@@ -217,3 +217,34 @@ test('workday totals include overnight stops and stay visible through a refresh'
  await act(async()=>resolve({...detail,date:times[0],charging:[]}));
  assert.ok(ui.getByText('0 charging stops · 0 min total'));
 });
+
+test('battery review applies health boundaries and only configured temperature limits',()=>{
+ const {temperatureLimit,batteryReview}=harness().load('components/finance/DealerPage.tsx');
+ const config=JSON.stringify({'Example':41,'Example/Variant':42});
+ assert.equal(temperatureLimit('example','variant',config),42);
+ assert.equal(temperatureLimit('Example',null,config),41);
+ assert.equal(temperatureLimit('Other',null,config),null);
+ for(const [value,expected] of [[null,''],[-1,''],[69.99,'red'],[70,'orange'],[79.99,'orange'],[80,'yellow'],[89.99,'yellow'],[90,'green'],[95.1,'green'],[100,'green'],[101,'']]){
+   assert.equal(batteryReview(value,null,null).health,expected);
+ }
+ assert.equal(batteryReview(90,42,42).heat,'green');
+ assert.equal(batteryReview(90,43,null).heat,'');
+ assert.equal(batteryReview(90,null,42).heat,'');
+ const warning=batteryReview(69,42.01,42);
+ assert.equal(warning.heat,'red');
+ assert.match(warning.messages.join(' '),/service station immediately.*42 °C/);
+});
+
+test('isolated battery readings open the exact row across gaps',async()=>{
+ const h=harness();
+ const charts=await import('recharts');
+ h.mods.recharts={...charts,ResponsiveContainer:({children})=>React.cloneElement(children,{width:600,height:300})};
+ const Chart=h.load('components/finance/dealer.tsx').DataChart;
+ const data=[95.1,null,68].map((value,i)=>({label:times[i],time:Date.parse(times[i]),value}));
+ const ui=render(React.createElement(Chart,{title:'Battery health',unit:'%',data}));
+ fireEvent.click(ui.container.querySelectorAll('.recharts-line-dots circle')[1]);
+ await ui.findByText('68',{selector:'td'});
+ assert.equal(ui.container.querySelectorAll('tbody tr').length,1);
+ assert.match(ui.container.querySelector('tbody').textContent,/2026-10-2868/);
+ assert.match(ui.container.querySelector('[aria-live="polite"]').textContent,/Battery health 68 %/);
+});

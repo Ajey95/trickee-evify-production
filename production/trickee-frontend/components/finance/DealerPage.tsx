@@ -546,19 +546,55 @@ function WorkDetails({ account }: { account: Account }) {
     </>
   );
 }
+// Public JSON map keyed by "oem/model" or "oem" (case-insensitive).
+// Only configure a manufacturer-wide value if it applies to every model.
+export function temperatureLimit(oem: string, model: string | null,
+  config = process.env.NEXT_PUBLIC_BATTERY_TEMP_LIMITS_C) {
+  if (!config || !oem?.trim()) return null;
+  try {
+    const limits = JSON.parse(config);
+    const lookup = (name: string) => Object.entries(limits).find(
+      ([key]) => key.trim().toLowerCase() === name.toLowerCase()
+    )?.[1];
+    const limit = (model?.trim() ? lookup(oem.trim() + "/" + model.trim()) : undefined)
+      ?? lookup(oem.trim());
+    return typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? limit : null;
+  } catch {
+    return null;
+  }
+}
+
+export function batteryReview(soh: number | null | undefined, temp: number | null | undefined, limit: number | null) {
+  const health = soh == null || !Number.isFinite(soh) || soh < 0 || soh > 100 ? "" :
+    soh < 70 ? "red" : soh < 80 ? "orange" : soh < 90 ? "yellow" : "green";
+  const heat = temp == null || !Number.isFinite(temp) || limit == null ? "" : temp > limit ? "red" : "green";
+  const messages = [];
+  if (health === "red") messages.push("Critical — battery health is below 70%. Contact a service station immediately.");
+  if (heat === "red") messages.push(`Critical — battery temperature exceeded the ${limit} °C limit. Request an immediate service review.`);
+  if (health === "orange") messages.push("Arrange an urgent battery check.");
+  if (health === "yellow") messages.push("Plan a battery check at the next service.");
+  return {health, heat, messages};
+}
+
 function Programmes({
   account,
   kind,
+  messages = [],
 }: {
+  messages?: string[];
   account: Account;
   kind: "battery" | "insurance" | "carbon";
 }) {
   const work = account.work;
   if (kind === "insurance")
     return account.insurance_estimate ? <InsuranceEstimate account={account} /> : <RecordedInsurance assetId={account.asset_id} />;
+  const review = messages.map(message => (
+    <p key={message} className={message.startsWith("Critical") ? "f-error" : "f-caption"}>{message}</p>
+  ));
   if (!work)
     return (
       <div className="f-card f-empty">
+        {messages.length > 0 && <><h3>Maintenance review</h3>{review}</>}
         No {kind === "battery" ? "service" : kind} records for this account
       </div>
     );
@@ -595,9 +631,9 @@ function Programmes({
         </section>
         <section className="f-card">
           <h3>Maintenance review</h3>
-          <p className="f-caption" style={{ marginTop: 12 }}>
+          {messages.length ? review : <p className="f-caption" style={{ marginTop: 12 }}>
             Service records and battery readings are reviewed separately.
-          </p>
+          </p>}
           <Disclosure title="Schedule basis">
             <p>
               Next service is estimated for {day(work.maintenance.next_date)}. Check any safety holds separately.
@@ -676,6 +712,8 @@ function AssetRecord({
     "Carbon",
     "Data",
   ];
+  const limit = temperatureLimit(account.oem, account.model);
+  const {health, heat, messages} = batteryReview(asset.fields.soh?.mean, asset.fields.temp_max?.max, limit);
   const trace = (field: string) =>
     (asset.series[field] || []).map((p) => ({
       label: new Date(p.time).toLocaleString("en-IN", {
@@ -893,6 +931,8 @@ function AssetRecord({
             <div className="f-metrics">
               <Metric
                 label="Reported battery health"
+                tone={health && "battery-" + health}
+                note={health === "red" ? "Critical" : undefined}
                 value={
                   asset.fields.soh?.mean == null
                     ? "Not available"
@@ -901,6 +941,8 @@ function AssetRecord({
               />
               <Metric
                 label="Highest reported temperature"
+                tone={heat && "battery-" + heat}
+                note={heat === "red" ? "Critical" : asset.fields.temp_max?.max != null && !limit ? "Manufacturer limit unavailable" : undefined}
                 value={
                   asset.fields.temp_max?.max == null
                     ? "Not available"
@@ -916,7 +958,7 @@ function AssetRecord({
                 value={String(asset.issues.length)}
               />
             </div>
-            <Programmes account={account} kind="battery" />
+            <Programmes account={account} kind="battery" messages={messages} />
             <div className="f-chart-grid">
               <DataChart
                 title="Battery temperature"

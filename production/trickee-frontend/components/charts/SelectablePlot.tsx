@@ -36,14 +36,14 @@ export function SelectablePlot({ children, height, width, x, y, radial }: { x: s
       }))
     : React.cloneElement(children, { onClick: select }, React.Children.map(children.props.children, child => {
         type Series = {
-          dataKey: string; name?: string; activeDot?: unknown;
+          dataKey: string; name?: string; activeDot?: unknown; dot?: unknown;
           onClick?: (item: {payload: Record<string, unknown>}, index: number, event: React.MouseEvent) => void;
         };
         if (!React.isValidElement<Series>(child)) return child;
         const { dataKey, name } = child.props;
         function pick(row: Record<string, unknown>, event: React.MouseEvent) {
           event.stopPropagation();
-          const label = row.time ?? row.label ?? row.name ?? row.band ?? row.index ?? row.route_id;
+          const label = row.time ?? row.label ?? row.subject ?? row.date ?? row.hour ?? row.name ?? row.band ?? row.index ?? row.route_id;
           select({ activeLabel: label == null ? undefined : String(label), activePayload: [{name, dataKey, value: row[dataKey]}] });
         }
         if (child.type === Bar) return React.cloneElement(child, {
@@ -51,6 +51,12 @@ export function SelectablePlot({ children, height, width, x, y, radial }: { x: s
         });
         if (child.type !== Line && child.type !== Area) return child;
         return React.cloneElement(child, {
+          dot: child.props.dot === false ? false : (props: unknown) => {
+            const {cx, cy, payload, stroke, index} = props as {cx: number; cy: number; payload: Record<string, unknown>; stroke: string; index: number};
+            if (!payload || cy == null || cx == null) return <g key={index} />;
+            return <circle key={index} cx={cx} cy={cy} r={3} fill={stroke} stroke="transparent" strokeWidth={8}
+              onClick={event => pick(payload, event)} />;
+          },
           activeDot: (props: unknown) => {
             const {cx, cy, payload, fill} = props as {cx: number; cy: number; payload: Record<string, unknown>; fill: string};
             if (!payload || cy == null) return <g />;
