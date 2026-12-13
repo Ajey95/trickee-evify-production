@@ -92,3 +92,23 @@ test('overdue bars show only accounts in the selected interval',()=>{
  fireEvent.click(ui.getByText('1–7 days'));
  assert.equal(ui.queryByRole('status'),null);
 });
+
+test('dense finance lines retain click targets and isolate a series on both dots and paths',async()=>{
+ const h=harness();
+ const charts=await import('recharts');
+ h.mods.recharts={...charts,ResponsiveContainer:({children})=>React.cloneElement(children,{width:600,height:300})};
+ const Chart=h.load('components/finance/dealer.tsx').DataChart;
+ const data=Array.from({length:101},(_,i)=>({label:'day '+i,actual:i,plan:i+200}));
+ const ui=render(React.createElement(Chart,{title:'Work',unit:'km',data,keys:[{key:'actual',name:'Actual'},{key:'plan',name:'Plan'}]}));
+ const plot=ui.container.querySelector('.recharts-wrapper');
+ plot.getBoundingClientRect=()=>({left:0,top:0,width:600,height:300});
+ Object.defineProperty(plot,'offsetWidth',{value:600});
+ const dots=plot.querySelectorAll('.finance-series-1 .recharts-line-dots circle');
+ assert.equal(dots.length,101);
+ fireEvent.click(dots[42]);
+ await ui.findByText('242',{selector:'td'});
+ assert.deepEqual([...ui.container.querySelectorAll('tbody td')].map(c=>c.textContent),['day 42','242']);
+ fireEvent.click(plot.querySelector('.finance-series-0 .recharts-line-curve'),{clientX:325,clientY:110});
+ assert.equal(ui.container.querySelectorAll('tbody td').length,2);
+ assert.match(ui.container.querySelector('thead').textContent,/Actual/);
+});
