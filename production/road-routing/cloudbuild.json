@@ -1,14 +1,59 @@
 {
   "steps": [
-    {"name": "gcr.io/cloud-builders/curl", "args": ["--fail", "--location", "--retry", "2", "--max-time", "900", "--output", "india.osm.pbf", "https://download.geofabrik.de/asia/india-latest.osm.pbf"]},
-    {"name": "gcr.io/cloud-builders/curl", "args": ["--fail", "--location", "--retry", "2", "--max-time", "60", "--output", "source.md5", "https://download.geofabrik.de/asia/india-latest.osm.pbf.md5"]},
-    {"name": "python:3.12-slim", "entrypoint": "python", "args": ["-c", "import hashlib,json,pathlib,datetime; p=pathlib.Path('india.osm.pbf'); h=hashlib.file_digest(p.open('rb'),'md5').hexdigest(); assert h==pathlib.Path('source.md5').read_text().split()[0], 'OSM download checksum mismatch'; pathlib.Path('source.json').write_text(json.dumps({'source':'https://download.geofabrik.de/asia/india-latest.osm.pbf','md5':h,'bytes':p.stat().st_size,'built_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'attribution':'OpenStreetMap contributors, ODbL 1.0; extract by Geofabrik','profile':'OSRM car, generic motor vehicle; no vehicle-specific road permission'}))"]},
-    {"name": "ghcr.io/project-osrm/osrm-backend:v26.11.0", "entrypoint": "osrm-extract", "args": ["-p", "/opt/car.lua", "--threads", "8", "india.osm.pbf"]},
-    {"name": "ghcr.io/project-osrm/osrm-backend:v26.11.0", "entrypoint": "osrm-partition", "args": ["--threads", "8", "india.osrm"]},
-    {"name": "ghcr.io/project-osrm/osrm-backend:v26.11.0", "entrypoint": "osrm-customize", "args": ["--threads", "8", "india.osrm"]},
-    {"name": "gcr.io/cloud-builders/docker", "args": ["build", "-t", "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/road-routing:india-1213", "."]}
+    {
+      "name": "python:3.12-slim",
+      "entrypoint": "bash",
+      "args": [
+        "-ceu",
+        "apt-get update -qq && apt-get install -y -qq --no-install-recommends curl ca-certificates && python download.py"
+      ]
+    },
+    {
+      "name": "ghcr.io/project-osrm/osrm-backend:v26.11.0",
+      "entrypoint": "osrm-extract",
+      "args": [
+        "-p",
+        "/opt/car.lua",
+        "--threads",
+        "8",
+        "india.osm.pbf"
+      ]
+    },
+    {
+      "name": "ghcr.io/project-osrm/osrm-backend:v26.11.0",
+      "entrypoint": "osrm-partition",
+      "args": [
+        "--threads",
+        "8",
+        "india.osrm"
+      ]
+    },
+    {
+      "name": "ghcr.io/project-osrm/osrm-backend:v26.11.0",
+      "entrypoint": "osrm-customize",
+      "args": [
+        "--threads",
+        "8",
+        "india.osrm"
+      ]
+    },
+    {
+      "name": "gcr.io/cloud-builders/docker",
+      "args": [
+        "build",
+        "-t",
+        "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/road-routing:india-1213",
+        "."
+      ]
+    }
   ],
-  "images": ["asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/road-routing:india-1213"],
-  "options": {"logging": "CLOUD_LOGGING_ONLY", "machineType": "E2_HIGHCPU_32", "diskSizeGb": 100},
+  "images": [
+    "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/road-routing:india-1213"
+  ],
+  "options": {
+    "logging": "CLOUD_LOGGING_ONLY",
+    "machineType": "E2_HIGHCPU_32",
+    "diskSizeGb": 100
+  },
   "timeout": "3600s"
 }
