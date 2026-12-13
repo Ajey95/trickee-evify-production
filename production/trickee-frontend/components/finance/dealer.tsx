@@ -481,6 +481,7 @@ export function DataChart({
                   )}{" "}
                   {keys.map((k, i) => (
                     <Bar
+                      isAnimationActive={false}
                       stackId={waterfall ? "allocation" : undefined}
                       key={k.key}
                       dataKey={k.key}
