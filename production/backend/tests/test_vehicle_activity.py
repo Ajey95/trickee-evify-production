@@ -71,3 +71,25 @@ def test_activity_workday_reuses_inventory_and_fare_pipeline_without_claiming_lo
     assert all(c['costing']['verification']=='assumed_not_a_receipt' for c in work['charging'])
     ledger=work['battery_ledger']
     assert D(ledger['opening_energy_value'])+D(work['totals']['charging_cash'])-D(work['totals']['consumed_energy_cost'])==D(ledger['closing_energy_value'])
+
+
+def test_status_requires_matching_clock_and_unambiguous_oem_signal():
+    from app.services.source_vehicle_activity import provider_signal
+    from app.services.fleet_charging_stations import sample_chargers, station_catalog
+    assert provider_signal('montra', {'vehicle_status': 'Charging'}) == 'charging'
+    assert provider_signal('mahindra', {'state': 'DRIVING'}) == 'moving'
+    assert provider_signal('jsa', {'machine_status': 'On'}) is None
+    assert provider_signal('euler', {'vehicle_mode': 2}) is None
+    assert provider_signal('bajaj', {'fault': True}) is None
+    assert provider_signal('piaggio', {'battery_charging': False}) == 'not_charging'
+    t = datetime(2026, 12, 1, 3, tzinfo=UTC)
+    rows = [row(t, signal='idle'), row(t, signal='charging'), row(t+timedelta(seconds=30), signal='idle')]
+    rows[-1]['speed_at'] = t
+    points = qualify_vehicle(rows, file_hash='file', vehicle='one', oem='montra', cutoff=t+timedelta(minutes=1))['points']
+    assert points[0]['signal'] == 'conflict'
+    assert 'signal' not in points[1]
+    station = station_catalog()['stations'][0]
+    point = dict(lat=station['lat'], lng=station['lng'], observed_at=t.isoformat())
+    assert not sample_chargers({'coordinate_samples': [point]})
+    point['evidence_status'] = 'provider_recorded'
+    assert sample_chargers({'coordinate_samples': [point]})[t.isoformat()]['distance_m'] == 0

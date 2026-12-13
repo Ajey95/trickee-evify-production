@@ -127,7 +127,7 @@ def fleet_chargers(start: date, end: date, response: Response, radius_m: int = Q
 
 
 @router.get('/dataset/activity/{vehicle_id}')
-def fleet_activity(vehicle_id: str, report_date: date, response: Response, trip_id: str | None = None, db: Session = Depends(get_db), current_user: User = Depends(require_roles('trickee_admin','fleet_operator'))):
+def fleet_activity(vehicle_id: str, report_date: date, response: Response, trip_id: str | None = None, db: Session = Depends(get_db), current_user: User = Depends(require_roles('trickee_admin','fleet_operator')), *, with_chargers: bool = False):
     from app.services.fleet_dataset import dataset_view
     data=dataset_view(db,current_user,report_date,report_date,vehicle_id=vehicle_id,include_activity=True)
     vehicle=data['vehicles'][0];day=next(iter(vehicle['days']),None)
@@ -141,7 +141,9 @@ def fleet_activity(vehicle_id: str, report_date: date, response: Response, trip_
         return ok(dict(trip=trip,path=recorded or assumed,source='provider_coordinate_samples' if recorded else 'estimated_locations',activity_version=day.get('activity_version'),source_quality=vehicle.get('source_quality'),source_period=day.get('source_period'),geographic_note=vehicle.get('geographic_note'),coordinate_count=len(recorded),activity=day.get('activity'),distance_km=trip['km']))
     from app.services.hourly_battery import hourly_battery,vehicle_provider_soc
     battery=hourly_battery(day,vehicle_provider_soc(db,current_user,vehicle_id,report_date))
-    return ok(dict(vehicle_id=vehicle_id,vehicle_label=vehicle['source_vehicle'],day=day,hourly_battery=battery,source_quality=vehicle.get('source_quality'),provider_period=vehicle.get('provider_period'),activity_revision=vehicle.get('activity_revision'),reporting_at=vehicle.get('reporting_at'),geographic_note=vehicle.get('geographic_note')))
+    from app.services.fleet_charging_stations import sample_chargers
+    chargers = sample_chargers(day.get('activity') or {}) if with_chargers else None
+    return ok(dict(sample_chargers=chargers,vehicle_id=vehicle_id,vehicle_label=vehicle['source_vehicle'],day=day,hourly_battery=battery,source_quality=vehicle.get('source_quality'),provider_period=vehicle.get('provider_period'),activity_revision=vehicle.get('activity_revision'),reporting_at=vehicle.get('reporting_at'),geographic_note=vehicle.get('geographic_note')))
 
 
 @router.get('/dataset/impact')

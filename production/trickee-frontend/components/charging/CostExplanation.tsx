@@ -6,19 +6,22 @@ import type { BillPhoto, CostSnapshot, EnergyBreakdown } from "@/types/charging-
 
 const money = (v: string | number, currency = "INR") => new Intl.NumberFormat("en-IN", { style: "currency", currency, maximumFractionDigits: 2 }).format(Number(v));
 const num = (v: string) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 });
-export function EnergyExplanation({ energy }: { energy: EnergyBreakdown }) {
+export function EnergyExplanation({ energy, compact = false }: { energy: EnergyBreakdown; compact?: boolean }) {
   const e = energy, i = e.inputs;
   const rows = e.basis === "declared_engineering_estimate"
     ? [["Reference traction", e.baseline_kwh], ...e.adjustments.map(a => [a.label, a.kwh]), ["Traction before regeneration", e.gross_traction_kwh], ["Recovered through regeneration", `-${e.regen_kwh}`], ["Auxiliaries", e.auxiliary_kwh], ["Net battery use", e.net_battery_kwh], ["Charging losses", e.charging_loss_kwh], ["Wall energy equivalent", e.wall_equivalent_kwh]]
     : [["Net battery use", e.net_battery_kwh], ["Charging losses", e.charging_loss_kwh], ["Wall energy equivalent", e.wall_equivalent_kwh]];
+  const calculation = <>
+    <div className="f-table-scroll"><table className="f-table"><caption>Energy calculation · kWh</caption><tbody>{rows.map(([label, v]) => <tr key={label}><th scope="row">{label}</th><td>{num(v)}</td></tr>)}</tbody></table></div>
+    <p className="f-caption">{e.method}. {e.assumption_note}</p>
+    <a href={e.source_url} target="_blank" rel="noopener noreferrer">Energy and regeneration reference ↗</a>
+  </>;
   return <div className="f-page">
     <div className="f-cost-energy" role="img" aria-label={`Battery used ${num(e.net_battery_kwh)} kWh; regenerated ${num(e.regen_kwh)} kWh; wall equivalent ${num(e.wall_equivalent_kwh)} kWh`}>
       {[["Battery used", e.net_battery_kwh], ["Regen recovered", e.regen_kwh], ["Charging loss", e.charging_loss_kwh]].map(([label, v]) => <div key={label}><span>{label}</span><i style={{ width: `${Math.max(0, Math.min(100, Number(v) / Math.max(.001, Number(e.wall_equivalent_kwh)) * 100))}%` }} /><b>{num(v)} kWh</b></div>)}
     </div>
     <dl className="f-facts"><div><dt>Distance / reference</dt><dd>{num(i.distance_km)} km · {i.baseline_wh_per_km} Wh/km</dd></div><div><dt>Driving / traffic</dt><dd>{i.driving_style} · {i.traffic}</dd></div><div><dt>Payload / terrain</dt><dd>{Number(i.load_fraction) * 100}% · {i.terrain}</dd></div><div><dt>Weather / tyres</dt><dd>{i.weather} · {i.tyres}</dd></div><div><dt>Recovery / efficiency</dt><dd>{Number(i.regen_fraction) * 100}% traction · {Number(i.charging_efficiency) * 100}% charging</dd></div><div><dt>Auxiliaries</dt><dd>{i.auxiliary_kw} kW × {num(i.duration_minutes)} min</dd></div></dl>
-    <div className="f-table-scroll"><table className="f-table"><caption>Energy calculation · kWh</caption><tbody>{rows.map(([label, v]) => <tr key={label}><th scope="row">{label}</th><td>{num(v)}</td></tr>)}</tbody></table></div>
-    <p className="f-caption">{e.method}. {e.assumption_note}</p>
-    <a href={e.source_url} target="_blank" rel="noopener noreferrer">Energy and regeneration reference ↗</a>
+    {compact ? <details className="f-disclosure"><summary>Energy calculation &amp; reference</summary>{calculation}</details> : calculation}
   </div>;
 }
 

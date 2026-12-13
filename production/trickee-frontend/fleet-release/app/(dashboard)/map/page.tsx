@@ -1,4 +1,5 @@
 "use client";
+import { GpsActivity } from "@/fleet-release/components/fleet/GpsActivity";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Activity, BatteryCharging, Clock, LocateFixed, MapPin, RefreshCcw, TriangleAlert } from "lucide-react";
@@ -293,6 +294,7 @@ export default function LiveMapPage() {
           ))}
         </div>
 
+        {enabled && <GpsActivity vehicleId={selectedDriverId} />}
         {error && (
           <Card className="border-accent-red/30 bg-accent-red/5">
             <p className="text-sm text-accent-red">{error}</p>

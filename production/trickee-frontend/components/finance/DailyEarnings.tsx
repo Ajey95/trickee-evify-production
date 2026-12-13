@@ -15,7 +15,9 @@ import {
   type Account,
 } from "./dealer";
 
-import { CostExplanation, EnergyExplanation } from "@/components/charging/CostExplanation";
+import { TripCharges } from "./TripCharges";
+import type { TripPoint } from "./TripMap";
+import { CostExplanation } from "@/components/charging/CostExplanation";
 import type { CostSnapshot, EnergyBreakdown, BillPhoto } from "@/types/charging-costing";
 
 export type DayDetail = Omit<ActivityDay,'trips'|'alignment'> & {
@@ -37,6 +39,9 @@ export type DayDetail = Omit<ActivityDay,'trips'|'alignment'> & {
     time: string;
     route: string;
     maps_url: string | null;
+    origin?: TripPoint | null;
+    destination?: TripPoint | null;
+    recorded_path?: { lat: number; lng: number }[];
     started_at?:string; ended_at?:string; departure_window?:string[]|null; arrival_window?:string[]|null;
     distance_basis: string;
     energy: EnergyBreakdown;
@@ -304,57 +309,7 @@ export function DailyEarnings({ account }: { account: Account }) {
               <p>{data.cost_scope?.evidence}</p>
             </Disclosure>
             <Disclosure title="Energy efficiency & charging graphs"><WorkdayCharts data={data} /></Disclosure>
-            <div>
-              <h3>Trip-by-trip charges</h3>
-              <div className="f-table-scroll" tabIndex={0}>
-                <table className="f-table">
-                  <caption className="sr-only">
-                    Trip charges and allocated work costs in {data.currency}
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th>Trip / time</th>
-                      <th>Work km</th>
-                      <th>Charged</th>
-                      <th>Fees</th>
-                      <th>Payout</th>
-                      <th>Energy used</th>
-                      <th>Other costs</th>
-                      <th>Earnings before EMI</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.trips.map((t, i) => (
-                      <tr key={t.reference}>
-                        <td>
-                          <strong>
-                            Trip {i + 1} · {t.time}
-                          </strong>
-                          <small>
-                            {t.route} · {t.payment_status}
-                          </small>
-                          <Disclosure title="Trip calculation and sources">
-                            <p>{t.reference}</p>
-                            <p>{t.source}</p>
-                            {t.maps_url?<a href={t.maps_url} target="_blank" rel="noopener noreferrer">{t.route} · Open route ↗</a>:<><p>Estimated ledger timing: {t.started_at?new Date(t.started_at).toLocaleString():t.time} – {t.ended_at?new Date(t.ended_at).toLocaleTimeString():"Needs verification"}.</p><p>Inferred departure window: {t.departure_window?.map(v=>new Date(v).toLocaleString()).join(" – ")||"Needs verification"}. Inferred arrival window: {t.arrival_window?.map(v=>new Date(v).toLocaleString()).join(" – ")||"Needs verification"}.</p></>}
-                            <p>{t.distance_basis}</p>
-                            <EnergyExplanation energy={t.energy} />
-                            <p>{Number(t.starting_battery_kwh).toFixed(3)} → {Number(t.ending_battery_kwh).toFixed(3)} kWh in the battery. {Number(t.energy.net_battery_kwh).toFixed(3)} kWh consumed × {amount(t.unit_cost_per_battery_kwh, data.currency)}/battery kWh = {amount(t.energy_cost, data.currency)}.</p>
-                          </Disclosure>
-                        </td>
-                        <td>{t.km}</td>
-                        <td>{amount(t.gross, data.currency)}</td>
-                        <td>{amount(t.fees, data.currency)}</td>
-                        <td>{amount(t.payout, data.currency)}</td>
-                        <td>{amount(t.energy_cost, data.currency)}</td>
-                        <td>{amount(t.other_cost, data.currency)}</td>
-                        <td>{amount(t.operating_net, data.currency)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
+            <TripCharges key={JSON.stringify([partnerId, account.asset_id, data.date, asOf, revision])} data={data} oem={account.oem} />
             <div className="f-chart-grid">
               <div>
                 <h3>Charging between trips</h3>

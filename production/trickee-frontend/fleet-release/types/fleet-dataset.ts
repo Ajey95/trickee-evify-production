@@ -1,5 +1,6 @@
 export type FleetTotals = Record<'observed_km' | 'estimated_km' | 'aligned_km' | 'payout' | 'operating_net' | 'charging_cash' | 'work_cash_surplus', string | null>;
 export interface FleetDay {
+  activity?: {coordinate_count?: number | null};
   date: string; observed_km: string | null; estimated_km: string | null; aligned_km: string | null;
   payout: string | null; operating_net: string | null; charging_cash: string | null; work_cash_surplus: string | null; trip_count: number | null;
   trips: {reference: string; time: string; route: string; km: string; payout: string; energy_cost: string; operating_net: string}[];
