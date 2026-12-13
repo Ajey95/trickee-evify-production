@@ -35,17 +35,63 @@ def test_full_day_carry_conservation_loss_and_cost():
   assert all(0<=D(a['closing_kwh'])<=D('8.4') for a in events)
   assert day['hours'][0]['soc']==day['opening_soc'] and day['hours'][-1]['soc']==day['closing_soc']
   assert len(day['hours'])==25;previous=closing
+  if D(day['minimum_soc'])<D(15):assert day['status']=='needs_review'
  assert plan['assumptions']['planning_wh_per_km']=='103.50'
  assert D(plan['summary']['charging_cost'])==sum(D(d['charging_cost']) for d in plan['days'])
 
 def test_zero_days_and_missing_inputs():
  c=source();c['history']=[dict(date='2026-11-01',km='0')]
  p=build_week(c,terms(),NOW)
- assert all(d['distance_km']=='0.00' and d['used_kwh']=='0.000000' and d['charging_cost']=='0.00' and d['status']=='rest_day' for d in p['days'])
+ assert all(d['distance_km']=='0.00' and D(d['used_kwh'])>0 and d['charging_cost']=='0.00' and d['status']=='rest_day' for d in p['days'])
  c['history']=[]
  with pytest.raises(ValueError,match='history'):build_week(c,terms(),NOW)
  c=source();c['inventory']['capacity_kwh']=None
  with pytest.raises(ValueError,match='capacity'):build_week(c,terms(),NOW)
+
+def test_varied_day_profiles_and_complete_activity_accounting():
+ p=build_week(source(),terms(),NOW);stops=[];legs=[]
+ assert p['version']=='fleet-week-plan-v2'
+ for d in p['days']:
+  assert sum(d['activity_minutes'].values())==1440
+  assert d['activity_minutes']['driving']==d['driving_minutes']
+  assert d['activity_minutes']['parked']>0
+  if D(d['requested_km'])>0:assert d['activity_minutes']['break']+d['rest_during_charging_minutes']>=35
+  assert d['rest_during_charging_minutes']==sum(a.get('rest_overlap_minutes',0) for a in d['activities'])
+  assert len(d['soc_timeline'])>=25
+  assert d['soc_timeline'][0]['soc']==d['opening_soc'] and d['soc_timeline'][-1]['soc']==d['closing_soc']
+  assert all(0<=a['start_minute']<a['end_minute']<=1440 for a in d['activities'])
+  assert sum(D(a['distance_km']) for a in d['activities'])==D(d['distance_km'])
+  for a in d['activities']:
+   if a['kind']=='work_stop':stops.append(a['end_minute']-a['start_minute'])
+   if a['kind']=='driving':legs.append(a['distance_km'])
+  for a,b in zip(d['soc_timeline'],d['soc_timeline'][1:]):
+   if D(b['soc'])>D(a['soc']):assert a['activity']=='charging'
+ assert len(set(stops))>2 and min(stops)>=4 and max(stops)<=16
+ assert len(set(legs))>2
+ assert sum(d['activity_minutes']['waiting'] for d in p['days'])>0
+ assert any(a['kind']=='driving' and a['start_minute']>=15*60 for d in p['days'] for a in d['activities'])
+ assert sum(p['summary']['activity_minutes'].values())==7*1440
+
+def test_charger_cap_taper_and_phases_are_not_extra_sessions():
+ from app.services.fleet_week_plan import charging_steps
+ steps=charging_steps(D('6'),D('1.98'),D('8.4'),D(150),D('.9'))
+ assert len(steps)==2 and steps[0][2]==D('4.2') and steps[1][2]==D('2.1')
+ p=build_week(source(),terms(charger_kw=150),NOW)
+ for d in p['days']:
+  charges=[a for a in d['activities'] if a['kind']=='charging']
+  assert all(D(a['wall_kw'])<=D('4.201') for a in charges)
+  assert abs(sum(D(a['wall_kwh']) for a in charges)-D(d['wall_kwh']))<D('.00001')
+  expected=sum(a['kind']=='charging' and (i==0 or d['activities'][i-1]['kind']!='charging') for i,a in enumerate(d['activities']))
+  assert expected==d['charging_sessions']
+
+def test_disabled_mid_shift_charging_and_rest_days_do_not_gain_fictional_work():
+ p=build_week(source(),terms(mid_shift_charging=False),NOW)
+ for d in p['days']:
+  assert not any(a['kind']=='charging' and a['start_minute']<19*60 and a['end_minute']>9*60 for a in d['activities'])
+  if not d['working']:assert d['distance_km']=='0.00' and d['driving_minutes']==0
+ p=build_week(source(),terms(opening_soc=0,charging_enabled=False),NOW)
+ assert p['summary']['added_kwh']=='0.000000'
+ assert all(0<=D(a['closing_kwh']) for d in p['days'] for a in d['activities'])
 
 def test_time_energy_and_single_leg_shortfalls():
  p=build_week(source(),terms(charging_enabled=False),NOW)
@@ -101,6 +147,22 @@ def test_scoped_small_projection_preserves_finance(db_session):
  db.get(Vehicle,'v0').deleted_at=NOW.replace(tzinfo=None);db.commit()
  with pytest.raises(HTTPException):service.context(db,u,terms())
 
+def test_partial_day_retains_inventory_and_positive_coverage_but_cannot_prove_zero_work(db_session):
+ db=db_session;u=fixture(db)
+ rows=db.query(FinanceRideEarnings).filter_by(asset_id='a0').order_by(FinanceRideEarnings.completed_at).all()
+ for index,row in enumerate(rows):
+  raw=deepcopy(row.raw_payload);raw['alignment']['version']='recorded-distance-v3';raw['alignment']['complete_day']=False
+  if index==0:raw['breakdown']['totals']['km']='0'
+  row.raw_payload=raw
+ db.commit();before=[json.dumps(r.raw_payload,sort_keys=True) for r in rows]
+ context=service.context(db,u,terms())
+ assert context['inventory']['baseline_soc'] is not None
+ assert context['source']['partial_history_days']==len(context['history'])==2
+ assert all(D(row['km'])>0 for row in context['history'])
+ p=service.preview(db,u,terms(),NOW)
+ assert 'partial-day' in p['days'][0]['basis']
+ assert before==[json.dumps(r.raw_payload,sort_keys=True) for r in rows]
+
 def test_missing_gps_cancellation_and_unknown(db_session):
  db=db_session;u=fixture(db)
  for row in db.query(FinanceRideEarnings).filter_by(asset_id='a0'):
@@ -122,6 +184,15 @@ def test_saved_plan_idempotence_and_authority(db_session):
  u.fleet_id='mine';u.access_mode='read_only'
  assert service.preview(db,u,terms(),NOW)['days']
  with pytest.raises(HTTPException):service.save(db,u,terms(),NOW)
+
+def test_v2_does_not_replace_opaque_previous_saved_snapshots(db_session):
+ db=db_session;u=fixture(db)
+ previous={'version':'fleet-week-plan-v1','plan_id':'prior-plan','retained_audit_field':'unchanged'}
+ db.add(ToolCallLog(id='prior-snapshot',user_id=u.id,vehicle_id='v0',fleet_id='mine',feature=service.FEATURE,tool_name='fleet-week-plan-v1',input_summary=terms().model_dump(mode='json'),output_summary=previous,success=True));db.commit()
+ new=service.save(db,u,terms(),NOW)
+ assert new['plan']['version']=='fleet-week-plan-v2'
+ assert service.saved(db,u,'prior-snapshot')['plan']==previous
+ assert db.query(ToolCallLog).count()==2
 
 def test_view_only_exception_is_only_the_pure_preview(db_session):
  from starlette.requests import Request

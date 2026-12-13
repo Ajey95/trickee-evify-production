@@ -1,5 +1,9 @@
 # Trickee Daily Logger
 
+## 13 December 2026 — Realistic seven-day activity, local review
+
+Added deterministic complete-day activity schedules with varied work/idle/rest/parking, declared standby/auxiliary loads, need-based charging and charge/rest overlap. Added boundary SOC points, bands, duration cards and reconciled CSV detail; retained existing planner controls, saved history, selection and zoom. Fixed partial-day context loss without turning unknown coverage into zero work. All 20 vehicles / 140 future days passed API reconciliation and unchanged-database hash check; three actual UI/CSV vehicle cases passed on desktop/390px. Full backend 476 passed/1 PG skip; final weekly 14 passed; Fleet 70 passed, types/lint/build passed. No production writes, push/deploy, training, notifications or APK release. Source/calc/limits: `docs/week-realistic-activity-2026-12-13.md`.
+
 ## 13 December 2026 — Route Intel road planning, local review
 
 Implemented selected-point road previews and alternatives through OSRM; shared battery basis reused once per request; per-route IST departure calculation and explicit assumed-delay reroute comparison. Real rendered desktop/mobile checks passed with actual provider paths, changed endpoints, selected alternatives, zero SOC/charging preparation and cancellation. Full backend 472 passed/1 existing PG skip, final road/energy subset 23 passed; frontend 79 + 69 passed, TypeScript/lint/build passed. Original dataset/finance records and dirty checkout preserved. No push/deployment, training, notifications or APK work. Approved `ROAD_ROUTING_URL` remains a production prerequisite. Details: `docs/route-intel-road-planning-2026-12-13.md`.

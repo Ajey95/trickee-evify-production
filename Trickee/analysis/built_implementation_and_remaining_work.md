@@ -1,5 +1,10 @@
 # Trickee Implementation Status And Remaining Work
 
+## 13 December 2026 — Realistic seven-day activity, local review
+
+Implemented `fleet-week-plan-v2`: vehicle/day-specific driving, powered-on waiting, variable turnarounds, parking/standby, rest/checks and need-based tapered charging. Closing energy carries into tomorrow; overlap is counted once, zero work stays zero, reserve/time/energy shortfalls remain visible. Detailed graph points and CSV use identical server activity boundaries. Corrected context filtering that discarded incomplete days' estimated inventory, retaining positive covered distance with partial-coverage disclosure. All 20 accounts / 140 daily ledgers reconcile; actual Montra/Mahindra/Piaggio desktop/mobile and three parsed CSV checks passed. Backend 476 passed/1 PG skip plus final 14 weekly tests; Fleet 70 passed; types/lint/build passed. Original financial/source history and saved snapshots preserved; no deployment. See `docs/week-realistic-activity-2026-12-13.md`.
+
+
 ## 13 December 2026 — Route Intel road planning, local review
 
 Replaced route trip substitution with scoped OSRM geometry/distance/ETA, shared battery recalculation, individual departure/deadline/buffer and real alternative rerouting. Kept map selection/search/coordinates, cards, energy graph, charging preparation, Prepare/Cancel and assumed-delay comparison. No physical driving authority or financial mutations. Actual API/provider desktop/390px walkthrough: eight checks passed, no page errors/unrelated writes. Backend 472 passed/1 existing PG skip; final road/energy subset 23 passed; frontend 79 + 69 passed, TypeScript/lint/build passed. Production provider configuration and publication remain held. See `docs/route-intel-road-planning-2026-12-13.md`.

@@ -326,6 +326,21 @@ test('route energy comparison keeps values and known zero while using readable r
  }finally{h.remove();}
 });
 
+test('week activity durations, boundary peaks and CSV keep the server values without inventing hours',async()=>{
+ const data=structuredClone(seed);data.planning_today='2026-12-12';const plan=structuredClone(weekFixture.plan);plan.version='fleet-week-plan-v2';
+ for(const day of plan.days){
+  day.activity_minutes=Object.fromEntries(['driving','waiting','work_stop','charging','parked','break','inspection'].map(kind=>[kind,day.activities.filter(a=>a.kind===kind).reduce((n,a)=>n+a.end_minute-a.start_minute,0)]));
+  const points=new Map(day.hours.map(h=>[h.time,h]));for(const a of day.activities){const time=day.hours[0].time+a.end_minute*60000;points.set(time,{hour:a.end,time,soc:a.end_soc,activity:a.kind});}day.soc_timeline=[...points.values()].sort((a,b)=>a.time-b.time);day.rest_during_charging_minutes=0;
+ }
+ const h=harness('/schedule',data);let exported;
+ h.override('@/fleet-release/components/fleet/FleetWorkspaceBoundary',{useFleetWorkspace:()=>({data,period:{start:'2026-10-26',end:'2026-12-06'},setWindow(){}})});
+ h.api.fleet.weekContext=async()=>({success:true,data:weekFixture.context});h.api.fleet.weekSaved=async()=>({success:true,data:[]});h.api.fleet.weekPreview=async terms=>({success:true,data:{...plan,vehicle:{...plan.vehicle,id:terms.vehicle_id},inputs:terms}});
+ h.load('lib/finance-estimate-csv.ts').downloadEstimateCsv=rows=>{exported=rows;};const Page=h.load('fleet-release/app/(dashboard)/schedule/page.tsx').default;
+ try{let ui;await act(async()=>{ui=render(React.createElement(Page));});assert.ok(ui.getByLabelText('Planned activity durations'));const charts=[...ui.container.querySelectorAll('[data-chart]')].map(n=>JSON.parse(n.getAttribute('data-chart')));const graph=charts.find(rows=>Array.isArray(rows)&&rows.length>25&&rows[0].time);assert.equal(graph.length,plan.days[0].soc_timeline.length);assert.equal(graph[1].time,plan.days[0].soc_timeline[1].time);
+  await act(async()=>fireEvent.click(ui.getByText('Download plan CSV',{exact:true})));assert.equal(exported.filter(r=>r[0]==='SOC point').length,plan.days.reduce((n,d)=>n+d.soc_timeline.length,0));const row=exported.find(r=>r[0]==='Day');assert.equal(row[18],plan.days[0].activity_minutes.waiting);assert.equal(row[20],plan.days[0].activity_minutes.charging);assert.equal(exported.filter(r=>r[0]==='Hour').length,7*25);
+ }finally{cleanup();h.remove();}
+});
+
 
 test('an explicitly blocked operational route is never substituted into the recommended-route card',async()=>{
  const h=harness('/routes');const data={decision_authorized:true,ranked_routes:[{route_id:'blocked',route_name:'BLOCKED-ROUTE',distance_km:10,is_feasible:false,soc_end_pct:2}],nudge:{message:'Review charging before assigning work'}};

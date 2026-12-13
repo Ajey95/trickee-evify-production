@@ -90,9 +90,10 @@ def context(db,user,terms):
     for row in rows:
         raw=row.raw_payload or {};d=raw.get('breakdown') or {};day=d.get('date')
         if not day:continue
-        if (raw.get('alignment') or {}).get('version')=='recorded-distance-v3' and not raw['alignment'].get('complete_day'):continue
         details.append(d);km=number((d.get('totals') or {}).get('km'))
-        if km is not None and km>=0:history.append(dict(date=day,km=str(km)))
+        partial=(raw.get('alignment') or {}).get('version')=='recorded-distance-v3' and not raw['alignment'].get('complete_day')
+        # Covered positive distance can support an explicit future estimate; missing coverage cannot prove a zero day.
+        if km is not None and (km>0 or km==0 and not partial):history.append(dict(date=day,km=str(km),partial_coverage=partial))
         sample=raw.get('_planning_trip') or {};distance=number(sample.get('km'));minutes=number(sample.get('moving_minutes'))
         if distance is not None and distance>0:
             legs.append(distance)
@@ -101,7 +102,7 @@ def context(db,user,terms):
         if purchased is not None and purchased>0 and amount is not None and amount>=0:wall+=purchased;cash+=amount
     inventory=inventory_context(details,profile)
     digest=sha256(json.dumps([[r.id,r.payload_hash] for r in sorted(rows,key=lambda r:r.id)]+[inventory,profile.get('loan_estimate')],sort_keys=True,default=str).encode()).hexdigest()
-    source=dict(history_start=str(terms.history_start),history_end=str(terms.history_end),evidence_through=(asset.mapping or {}).get('oem_history',{}).get('as_of'),inventory_as_of=inventory.get('baseline_at'),activity_revision=inventory.get('activity_revision'),digest=digest,work_days=len(history),geography='Coordinate meaning is unconfirmed; no road route or historical visit is inferred.')
+    source=dict(history_start=str(terms.history_start),history_end=str(terms.history_end),evidence_through=(asset.mapping or {}).get('oem_history',{}).get('as_of'),inventory_as_of=inventory.get('baseline_at'),activity_revision=inventory.get('activity_revision'),digest=digest,work_days=len(history),partial_history_days=sum(r['partial_coverage'] for r in history),coverage_note='Positive covered distance is a partial-day observation, not proof of a full workday. Incomplete zero-distance days are excluded; dated battery inventory remains estimated.',geography='Coordinate meaning is unconfirmed; no road route or historical visit is inferred.')
     return dict(vehicle=vehicle_info(asset,vehicle),inventory=inventory,source=source,history=history,locations=points(rows),typical_leg_km=str(median(legs)) if legs else '6',speed_kmh=str(median(paces)) if paces else '22',tariff_per_kwh=str(cash/wall) if wall>0 else None,tariff_basis='Effective charging purchase rate from the same Finance work ledger; planning assumption, geographic eligibility unconfirmed')
 
 

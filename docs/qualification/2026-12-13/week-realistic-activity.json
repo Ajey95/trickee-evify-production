@@ -1,0 +1,19 @@
+{
+  "activity_version": "fleet-week-plan-v2",
+  "period": {"start": "2026-12-13", "end": "2026-12-19", "timezone": "Asia/Kolkata"},
+  "vehicles_reconciled": 20,
+  "days_reconciled": 140,
+  "deterministic_repeated_previews": true,
+  "source_database_unchanged": true,
+  "foreign_vehicle_selection_rejected": true,
+  "rendered_vehicle_cases": ["ckiv000001493", "ckiv000001691", "ckiv000000518"],
+  "actual_csv_downloads_parsed": 3,
+  "rendered_checks_passed": 8,
+  "actual_chart_brush_zoom_reset": "passed",
+  "narrow_viewport_width": 390,
+  "page_errors": [],
+  "unexpected_writes": [],
+  "render_mode": "local development server with actual FastAPI and read-only dataset, no response mocks",
+  "production_build": "passed",
+  "published": false
+}
