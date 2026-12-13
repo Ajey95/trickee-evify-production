@@ -39,6 +39,7 @@ import {
 
 function FinancialCards({ data, oem }: { data: Dealer; oem?: string }) {
   const { query } = useFinance();
+  if (data.partner_id === "company-telemetry") return null;
   const scopeQuery = query + (oem ? `&oem=${oem}` : "");
   return (
     <div className="f-metrics f-account-metrics">
@@ -178,7 +179,7 @@ function PortfolioInsights({
   data: Dealer;
   operating?: boolean;
 }) {
-  const [view, setView] = useFinanceView("insights", {collections:"Collections",activity:"Activity",coverage:"Data coverage"}, operating ? "Activity" : "Collections");
+  const [view, setView] = useFinanceView("insights", {collections:"Collections",activity:"Activity",coverage:"Data coverage"}, operating || !data.has_statement ? "Activity" : "Collections");
   return (
     <section id="finance-insights" className="f-page">
       <div className="f-section-head">
@@ -201,7 +202,7 @@ function PortfolioInsights({
         </div>
       </div>
       {view === "Collections" ? (
-        <CollectionsCharts data={data} />
+        data.has_statement ? <CollectionsCharts data={data} /> : <p className="f-card">Collections unavailable. No repayment statement was supplied.</p>
       ) : view === "Activity" ? (
         <ActivityCharts history={history} />
       ) : (
@@ -843,6 +844,46 @@ function VehicleDataResults({history, asset}: VehicleHistory) {
   );
 }
 
+function RecordedMap({ asset }: { asset: HistoryAsset }) {
+  const positions = asset.gps_samples ?? [];
+  const [choice, choose] = useState("");
+  const [shared, share] = useState("");
+  const date = (time: string) => new Date(Date.parse(time) + 330 * 60000).toISOString().slice(0, 10);
+  const days = [...new Set(positions.map(p => date(p.time)))].sort().reverse();
+  const [selectedDay, selectDay] = useState("");
+  const activeDay = days.includes(selectedDay) ? selectedDay : days[0];
+  const samples = positions.filter(p => date(p.time) === activeDay);
+  const point = samples.find(p => p.time === choice) ?? samples.at(-1);
+  if (!point) return <p className="f-card">No qualified GPS readings in this period.</p>;
+  const coords = point.lat + "," + point.lng;
+  const maps = "https://www.google.com/maps";
+  return <section className="f-card f-page" aria-label="Recorded positions">
+    <div className="f-section-head"><h3>Recorded GPS · {asset.external_asset_id}</h3><span>Masked coordinates · IST</span></div>
+    <div className="f-toolbar">
+      <label>Recording date <select className="f-input" value={activeDay}
+        onChange={e => {selectDay(e.target.value); choose(""); share("");}}>
+        {days.map(d => <option key={d}>{d}</option>)}
+      </select></label>
+      <label>Sample time <select className="f-input" value={point.time}
+        onChange={e => {choose(e.target.value); share("");}}>
+        {samples.map(p => <option key={p.time} value={p.time}>{new Date(p.time).toLocaleTimeString("en-GB", {timeZone:"Asia/Kolkata"})}</option>)}
+      </select></label>
+    </div>
+    <div className="trip-map-frame">
+      {shared === coords ? <iframe title="Recorded position on Google Maps" src={maps+"?q="+coords+"&z=16&output=embed"} referrerPolicy="no-referrer" allowFullScreen /> :
+        <div className="trip-map-empty">
+          <strong>{coords}</strong>
+          <p>Opening the map shares this position with Google.</p>
+          <button type="button" className="f-button" onClick={() => share(coords)}>Show on Google Maps</button>
+        </div>}
+    </div>
+    <div className="f-section-head"><span>{point.proxy ? "Provider event time" : "GPS time"} · {point.clock} · Up to 24 samples per day</span>
+      <a className="f-link" target="_blank" rel="noreferrer" href={maps+"/search/?api=1&query="+coords}>Open Google Maps ↗</a>
+    </div>
+    <p className="f-caption">The export may mask locations. A recorded position alone cannot confirm a trip, parking or charging.</p>
+  </section>;
+}
+
 function AssetRecord({
   asset,
   account,
@@ -852,11 +893,13 @@ function AssetRecord({
   account: Account;
   history: HistoryPortfolio;
 }) {
-  const { query } = useFinance();
-  const [tab, setTab] = useFinanceView("tab", {finance:"Finance",work:"Work & range",usage:"Usage",battery:"Battery & service",insurance:"Insurance & rewards",carbon:"Carbon",quality:"Data"}, "Finance");
+  const { query, partnerId } = useFinance();
+  const telemetryOnly = partnerId === "company-telemetry";
+  const [tab, setTab] = useFinanceView("tab", {finance:"Finance",work:"Work & range",usage:"Usage",battery:"Battery & service",insurance:"Insurance & rewards",carbon:"Carbon",quality:"Data",map:"Map"}, telemetryOnly ? "Usage" : "Finance");
   const tabs = [
     "Finance",
     "Work & range",
+    ...(telemetryOnly ? ["Map"] : []),
     "Usage",
     "Battery & service",
     "Insurance & rewards",
@@ -937,7 +980,14 @@ function AssetRecord({
         aria-labelledby={`account-tab-${tabs.indexOf(tab)}`}
         className="f-page"
       >
-        {tab === "Finance" && (
+        {telemetryOnly && tab === "Map" && <RecordedMap asset={asset} />}
+        {telemetryOnly && !["Map", "Usage", "Battery & service", "Data"].includes(tab) && (
+          <section className="f-card" role="status">
+            <h3>{tab} unavailable</h3>
+            <p>The company export contains vehicle readings only. Select Usage, Battery &amp; service or Data to review them.</p>
+          </section>
+        )}
+        {!telemetryOnly && tab === "Finance" && (
           <>
             <div className="f-metrics">
               <Metric
@@ -963,7 +1013,7 @@ function AssetRecord({
             <LoanEstimate account={account} />
           </>
         )}
-        {tab === "Work & range" && <WorkDetails account={account} />}
+        {!telemetryOnly && tab === "Work & range" && <WorkDetails account={account} />}
         {tab === "Usage" && (
           <>
             <div className="f-metrics">
@@ -1090,7 +1140,7 @@ function AssetRecord({
                 value={String(asset.issues.length)}
               />
             </div>
-            <Programmes account={account} kind="battery" messages={messages} />
+            {telemetryOnly ? <p className="f-caption">No service records supplied.</p> : <Programmes account={account} kind="battery" messages={messages} />}
             <div className="f-chart-grid">
               <DataChart
                 title="Battery temperature"
@@ -1113,10 +1163,10 @@ function AssetRecord({
             />
           </>
         )}
-        {tab === "Insurance & rewards" && (
+        {!telemetryOnly && tab === "Insurance & rewards" && (
           <Programmes account={account} kind="insurance" />
         )}
-        {tab === "Carbon" && <Programmes account={account} kind="carbon" />}
+        {!telemetryOnly && tab === "Carbon" && <Programmes account={account} kind="carbon" />}
         {tab === "Data" && (
           <VehicleData key={query} history={history} asset={asset} />
         )}
@@ -1142,7 +1192,7 @@ export function DealerPage({
   if(data&&!assetId&&!oem&&!history)return <div className="f-page">
     <div className="f-page-head"><div><h1>Portfolio overview</h1><p>{data.accounts.length} vehicles · {partner?.id==='dealer-finance-demo'?'Trickee Finance':partner?.name}</p></div><div className="f-actions"><Link className="f-button" href={`/finance/reports?${query}`}>Reports & email</Link><ExportButton path={`/finance/reports/showcase.csv?${query}`}/></div></div>
     <FinancialCards data={data}/>
-    <UrgentAccounts data={data}/>
+    {data.partner_id !== "company-telemetry" && <UrgentAccounts data={data}/>}
     {failure?<div role="alert" className="f-error">Vehicle history: {failure}<button type="button" className="f-button" onClick={()=>window.dispatchEvent(new Event('trickee:finance-refresh'))}>Retry vehicle history</button></div>:<section className="f-card" role="status">Loading vehicle history and OEM charts… Financial accounts above are ready.</section>}
   </div>;
   if (error || failure)
@@ -1213,9 +1263,9 @@ export function DealerPage({
       <FinancialCards data={data} oem={oem} />
       {!oem ? (
         <>
-          <div className="f-home-grid">
+          <div className={data.partner_id === "company-telemetry" ? "f-page" : "f-home-grid"}>
             <OemCards history={history} data={data} />
-            <UrgentAccounts data={data} />
+            {data.partner_id !== "company-telemetry" && <UrgentAccounts data={data} />}
           </div>
           <PortfolioInsights history={history} data={data} />
         </>
@@ -1255,7 +1305,7 @@ export function DealerPage({
                 };
               })}
             />
-            <UrgentAccounts data={data} />
+            {data.partner_id !== "company-telemetry" && <UrgentAccounts data={data} />}
           </div>
         </>
       )}

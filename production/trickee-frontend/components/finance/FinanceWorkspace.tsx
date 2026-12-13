@@ -72,11 +72,16 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
       .partners(c.signal)
       .then((list) => {
         if (c.signal.aborted) return;
+        // Never fall back to the scenario portfolio for a company import.
+        if (list.some(p => p.is_active && p.id === "company-telemetry")) {
+          list = list.filter(p => p.id !== "dealer-finance-demo");
+        }
         setPartners(list);
         setError("");
         const params = new URLSearchParams(window.location.search);
         const chosen =
           list.find((p) => p.id === params.get("partner_id") && p.is_active) ||
+          list.find((p) => p.id === "company-telemetry" && p.is_active) ||
           list.find((p) => p.id === "dealer-finance-demo" && p.is_active) ||
           list.find((p) => p.is_active && p.history) ||
           list.find((p) => p.is_active);
@@ -98,6 +103,7 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
         partners.find(
           (p) => p.id === params.get("partner_id") && p.is_active,
         ) ||
+        partners.find((p) => p.id === "company-telemetry" && p.is_active) ||
         partners.find((p) => p.id === "dealer-finance-demo") ||
         partners.find((p) => p.is_active && p.history) ||
         partners.find((p) => p.is_active);
@@ -263,6 +269,9 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
           ) : (
             <React.Fragment key={`${user?.id}:${partnerId}`}>
               {partnerId === "dealer-finance-demo" && <details className="f-card f-caption" aria-label="Data sources"><summary className="cursor-pointer">Sources and assumptions</summary><p>Provider observations, inferred movement and estimated paid work are separate. Financial history, customer identities and receipts in this portfolio include assumed records. Original price, EMI and insurance references remain available in account explanations; forecasts do not verify income or payment.</p></details>}
+              {partnerId === "company-telemetry" && (
+                <p className="f-card f-caption">Masked company telemetry · Distances use eligible odometer readings. No financial statements, paid trips or charging receipts were supplied.</p>
+              )}
               {children}
             </React.Fragment>
           )}

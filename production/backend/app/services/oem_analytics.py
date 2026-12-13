@@ -209,8 +209,8 @@ def portfolio_history(db, scope, start_date, end_date, *, oem=None, asset_id=Non
     if not include_series:
         if db.get_bind().dialect.name=="postgresql":
             payload=cast(payload,JSONB)
-            for key in ("series","speed_bins","moving_hours","cadence"):payload=payload.op("-")(key)
-        else:payload=type_coerce(func.json_remove(payload,"$.series","$.speed_bins","$.moving_hours","$.cadence"),JSON)
+            for key in ("series","speed_bins","moving_hours","cadence","gps_samples"):payload=payload.op("-")(key)
+        else:payload=type_coerce(func.json_remove(payload,"$.series","$.speed_bins","$.moving_hours","$.cadence","$.gps_samples"),JSON)
     rows = db.query(FinanceDailyMetric.asset_id,FinanceDailyMetric.local_date,FinanceDailyMetric.version,FinanceDailyMetric.input_hash,FinanceDailyMetric.created_at,payload.label("payload")).filter(FinanceDailyMetric.partner_id == scope.partner_id,
         FinanceDailyMetric.asset_id.in_(ids), FinanceDailyMetric.local_date >= start_date,
         FinanceDailyMetric.local_date <= end_date,or_(*selected)).order_by(FinanceDailyMetric.local_date).all() if selected else []
@@ -271,6 +271,8 @@ def portfolio_history(db, scope, start_date, end_date, *, oem=None, asset_id=Non
                         merged.append(point)
                 item["series"][field] = bounded_trace(merged, point_limit)
         if include_series:
+            if asset_id and scope.partner_id == "company-telemetry":
+                item["gps_samples"] = [point for row in records for point in row.payload.get("gps_samples", [])]
             offset=0;distance_points=[]
             for row in records:
                 points=row.payload.get("series",{}).get("eligible_distance_km",[])
