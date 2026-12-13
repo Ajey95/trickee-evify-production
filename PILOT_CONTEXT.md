@@ -1,3 +1,9 @@
+## 13 December 2026 — Finance-only Rohith integration
+
+Integrated only a5f33c2, 1ed8610, 3fbbe88, 6123d4a and 8695399 into codex/alerts-evidence-1213. Conflicts were resolved within Finance components/tests, with minimal Finance chart/disclosure support, retained detailed score provenance, saved account tabs, and scenario labels. Removed unused references to excluded battery-review helpers. No Rohith Fleet changes were imported.
+
+Release branch codex/finance-only-release-1213 starts from the observed production application f85bdf8. Its runtime delta contains only seven Finance component/style files and the Finance regression test. Backend, Fleet, API contracts, financial calculations, dataset revisions, payment histories and original evidence are unchanged. TypeScript, targeted ESLint, 82 general frontend tests and 56 Fleet tests pass. Production build and normal signed-in browser verification are pending. Local integration moved to C: because E: was full; unrelated work was preserved. Hosted load, email and mobile publication remain paused.
+
 # Workspace context
 
 

@@ -1645,3 +1645,9 @@ Commit `2eeb4c984d762f1af9804a8320c2abaae0c02589` is live on both Trickee domain
 ### All-Finance table pagination follow-up
 
 Branch `codex/finance-all-scroll-1213` removes the last legacy portfolio Next/Previous controls, while all active Finance routes already use scrolling and sticky headers. The legacy table appends scoped API pages, preserves rows on retry/refresh, and discards late previous-company results. Seven focused scroll tests and 78 general frontend tests pass; financial services/data are unchanged. See `docs/finance-scroll-2026-12-13.md` for verification and release status.
+
+## 13 December 2026 — Finance-only Rohith integration
+
+Integrated only a5f33c2, 1ed8610, 3fbbe88, 6123d4a and 8695399 into codex/alerts-evidence-1213. Conflicts were resolved within Finance components/tests, with minimal Finance chart/disclosure support, retained detailed score provenance, saved account tabs, and scenario labels. Removed unused references to excluded battery-review helpers. No Rohith Fleet changes were imported.
+
+Release branch codex/finance-only-release-1213 starts from the observed production application f85bdf8. Its runtime delta contains only seven Finance component/style files and the Finance regression test. Backend, Fleet, API contracts, financial calculations, dataset revisions, payment histories and original evidence are unchanged. TypeScript, targeted ESLint, 82 general frontend tests and 56 Fleet tests pass. Production build and normal signed-in browser verification are pending. Local integration moved to C: because E: was full; unrelated work was preserved. Hosted load, email and mobile publication remain paused.
