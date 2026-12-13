@@ -8,7 +8,7 @@ interface DriverRadarChartProps {
 
 export const DriverRadarChart = ({ data }: DriverRadarChartProps) => {
   return (
-    <SelectablePlot width="100%" height="100%">
+    <SelectablePlot radial x="Driving metric" y="Score (0–100)" width="100%" height="100%">
       <RadarChart cx="50%" cy="50%" outerRadius="80%" data={data}>
         <Tooltip />
         <PolarGrid stroke="#30363d" />

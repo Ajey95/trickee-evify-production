@@ -55,13 +55,13 @@ test('legacy portfolio discards a pending previous-company response',async()=>{
  const h=harness();let finish;h.mods['./FinanceWorkspace'].panelClass='f-card';h.mods['./FinanceWorkspace'].EmptyChart=None;h.mods['@/lib/finance-api']={financeApi:{portfolio:async(partner)=>partner==='mine'?new Promise(resolve=>{finish=()=>resolve({assets:[{id:'PRIVATE-OLD-ASSET'}],total:1,page:1,page_size:25});}):{assets:[],total:0,page:1,page_size:25,source_blocker:'No records',metric_count:20}}};const Page=h.load('components/finance/LegacyPortfolio.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});h.setScope({partnerId:'other'});await act(async()=>ui.rerender(React.createElement(Page)));await act(async()=>finish());assert.ok(!ui.container.textContent.includes('PRIVATE-OLD-ASSET'));assert.match(ui.container.textContent,/0 of 0 assets loaded/);
 });
 
-test('clicking a reading opens only its local interval, leaving daily distance alone',async()=>{
+test('clicking a reading keeps only the clicked row even for duplicate times',async()=>{
  const h=harness();
  h.mods.recharts={...Object.fromEntries(['Brush','Bar','BarChart','CartesianGrid','XAxis','YAxis','Tooltip','Line'].map(k=>[k,None])),
-   ResponsiveContainer:children, LineChart:({onClick,data})=>React.createElement('button',{onClick:()=>onClick({activeLabel:data[2].time})},'Inspect reading')};
+   ResponsiveContainer:children, LineChart:({onClick,data})=>React.createElement('button',{onClick:()=>onClick({activeLabel:data[2].time,activeTooltipIndex:2})},'Inspect reading')};
  const Chart=h.load('components/finance/dealer.tsx').DataChart;
  const base=Date.parse('2026-11-01T00:00:00+05:30');
- const data=[0,60,61,61.5,120,1440,7199,7200,21600].map((m,i)=>({label:'sample '+i,time:base+m*60000,value:i===3?null:i}));
+ const data=[0,60,61,61,120,1440,7199,7200,21600].map((m,i)=>({label:'sample '+i,time:base+m*60000,value:i===3?null:i}));
  const ui=render(React.createElement('div',null,
    React.createElement(Chart,{title:'Daily observed distance',bar:true,data:times.map(label=>({label,value:1}))}),
    React.createElement(Chart,{title:'Charge history',data})));
@@ -71,23 +71,14 @@ test('clicking a reading opens only its local interval, leaving daily distance a
  await click();
  assert.equal(left.querySelector('details').open,false);
  assert.equal(right.querySelector('details').open,true);
- assert.deepEqual(labels(),data.slice(0,7).map(d=>d.label));
- for(const [size,start,end] of [['1 day',0,5],['1 hour',1,4],['1 minute',2,4],['5 days',0,7]]){
-   fireEvent.change(ui.getByLabelText('Charge history interval'),{target:{value:size}});
-   await click();
-   assert.deepEqual(labels(),data.slice(start,end).map(d=>d.label));
-   assert.ok(right.textContent.includes('Not available'));
- }
+ assert.deepEqual(labels(),['sample 2']);
+ assert.equal(right.querySelector('tbody tr').cells[1].textContent,'2');
  fireEvent.click(ui.getByText('Show all values'));
  assert.equal(labels().length,data.length);
  fireEvent.click(ui.getByLabelText('Zoom in Charge history'));
  assert.equal(labels().length,5);
  fireEvent.click(ui.getByLabelText('Reset zoom Charge history'));
  assert.equal(labels().length,data.length);
-});
-test('auto interval follows the zoom span',()=>{
- const {intervalForSpan}=harness().load('lib/chart-window.ts');
- assert.deepEqual([42*24,5*24,24,0.5].map(hours=>intervalForSpan(hours*3600000)),['5 days','1 day','1 hour','1 minute']);
 });
 test('driving score explains factors without exposing weights or deductions',async()=>{
  const h=harness();
@@ -120,8 +111,8 @@ test('speed and odometer filter independently and a daily bar filters its own ta
  const Chart=h.load('components/finance/dealer.tsx').DataChart;
  const readings=[0,1,2].map(i=>({label:'hour '+i,time:Date.UTC(2026,11,3,i),value:10+i}));
  const ui=render(React.createElement('div',null,
-   React.createElement(Chart,{title:'Measured speed',data:readings}),
-   React.createElement(Chart,{title:'Reported odometer',data:readings.map(r=>({...r,value:r.value+500}))}),
+   React.createElement(Chart,{title:'Measured speed',unit:'km/h',data:readings}),
+   React.createElement(Chart,{title:'Reported odometer',unit:'km',data:readings.map(r=>({...r,value:r.value+500}))}),
    React.createElement(Chart,{title:'Daily observed distance',bar:true,data:readings.map(r=>({label:r.label,value:r.value}))})));
  const [speed,odo,daily]=ui.container.querySelectorAll('section');
  async function click(section,x){
@@ -131,6 +122,9 @@ test('speed and odometer filter independently and a daily bar filters its own ta
    await act(async()=>{fireEvent.click(plot,{clientX:x,clientY:110});await new Promise(resolve=>setTimeout(resolve,10));});
  }
  const values=s=>[...s.querySelectorAll('tbody tr')].map(row=>row.cells[1].textContent);
+ assert.match(speed.textContent,/X · Date and time/);
+ assert.match(speed.textContent,/Y · Measured speed .km\/h./);
+ assert.match(odo.textContent,/Y · Reported odometer .km./);
  await click(speed,325);
  assert.deepEqual(values(speed),['11']);
  assert.deepEqual(values(odo),[]);
@@ -165,4 +159,19 @@ test('a scatter point shows its own speed and energy readings',()=>{
  const ui=render(React.createElement(Plot,{width:'100%',height:250},React.createElement(children,null,React.createElement(Scatter))));
  fireEvent.click(ui.getByText('Point'));
  assert.match(ui.getByRole('status').textContent,/Speed 20.*Energy 3/);
+});
+
+test('clicking one series at a shared date exposes just its value and axis units',async()=>{
+ const h=harness();
+ const charts=await import('recharts');
+ h.mods.recharts={...charts,ResponsiveContainer:({children})=>React.cloneElement(children,{width:600,height:300})};
+ const Chart=h.load('components/finance/dealer.tsx').DataChart;
+ const ui=render(React.createElement(Chart,{title:'Work',unit:'km',bar:true,
+   keys:[{name:'Planned',key:'planned'},{name:'Actual',key:'actual'}],
+   data:[{label:'Mon',planned:27,actual:12},{label:'Tue',planned:28,actual:13}]}));
+ const bars=ui.container.querySelectorAll('.recharts-bar-rectangle');
+ assert.equal(bars.length,4);
+ await act(async()=>{fireEvent.click(bars[3].querySelector('path')||bars[3]);await new Promise(resolve=>setTimeout(resolve,15));});
+ assert.deepEqual([...ui.container.querySelectorAll('tbody td')].map(el=>el.textContent),['Tue','13']);
+ assert.match(ui.container.querySelector('thead').textContent,/Actual .km./);
 });

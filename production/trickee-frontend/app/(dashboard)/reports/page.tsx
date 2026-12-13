@@ -171,7 +171,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : telemetrySeries.length ? (
-                <SelectablePlot width="100%" height="100%">
+                <SelectablePlot x="Time" y="Charge (%) · Power (kW)" width="100%" height="100%">
                   <ComposedChart data={telemetrySeries}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} />
@@ -196,7 +196,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : rangeAccuracy.length ? (
-                <SelectablePlot width="100%" height="100%">
+                <SelectablePlot x="Time" y="Battery charge (%)" width="100%" height="100%">
                   <AreaChart data={rangeAccuracy}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} minTickGap={24} />
@@ -221,7 +221,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : speedEnergy.length ? (
-                <SelectablePlot width="100%" height="100%">
+                <SelectablePlot x="Speed (km/h)" y="Power (kW)" width="100%" height="100%">
                   <ScatterChart>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" />
                     <XAxis dataKey="speed" type="number" name="Speed" unit=" km/h" stroke={muted} tick={{ fontSize: 11 }} />
@@ -247,7 +247,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : waitCounts.length || chargingDecisions.length ? (
-                <SelectablePlot width="100%" height="100%">
+                <SelectablePlot x="Event type" y="Events (count)" width="100%" height="100%">
                   <BarChart data={[...waitCounts, ...chargingDecisions.map((row: any) => ({ ...row, name: `Charge: ${row.name}` }))]}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="name" stroke={muted} tick={{ fontSize: 10 }} interval={0} angle={-14} textAnchor="end" height={72} />

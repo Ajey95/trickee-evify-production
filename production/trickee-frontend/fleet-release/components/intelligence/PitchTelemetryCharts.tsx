@@ -76,7 +76,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7, prediction }: 
         </CardHeader>
         <CardContent className="h-[260px]">
           {loading ? <ChartLoading /> : telemetrySeries.length ? (
-            <SelectablePlot width="100%" height="100%">
+            <SelectablePlot x="Time" y="Charge (%) · Power (kW)" width="100%" height="100%">
               <ComposedChart data={telemetrySeries}>
                 <CartesianGrid stroke={grid} strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="time" stroke={grey} tick={{ fontSize: 11 }} />
@@ -101,7 +101,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7, prediction }: 
         </CardHeader>
         <CardContent className="h-[260px]">
           {loading ? <ChartLoading /> : rangeAccuracy.length ? (
-            <SelectablePlot width="100%" height="100%">
+            <SelectablePlot x="Time" y="Battery charge (%)" width="100%" height="100%">
               <AreaChart data={rangeAccuracy}>
                 <CartesianGrid stroke={grid} strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="time" stroke={grey} tick={{ fontSize: 11 }} minTickGap={24} />
@@ -127,7 +127,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7, prediction }: 
         </CardHeader>
         <CardContent className="h-[260px]">
           {loading ? <ChartLoading /> : chargingDecisions.length ? (
-            <SelectablePlot width="100%" height="100%">
+            <SelectablePlot x="Charging decision" y="Decisions (count)" width="100%" height="100%">
               <BarChart data={chargingDecisions}>
                 <CartesianGrid stroke={grid} strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="name" stroke={grey} tick={{ fontSize: 11 }} />

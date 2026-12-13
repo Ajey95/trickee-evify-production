@@ -110,7 +110,7 @@ function Estimate({ account, seed }: { account: Account; seed: VehicleInsuranceE
           <ol className="f-loan-steps">
             <li>The premium includes coverage, discounts and estimated tax.</li>
           </ol>
-          <DataChart title="Annual premium comparison" unit="INR" bar data={[{ label: "Without driving discount", value: Number(result.baseline_annual) }, { label: "With driving discount", value: Number(result.annual_premium) }]} />
+          <DataChart title="Annual premium comparison" xLabel="Coverage scenario" unit="INR" bar data={[{ label: "Without driving discount", value: Number(result.baseline_annual) }, { label: "With driving discount", value: Number(result.annual_premium) }]} />
           <p>{amount(result.monthly_equivalent, "INR")} / month is a budgeting equivalent of the annual estimate, not an insurer instalment. Assumed renewal {day(result.renewal_on)}.</p>
           <p>{result.cost_scope}</p>
           {account.loan_estimate && <p>Vehicle financing currently includes {amount(account.loan_estimate.terms.insurance, "INR")} as a purchase-time insurance allowance. This preview does not replace that financing assumption.</p>}

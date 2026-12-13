@@ -14,7 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { useFinanceRead } from "@/hooks/useFinanceRead";
-import { chartBounds, chartInterval, intervals, intervalForSpan, type Interval, zoomChart, type ChartWindow } from "@/lib/chart-window";
+import { chartBounds, zoomChart, type ChartWindow } from "@/lib/chart-window";
 import { downloadAuthenticated } from "@/lib/api";
 import { useFinance } from "./FinanceWorkspace";
 import type { VehicleLoanEstimate } from "@/types/finance-loan";
@@ -363,6 +363,7 @@ export function DataChart({
   keys = [{ key: "value", name: "Value" }],
   bar = false,
   unit = "",
+  xLabel,
   xDomain,
   waterfall = false,
   pointsOnly = false,
@@ -373,6 +374,7 @@ export function DataChart({
   keys?: { key: string; name: string }[];
   bar?: boolean;
   unit?: string;
+  xLabel?: string;
   xDomain?: [number, number];
   waterfall?: boolean;
   pointsOnly?: boolean;
@@ -381,7 +383,7 @@ export function DataChart({
   const { partner } = useFinance();
   const [window, changeWindow] = useState<ChartWindow>(null);
   const [selection, select] = useState<number | null>(null);
-  const [size, setSize] = useState<Interval | "auto">("auto");
+  const [series, setSeries] = useState<string | null>(null);
   const details = useRef<HTMLDetailsElement>(null);
   function setWindow(next: ChartWindow) {
     select(null);
@@ -393,30 +395,26 @@ export function DataChart({
   const times = data.slice(bounds.start, bounds.end + 1).flatMap((row) => typeof row.time === "number" ? [row.time] : []);
   const intraday = times.length > 1 && Math.max(...times) - Math.min(...times) < 86_400_000;
   const domain: [number, number] | [string, string] = zoomed && times.length ? [Math.min(...times), Math.max(...times)] : xDomain || ["dataMin", "dataMax"];
-  const zone = partner?.timezone || "Asia/Kolkata";
-  const drillable = temporal && times.length > 0;
-  const span = times.length ? Math.max(...times) - Math.min(...times) : 0;
-  const interval = size === "auto" ? intervalForSpan(span) : size;
-  const selected = drillable && selection != null && times.includes(selection)
-    ? chartInterval(selection, Math.min(...times), interval, zone) : null;
-  const category = !temporal && selection != null && selection >= bounds.start && selection <= bounds.end
+  const xAxis = xLabel ?? (temporal ? "Date and time" : "Date");
+  const suffix = unit ? " (" + unit.split(" · ")[0] + ")" : "";
+  const visible = data.slice(bounds.start, bounds.end + 1);
+  const selected = selection != null && selection >= bounds.start && selection <= bounds.end
     ? data[selection] : null;
-  const rows = category ? [category] : selected
-    ? data.slice(bounds.start, bounds.end + 1).filter(row => row.time != null && selected.contains(row.time))
-    : zoomed ? data.slice(bounds.start, bounds.end + 1) : data;
+  const rows = selected ? [selected] : visible;
+  const columns = selected && series ? keys.filter(k => k.key === series) : keys;
   const hasSource = rows.some(row => row.evidence);
-  function inspect(time: number) {
-    if (temporal ? !times.includes(time) : time < bounds.start || time > bounds.end) return;
-    select(time);
+  function inspect(index: number, key?: string) {
+    if (!Number.isInteger(index) || index < bounds.start || index > bounds.end) return;
+    select(index);
+    setSeries(key ?? null);
     if (details.current) details.current.open = true;
   }
-  const clickPoint = (point: {activeLabel?: string | number; activeTooltipIndex?: number} | null) => {
-    if (temporal) {
-      if (point?.activeLabel != null) inspect(Number(point.activeLabel));
-    } else if (point?.activeTooltipIndex != null && point.activeTooltipIndex >= 0) {
-      inspect(bounds.start + point.activeTooltipIndex);
-    }
-  };
+  function clickPoint(point: {activeTooltipIndex?: number; activePayload?: {payload?: unknown}[]} | null) {
+    if (!point) return;
+    const index = visible.findIndex(row => row === point.activePayload?.[0]?.payload);
+    const match = index >= 0 ? index : point.activeTooltipIndex;
+    if (match != null && match >= 0 && match < visible.length) inspect(bounds.start + match);
+  }
   const brush = data.length > 1 ? <Brush ariaLabel={`${title} zoom range`} dataKey="label" height={26} travellerWidth={10} stroke="#07877b" fill="var(--bg-primary)" startIndex={bounds.start} endIndex={bounds.end} onChange={({ startIndex, endIndex }) => {
     if (startIndex != null && endIndex != null) setWindow(startIndex === 0 && endIndex === data.length - 1 ? null : { start: startIndex, end: endIndex });
   }} /> : null;
@@ -443,21 +441,14 @@ export function DataChart({
           <div className="f-chart-controls" role="group" aria-label={`${title} zoom controls`}>
             <button type="button" className="f-button" aria-label={`Zoom in ${title}`} disabled={bounds.count <= (temporal ? 2 : 1)} onClick={() => setWindow(zoomChart(data.length, window, "in", temporal ? 2 : 1))}>Zoom in</button>
             <button type="button" className="f-button" aria-label={`Zoom out ${title}`} disabled={!zoomed} onClick={() => setWindow(zoomChart(data.length, window, "out", temporal ? 2 : 1))}>Zoom out</button>
-            <button type="button" className="f-button" aria-label={`Reset zoom ${title}`} disabled={!window && !selected && !category} onClick={() => setWindow(null)}>Reset</button>
+            <button type="button" className="f-button" aria-label={`Reset zoom ${title}`} disabled={!window && !selected} onClick={() => setWindow(null)}>Reset</button>
             <small role="status">{bounds.count} of {data.length} points</small>
           </div>
-          {!temporal && <p className="f-caption">Click a point or bar to see its values below.</p>}
-          {drillable && <div className="f-chart-controls">
-            <label>Click interval{" "}
-              <select className="f-input" aria-label={title + " interval"} value={size}
-                onChange={e => { setSize(e.target.value as Interval | "auto"); select(null); }}>
-                <option value="auto">Auto ({interval})</option>
-                {Object.keys(intervals).map(label => <option key={label}>{label}</option>)}
-              </select>
-            </label>
-            <button type="button" className="f-button" onClick={() => inspect(times[0])}>First interval</button>
-            <small>Click a reading to see its interval below.</small>
-          </div>}
+          <div className="f-chart-controls">
+            <span className="f-caption"><strong>X</strong> · {xAxis}</span>
+            <span className="f-caption"><strong>Y</strong> · {title}{suffix}</span>
+          </div>
+          <p className="f-caption">Click a point or bar to see only that reading below.</p>
           <div
             className="f-chart-plot cursor-pointer"
             role="group"
@@ -527,6 +518,10 @@ export function DataChart({
                   )}{" "}
                   {keys.map((k, i) => (
                     <Bar
+                      onClick={(_, index, event) => {
+                        event.stopPropagation();
+                        inspect(bounds.start + index, k.key);
+                      }}
                       stackId={waterfall ? "allocation" : undefined}
                       key={k.key}
                       dataKey={k.key}
@@ -592,6 +587,13 @@ export function DataChart({
                   {keys.map((k, i) => (
                     <Line
                       key={k.key}
+                      activeDot={(props: unknown) => {
+                        const {cx, cy, payload} = props as {cx?: number; cy?: number; payload: ChartRow};
+                        const index = visible.indexOf(payload);
+                        if (index < 0 || cx == null || cy == null) return <g />;
+                        return <circle cx={cx} cy={cy} r={5} fill={colors[i % colors.length]}
+                          onClick={event => {event.stopPropagation(); inspect(bounds.start + index, k.key);}} />;
+                      }}
                       type="stepAfter"
                       dataKey={k.key}
                       name={k.name}
@@ -615,17 +617,17 @@ export function DataChart({
             </ResponsiveContainer>
           </div>
           <Disclosure title="View values" detailsRef={details}>
-            {(category || selected || zoomed) && <div className="f-chart-controls">
-              <strong role="status">{category?.label ?? selected?.label ?? "Visible range"} · {rows.length} {rows.length === 1 ? "reading" : "readings"}</strong>
+            {(selected || zoomed) && <div className="f-chart-controls">
+              <strong role="status">{selected?.label ?? "Visible range"} · {rows.length} {rows.length === 1 ? "reading" : "readings"}</strong>
               <button type="button" className="f-button" onClick={() => setWindow(null)}>Show all values</button>
             </div>}
             <div key={selection} className="f-table-scroll" tabIndex={0}>
               <table className="f-table">
                 <thead>
                   <tr>
-                    <th>Date / category</th>
-                    {keys.map((k) => (
-                      <th key={k.key}>{k.name}</th>
+                    <th>{xAxis}</th>
+                    {columns.map((k) => (
+                      <th key={k.key}>{k.name}{suffix}</th>
                     ))}
                     {hasSource && <th>Source</th>}
                   </tr>
@@ -634,7 +636,7 @@ export function DataChart({
                   {rows.map((d, i) => (
                     <tr key={String(d.time) + ":" + i}>
                       <td>{d.label}</td>
-                      {keys.map((k) => (
+                      {columns.map((k) => (
                         <td key={k.key}>
                           {d[k.key] == null
                             ? "Not available"

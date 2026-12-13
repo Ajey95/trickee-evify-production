@@ -188,7 +188,7 @@ function RenewalEditor({ account, seed }: { account: Account; seed: RenewalResul
       {result.state === "needs_data" ? <p role="status">{result.reason}</p> : <>
         <div className="f-metrics">{result.scenarios.map((s) => <Metric key={s.key} label={s.label} value={amount(s.annual)} note={`${s.score ?? "Unscored"} / 100 · ${s.discount_pct}% OD discount · annual`} />)}<Metric label="Smoother vs current pattern" value={amount(result.improvement_saving)} note="Illustrative annual saving" /></div>
         <DataChart title="30-day driving score scenarios" unit="Score / 100 · projected" data={result.curve.map((r) => ({ label: day(r.date), steady: r.steady, improved: r.improved, worse: r.worse }))} keys={[{ key: "steady", name: "Current pattern" }, { key: "improved", name: "Smoother" }, { key: "worse", name: "More abrupt" }]} />
-        <DataChart title="Conditional annual renewal premium" unit="INR · same insured value and cover" bar data={result.scenarios.map((s) => ({ label: s.label, value: Number(s.annual) }))} />
+        <DataChart title="Conditional annual renewal premium" xLabel="Scenario" unit="INR · same insured value and cover" bar data={result.scenarios.map((s) => ({ label: s.label, value: Number(s.annual) }))} />
         <Disclosure title="How driving translates into this renewal estimate">
           <p>The estimate assumes {result.future_workdays} workdays in the next 30 days.</p>
           <p>Renewal estimates reflect vehicle age, driving history and selected cover.</p>

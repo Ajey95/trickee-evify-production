@@ -24,7 +24,7 @@ export function SocEnergyPlanning({assetId,vehicleId,routeKm=10,end:periodEnd,co
  <p><strong>{action==='enough_for_trip'?'Enough estimated charge. No charging stop needed.':action==='charge_before_trip'?`Arrival below 10%. Charge to ${value(data.charge.target_soc,'%')} before this trip`:action==='split_trip'?'Plan an intermediate charge or a shorter leg':'Battery evidence needs verification'}</strong></p>
  {optional&&<p className="f-caption">Optional 10-minute wait example: if charging brings you to {(start+gain).toFixed(2)}%, you’d arrive with {(arrival+gain).toFixed(2)}%. Actual charging speed varies.</p>}
  {action==='charge_before_trip'&&Number(data.charge.wall_kwh)>0&&<p className="f-caption">Charging energy {value(data.charge.wall_kwh,' kWh')} · {data.charge.estimated_cost==null?'Tariff needs verification':`Estimated budget ${amount(data.charge.estimated_cost,'INR')}`}</p>}
- {comparisonRoutes.length>0 && data.comparison_routes && <DataChart title="Arrival charge by route" unit="% · same SOC source" yDomain={[0,100]} data={data.comparison_routes.map((r,i)=>({label:comparisonRoutes[i]?.name||`${r.route_km} km`,value:r.arrival_soc==null?null:Number(r.arrival_soc)}))} />}
+ {comparisonRoutes.length>0 && data.comparison_routes && <DataChart title="Arrival charge by route" xLabel="Route" unit="% · same SOC source" yDomain={[0,100]} data={data.comparison_routes.map((r,i)=>({label:comparisonRoutes[i]?.name||`${r.route_km} km`,value:r.arrival_soc==null?null:Number(r.arrival_soc)}))} />}
  <p className="f-caption">Planning only. This does not approve a route or start charging.</p>
  {data.fallback_used&&data.source&&<p className="f-caption">Fallback used. Check the battery before leaving.</p>}
  </>}

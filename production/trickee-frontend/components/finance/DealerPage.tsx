@@ -450,7 +450,7 @@ function WorkRange({
           </div>
           <div className="f-detail-grid">
             <DataChart
-              title="Weekly work"
+              title="Weekly work" xLabel="Week"
               unit="km"
               bar
               data={work.weekly.map((w) => ({ label: w.label, value: w.km }))}
@@ -633,7 +633,7 @@ function Programmes({
       />
       <div className="f-detail-grid">
         <DataChart
-          title="Emissions comparison"
+          title="Emissions comparison" xLabel="Energy source"
           unit="kg CO₂"
           bar
           data={[
@@ -854,7 +854,7 @@ function AssetRecord({
                 data={trace("eligible_distance_km")}
               />
               <DataChart
-                title="Measured speed distribution"
+                title="Measured speed distribution" xLabel="Speed (km/h)"
                 unit="De-duplicated observations"
                 bar
                 data={Object.entries(asset.speed_bins || {}).map(

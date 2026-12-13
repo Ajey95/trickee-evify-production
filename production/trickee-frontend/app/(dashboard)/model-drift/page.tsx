@@ -106,7 +106,7 @@ export default function ModelDriftPage() {
             </CardHeader>
             <CardContent className="h-[360px]">
               {chartRows.length ? (
-                <SelectablePlot width="100%" height="100%">
+                <SelectablePlot x="Sample number" y="Charge (%) and error (percentage points)" width="100%" height="100%">
                   <ReLineChart data={chartRows}>
                     <CartesianGrid stroke="#30363d" strokeDasharray="3 3" />
                     <XAxis dataKey="index" stroke="#8b949e" tick={{ fontSize: 11 }} />

@@ -11,8 +11,9 @@ const clock=(time:number)=>new Date(time).toLocaleTimeString('en-IN',{timeZone:'
 export function HourlyBatteryChart({data}:{data:HourlyBattery}){
  const [window,zoom]=useState<ChartWindow>(null);
  const [selected,pick]=useState<number|null>(null);
+ const [sample,setSample]=useState<HourlyBattery["recorded"][number]|null>(null);
  const details=useRef<HTMLDetailsElement>(null);
- function setWindow(next:ChartWindow){pick(null);zoom(next);}
+ function setWindow(next:ChartWindow){pick(null);setSample(null);zoom(next);}
  const bounds=chartBounds(data.hours.length,window);const first=data.hours[bounds.start]?.time;const last=data.hours[bounds.end]?.time;
  const visibleHours=data.hours.slice(bounds.start,bounds.end+1);
  const recorded=data.recorded.filter(p=>p.time>=first&&p.time<=last);
@@ -29,10 +30,11 @@ export function HourlyBatteryChart({data}:{data:HourlyBattery}){
     <button type="button" className="f-button" disabled={!window} onClick={()=>setWindow(zoomChart(data.hours.length,window,'out',3))}>Zoom out</button>
     <button type="button" className="f-button" disabled={!window} onClick={()=>setWindow(null)}>Reset</button>
    </div>
+   <p className="f-caption">X · Time (IST)　 Y · Charge (%) and change (percentage points)</p>
    <div style={{height:350,width:'100%'}} role="img" aria-label="Battery percentage and hourly gains or drops by time in IST; values available below">
     <ResponsiveContainer width="100%" height="100%"><ComposedChart onClick={point=>{
       const time=Number(point?.activeLabel);
-      if(visibleHours.some(h=>h.time===time)){pick(time);if(details.current)details.current.open=true;}
+      if(visibleHours.some(h=>h.time===time)){setSample(null);pick(time);if(details.current)details.current.open=true;}
     }} data={data.hours} margin={{top:15,right:15,left:0,bottom:5}}>
      <CartesianGrid stroke="var(--bg-border)" strokeDasharray="3 3"/>
      <XAxis dataKey="time" type="number" scale="time" domain={[first,last]} ticks={visibleHours.map(h=>h.time)} interval="preserveStartEnd" allowDataOverflow tickFormatter={clock} stroke="var(--text-dim)" minTickGap={28}/>
@@ -42,16 +44,21 @@ export function HourlyBatteryChart({data}:{data:HourlyBattery}){
      <Tooltip labelFormatter={label=>Number.isFinite(Number(label))?`${clock(Number(label))} IST`:'Provider SOC sample'} contentStyle={{background:'var(--bg-card)',color:'var(--text-primary)',border:'1px solid var(--bg-border)',borderRadius:10}} formatter={(n,name)=>name==='time'?[`${clock(Number(n))} IST`,'Time']:[value(typeof n==='number'?n:null,name==='Hourly change'?' pp':'%'),name]}/>
      <Bar yAxisId="change" dataKey="change_pp" name="Hourly change" maxBarSize={16} isAnimationActive={false}>{visibleHours.map(h=><Cell key={h.time} fill={h.change_pp!=null&&h.change_pp<0?'var(--accent-red)':'var(--accent-teal)'} fillOpacity={.8}/>)}</Bar>
      <Line yAxisId="soc" type="linear" dataKey="estimated_soc" name="Estimated battery" stroke="var(--accent-teal)" strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false}/>
-     <Scatter yAxisId="soc" data={recorded} dataKey="recorded_soc" name="Provider SOC" fill="var(--accent-amber)" isAnimationActive={false}/>
+     <Scatter onClick={(_,index,event)=>{
+       event.stopPropagation();
+       setSample(recorded[index]);pick(null);
+       if(details.current)details.current.open=true;
+     }} yAxisId="soc" data={recorded} dataKey="recorded_soc" name="Provider SOC" fill="var(--accent-amber)" isAnimationActive={false}/>
      <Brush dataKey="hour" height={24} travellerWidth={8} stroke="var(--accent-teal)" fill="var(--bg-card)" startIndex={bounds.start} endIndex={bounds.end} onChange={({startIndex,endIndex})=>{if(startIndex!=null&&endIndex!=null)setWindow(startIndex===0&&endIndex===data.hours.length-1?null:{start:startIndex,end:endIndex});}}/>
     </ComposedChart></ResponsiveContainer>
    </div>
   </>:<p className="f-caption">Hourly battery evidence needs verification for this date.</p>}
   <details ref={details} className="mt-3"><summary className="cursor-pointer text-sm text-accent-teal">View hourly values</summary>
-   {(selected!=null||window)&&<button type="button" className="f-button" onClick={()=>setWindow(null)}>Show all values</button>}
+   {(selected!=null||window||sample)&&<button type="button" className="f-button" onClick={()=>setWindow(null)}>Show all values</button>}
+   {sample ? <p>{new Date(sample.time).toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata"})} IST · Provider charge {value(sample.recorded_soc,"%")}</p> : <>
    <p className="f-caption mt-3">Energy used is net of regen. Energy added is after charging losses. Each hourly change covers the hour ending at its displayed time; 00:00 is the opening inventory. A gain does not establish an observed charging visit.</p>
    <div className="f-table-scroll" tabIndex={0}><table className="f-table"><thead><tr><th>Time (IST)</th><th>Estimated SOC</th><th>Hourly change</th><th>Net used</th><th>Added</th><th>Provider samples</th></tr></thead><tbody>{visibleHours.filter(h=>selected==null||selected===h.time).map(h=><tr key={h.time}><td>{h.hour}</td><td>{value(h.estimated_soc,'%')}</td><td>{value(h.change_pp,' pp')}</td><td>{value(h.used_kwh,' kWh')}</td><td>{value(h.added_kwh,' kWh')}</td><td>{h.recorded_samples}</td></tr>)}</tbody></table></div>
-   <p className="f-caption mt-3">{data.method}</p>
+   <p className="f-caption mt-3">{data.method}</p></>}
   </details>
  </section></div>;
 }

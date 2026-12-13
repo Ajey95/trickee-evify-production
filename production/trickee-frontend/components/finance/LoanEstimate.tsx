@@ -114,7 +114,7 @@ function Estimate({ account, seed }: { account: Account; seed: VehicleLoanEstima
             <li>Your payment depends on the amount borrowed, interest rate and loan term.</li>
           </ol>
           <p className="f-caption">Interest is charged on the opening principal each month. Amounts round to paise; the final payment clears the balance. This is a nominal interest rate, not a fee-inclusive APR.</p>
-          <DataChart title="Principal remaining" unit="INR" data={[{ label: "Start", value: Number(result.principal) }, ...result.schedule.map((r) => ({ label: `Month ${r.month}`, value: Number(r.closing) }))]} />
+          <DataChart title="Principal remaining" xLabel="Instalment" unit="INR" data={[{ label: "Start", value: Number(result.principal) }, ...result.schedule.map((r) => ({ label: `Month ${r.month}`, value: Number(r.closing) }))]} />
           <button className="f-button" onClick={() => download(result, seed, account.vehicle_ref, edited)}>Download estimate CSV</button>
           <Disclosure title="Monthly principal & interest breakdown">
             <div className="f-table-scroll" tabIndex={0} role="region" aria-label="Illustrative amortisation schedule">

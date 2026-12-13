@@ -210,7 +210,7 @@ export function DailyEarnings({ account }: { account: Account }) {
             {data.activity&&<ActivityEvidence data={data}/>}
             <div className="f-chart-grid">
               <DataChart
-                title="From trip charges to operating earnings"
+                title="From trip charges to operating earnings" xLabel="Earnings component"
                 unit={data.currency}
                 bar
                 waterfall

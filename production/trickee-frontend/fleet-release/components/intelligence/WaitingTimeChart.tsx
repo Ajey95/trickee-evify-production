@@ -26,6 +26,7 @@ export function WaitingTimeChart({data,period,loading=false,className=''}:{data?
     {data&&data.known_count>0?<>
      <div role="group" aria-label="Waiting chart measure" className="flex flex-wrap gap-2"><Button type="button" size="sm" variant={measure==='count'?'primary':'outline'} aria-pressed={measure==='count'} onClick={()=>setMeasure('count')}>Number of times</Button><Button type="button" size="sm" variant={measure==='minutes'?'primary':'outline'} aria-pressed={measure==='minutes'} onClick={()=>setMeasure('minutes')}>Total waiting minutes</Button></div>
      <p className="text-xs text-text-dim">{measure==='count'?'Number of times in each waiting-duration band (minutes)':'Total waiting minutes in each duration band'}</p>
+     <p className="text-xs text-text-dim">X · Wait duration (min)　 Y · {measure==='count'?'Waits (count)':'Total wait (min)'}</p>
      <div role="group" aria-label="Waiting duration distribution" className="h-[270px]">
       <ResponsiveContainer width="100%" height="100%"><BarChart onClick={point=>{
       if(point?.activeLabel!=null){pick(String(point.activeLabel));if(details.current)details.current.open=true;}

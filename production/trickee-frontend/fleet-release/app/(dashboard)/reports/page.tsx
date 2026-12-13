@@ -185,7 +185,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : telemetrySeries.length ? (
-                <SelectablePlot width="100%" height="100%">
+                <SelectablePlot x="Time" y="Charge (%) · Power (kW)" width="100%" height="100%">
                   <ComposedChart data={telemetrySeries}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} tickFormatter={dateTick} minTickGap={28} interval="preserveStartEnd" />
@@ -210,7 +210,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : rangeAccuracy.length ? (
-                <SelectablePlot width="100%" height="100%">
+                <SelectablePlot x="Time" y="Battery charge (%)" width="100%" height="100%">
                   <AreaChart data={rangeAccuracy}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} tickFormatter={dateTick} minTickGap={28} interval="preserveStartEnd" />
@@ -236,9 +236,9 @@ export default function ReportsPage() {
             <div className="flex flex-wrap gap-2 px-6 pb-3"><button type="button" aria-pressed={tripView==='energy'} onClick={()=>setTripView('energy')} className="rounded-lg border border-bg-border px-3 py-1 text-xs">Trip energy</button><button type="button" aria-pressed={tripView==='speed'} onClick={()=>setTripView('speed')} className="rounded-lg border border-bg-border px-3 py-1 text-xs">Speed & power</button></div>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : tripView==='energy'&&energyDistribution.length ? (
-                <SelectablePlot width="100%" height="100%"><BarChart data={energyDistribution} margin={{top:10,right:14,bottom:22,left:0}}><CartesianGrid stroke={chartStroke} vertical={false}/><XAxis dataKey="band" tick={{fontSize:11,fill:muted}} minTickGap={14} label={{value:'Battery energy per trip (kWh)',position:'insideBottom',offset:-15,fill:muted,fontSize:11}}/><YAxis allowDecimals={false} tick={{fontSize:11,fill:muted}} width={42}/><Tooltip contentStyle={{background:'var(--bg-card)',color:'var(--text-primary)',border:'1px solid var(--bg-border)',borderRadius:10}}/><Bar dataKey="trips" name="Trips" fill={teal} radius={[4,4,0,0]} maxBarSize={52}/></BarChart></SelectablePlot>
+                <SelectablePlot x="Trip energy (kWh)" y="Trips (count)" width="100%" height="100%"><BarChart data={energyDistribution} margin={{top:10,right:14,bottom:22,left:0}}><CartesianGrid stroke={chartStroke} vertical={false}/><XAxis dataKey="band" tick={{fontSize:11,fill:muted}} minTickGap={14} label={{value:'Battery energy per trip (kWh)',position:'insideBottom',offset:-15,fill:muted,fontSize:11}}/><YAxis allowDecimals={false} tick={{fontSize:11,fill:muted}} width={42}/><Tooltip contentStyle={{background:'var(--bg-card)',color:'var(--text-primary)',border:'1px solid var(--bg-border)',borderRadius:10}}/><Bar dataKey="trips" name="Trips" fill={teal} radius={[4,4,0,0]} maxBarSize={52}/></BarChart></SelectablePlot>
               ) : speedEnergy.length ? (
-                <SelectablePlot width="100%" height="100%">
+                <SelectablePlot x="Speed (km/h)" y="Power (kW)" width="100%" height="100%">
                   <ScatterChart margin={{top:12,right:18,bottom:22,left:8}}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" />
                     <XAxis dataKey="speed" type="number" name="Speed" tickCount={6} label={{value:"Average speed (km/h)",position:"insideBottom",offset:-15,fill:muted,fontSize:11}} stroke={muted} tick={{ fontSize: 11 }} />
@@ -265,7 +265,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : waitCounts.length || chargingDecisions.length ? (
-                <SelectablePlot width="100%" height="100%">
+                <SelectablePlot x={dailyActivity.length ? "Date" : "Event type"} y={dailyActivity.length ? "Trips and sessions (count)" : "Events (count)"} width="100%" height="100%">
                   <BarChart data={dailyActivity.length?dailyActivity:waitCounts} margin={{top:12,right:14,left:0,bottom:8}}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey={dailyActivity.length?"time":"name"} stroke={muted} tick={{fontSize:11}} minTickGap={28} interval="preserveStartEnd" tickFormatter={dailyActivity.length?dateTick:undefined} height={34} />
