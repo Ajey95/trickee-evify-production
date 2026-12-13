@@ -16,12 +16,12 @@ test('Fleet forecast selection navigates the vehicle route and keeps the entered
 test('Fleet route comparisons change selection locally and render the same selected model',()=>{const h=planner('/routes');const view=render(React.createElement(h.Component));fireEvent.change(view.getByRole('combobox'),{target:{value:'v2'}});assert.equal(h.destination(),undefined);assert.equal(h.props.at(-1).vehicleId,'v2');});
 test('Fleet vehicle forecast mounts the model reader alongside the dated trip budget',()=>{const h=planner('/vehicle/v1');const view=render(React.createElement(h.Component));assert.ok(view.getByText('Model for v1'));assert.ok(view.getByText('Trip budget v1'));});
 
-function analysisCard(showAnalysis){
+function analysisCard(showAnalysis,evaluation){
  const requests=[],downloads=[];
  const policy={status:'ok',predicted_soc:60,consumption_pp:1,model_version:'model',checksum:'checksum'};
  const forecast={forecasts:[{forecast_id:'original',mode:'archived_replay',issued_at:'2026-11-29T10:00:00Z',target_at:'2026-11-29T10:05:00Z',observed_start_soc:61,lead:policy,shadow:{...policy,predicted_soc:59},profile:{}}],measurements:[]};
  const metrics={fleet_weighted:{n:1},oem_macro:{},rows:[],timeline:[],uncertainty:{},denominators:{},retrospective_or_synthetic:true};
- const modules={react:React,'@/hooks/useFinanceRead':{useFinanceRead:path=>{requests.push(path);return {data:path.includes('/metrics?')?metrics:forecast};}},'./FinanceWorkspace':{useFinance:()=>({partnerId:'',revision:0})},'./dealer':{Metric:({label,value})=>React.createElement('p',null,label+' '+value),Disclosure:({title,children})=>React.createElement('section',{'aria-label':title},children),DataChart:()=>React.createElement('p',null,'Forecast chart')},'@/lib/finance-estimate-csv':{downloadEstimateCsv:rows=>downloads.push(rows)}};
+ const modules={react:React,'@/hooks/useFinanceRead':{useFinanceRead:path=>{requests.push(path);return {data:path.includes('/metrics?')?(evaluation||metrics):forecast};}},'./FinanceWorkspace':{useFinance:()=>({partnerId:'',revision:0})},'./dealer':{Metric:({label,value})=>React.createElement('p',null,label+' '+value),Disclosure:({title,children})=>React.createElement('section',{'aria-label':title},children),DataChart:()=>React.createElement('p',null,'Forecast chart')},'@/lib/finance-estimate-csv':{downloadEstimateCsv:rows=>downloads.push(rows)}};
  const Card=load('components/finance/SocForecast.tsx',modules).SocForecastCard;
  const view=render(React.createElement(Card,{vehicleId:'v1',showAnalysis}));
  return {view,requests,downloads,Card};
@@ -55,3 +55,9 @@ test('withdrawing analysis permission stops comparison reads and hides its value
 });
 test('Fleet model card reads the authorized model endpoint and never disguises a fallback as ML',()=>{let path;const data={forecasts:[],measurements:[],reason:'Piaggio has no supported SOC model'};const modules={react:React,'./SocEnergyPlanning':{},'@/hooks/useFinanceRead':{useFinanceRead:p=>{path=p;return {data};}},'./FinanceWorkspace':{useFinance:()=>({partnerId:'',revision:0})},'./dealer':{},'@/lib/finance-estimate-csv':{}};const Card=load('components/finance/SocForecast.tsx',modules).SocForecastCard;const view=render(React.createElement(Card,{vehicleId:'v1'}));assert.match(path,/^\/soc5\/vehicles\/v1\?/);assert.ok(view.getByText('Piaggio has no supported SOC model'));assert.equal(view.queryByText('Forecast available'),null);});
 test('model reads reach the real API while the ledger adapter owns other Fleet reads',()=>{let reads=0;const user={id:'u',role:'fleet_operator',fleet_id:'f'};const session=load('fleet-release/lib/fleet-workspace-session.ts',{'./fleet-insights':{},'@/lib/auth-storage':{readAuthSessionVersion:()=>1}});const remove=session.installFleetWorkspace({user,version:1,workspace:{read:()=>{reads++;return {success:true};}}});try{assert.equal(session.fleetWorkspaceRequest('/soc5/vehicles/v1?comparison=false',{},user),null);assert.equal(reads,0);session.fleetWorkspaceRequest('/vehicles/v1',{},user);assert.equal(reads,1);}finally{remove();}});
+
+test('unavailable evaluation remains readable without inventing metrics',()=>{
+ const {view}=analysisCard(true,{status:'disabled',reason:'Experimental forecasting is off'});
+ assert.ok(view.getByText('Experimental forecasting is off'));
+ assert.equal(view.queryByText('Scored forecasts undefined'),null);
+});
