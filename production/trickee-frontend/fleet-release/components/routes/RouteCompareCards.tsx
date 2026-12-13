@@ -13,9 +13,11 @@ function cn(...inputs: ClassValue[]) {
 interface RouteCompareCardsProps {
   routes: RouteType[];
   planning?:boolean;
+  selectedRouteId?:string;
+  onSelect?:(id:string)=>void;
 }
 
-export const RouteCompareCards = ({ routes,planning=false }: RouteCompareCardsProps) => {
+export const RouteCompareCards = ({ routes,planning=false,selectedRouteId,onSelect }: RouteCompareCardsProps) => {
   const format = (value: number | null | undefined, digits: number) =>
     typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : 'Unavailable';
   return (
@@ -59,7 +61,7 @@ export const RouteCompareCards = ({ routes,planning=false }: RouteCompareCardsPr
               </div>
               <div>
                 <h4 className="font-bold text-text-primary">{route.route_name}</h4>
-                <p className="text-[11px] text-text-dim">{route.distance_km} km | Rank #{route.rank}</p>
+                <p className="text-[11px] text-text-dim">{format(route.distance_km,2)} km | Rank #{route.rank}</p>
                 {!feasible && (
                   <Badge variant={route.is_feasible === false ? 'error' : 'outline'} className="mt-2">
                     {route.feasibility_reason || "Current route eligibility is unavailable"}
@@ -68,6 +70,7 @@ export const RouteCompareCards = ({ routes,planning=false }: RouteCompareCardsPr
               </div>
             </div>
 
+            {onSelect&&<button type="button" aria-pressed={selectedRouteId===route.route_id} className="mb-4 rounded border border-bg-border px-3 py-2 text-sm" onClick={()=>onSelect(route.route_id)}>Show {route.route_name} on map</button>}
             <div className="space-y-4">
               <div className="flex justify-between items-end">
                 <div>
@@ -111,7 +114,7 @@ export const RouteCompareCards = ({ routes,planning=false }: RouteCompareCardsPr
                   )}
                   {route.destination_charge_plan?.needed && (
                     <p className="text-[10px] text-accent-amber mt-1">
-                      Charge {route.destination_charge_plan.charge_minutes} min
+                      Charge {route.destination_charge_plan.charge_minutes??'Unavailable'} min
                     </p>
                   )}
                 </div>

@@ -1,0 +1,15 @@
+{
+  "checks": [
+    "Actual OSRM routes, distances, ETA, battery budget and departure render for selected endpoints",
+    "Map renders provider road bends, not only endpoint connector",
+    "Selecting another actual route updates map highlight and server-calculated departure",
+    "Reroute re-queries selected points and keeps assumed traffic delay separate",
+    "Changing destination retires old results; Prepare obtains different road distance/geometry",
+    "User-entered zero SOC is preserved and charging preparation is surfaced",
+    "390px layout, keyboard-accessible battery sources and charging limits",
+    "Cancel clears local preview without creating or deleting application records"
+  ],
+  "page_errors": [],
+  "unexpected_writes": [],
+  "road_responses": 4
+}

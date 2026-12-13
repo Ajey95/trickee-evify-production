@@ -18,6 +18,8 @@ type MapPickerProps = {
   onDestinationChange: (point: PickedPoint) => void;
   vehicleId?: string;
   presets?: PickedPoint[];
+  roadRoutes?: {route_id:string;geometry:{type:string;coordinates:number[][]}}[];
+  selectedRouteId?:string;
 };
 
 export const mapPresets = [
@@ -110,7 +112,7 @@ function scheduleInvalidate(map: { invalidateSize: () => void }) {
   return () => {cancelled=true;timers.forEach((timer) => window.clearTimeout(timer));frames.forEach(frame=>window.cancelAnimationFrame(frame));};
 }
 
-export function MapPicker({ origin, destination, onOriginChange, onDestinationChange,vehicleId,presets:providedPresets }: MapPickerProps) {
+export function MapPicker({ origin, destination, onOriginChange, onDestinationChange,vehicleId,presets:providedPresets,roadRoutes,selectedRouteId }: MapPickerProps) {
   const allPresets = providedPresets ?? activeFleetWorkspace()?.places ?? mapPresets;
   const presets=React.useMemo(()=>allPresets.filter(p=>validPoint(p)&&(!vehicleId||!('vehicle_id' in p)||p.vehicle_id===vehicleId)),[allPresets,vehicleId]);
   const [search,setSearch]=React.useState('');
@@ -122,6 +124,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
   const mapObjRef = React.useRef<any>(null);
   const originMarkerRef = React.useRef<any>(null);
   const destMarkerRef = React.useRef<any>(null);
+  const roadsRef=React.useRef<import('leaflet').LayerGroup|null>(null);
   const connectorRef=React.useRef<import('leaflet').Polyline|null>(null);
   const [target, setTarget] = React.useState<"origin" | "destination">("origin");
   const [mode, setMode] = React.useState<"map" | "fallback">("fallback");
@@ -190,12 +193,16 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
       destMarkerRef.current.setLatLng(destLatLng);
     }
 
-    if(connectorRef.current)connectorRef.current.setLatLngs([originLatLng,destLatLng]);
+    roadsRef.current?.remove();roadsRef.current=roadRoutes?.length?L.layerGroup().addTo(map):null;
+    const roadPoints:import('leaflet').LatLngTuple[]=[];
+    for(const route of roadRoutes||[]){const coords=route.geometry?.coordinates||[];if(route.geometry?.type!=='LineString'||coords.length<2)continue;const points=coords.map(p=>[p[1],p[0]] as import('leaflet').LatLngTuple);L.polyline(points,{color:route.route_id===selectedRouteId?'#14b8a6':'#94a3b8',weight:route.route_id===selectedRouteId?6:3,opacity:.9}).addTo(roadsRef.current!);roadPoints.push(...points);}
+    if(roadPoints.length){connectorRef.current?.remove();connectorRef.current=null;}
+    else if(connectorRef.current)connectorRef.current.setLatLngs([originLatLng,destLatLng]);
     else connectorRef.current=L.polyline([originLatLng,destLatLng],{color:'#0d9488',weight:3,dashArray:'7 7',opacity:.8}).addTo(map);
-    map.fitBounds(L.latLngBounds([originLatLng, destLatLng]), { padding: [60, 60], maxZoom: 16,animate:false });
+    map.fitBounds(L.latLngBounds(roadPoints.length?roadPoints:[originLatLng, destLatLng]), { padding: [60, 60], maxZoom: 16,animate:false });
 
     return cancelInvalidate;
-  }, [origin, destination,mode]);
+  }, [origin, destination,mode,roadRoutes,selectedRouteId]);
 
   const choosePreset = (preset: PickedPoint) => {
     if (target === "origin") onOriginChange(preset);
@@ -206,6 +213,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
 
   return (
     <div className="space-y-4">
+      <p role="status" className="text-xs text-text-dim">{roadRoutes?.length?`${roadRoutes.length} road routes plotted; highlighted route is selected. © OpenStreetMap contributors · OSRM.`:"Endpoint markers only. The dashed connector is not a road route; use Score to obtain road geometry."}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex rounded-lg border border-bg-border bg-bg-primary p-1">
           {(["origin", "destination"] as const).map((key) => (

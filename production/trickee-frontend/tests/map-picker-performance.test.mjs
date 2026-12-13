@@ -12,8 +12,8 @@ const {render,fireEvent,cleanup}=await import('@testing-library/react');
 const places=Array.from({length:11215},(_,i)=>({label:'Departure area',lat:10+i/100000,lng:76,vehicle_id:'owned'}));
 const all=[...places,{label:'OTHER-VEHICLE-POINT',lat:12,lng:77,vehicle_id:'other'}];
 let created=0,invalidAfterRemoval=0,clickHandler;const markers=[],connectors=[];
-const shape=(values)=>({values,addTo(){return this},bindTooltip(){return this},setLatLng(p){this.values=p},setLatLngs(p){this.values=p}});
-const leaflet={map(){created++;let removed=false;return {setView(){return this},on(name,fn){clickHandler=fn;},fitBounds(){},invalidateSize(){if(removed)invalidAfterRemoval++},remove(){removed=true}}},tileLayer(){return {addTo(){}}},circleMarker(values){const s=shape(values);markers.push(s);return s},polyline(values){const s=shape(values);connectors.push(s);return s},latLngBounds(x){return x}};
+const shape=(values)=>({values,addTo(){return this},remove(){},bindTooltip(){return this},setLatLng(p){this.values=p},setLatLngs(p){this.values=p}});
+const leaflet={layerGroup(){return {addTo(){return this},remove(){}}},map(){created++;let removed=false;return {setView(){return this},on(name,fn){clickHandler=fn;},fitBounds(){},invalidateSize(){if(removed)invalidAfterRemoval++},remove(){removed=true}}},tileLayer(){return {addTo(){}}},circleMarker(values){const s=shape(values);markers.push(s);return s},polyline(values){const s=shape(values);connectors.push(s);return s},latLngBounds(x){return x}};
 const mods={react:React,'lucide-react':{LocateFixed:()=>null,Navigation:()=>null},'@/fleet-release/lib/fleet-workspace-session':{activeFleetWorkspace:()=>({places:all})},'@/fleet-release/lib/preset-page.mjs':{presetPage},leaflet};
 const js=ts.transpileModule(readFileSync(new URL('../fleet-release/components/intelligence/MapPicker.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
 const exports={};new Function('require','exports',js)(name=>{assert.ok(mods[name],name);return mods[name]},exports);
@@ -46,3 +46,11 @@ test('manual coordinates preserve known zero, reject empty/out-of-range inputs a
  cleanup();
 });
 test.after(()=>dom.window.close());
+
+
+test('road geometry is plotted with intermediate coordinates rather than a straight endpoint line',async()=>{
+ const geometry={type:'LineString',coordinates:[[72,21],[72.2,21.4],[72.5,21.6]]};let ui;
+ try{await act(async()=>{ui=render(React.createElement(exports.MapPicker,{origin:{lat:21,lng:72,label:'start'},destination:{lat:21.6,lng:72.5,label:'end'},onOriginChange(){},onDestinationChange(){},roadRoutes:[{route_id:'road',geometry}],selectedRouteId:'road'}));});
+ assert.deepEqual(connectors.at(-1).values,[[21,72],[21.4,72.2],[21.6,72.5]]);assert.match(ui.container.textContent,/1 road routes plotted/);
+ }finally{cleanup();}
+});

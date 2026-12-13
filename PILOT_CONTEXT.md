@@ -1,5 +1,9 @@
 # Workspace context
 
+## 13 December 2026 — Route Intel road planning, local review
+
+Branch `codex/route-intel-roads-1213` extends dd063db. Selected endpoints now request actual OSRM road geometry/distance/ETA, shared battery estimates, per-route IST departure/deadline/buffer and alternative reroutes. Preserved map controls, cards/chart, charging preparation, Prepare/Cancel and an explicitly assumed delay comparison. No trip substitution or driving authorization. Eight actual FastAPI/OSRM desktop/mobile checks passed; 472 backend passed/1 existing PG skip, final energy/road subset 23 passed; 79 general + 69 Fleet passed, TypeScript/lint and locked Next production build passed. No push/deploy or financial/source mutations. Production needs an approved `ROAD_ROUTING_URL`; public OSRM was used only for bounded local qualification. Full method, source values and limits: `docs/route-intel-road-planning-2026-12-13.md`.
+
 
 ## 11 December 2026 — Fleet Finance and SOC planning release in progress
 

@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     demo_fleet_password: str | None = None
     demo_driver_password: str | None = None
     openweather_api_key: str | None = None
+    road_routing_url: str | None = None
     google_maps_api_key: str | None = None
     google_places_api_key: str | None = None
     external_api_timeout_seconds: float = 6.0

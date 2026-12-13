@@ -1,5 +1,9 @@
 # Trickee Daily Logger
 
+## 13 December 2026 — Route Intel road planning, local review
+
+Implemented selected-point road previews and alternatives through OSRM; shared battery basis reused once per request; per-route IST departure calculation and explicit assumed-delay reroute comparison. Real rendered desktop/mobile checks passed with actual provider paths, changed endpoints, selected alternatives, zero SOC/charging preparation and cancellation. Full backend 472 passed/1 existing PG skip, final road/energy subset 23 passed; frontend 79 + 69 passed, TypeScript/lint/build passed. Original dataset/finance records and dirty checkout preserved. No push/deployment, training, notifications or APK work. Approved `ROAD_ROUTING_URL` remains a production prerequisite. Details: `docs/route-intel-road-planning-2026-12-13.md`.
+
 Purpose: daily engineering log for implementation, deployed verification, pilot-readiness decisions, and remaining blockers.
 
 ## 2026-11-29 — Finance production release

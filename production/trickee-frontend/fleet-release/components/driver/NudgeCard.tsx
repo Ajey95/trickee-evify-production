@@ -4,6 +4,7 @@ import { Bell, Clock, Navigation, Zap } from "lucide-react";
 
 interface NudgeCardProps {
   planning?:boolean;
+  roadTiming?:boolean;
   nudge?: {
     recommended_departure?: string;
     buffer_applied_min?: number;
@@ -26,7 +27,7 @@ interface NudgeCardProps {
   } | null;
 }
 
-export const NudgeCard = ({ nudge,planning=false }: NudgeCardProps) => {
+export const NudgeCard = ({ nudge,planning=false,roadTiming=false }: NudgeCardProps) => {
   if (!nudge) {
     return (
       <Card className="border-bg-border/60">
@@ -50,7 +51,7 @@ export const NudgeCard = ({ nudge,planning=false }: NudgeCardProps) => {
         </div>
         <div>
           <h3 className="section-title mb-1 text-accent-teal">{planning?'Departure planning outlook':'Departure Recommendation'}</h3>
-          <p className="text-sm text-text-dim">{planning?'Estimated battery comparison. Exact departure timing is not calculated from these records.':'Recommended timing for the next trip.'}</p>
+          <p className="text-sm text-text-dim">{roadTiming?'Timing uses the selected road route, arrival deadline and chosen buffer. Battery values are planning estimates.':planning?'Estimated battery comparison. Exact departure timing is not calculated from these records.':'Recommended timing for the next trip.'}</p>
         </div>
       </div>
 
@@ -83,7 +84,7 @@ export const NudgeCard = ({ nudge,planning=false }: NudgeCardProps) => {
             <div>
               <p className="text-[10px] text-text-dim uppercase font-bold tracking-widest">Charge Time</p>
               <p className="text-sm font-bold font-mono text-accent-amber">
-                {nudge.destination_charge_plan.charge_minutes} min
+                {nudge.destination_charge_plan.charge_minutes??'Unavailable'} min
               </p>
             </div>
           </div>

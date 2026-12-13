@@ -116,3 +116,18 @@ def asset_plan(db, scope, asset_id, route_km=10, reserve_pct=15, end=None, now=N
             if unit is not None and unit>=0:
                 amount=number(result['charge']['wall_kwh'])*unit;result['charge'].update(estimated_cost=money(amount),unit_price=money(unit),price_source=ref.get('source_url'),price_checked_on=ref.get('source_checked_on'),price_basis='Retained rate is a planning assumption; geographic eligibility and a station visit are unconfirmed' if canonical_activity else 'Illustrative budget using the latest applicable seeded charging tariff; check the actual station and time before purchase',station=(cost.get('location') or {}).get('station_name'))
     return result
+
+
+def route_plan_from_basis(base, route_km, reserve_pct, now, soc_start=None):
+    """Reuse the selected SOC evidence with another road distance, without re-querying or re-margining it."""
+    context=dict(base.get('context') or {})
+    context.update(baseline_soc=base.get('planning_soc'),baseline_at=base.get('as_of'),baseline_source=base.get('source'))
+    if soc_start is not None:
+        context.update(baseline_soc=soc_start,baseline_at=now.isoformat(),baseline_source='user_entered')
+    result=calculate_plan(context,{},route_km,reserve_pct,now)
+    if soc_start is None and result['status']=='available':
+        result.update({key:base[key] for key in ('source','mode','fallback_used','forecast_id','model_version','model_checksum','predicted_soc','interval_low') if key in base})
+        result['reasons']=list(base.get('reasons') or [])
+    elif soc_start is not None:
+        result['reasons']=['Uses the user-entered starting SOC, not a verified fresh BMS reading.']
+    return result

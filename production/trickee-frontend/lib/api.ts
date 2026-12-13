@@ -431,6 +431,7 @@ export const api = {
 
   // 6.5 Routes
   routes: {
+    roadPlan: (body: Record<string,unknown>, signal?:AbortSignal, reroute=false) => fetcher<any>(reroute?"/routes/plan/reroute":"/routes/plan", {method:"POST",body:JSON.stringify(body),signal,timeoutMs:20000,cacheTtlMs:0}),
     prepareJourney:(body:import('@/fleet-release/product/journey').JourneyRequest)=>fetcher<import('@/fleet-release/product/journey').JourneyStatus>('/routes/journeys',{method:'POST',body:JSON.stringify(body),cacheTtlMs:0}),
     journeyStatus:(id:string)=>fetcher<import('@/fleet-release/product/journey').JourneyStatus>(`/routes/journeys/${encodeURIComponent(id)}`,{cacheTtlMs:0}),
     cancelJourney:(id:string)=>fetcher<{state:string}>(`/routes/journeys/${encodeURIComponent(id)}`,{method:'DELETE',cacheTtlMs:0}),

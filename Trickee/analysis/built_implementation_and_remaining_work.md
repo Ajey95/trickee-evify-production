@@ -1,4 +1,9 @@
 # Trickee Implementation Status And Remaining Work
+
+## 13 December 2026 — Route Intel road planning, local review
+
+Replaced route trip substitution with scoped OSRM geometry/distance/ETA, shared battery recalculation, individual departure/deadline/buffer and real alternative rerouting. Kept map selection/search/coordinates, cards, energy graph, charging preparation, Prepare/Cancel and assumed-delay comparison. No physical driving authority or financial mutations. Actual API/provider desktop/390px walkthrough: eight checks passed, no page errors/unrelated writes. Backend 472 passed/1 existing PG skip; final road/energy subset 23 passed; frontend 79 + 69 passed, TypeScript/lint/build passed. Production provider configuration and publication remain held. See `docs/route-intel-road-planning-2026-12-13.md`.
+
 **Last reconciled:** 2026-06-02
 **Codebase checked:** `production/backend`, `production/trickee-frontend`, Alembic migrations, Evify Data 7.0 shape
 **Purpose:** Current source-of-truth for what is actually built, what is partially built, and what remains before pilot.

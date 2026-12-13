@@ -17,7 +17,8 @@ const seed=JSON.parse(readFileSync(new URL('./fixtures/fleet-workspace.json',imp
 const weekFixture=JSON.parse(readFileSync(new URL('./fixtures/week-plan.json',import.meta.url),'utf8'));
 const emptyStationSearch={stations:[],radius_m:10000,searched_vehicles:[],excluded_vehicles:[],catalog:{source:'Open Charge Map Contributors',source_url:'https://github.com/openchargemap/ocm-export',source_revision:'catalogue-revision',published_at:'2026-04-22',checked_on:'2026-12-12',licence:'CC BY 4.0',licence_url:'https://creativecommons.org/licenses/by/4.0/'}};
 const originalFetch=globalThis.fetch;
-globalThis.fetch=async url=>{
+globalThis.fetch=async (url,options)=>{
+ if(String(url).includes("/routes/plan")){const body=JSON.parse(options.body);assert.equal(body.vehicle_id,"fixture-v");return Response.json({success:true,data:roadPlanFixture()});}
  if(String(url).includes('/fleet/dataset/charts?'))return Response.json({success:true,data:{summary:{telemetry_rows:2},period:{start:'2026-12-05',end:'2026-12-06'},telemetry_series:[{time:'2026-12-06',avg_soc:50,avg_speed:20}],range_accuracy:[],speed_energy:[],energy_distribution:[],wait_type_counts:[],charging_decisions:[],metric_evidence:durationFixture(),charging_activity:chargingFixture(),fixture_source:'fixture-source'}});
  if(String(url).includes('/fleet/dataset/metrics?'))return Response.json({success:true,data:{metric_evidence:durationFixture()}});
  if(String(url).includes('/fleet/dataset/impact?'))return Response.json({success:true,data:{headline:'Daily activity evidence',period:{start:'2026-12-06',end:'2026-12-06'},summary:{distance_km:10,estimated_work_allocations:1},metric_evidence:durationFixture(),driver_reports:[{driver_id:'fixture-v',driver_code:'fixture-source',driver_name:'fixture-source',headline:'Estimated allocation',metrics:{distance_km:10},metric_evidence:durationFixture()}]}});
@@ -72,7 +73,7 @@ for(const name of ['vehicle','vehicle/[id]','trips','map','ai','decisions','rout
  }finally{cleanup();h.remove();}
 });
 test('session withdrawal blocks legacy reads and demo results never grant authority',async()=>{
- const h=harness('/routes');try{const r=await h.api.routes.score({vehicle_id:'fixture-v',driver_id:'fixture-v',soc_start:50,day_type:'weekday',slot:'morning',origin_label:'A',dest_label:'B'});assert.equal(r.data.decision_authorized,false);assert.equal(h.session.ownsFleetDemoResult(r.data,'fixture-v'),true);assert.equal(h.session.ownsFleetDemoResult({...r.data},'fixture-v'),false);h.changeSession();assert.equal(h.session.ownsFleetDemoResult(r.data,'fixture-v'),false);const blocked=await h.api.vehicles.list();assert.equal(blocked.status,403);}finally{h.remove();}
+ const h=harness('/routes');try{const r=await h.api.routes.score({vehicle_id:'fixture-v',driver_id:'fixture-v',soc_start:50,day_type:'weekday',slot:'morning',origin_label:'A',dest_label:'B'});assert.equal(r.data.decision_authorized,false);assert.equal(h.session.ownsFleetDemoResult(r.data,'fixture-v'),false);assert.equal(r.data.route_source,'OSRM / OpenStreetMap');assert.equal(h.session.ownsFleetDemoResult({...r.data},'fixture-v'),false);h.changeSession();assert.equal(h.session.ownsFleetDemoResult(r.data,'fixture-v'),false);const blocked=await h.api.vehicles.list();assert.equal(blocked.status,403);}finally{h.remove();}
 });
 
 
@@ -239,7 +240,8 @@ test('changing accounts retires a pending multiple-order run and clears its cart
 test('Order Decisions plots the selected model with original timestamps and known zero; both modes retain it',async()=>{
  const h=harness('/decisions');const Page=h.load('fleet-release/app/(dashboard)/decisions/page.tsx').default;const previous=globalThis.fetch;const reads=[];
  const forecast={forecast_id:'observed-model-1',mode:'archived_replay',issued_at:'2026-12-06T05:00:00Z',target_at:'2026-12-06T05:05:00Z',observed_start_soc:1,start_event_time:'2026-12-06T05:00:00Z',start_available_at:'2026-12-06T05:00:00Z',lead:{status:'ok',predicted_soc:0,consumption_pp:1},profile:{}};
- globalThis.fetch=async url=>{
+ globalThis.fetch=async (url,options)=>{
+ if(String(url).includes("/routes/plan")){const body=JSON.parse(options.body);assert.equal(body.vehicle_id,"fixture-v");return Response.json({success:true,data:roadPlanFixture()});}
  if(String(url).includes('/fleet/dataset/charts?'))return Response.json({success:true,data:{summary:{telemetry_rows:2},period:{start:'2026-12-05',end:'2026-12-06'},telemetry_series:[{time:'2026-12-06',avg_soc:50,avg_speed:20}],range_accuracy:[],speed_energy:[],energy_distribution:[],wait_type_counts:[],charging_decisions:[],metric_evidence:durationFixture(),charging_activity:chargingFixture(),fixture_source:'fixture-source'}});
  if(String(url).includes('/fleet/dataset/metrics?'))return Response.json({success:true,data:{metric_evidence:durationFixture()}});
  if(String(url).includes('/fleet/dataset/impact?'))return Response.json({success:true,data:{headline:'Daily activity evidence',period:{start:'2026-12-06',end:'2026-12-06'},summary:{distance_km:10,estimated_work_allocations:1},metric_evidence:durationFixture(),driver_reports:[{driver_id:'fixture-v',driver_code:'fixture-source',driver_name:'fixture-source',headline:'Estimated allocation',metrics:{distance_km:10},metric_evidence:durationFixture()}]}});if(String(url).includes('/soc5/vehicles/')){reads.push(String(url));return Response.json({success:true,data:{forecasts:[forecast],measurements:[{event_time:forecast.issued_at,soc:1}]}});}return previous(url);};let ui;
@@ -252,7 +254,8 @@ test('Order Decisions plots the selected model with original timestamps and know
 test('changing the decision vehicle retires late model reads and unsupported vehicles keep an honest empty state',async()=>{
  const data=structuredClone(seed);const next=structuredClone(data.vehicles[0]);next.vehicle_id='fixture-second';next.source_vehicle='SECOND-CODE';for(const day of next.days)for(const trip of day.trips)trip.reference='second-'+trip.reference;data.vehicles.push(next);
  const h=harness('/decisions',data);const Page=h.load('fleet-release/app/(dashboard)/decisions/page.tsx').default;const previous=globalThis.fetch;let finish;const reads=[];
- globalThis.fetch=async url=>{
+ globalThis.fetch=async (url,options)=>{
+ if(String(url).includes("/routes/plan")){const body=JSON.parse(options.body);assert.equal(body.vehicle_id,"fixture-v");return Response.json({success:true,data:roadPlanFixture()});}
  if(String(url).includes('/fleet/dataset/charts?'))return Response.json({success:true,data:{summary:{telemetry_rows:2},period:{start:'2026-12-05',end:'2026-12-06'},telemetry_series:[{time:'2026-12-06',avg_soc:50,avg_speed:20}],range_accuracy:[],speed_energy:[],energy_distribution:[],wait_type_counts:[],charging_decisions:[],metric_evidence:durationFixture(),charging_activity:chargingFixture(),fixture_source:'fixture-source'}});
  if(String(url).includes('/fleet/dataset/metrics?'))return Response.json({success:true,data:{metric_evidence:durationFixture()}});
  if(String(url).includes('/fleet/dataset/impact?'))return Response.json({success:true,data:{headline:'Daily activity evidence',period:{start:'2026-12-06',end:'2026-12-06'},summary:{distance_km:10,estimated_work_allocations:1},metric_evidence:durationFixture(),driver_reports:[{driver_id:'fixture-v',driver_code:'fixture-source',driver_name:'fixture-source',headline:'Estimated allocation',metrics:{distance_km:10},metric_evidence:durationFixture()}]}});if(String(url).includes('/soc5/vehicles/')){reads.push(String(url));if(String(url).includes('/fixture-v?'))return new Promise(resolve=>{finish=()=>resolve(Response.json({success:true,data:{forecasts:[],measurements:[],reason:'OLD-VEHICLE-SECRET'}}));});return Response.json({success:true,data:{forecasts:[],measurements:[],reason:'This vehicle has no compatible SOC model'}});}return previous(String(url).replace('vehicle_id=fixture-second','vehicle_id=fixture-v'));};let ui;
@@ -294,7 +297,7 @@ test('late previous report windows cannot replace the selected waiting-duration 
 test('departure card presents the available informational route and SOC without granting driving authority',async()=>{
  const h=harness('/routes');const Page=h.load('fleet-release/app/(dashboard)/routes/page.tsx').default;let ui;
  try{await act(async()=>{ui=render(React.createElement(Page));});await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Score',exact:true})));
-  const card=ui.getByText('Departure planning outlook',{exact:true}).closest('section');assert.match(card.textContent,/Planning route/);assert.ok(card.textContent.includes(seed.vehicles[0].days.at(-1).trips.at(-1).route));assert.doesNotMatch(card.textContent,/Route pending|Run route scoring/);assert.match(card.textContent,/Not scheduled/);assert.match(card.textContent,/Exact departure timing is not calculated/);assert.match(card.textContent,/%/);
+  const card=ui.getByText('Departure planning outlook',{exact:true}).closest('section');assert.match(card.textContent,/Planning route/);assert.ok(card.textContent.includes('Road option 1'));assert.ok(!card.textContent.includes(seed.vehicles[0].days.at(-1).trips.at(-1).route));assert.doesNotMatch(card.textContent,/Route pending|Run route scoring/);assert.match(card.textContent,/15:40 IST/);assert.match(card.textContent,/selected road route/);assert.match(card.textContent,/%/);
   const response=await h.api.routes.score({vehicle_id:'fixture-v',driver_id:'fixture-v',soc_start:50});assert.equal(response.data.decision_authorized,false);
  }finally{cleanup();h.remove();}
 });
@@ -327,7 +330,7 @@ test('route energy comparison keeps values and known zero while using readable r
 test('an explicitly blocked operational route is never substituted into the recommended-route card',async()=>{
  const h=harness('/routes');const data={decision_authorized:true,ranked_routes:[{route_id:'blocked',route_name:'BLOCKED-ROUTE',distance_km:10,is_feasible:false,soc_end_pct:2}],nudge:{message:'Review charging before assigning work'}};
  h.override('@/fleet-release/hooks/useOperationalResult',{useOperationalResult:()=>({data,error:'',supervision:null,begin(){return {}},receive(){}})});const Page=h.load('fleet-release/app/(dashboard)/routes/page.tsx').default;let ui;
- try{await act(async()=>{ui=render(React.createElement(Page));});const card=ui.getByText('Departure Recommendation',{exact:true}).closest('section');assert.ok(!card.textContent.includes('BLOCKED-ROUTE'));assert.match(card.textContent,/No route returned; review the scoring result/);assert.match(card.textContent,/battery estimate was not returned/);
+ try{await act(async()=>{ui=render(React.createElement(Page));});const card=ui.getByText('Departure planning outlook',{exact:true}).closest('section');assert.ok(!card.textContent.includes('BLOCKED-ROUTE'));assert.match(card.textContent,/No route returned; review the scoring result/);assert.match(card.textContent,/battery estimate was not returned/);
  }finally{cleanup();h.remove();}
 });
 
@@ -445,5 +448,28 @@ test('daily selection scopes the financial cards, comparison and breakdown witho
  h.api.intelligence.dailyImpact=async()=>({success:true,data:{headline:'Activity evidence',summary:{operating_contribution_inr:500,charging_purchases_inr:50,estimated_work_allocations:5,distance_km:10},metric_evidence:metrics,driver_reports:rows}});const Page=h.load('fleet-release/app/(dashboard)/impact/page.tsx').default;let ui;
  try{await act(async()=>{ui=render(React.createElement(Page));});const card=ui.getByText('Estimated operating contribution',{exact:true}).closest('article');assert.match(card.textContent,/500.00/);const chart=ui.getByRole('region',{name:'Operating contribution comparison'});assert.match(chart.textContent,/FIRST.*SECOND/);await act(async()=>fireEvent.change(ui.getByLabelText('Impact vehicle or driver'),{target:{value:'fixture-v'}}));assert.match(card.textContent,/100.00/);assert.ok(!chart.textContent.includes('SECOND'));assert.equal(ui.container.querySelectorAll('tbody tr').length,1);assert.ok(ui.getByText('Source record coverage',{exact:true}));
  const format=h.load('fleet-release/components/intelligence/ActivityMetrics.tsx').activityValue;assert.equal(format(0,'INR'),'₹0.00');assert.equal(format(null,'INR'),'Unavailable');
+ }finally{cleanup();h.remove();}
+});
+
+
+function roadPlanFixture(){
+ const route={route_id:'road-one',route_name:'Road option 1',distance_km:8.4565,duration_min:10.46,personalized_eta_min:10.46,ev_kwh_used:.9,soc_start:80,soc_end_pct:71,range_remaining_km:50,is_feasible:null,is_ev_optimal:false,departure:{recommended_departure:'13 Dec 2026, 15:40 IST',buffer_applied_min:10,message:'Arrival deadline minus road ETA minus chosen buffer'},geometry:{type:'LineString',coordinates:[[72.83,21.17],[72.84,21.19],[72.87,21.21]]}};
+ return {vehicle_id:'fixture-v',decision_authorized:false,route_source:'OSRM / OpenStreetMap',route_status:'road_preview_ready',selected_route_id:route.route_id,ranked_routes:[route],best_informational_route:route,nudge:route.departure,message:'Road provider geometry; battery estimated; no live traffic',attribution:'OpenStreetMap / OSRM'};
+}
+
+test('changing the dataset driver aligns its vehicle and retires the previous SOC override',async()=>{
+ const data=structuredClone(seed);const second=structuredClone(data.vehicles[0]);second.vehicle_id='fixture-second';second.source_vehicle='SECOND';data.vehicles.push(second);
+ const h=harness('/routes',data);let request;h.api.routes.roadPlan=async body=>{request=body;return {success:true,data:{...roadPlanFixture(),vehicle_id:body.vehicle_id}};};
+ const Page=h.load('fleet-release/app/(dashboard)/routes/page.tsx').default;
+ try{let ui;await act(async()=>{ui=render(React.createElement(Page));});fireEvent.change(ui.getByLabelText('SOC Start (%)'),{target:{value:'0'}});await act(async()=>fireEvent.change(ui.getByLabelText('Driver',{exact:true}),{target:{value:'fixture-second'}}));assert.equal(ui.getByLabelText('Vehicle',{exact:true}).value,'fixture-second');await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Score',exact:true})));assert.equal(request.vehicle_id,'fixture-second');assert.equal(request.soc_start,null);
+ }finally{cleanup();h.remove();}
+});
+
+test('Route Intel sends changed endpoints and arrival inputs to real road endpoint without seed substitution',async()=>{
+ const h=harness('/routes');let body;h.api.routes.roadPlan=async request=>{body=request;return {success:true,data:roadPlanFixture()};};
+ const Page=h.load('fleet-release/app/(dashboard)/routes/page.tsx').default;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});fireEvent.change(ui.getByLabelText('Arrival deadline'),{target:{value:'2026-12-13T16:00'}});fireEvent.change(ui.getByLabelText('Arrival buffer'),{target:{value:'12'}});await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Score',exact:true})));
+  assert.equal(body.arrival_at,'2026-12-13T16:00:00+05:30');assert.equal(body.buffer_minutes,12);assert.equal(body.vehicle_id,'fixture-v');assert.ok(body.origin&&body.destination);assert.equal(body.soc_start,null);
+  assert.match(ui.container.textContent,/Road option 1/);assert.match(ui.container.textContent,/OSRM/);assert.doesNotMatch(ui.container.textContent,/Scenario start|Estimated work allocations/);
  }finally{cleanup();h.remove();}
 });

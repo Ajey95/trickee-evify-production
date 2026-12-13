@@ -183,3 +183,48 @@ async def explain_route(
             },
         }
     )
+
+
+# Read-only road previews are separate from operational route authorization.
+from datetime import date, datetime
+from pydantic import field_validator
+from fastapi import HTTPException
+from starlette.concurrency import run_in_threadpool
+
+class RoadPlanRequest(BaseModel):
+    model_config = ConfigDict(extra='forbid', allow_inf_nan=False)
+    vehicle_id: str = Field(min_length=1,max_length=64)
+    driver_id: str | None = Field(default=None,max_length=64)
+    origin: Location
+    destination: Location
+    soc_start: float | None = Field(default=None,ge=0,le=100)
+    reserve_pct: float = Field(default=15,ge=0,le=50)
+    buffer_minutes: float = Field(default=10,ge=0,le=180)
+    incident_delay_minutes: float = Field(default=0,ge=0,le=180)
+    arrival_at: datetime | None = None
+    evidence_end: date | None = None
+    selected_route_id: str | None = Field(default=None,max_length=64)
+    day_type: str = Field(default='weekday',pattern='^(weekday|weekend)$')
+    slot: str = Field(default='morning',max_length=40)
+
+    @field_validator('arrival_at')
+    @classmethod
+    def aware_arrival(cls,value):
+        if value is not None and (value.tzinfo is None or not 2000<=value.year<=2100):
+            raise ValueError('Choose an arrival time with an explicit timezone')
+        return value
+
+    @field_validator('origin','destination')
+    @classmethod
+    def finite_point(cls,value):
+        import math
+        if not math.isfinite(value.lat) or not math.isfinite(value.lng):raise ValueError('Choose finite coordinates')
+        return value
+
+@router.post('/plan')
+@router.post('/plan/reroute')
+async def road_plan(payload:RoadPlanRequest,request:Request,db:Session=Depends(get_db),current_user:User=Depends(get_current_user)):
+    from app.services.road_route_plan import plan
+    if current_user.role not in ('trickee_admin','fleet_operator','driver'):raise HTTPException(403,'Fleet access required')
+    await check_rate_limit(request=request,namespace='road-plan',limit=60,window_seconds=3600,subject='user:'+current_user.id)
+    return ok(await run_in_threadpool(plan,db,current_user,payload,reroute=request.url.path.endswith('/reroute')))

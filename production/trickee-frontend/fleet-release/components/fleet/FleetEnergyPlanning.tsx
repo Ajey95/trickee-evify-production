@@ -18,6 +18,7 @@ export function FleetEnergyPlanning(){
   else choose(next);
  };
  return <div className="finance-product mb-6 space-y-4">
+  {path==='/routes'&&<p className="f-caption">Independent battery what-if calculator: this outlook uses the vehicle and distance entered here. Route Intelligence below calculates its own battery outlook from the selected road route.</p>}
   <div className="f-actions mb-3">
    <label>Energy planning vehicle <select className="f-input" value={id} onChange={e=>select(e.target.value)}>{vehicles.map(v=><option key={v.vehicle_id} value={v.vehicle_id}>{v.source_vehicle||v.vehicle_code} · {v.oem}</option>)}</select></label>
    <label>Trip distance (km) <input className="f-input" type="number" min={0} max={500} value={km} onChange={e=>route(Number(e.target.value))}/></label>

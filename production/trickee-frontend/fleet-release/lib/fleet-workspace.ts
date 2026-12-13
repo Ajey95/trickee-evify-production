@@ -67,14 +67,10 @@ export function createFleetWorkspace(dataset: FleetDataset, fingerprint: string)
   const byId=(id:string)=>vehicles.find(v=>v.id===id||v.vehicle_code===id);
   const assertId=(id:string|null)=>!id||!!byId(id);
   function route(body:Row){
-    const vehicle=byId(body.vehicle_id||body.driver_id||body.driver?.vehicle_id||body.driver?.driver_id)||vehicles[0];if(!vehicle)return fail('No dataset vehicle is selected');
-    const daily=vehicle.dataset_quality.days as Row[];
-    const candidates=(daily.flatMap(d=>d.trips||[]) as Row[]).slice(-3).reverse();
-    const soc=body.soc_start??body.current_soc??vehicle.latest?.soc??0;
-    if(!Number.isFinite(soc)||soc<0||soc>100)return fail("Enter a planning SOC between 0 and 100",422);
-    const routes=candidates.map((t,i)=>{const km=num(t.km);const use=Math.max(0,num(t.starting_battery_kwh)-num(t.ending_battery_kwh));const required=use/vehicle.battery_capacity_kwh*100;const finish=soc-required;return {rank:i+1,route_id:t.reference,route:t.reference,name:t.route,route_name:t.route,distance_km:km,avg_speed_kmh:km/Math.max(1,num(t.moving_minutes))*60,duration_min:num(t.moving_minutes),personalized_eta_min:num(t.moving_minutes),google_eta_min:num(t.moving_minutes),ev_kwh_used:round(use),soc_end_pct:round(finish),soc_required_pct:round(required),range_remaining_km:round(Math.max(0,finish-15)/100*vehicle.battery_capacity_kwh/.06),composite_score:round(Math.max(0,finish)),is_ev_optimal:false,is_feasible:null,demo_feasible:finish>=15,feasibility_reason:'Calculated battery budget; source quality remains separate',origin:body.origin,destination:body.destination};});
-    return ok(demo({vehicle_id:vehicle.id,driver_id:vehicle.id,ranked_routes:routes,best_informational_route:routes[0],recommended_route:routes[0],route_status:'demo_preview',route_source:'Estimated work allocations',all_routes_infeasible:false,nudge:{message:'Estimated plan: retain a 15% battery reserve; use the shared charging allowance.',desired_arrival:'Estimated workday',recommended_departure:'Scenario start',buffer_min:3,traffic_decay_ratio:1,alert_level:'info'},recommended_reroute:routes[1]||routes[0],message:`Estimated route comparison from ${data.start}–${data.end}. User coordinates are planning inputs; these illustrated trip distances are not a routing-engine result.`}));
+    const v=byId(body.vehicle_id||body.driver_id);if(!v)return fail('Select an assigned vehicle');
+    return import('@/lib/api').then(({fetcher})=>fetcher<Row>('/routes/plan',{method:'POST',body:JSON.stringify({vehicle_id:v.id,origin:body.origin,destination:body.destination,soc_start:body.soc_start??body.current_soc,evidence_end:data.end}),cacheTtlMs:0}));
   }
+
   const histories=(key:string)=>history[key]||[];
   function charts(days:number,vehicleId?:string){
     const selected=vehicles.filter(v=>!vehicleId||v.id===vehicleId);
@@ -102,7 +98,7 @@ export function createFleetWorkspace(dataset: FleetDataset, fingerprint: string)
     if(path==='/alerts')return ok(alerts.map(a=>({...a,is_resolved:resolved.has(a.id)})).filter(a=>url.searchParams.get('unresolved_only')!=='true'||!a.is_resolved));
     const am=path.match(/^\/alerts\/([^/]+)\/resolve$/);if(am&&method==='POST'){if(!alerts.some(a=>a.id===am[1]))return fail('Alert is outside the dataset');resolved.add(am[1]);return ok(demo({status:'demo_resolved',message:'Alert dismissed for this session'}));}
     if(path.match(/^\/predictions\/[^/]+\/status$/))return ok(demo({vehicle_id:path.split('/')[2],mode:'unavailable',source:null,can_authorize:false,range_lower_km:null,estimated_soc_pct:null,reason_codes:['demo_workspace_no_operational_authority']}));
-    if(path==='/routes/explain'){const plan=route(body);return plan.success?ok({...plan.data,...answerFromLedger(data,byId(body.vehicle_id||body.driver_id)||vehicles[0],'','route')}):plan;}
+    if(path==='/routes/explain')return Promise.resolve(route(body)).then(plan=>plan.success?ok({...plan.data,answer:plan.data.message,explanation:plan.data.nudge?.message}):plan);
     if(path==='/routes/score'||path==='/routes/reroute')return route(body);
     if(path==='/routes/journeys')return ok(demo({generation:`demo-${body.vehicle_id}`,vehicle_id:body.vehicle_id,driver_id:body.driver_id,state:'ready',distance_evidence:null,reason:'Estimated route comparison'}));
     if(path.startsWith('/routes/journeys/'))return ok(demo({generation:path.split('/').at(-1),state:method==='DELETE'?'superseded':'ready',distance_evidence:null,reason:'Estimated comparison; historical road distance is not established'}));
