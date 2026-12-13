@@ -111,7 +111,7 @@ function CollectionsCharts({ data }: { data: Dealer }) {
   return (
     <div className="f-chart-grid">
       <DataChart
-        title="Scheduled vs received"
+        title="Scheduled vs received" totalColumns={["scheduled", "received"]}
         unit={data.currency}
         data={data.daily.map((d) => ({
           label: day(d.date).split(" ").slice(0, 2).join(" "),
@@ -450,7 +450,7 @@ function WorkRange({
           </div>
           <div className="f-detail-grid">
             <DataChart
-              title="Weekly work" xLabel="Week"
+              title="Weekly work" totalColumns={["value"]} xLabel="Week"
               unit="km"
               bar
               data={work.weekly.map((w) => ({ label: w.label, value: w.km }))}
@@ -814,7 +814,7 @@ function AssetRecord({
             </div>
             <div className="f-chart-grid">
               <DataChart
-                title="Daily observed distance"
+                title="Daily observed distance" totalColumns={["value"]}
                 unit="km"
                 bar
                 data={asset.daily.map((d) => ({
@@ -854,7 +854,7 @@ function AssetRecord({
                 data={trace("eligible_distance_km")}
               />
               <DataChart
-                title="Measured speed distribution" xLabel="Speed (km/h)"
+                title="Measured speed distribution" totalColumns={["value"]} xLabel="Speed (km/h)"
                 unit="De-duplicated observations"
                 bar
                 data={Object.entries(asset.speed_bins || {}).map(
@@ -1124,7 +1124,7 @@ export function DealerPage({
           <PortfolioInsights history={history} data={data} operating />
           <div className="f-chart-grid">
             <DataChart
-              title="Daily observed distance"
+              title="Daily observed distance" totalColumns={["value"]}
               unit="km"
               bar
               data={dailyDates.map((date) => {

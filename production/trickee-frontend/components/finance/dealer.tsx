@@ -357,6 +357,10 @@ type ChartRow = {
   evidence?: Record<string, unknown>;
   [key: string]: string | number | null | undefined | Record<string, unknown>;
 };
+const formatReading = (value: number) => value.toLocaleString("en-IN", {
+  maximumSignificantDigits: 12, useGrouping: false,
+});
+
 export function DataChart({
   title,
   data,
@@ -364,6 +368,7 @@ export function DataChart({
   bar = false,
   unit = "",
   xLabel,
+  totalColumns = [],
   xDomain,
   waterfall = false,
   pointsOnly = false,
@@ -375,6 +380,7 @@ export function DataChart({
   bar?: boolean;
   unit?: string;
   xLabel?: string;
+  totalColumns?: string[];
   xDomain?: [number, number];
   waterfall?: boolean;
   pointsOnly?: boolean;
@@ -402,6 +408,19 @@ export function DataChart({
     ? data[selection] : null;
   const rows = selected ? [selected] : visible;
   const columns = selected && series ? keys.filter(k => k.key === series) : keys;
+  // Only additive series opt in. A chart click or zoom changes rows, never the denominator.
+  const totals = new Map<string, string>();
+  for (const {key} of columns) {
+    if (!totalColumns.includes(key)) continue;
+    const amounts = data.flatMap(row => {
+      const value = row[key];
+      if (value == null || value === "") return [];
+      return [Number(value)];
+    });
+    if (amounts.some(value => !Number.isFinite(value) || value < 0)) continue;
+    const sum = amounts.reduce((total, value) => total + value, 0);
+    if (sum > 0) totals.set(key, formatReading(sum));
+  }
   const hasSource = rows.some(row => row.evidence);
   function inspect(index: number, key?: string) {
     if (!Number.isInteger(index) || index < bounds.start || index > bounds.end) return;
@@ -621,13 +640,14 @@ export function DataChart({
               <strong role="status">{selected?.label ?? "Visible range"} · {rows.length} {rows.length === 1 ? "reading" : "readings"}</strong>
               <button type="button" className="f-button" onClick={() => setWindow(null)}>Show all values</button>
             </div>}
+            {totals.size > 0 && <p className="f-caption">Value / column total for the full period. Missing readings are excluded.</p>}
             <div key={selection} className="f-table-scroll" tabIndex={0}>
               <table className="f-table">
                 <thead>
                   <tr>
                     <th>{xAxis}</th>
                     {columns.map((k) => (
-                      <th key={k.key}>{k.name}{suffix}</th>
+                      <th scope="col" key={k.key}>{k.name === "Value" ? title : k.name}{suffix}{totals.has(k.key) && <small className="block">Value / total</small>}</th>
                     ))}
                     {hasSource && <th>Source</th>}
                   </tr>
@@ -638,9 +658,11 @@ export function DataChart({
                       <td>{d.label}</td>
                       {columns.map((k) => (
                         <td key={k.key}>
-                          {d[k.key] == null
+                          {d[k.key] == null || d[k.key] === ""
                             ? "Not available"
-                            : String(d[k.key])}
+                            : totals.has(k.key)
+                              ? formatReading(Number(d[k.key])) + "/" + totals.get(k.key)
+                              : String(d[k.key])}
                         </td>
                       ))}
                       {hasSource && (

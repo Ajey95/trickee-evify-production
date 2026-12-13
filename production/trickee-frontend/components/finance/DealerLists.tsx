@@ -354,7 +354,7 @@ export function DealerEarnings() {
         )}
       </section>
       <DataChart
-        title="Daily payouts and operating net"
+        title="Daily payouts and operating net" totalColumns={["payout"]}
         unit={data.currency}
         bar
         data={values}

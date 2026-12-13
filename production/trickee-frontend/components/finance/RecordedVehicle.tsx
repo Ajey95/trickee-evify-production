@@ -148,7 +148,7 @@ export function RecordedVehicle({ account }: { account: Account }) {
                 {t.evidence_level.replaceAll("_", " ")} · {t.ride_count} rides
               </p>
               <DataChart
-                title="Daily recorded payout"
+                title="Daily recorded payout" totalColumns={["value"]}
                 unit={t.currency}
                 bar
                 data={data.earnings.daily
@@ -167,7 +167,7 @@ export function RecordedVehicle({ account }: { account: Account }) {
       {tab === "Usage" && (
         <>
           <DataChart
-            title="Daily observed distance"
+            title="Daily observed distance" totalColumns={["value"]}
             unit="km"
             bar
             data={data.analytics.daily.map((d) => ({

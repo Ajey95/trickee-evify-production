@@ -128,7 +128,7 @@ export function ActivityCharts({ history }: { history: HistoryPortfolio }) {
       <ActivityHeatmap history={history} />
       <div className="f-chart-grid">
         <DataChart
-          title="Daily-distance distribution" xLabel="Daily distance (km)"
+          title="Daily-distance distribution" totalColumns={["value"]} xLabel="Daily distance (km)"
           unit="Eligible vehicle-days"
           bar
           data={rows.length ? Array.from({ length: 6 }, (_, i) => ({
@@ -139,7 +139,7 @@ export function ActivityCharts({ history }: { history: HistoryPortfolio }) {
           })) : []}
         />
         <DataChart
-          title="Dataset distance by vehicle" xLabel="Vehicle"
+          title="Dataset distance by vehicle" totalColumns={["value"]} xLabel="Vehicle"
           unit="km"
           bar
           data={history.assets.map((a) => ({
@@ -352,7 +352,7 @@ function SignalGapDistribution({asset}:{asset:HistoryAsset}) {
   const entries=Object.entries(asset.cadence || {});
   const [field,setField]=useState(entries.some(([name]) => name === "speed") ? "speed" : entries[0]?.[0] || "");
   const cadence=asset.cadence?.[field];
-  return <section className="f-card f-page"><div className="f-section-head"><h3>Signal-gap distribution</h3><label>Signal<select className="f-input" value={field} onChange={e => setField(e.target.value)}>{entries.map(([name]) => <option key={name} value={name}>{name.replaceAll("_"," ")}</option>)}</select></label></div>{cadence?.gap_bins ? <><DataChart title="Consecutive original signal intervals" xLabel="Time gap" unit="interval count" bar data={Object.entries(cadence.gap_bins).map(([label,value]) => ({label,value}))} /><p className="f-caption">{cadence.interval_count} intervals across {cadence.distribution_days}/{cadence.reporting_days} reporting days with a distribution. {cadence.distribution_basis}.</p></> : <p className="f-caption">No interval distribution is available for this signal in the selected period. Other charts remain usable; missing interval counts are not zero.</p>}</section>;
+  return <section className="f-card f-page"><div className="f-section-head"><h3>Signal-gap distribution</h3><label>Signal<select className="f-input" value={field} onChange={e => setField(e.target.value)}>{entries.map(([name]) => <option key={name} value={name}>{name.replaceAll("_"," ")}</option>)}</select></label></div>{cadence?.gap_bins ? <><DataChart title="Consecutive original signal intervals" totalColumns={["value"]} xLabel="Time gap" unit="interval count" bar data={Object.entries(cadence.gap_bins).map(([label,value]) => ({label,value}))} /><p className="f-caption">{cadence.interval_count} intervals across {cadence.distribution_days}/{cadence.reporting_days} reporting days with a distribution. {cadence.distribution_basis}.</p></> : <p className="f-caption">No interval distribution is available for this signal in the selected period. Other charts remain usable; missing interval counts are not zero.</p>}</section>;
 }
 export function FinancialGraphs({ account }: { account: Account }) {
   const {partnerId}=useFinance();
@@ -361,7 +361,7 @@ export function FinancialGraphs({ account }: { account: Account }) {
   if (account.emi_outlook) return <>
     <EmiFundingOutlook account={account} />
     <div className="f-chart-grid">
-      <DataChart title="Observed daily work distance" unit="km · declared work records" data={observedDays.map((d) => ({ label: day(d.date), value: Number(d.km) }))} />
+      <DataChart title="Observed daily work distance" totalColumns={["value"]} unit="km · declared work records" data={observedDays.map((d) => ({ label: day(d.date), value: Number(d.km) }))} />
       <DataChart title="Observed cash contribution" unit="INR · after charging purchases and work costs" data={observedDays.map((d) => ({ label: day(d.date), value: d.summary?.work_cash_surplus == null ? null : Number(d.summary.work_cash_surplus) }))} />
     </div>
   </>;

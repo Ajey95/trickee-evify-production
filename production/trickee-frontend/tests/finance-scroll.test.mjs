@@ -113,7 +113,7 @@ test('speed and odometer filter independently and a daily bar filters its own ta
  const ui=render(React.createElement('div',null,
    React.createElement(Chart,{title:'Measured speed',unit:'km/h',data:readings}),
    React.createElement(Chart,{title:'Reported odometer',unit:'km',data:readings.map(r=>({...r,value:r.value+500}))}),
-   React.createElement(Chart,{title:'Daily observed distance',bar:true,data:readings.map(r=>({label:r.label,value:r.value}))})));
+   React.createElement(Chart,{title:'Daily observed distance',totalColumns:['value'],bar:true,data:readings.map(r=>({label:r.label,value:r.value}))})));
  const [speed,odo,daily]=ui.container.querySelectorAll('section');
  async function click(section,x){
    const plot=section.querySelector('.recharts-wrapper');
@@ -132,7 +132,7 @@ test('speed and odometer filter independently and a daily bar filters its own ta
  assert.deepEqual(values(odo),['512']);
  assert.deepEqual(values(speed),['11']);
  await click(daily,120);
- assert.deepEqual(values(daily),['10']);
+ assert.deepEqual(values(daily),['10/33']);
  fireEvent.click(daily.querySelector('details button'));
  assert.equal(values(daily).length,3);
  assert.deepEqual(values(odo),['512']);
@@ -174,4 +174,21 @@ test('clicking one series at a shared date exposes just its value and axis units
  await act(async()=>{fireEvent.click(bars[3].querySelector('path')||bars[3]);await new Promise(resolve=>setTimeout(resolve,15));});
  assert.deepEqual([...ui.container.querySelectorAll('tbody td')].map(el=>el.textContent),['Tue','13']);
  assert.match(ui.container.querySelector('thead').textContent,/Actual .km./);
+});
+
+test('only named additive columns show period totals and keep them after a click',async()=>{
+ const h=harness();
+ h.mods.recharts={...Object.fromEntries(['Brush','Bar','CartesianGrid','XAxis','YAxis','Tooltip'].map(k=>[k,None])),
+   ResponsiveContainer:children,BarChart:({onClick})=>React.createElement('button',{onClick:()=>onClick({activeTooltipIndex:0})},'Choose first')};
+ const Chart=h.load('components/finance/dealer.tsx').DataChart;
+ const data=[400,300,200].map((amount,i)=>({label:String(i),amount,cost:[0.1,null,0.2][i],speed:15,zero:0}));
+ const keys=['amount','cost','speed','zero'].map(key=>({key,name:key}));
+ const ui=render(React.createElement(Chart,{title:'Daily',bar:true,data,keys,totalColumns:['amount','cost','zero']}));
+ const details=ui.getByText('View values').closest('details');
+ await act(async()=>{details.open=true;fireEvent(details,new dom.window.Event('toggle'));});
+ const cells=()=>[...details.querySelectorAll('tbody tr')].map(row=>[...row.cells].slice(1).map(cell=>cell.textContent));
+ assert.deepEqual(cells(),[['400/900','0.1/0.3','15','0'],['300/900','Not available','15','0'],['200/900','0.2/0.3','15','0']]);
+ assert.match(details.querySelector('thead').textContent,/amountValue \/ total/);
+ fireEvent.click(ui.getByText('Choose first'));
+ assert.deepEqual(cells(),[['400/900','0.1/0.3','15','0']]);
 });

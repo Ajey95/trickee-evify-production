@@ -322,8 +322,8 @@ export function FinanceEarningsView({
             <span>{totals?.incomplete_rows || 0} incomplete day records</span>
           </div>
           <div className="grid gap-5 lg:grid-cols-2">
-            <DataChart title="Payouts and earnings before EMI" unit={currency} bar data={chart.map(row => ({label:row.date,recorded_payout:row.recorded_payout,net:row.net}))} keys={[{key:"recorded_payout",name:"Known payouts"},{key:"net",name:"Earnings before EMI"}]} />
-            <DataChart title="Work expenses" unit={currency} bar data={chart.map(row => ({label:row.date,energy_cost:row.energy_cost,other_expenses:row.other_expenses}))} keys={[{key:"energy_cost",name:"Consumed energy"},{key:"other_expenses",name:"Other work expenses"}]} />
+            <DataChart title="Payouts and earnings before EMI" totalColumns={["recorded_payout"]} unit={currency} bar data={chart.map(row => ({label:row.date,recorded_payout:row.recorded_payout,net:row.net}))} keys={[{key:"recorded_payout",name:"Known payouts"},{key:"net",name:"Earnings before EMI"}]} />
+            <DataChart title="Work expenses" totalColumns={["energy_cost", "other_expenses"]} unit={currency} bar data={chart.map(row => ({label:row.date,energy_cost:row.energy_cost,other_expenses:row.other_expenses}))} keys={[{key:"energy_cost",name:"Consumed energy"},{key:"other_expenses",name:"Other work expenses"}]} />
           </div>
           <ChargingPurchases chart={chart} totals={totals} currency={currency} />
           <ChargingReceiptList
