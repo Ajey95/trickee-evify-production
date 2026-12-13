@@ -714,32 +714,11 @@ function Programmes({
     </>
   );
 }
-function AssetRecord({
-  asset,
-  account,
-  history,
-}: {
-  asset: HistoryAsset;
-  account: Account;
-  history: HistoryPortfolio;
-}) {
-  const { query, partner } = useFinance();
-  const [tab, setTab] = useFinanceView("tab", {finance:"Finance",work:"Work & range",usage:"Usage",battery:"Battery & service",insurance:"Insurance & rewards",carbon:"Carbon",quality:"Data"}, "Finance");
-  const tabs = [
-    "Finance",
-    "Work & range",
-    "Usage",
-    "Battery & service",
-    "Insurance & rewards",
-    "Carbon",
-    "Data",
-  ];
-  const limit = temperatureLimit(account.oem, account.model);
-  const {health, heat, messages} = batteryReview(asset.fields.soh?.mean, asset.fields.temp_max?.max, limit);
+function historyChartData(asset: HistoryAsset, history: HistoryPortfolio) {
   const trace = (field: string) =>
     (asset.series[field] || []).map((p) => ({
       label: new Date(p.time).toLocaleString("en-IN", {
-        timeZone: partner?.timezone || "Asia/Kolkata",
+        timeZone: history.timezone || "Asia/Kolkata",
         day: "numeric",
         month: "short",
         hour: "2-digit",
@@ -756,6 +735,137 @@ function AssetRecord({
           Date.parse(history.window_end_at),
         ] as [number, number])
       : undefined;
+  return {trace, domain};
+}
+
+type VehicleHistory = { history: HistoryPortfolio; asset: HistoryAsset };
+
+export function VehicleData({history, asset}: VehicleHistory) {
+  const {partnerId, revision, asOf} = useFinance();
+  const [date, setDate] = useState("");
+  const [retry, setRetry] = useState(0);
+  const valid = !!date && date >= history.window_start && date <= history.window_end;
+  // Calendar dates are inclusive in the partner timezone. Ask for fresh daily
+  // aggregates because the full-period traces have already been downsampled.
+  const path = valid ? `/finance/assets/${encodeURIComponent(asset.id)}/history?${new URLSearchParams({
+    partner_id: partnerId, start: date, end: date,
+  })}` : null;
+  const {data, error} = useFinanceRead<HistoryPortfolio>(path, revision + retry, asOf);
+  const selected = date ? data : history;
+  const vehicle = date ? data?.assets.find(a => a.id === asset.id) : asset;
+  return <>
+    <section className="f-card f-section-head">
+      <div>
+        <h3>{date ? day(date) : "All dates"}</h3>
+        <small>{day(history.window_start)} – {day(history.window_end)} · {history.timezone}</small>
+      </div>
+      <div className="f-actions">
+        <label>Data date <input type="date" className="f-input" min={history.window_start}
+          max={history.window_end} value={date} onChange={e => setDate(e.target.value)} /></label>
+        <button type="button" className="f-button" disabled={!date} onClick={() => setDate("")}>All dates</button>
+      </div>
+    </section>
+    {date && !valid ? <p role="alert">Choose a date within the reporting period.</p>
+      : date && error ? <p role="alert">{error} <button className="f-button" type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></p>
+      : !selected ? <p role="status">Loading data for {day(date)}…</p>
+      : date && (selected.window_start !== date || selected.window_end !== date) ?
+        <p role="alert">The returned period does not match the selected date.</p>
+      : !vehicle || (date && !vehicle.daily.some(d => d.date === date) && !vehicle.issues.length) ?
+        <p role="status" className="f-card">No records for {day(date)}.</p>
+      : <VehicleDataResults key={date} asset={vehicle} history={selected} />}
+  </>;
+}
+
+function VehicleDataResults({history, asset}: VehicleHistory) {
+  const {trace, domain} = historyChartData(asset, history);
+  return (
+    <>
+      <QualityCharts history={history} />
+      <div className="f-chart-grid">
+        <DataChart
+          title="Odometer consistency"
+          unit="km"
+          xDomain={domain}
+          data={trace("odometer_km")}
+        />
+        <DataChart
+          title="Independent movement evidence"
+          unit="km/h"
+          xDomain={domain}
+          data={trace("speed")}
+        />
+      </div>
+      <section className="f-card">
+        <div className="f-section-head">
+          <h3>Signal coverage</h3>
+          <small>{day(history.data_through)}</small>
+        </div>
+        <div className="f-table-scroll" tabIndex={0}>
+          <table className="f-table">
+            <thead>
+              <tr>
+                <th>Signal</th>
+                <th>Present readings</th>
+                <th>Eligible readings</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(asset.fields).map(([field, v]) => (
+                <tr key={field}>
+                  <td>{field.replaceAll("_", " ")}</td>
+                  <td>{count(v.present ?? v.observed)}</td>
+                  <td>{count(v.eligible ?? v.observed)}</td>
+                  <td>
+                    {v.states
+                      .map((s) => s.replaceAll("_", " "))
+                      .join(", ")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="f-card">
+        <h3>Items to review</h3>
+        <Disclosure title={`${asset.issues.length} data items`}>
+          <div className="f-scroll-list" tabIndex={0} aria-label="Data items">{asset.issues.map((i) => (
+              <p key={i.id}>
+                {i.message.replace(`${asset.external_asset_id}: `, "")} ·{" "}
+                {day(i.detected_at)}
+              </p>
+            ))}
+          </div>
+        </Disclosure>
+      </section>
+    </>
+  );
+}
+
+function AssetRecord({
+  asset,
+  account,
+  history,
+}: {
+  asset: HistoryAsset;
+  account: Account;
+  history: HistoryPortfolio;
+}) {
+  const { query } = useFinance();
+  const [tab, setTab] = useFinanceView("tab", {finance:"Finance",work:"Work & range",usage:"Usage",battery:"Battery & service",insurance:"Insurance & rewards",carbon:"Carbon",quality:"Data"}, "Finance");
+  const tabs = [
+    "Finance",
+    "Work & range",
+    "Usage",
+    "Battery & service",
+    "Insurance & rewards",
+    "Carbon",
+    "Data",
+  ];
+  const limit = temperatureLimit(account.oem, account.model);
+  const {health, heat, messages} = batteryReview(asset.fields.soh?.mean, asset.fields.temp_max?.max, limit);
+  const {trace, domain} = historyChartData(asset, history);
   return (
     <div className="f-page">
       <div>
@@ -1008,67 +1118,7 @@ function AssetRecord({
         )}
         {tab === "Carbon" && <Programmes account={account} kind="carbon" />}
         {tab === "Data" && (
-          <>
-            <QualityCharts history={history} />
-            <div className="f-chart-grid">
-              <DataChart
-                title="Odometer consistency"
-                unit="km"
-                xDomain={domain}
-                data={trace("odometer_km")}
-              />
-              <DataChart
-                title="Independent movement evidence"
-                unit="km/h"
-                xDomain={domain}
-                data={trace("speed")}
-              />
-            </div>
-            <section className="f-card">
-              <div className="f-section-head">
-                <h3>Signal coverage</h3>
-                <small>{day(history.data_through)}</small>
-              </div>
-              <div className="f-table-scroll" tabIndex={0}>
-                <table className="f-table">
-                  <thead>
-                    <tr>
-                      <th>Signal</th>
-                      <th>Present readings</th>
-                      <th>Eligible readings</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(asset.fields).map(([field, v]) => (
-                      <tr key={field}>
-                        <td>{field.replaceAll("_", " ")}</td>
-                        <td>{count(v.present ?? v.observed)}</td>
-                        <td>{count(v.eligible ?? v.observed)}</td>
-                        <td>
-                          {v.states
-                            .map((s) => s.replaceAll("_", " "))
-                            .join(", ")}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-            <section className="f-card">
-              <h3>Items to review</h3>
-              <Disclosure title={`${asset.issues.length} data items`}>
-                <div className="f-scroll-list" tabIndex={0} aria-label="Data items">{asset.issues.map((i) => (
-                    <p key={i.id}>
-                      {i.message.replace(`${asset.external_asset_id}: `, "")} ·{" "}
-                      {day(i.detected_at)}
-                    </p>
-                  ))}
-                </div>
-              </Disclosure>
-            </section>
-          </>
+          <VehicleData key={query} history={history} asset={asset} />
         )}
       </div>
     </div>
