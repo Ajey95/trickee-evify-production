@@ -21,3 +21,11 @@ A proposed local authenticated browser harness was blocked by automatic approval
 Added focused coverage for score-meter disclosure with a known zero, unknown overdue-age exclusion, and zoom/dense-point selection/reset. All 13 focused Finance tests pass, overlapping the general suite. The earlier 82 general and 56 Fleet checks passed. The final source review preserves detailed score calculation/provenance and scenario charging labels; missing overdue age is not silently placed in the first ageing bucket.
 
 Hosted preview dpl_GvhRHKfECap3xVAaSBs8kjyWTxfu built successfully using Next.js 16.3.3, with compilation and TypeScript enabled. Final production source must include the last review fix below. The previously saved production session returns 401; no signed-in production browser or CSV result is claimed.
+
+## 13 December 2026 — Finance-only production release verified
+
+The five requested Rohith Finance commits are integrated into codex/alerts-evidence-1213 (application head 4f38c3d). Production release codex/finance-only-release-1213 isolates that Finance delta on f85bdf8; application ed4a0aefec5d2cd336fa0808e91f4fb8d5cfe71e is READY on both trickee.co.in and www.trickee.co.in through dpl_8yAJgGkKhnsRUEQ82pab614HrMhR. Final 84 general frontend, 56 Fleet and 13 focused Finance checks pass (focused checks overlap the general suite), with TypeScript and targeted ESLint. Hosted production compilation and TypeScript pass under locked Next.js 16.3.3.
+
+Backend/Fleet/application routes/shared libraries/API types/package/lockfile match the prior production source. No financial engine, original dataset, stored history, source revision, user membership or model changes. Source scope, score provenance, known zero, unknown ageing, chart zoom and saved account tabs remain. Backend health and both Finance URLs return HTTP 200. Normal browser rendering reaches approved Google sign-in; the saved session returns 401. Signed-in live interactions and new CSV downloads are not yet verified and require normal user sign-in. The local authenticated harness was blocked by automatic approval review; no bypass or production token minting was performed.
+
+Rollback: restore Vercel dpl_EaKHDR5U9UwvgwGR76JfVwzKBqXW; no backend/schema/data rollback is needed. Hosted load testing, email and APK publication remain paused.
