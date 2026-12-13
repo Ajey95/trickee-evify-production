@@ -15,14 +15,15 @@ finish() {
   set +e
   printf '{"exit_code":%d,"finished_at":"%s"}\n' "$code" "$(date -u +%FT%TZ)" > /work/build-result.json
   if command -v docker >/dev/null; then
-    cloud storage cp /work/build-result.json /work/build.log "$BUCKET/build1213/"
+    cp /work/build.log /work/build-upload.log
+    cloud storage cp /work/build-result.json /work/build-upload.log "$BUCKET/build1213/"
   fi
   shutdown -h now
   exit "$code"
 }
 trap finish EXIT
 export DEBIAN_FRONTEND=noninteractive
-timeout 300 bash -ceu 'apt-get update -qq && apt-get install -y -qq --no-install-recommends docker.io python3 ca-certificates curl'
+timeout 300 bash -ceu 'apt-get update -qq && apt-get install -y -qq --no-install-recommends docker.io python3 ca-certificates curl skopeo'
 systemctl enable --now docker
 timeout 600 docker pull "$SDK"
 timeout 600 docker pull "$OSRM"
@@ -41,8 +42,9 @@ timeout 1200 docker run --rm -v /work:/data -w /data --entrypoint osrm-partition
 timeout 600 docker run --rm -v /work:/data -w /data --entrypoint osrm-customize "$OSRM" --threads 8 india.osrm
 du -ch india.osrm* | tail -1
 timeout 900 docker build -t "$IMAGE" .
-# The token is piped directly to Docker, never logged or put in a command argument.
-cloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin https://asia-south1-docker.pkg.dev
-timeout 900 docker push "$IMAGE"
-docker image inspect "$IMAGE" --format '{{json .RepoDigests}}' > /work/image-digests.json
+# The token is piped directly to the registry client, never logged or put in a command argument.
+cloud auth print-access-token | skopeo login --username oauth2accesstoken --password-stdin asia-south1-docker.pkg.dev
+timeout 2400 skopeo copy --format oci --dest-compress-format gzip --dest-compress-level 1 "docker-daemon:$IMAGE" "docker://$IMAGE"
+digest=$(skopeo inspect --format '{{.Digest}}' "docker://$IMAGE")
+printf '["asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/fleet-road-routing/router@%s"]\n' "$digest" > /work/image-digests.json
 cloud storage cp /work/source.json /work/image-digests.json "$BUCKET/build1213/"

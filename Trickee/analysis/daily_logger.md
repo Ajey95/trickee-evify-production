@@ -1,5 +1,11 @@
 # Trickee Daily Logger
 
+## 13 December 2026 — Pending Fleet release deployed
+
+Deployed all ten pending Fleet commits and production private road routing, preserving the five Finance commits. Runtime source `1608927`, branch `codex/fleet-production-1213`; Vercel `dpl_GiwCyuS6PYRRwAc6UFeRwFxb8ys9` READY on both domains and backend `trickee-backend-fleetfinal1213` at 100%. Real road polylines, alternatives, departure and reroutes passed signed-in live tests. Reports, Impact, Scorecards, categorized Decisions history, Alerts, provider Data Quality/odometer and seven-day planning are live. All nine Finance fingerprints and six original dataset files match before/after. No financial reseed or revision activation.
+
+537 backend passed / one existing PG skip; 174 frontend checks as run, types, lint and hosted build passed. Read-only cloud ledger reconciled 20 vehicles / six OEMs / 840 days, zero writes. Initial route timeout did not recur but cause remains unconfirmed; warm API capacity configured. Full dataset cold ~15.2s / warm ~4.6s. CSV save/parse blocked by full E: drive. Temporary build/test resources removed. Load/email/training/APK actions remain paused. Full evidence and rollback: `docs/fleet-production-release-2026-12-13.md`.
+
 ## 13 December 2026 — Odometer coverage in Data Quality
 
 Added fleet counter availability, per-vehicle indexed date/sample coverage and source details using the existing source-bound odometer catalogue. Flagged/stuck/reset counters and original unit assumptions remain explicit; GPS distance is not counter evidence. Missing/corrupt indices withhold percentages, zero counters remain zero and counter checks contribute to source-review counts.

@@ -45,3 +45,23 @@ disable automatic restart, and delete its boot disk with the VM after checking
 shuts down on success or failure. A source-preparation build succeeding does not
 mean the routing image or service is ready. No new project-wide role grants are
 needed; the serving identity remains separate from the build identity.
+
+## Released configuration and rebuild notes
+
+13 December 2026: the private service is READY at
+`https://trickee-road-routing-pylmkxap6a-el.a.run.app`, using image digest
+`sha256:583a4b5ae46c3b5a5147646a379b8da2f7cc73b724147cc7f7fb8888040d783e`.
+The India extract MD5 is `c912268c0d01b8a3fa4a7b53ccad16d3`.
+Router capacity is 2 CPU / 8 GiB, concurrency 16, minimum 1 / maximum 2;
+startup uses memory-mapped graph files. The API also retains one warm instance
+(service-level minimum 1, existing maximum 3) to reduce scale-to-zero delays.
+These warm instances incur ongoing infrastructure charges. No hosted load test
+or capacity guarantee is implied.
+
+Publish the large indexed image with Skopeo OCI gzip level 1, bounded to 2400
+seconds; the default Docker compression exceeded the earlier 900-second bound.
+Snapshot the build log before upload to avoid uploading a changing file. The
+successful recovery reused completed index files rather than rebuilding them;
+its result is `build1213/recovery-result.json`. Keep the immutable source and
+image digest for reproducibility. Delete the one-off builder VM/disk and its
+isolated subnet/network after verification; keep serving infrastructure.

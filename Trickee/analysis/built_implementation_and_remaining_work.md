@@ -1,5 +1,13 @@
 # Trickee Implementation Status And Remaining Work
 
+## 13 December 2026 — Pending Fleet release deployed
+
+All ten pending Fleet commits plus the existing five pure Finance commits are live on both production domains, runtime source `1608927` on `codex/fleet-production-1213`. Private authenticated OSRM provides real road routes, departure and rerouting; complete 24h plans, evidence-separated charging/activity, Reports SOC groups, sticky Scorecards, Impact metrics, detailed Alerts and provider Data Quality/odometer are deployed. Backend `trickee-backend-fleetfinal1213` receives 100% traffic. No features or financial revision removed; nine Finance fingerprints (9,991 rows) and six original dataset files exactly match before/after.
+
+537 backend passed / one existing PG skip, 174 frontend checks as run, types/lint/hosted build passed. Actual read-only cloud checks reconcile all 20 vehicles / six OEMs / 840 days with no writes. Signed-in rendered checks and live routing/alternative/departure/reroute interactions passed; source and remaining limits are in `docs/fleet-production-release-2026-12-13.md`.
+
+Remaining: exact cause of one initial UI timeout is unconfirmed; warm API capacity configured and subsequent checks pass. Full-history cold load remains ~15.2s, warm ~4.6s. Repeat actual CSV download/parse after full E: storage is restored. Traffic, closures, three-wheeler access and source geography are not confirmed by road geometry. Temporary build/test resources removed; serving infrastructure retained. Hosted load, emails/notifications, training and APK releases remain paused.
+
 ## 13 December 2026 — Odometer coverage in Data Quality
 
 Added fleet counter availability, per-vehicle indexed date/sample coverage and source details using the existing source-bound odometer catalogue. Flagged/stuck/reset counters and original unit assumptions remain explicit; GPS distance is not counter evidence. Missing/corrupt indices withhold percentages, zero counters remain zero and counter checks contribute to source-review counts.
