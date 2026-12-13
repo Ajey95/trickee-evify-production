@@ -1,5 +1,6 @@
 "use client";
 
+import {ProviderDataQuality} from "@/fleet-release/components/fleet/ProviderDataQuality";
 import {FleetSourceQuality} from '@/fleet-release/components/fleet/FleetSourceQuality';
 import {activeFleetWorkspace} from '@/fleet-release/lib/fleet-workspace-session';
 import React, { useEffect, useMemo, useState } from "react";
@@ -17,7 +18,9 @@ function formatAge(minutes: number) {
   return `${Math.round(minutes / 1440)}d`;
 }
 
-export default function DataQualityPage() {
+export default function DataQualityPage(){const workspace=activeFleetWorkspace();return workspace?<ProviderDataQuality data={workspace.data}/>:<OperationalDataQuality/>;}
+
+function OperationalDataQuality() {
   const [vehicles, setVehicles] = useState<Vehicle[]>([]);
   const [liveMap, setLiveMap] = useState<any | null>(null);
   const [fleetLive, setFleetLive] = useState<any | null>(null);
@@ -107,7 +110,7 @@ export default function DataQualityPage() {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
           <Card className="xl:col-span-2">
             <CardHeader>
-              <CardTitle className="text-base">{activeFleetWorkspace()?"Seeded illustration input checks":"Vehicle Feed Checks"}</CardTitle>
+              <CardTitle className="text-base">Vehicle Feed Checks</CardTitle>
             </CardHeader>
             <CardContent className="overflow-x-auto">
               <table className="w-full text-sm">

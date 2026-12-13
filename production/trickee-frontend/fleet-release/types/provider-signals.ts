@@ -1,0 +1,14 @@
+export type SignalKey="soc"|"temp_max"|"battery_voltage"|"current"|"soh"|"speed";
+export type ProviderSignal={label:string;unit:string;value:number|null;status:string;reason:string;
+  observed_at:string|null;raw_value:unknown;source_field:string|null;source_clock:string|null;source_row:number|null;
+  packet_at:string|null;received_at:string|null;ingested_at:string|null;unit_basis:string|null;unit_confidence:string|null;
+  qualified_values:number|null;period_min:number|null;period_max:number|null};
+export type ProviderSignalQuality={version:string;status:string;period:{start:string;end:string;timezone:string};
+  source_revision?:string;source_sha256?:string;
+  source_period:{start:string|null;end:string|null};evidence_cutoff:string|null;known_at:string|null;
+  source_samples:number|null;latest_packet_at:string|null;
+  position:{latitude:number;longitude:number;observed_at:string;geographic_meaning:string}|null;
+  signals:Record<SignalKey,ProviderSignal>;note:string};
+export type SignalQualitySummary={vehicles:number;gps:number;soc:number;temperature:number;battery:number;needs_review:number;low_soc:number;
+  source_period?:{start:string|null;end:string|null};
+  source_samples:number|null;known_source_samples:number;unknown_sample_vehicles:number};

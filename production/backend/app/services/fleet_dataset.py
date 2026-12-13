@@ -60,7 +60,7 @@ def review_priority(plan, source_flags):
     return result
 
 
-def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False, fleet_id=None, include_charging=False, include_history=False,include_movements=False,include_wait_signals=False,wait_signal_start=None,include_alerts=False):
+def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False, fleet_id=None, include_charging=False, include_history=False,include_movements=False,include_wait_signals=False,wait_signal_start=None,include_alerts=False,include_signals=False):
     if user.role not in {'fleet_operator', 'trickee_admin'} or (user.role == 'fleet_operator' and not user.fleet_id):
         raise HTTPException(403, 'Fleet access required')
     if end < start or (end-start).days > 365:
@@ -159,7 +159,7 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             from app.services.scorecard_factor import factor
             pace_factor=factor(asset,work,start,end)
             from app.services.activity_metrics import recorded_stationary
-            closing_source=recorded_stationary(asset,start,end,include_closing=True,include_alerts=include_alerts) or {}
+            closing_source=recorded_stationary(asset,start,end,include_closing=True,include_alerts=include_alerts,include_signals=include_signals) or {}
             for item in work:item['closing_soc_evidence']=(closing_source.get('closing_observations') or {}).get(item['date'])
             presentation = dict(presentations.get(asset.id) or {}, personal_factor_evidence=pace_factor,driving_score=score, style=score.get('style') or 'Estimated profile', maintenance=scenario.get('maintenance'), provenance='declared_scenario')
             model_reference = asset.mapping.get('dealer_profile', {}).get('loan_estimate') or {}
@@ -176,6 +176,9 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             output.append(dict(vehicle_id=vehicle.id, vehicle_code=vehicle.vehicle_code, source_vehicle=asset.external_asset_id, oem=h['profile'].get('oem') or 'unmapped', observed_km=money(h['distance_km']), distance_status=h['distance_status'], distance_reason=h['distance_reason'], source_as_of=asset.mapping.get('oem_history',{}).get('as_of'), fields=h['fields'], issues=sorted({i.get('rule','unknown') for i in h['issues']}), history_days=h['daily'], days=work, totals=totals(work), presentation=presentation))
             active=asset.mapping.get('dealer_profile',{}).get('work_alignment') or {}
             output[-1].update(activity_revision=active.get('manifest'),activity_version=active.get('version'),reporting_at=active.get('recorded_at'),source_quality=active.get('source_quality'),provider_period=active.get('source_period'),geographic_note=active.get('geographic_note'))
+            if include_signals:
+                from app.services.provider_signal_quality import projection
+                output[-1]['source_signals']=closing_source.get('signal_quality') or projection(None,start,end)
             if include_alerts:
                 from app.services.fleet_alerts import project
                 alerts.extend(project(output[-1],closing_source,start,end))
@@ -197,5 +200,6 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
         charger_context=nearest_station_context(alert_search,start,end)
         alerts=[{**row,'nearest_charger_context':charger_context.get(row['vehicle_id'])} for row in alerts]
     from app.services.fleet_alerts import ordered
-    return dict(start=str(start), end=str(end), currency='INR', vehicles=output, **(dict(alerts=ordered(alerts)) if include_alerts else {}), totals=dict(**totals(all_days), observed_km=money(sum(valid)) if valid else None), eligible_vehicles=len(valid), provider_period=dict(start=min((p['start'] for p in periods if p.get('start')),default=None),end=max((p['end'] for p in periods if p.get('end')),default=None)), evidence='Provider history is dated and partial. Movement is inferred; paid work, fares, charging and expenses are estimated. Geographic meaning remains unconfirmed.')
+    from app.services.provider_signal_quality import summary
+    return dict(start=str(start), end=str(end), currency='INR', vehicles=output, **(dict(signal_quality_summary=summary(output)) if include_signals else {}), **(dict(alerts=ordered(alerts)) if include_alerts else {}), totals=dict(**totals(all_days), observed_km=money(sum(valid)) if valid else None), eligible_vehicles=len(valid), provider_period=dict(start=min((p['start'] for p in periods if p.get('start')),default=None),end=max((p['end'] for p in periods if p.get('end')),default=None)), evidence='Provider history is dated and partial. Movement is inferred; paid work, fares, charging and expenses are estimated. Geographic meaning remains unconfirmed.')
 

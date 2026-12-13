@@ -62,7 +62,7 @@ for(const name of ['vehicle','vehicle/[id]','trips','map','ai','decisions','rout
  const Page=h.load(`fleet-release/app/(dashboard)/${name}/page.tsx`).default;let view;
  try{
   await act(async()=>{view=render(React.createElement(Page));});
-  assert.ok(h.calls()>0||name==='schedule','existing page API calls run');
+  assert.ok(h.calls()>0||name==='schedule'||name==='data-quality','pages fetch or reuse the authenticated shared dataset');
   assert.ok(!view.container.textContent.includes('OLD-SECRET'));
   assert.ok(!view.container.textContent.includes('Unable to load'),view.container.textContent.slice(0,700));
   assert.ok(view.container.querySelectorAll('[data-chart]').length||view.container.textContent.includes('fixture-source')||name==='alerts'||name==='data-quality'||(name==='vehicle'&&h.router.destination==='/vehicle/fixture-v'),'seeded data is visible');
@@ -636,4 +636,31 @@ test('charging issue mock is red, explicitly separate from faults, follows the v
  await act(async()=>fireEvent.click(within(mock).getByRole('button',{name:'Dismiss example'})));assert.equal(ui.queryByRole('complementary',{name:'Charging issue example'}),null);assert.equal(ui.getAllByRole('article').length,1);
  const rows=await h.api.alerts.list();assert.equal(rows.data.length,4);assert.ok(rows.data.every(row=>!row.is_resolved));
  }finally{h.remove();}
+});
+
+
+function providerSignalFixture(value,unit='°C',label='Battery temperature'){
+ return {label,unit,value,status:value==null?'needs_verification':'provider_recorded',reason:value==null?'No valid source value was supplied.':'Qualified source entry.',observed_at:'2026-12-06T18:20:01Z',packet_at:'2026-12-06T18:20:02Z',ingested_at:'2026-12-06T18:21:02Z',raw_value:value,source_field:'battery_temperature',source_clock:'measurement_time',qualified_values:value==null?0:10,period_min:value,period_max:value,unit_basis:'Adapter interpretation; provider confirmation required',unit_confidence:'assumed'};
+}
+function providerQualityFixture(temp){return {status:'available',evidence_cutoff:'2026-12-06T18:30:00Z',known_at:'2026-12-12T11:39:19Z',source_revision:'bound-source',source_samples:10,latest_packet_at:'2026-12-06T18:20:02Z',position:null,signals:{temp_max:providerSignalFixture(temp),soc:providerSignalFixture(0,'%','SOC'),battery_voltage:providerSignalFixture(82.2,'V','Voltage'),current:providerSignalFixture(-1.7,'A','Current'),soh:providerSignalFixture(null,'%','Battery health'),speed:providerSignalFixture(0,'km/h','Speed')}};}
+
+test('Data Quality uses provider values and individual clocks, without reading the planning telemetry adapter',async()=>{
+ const input=structuredClone(seed);input.vehicles[0].source_signals=providerQualityFixture(24.8);input.signal_quality_summary={vehicles:1,gps:0,battery:1,soc:1,temperature:1,needs_review:1,low_soc:1,source_samples:10,known_source_samples:10,unknown_sample_vehicles:0};
+ const h=harness('/data-quality',input);try{const Page=h.load('fleet-release/app/(dashboard)/data-quality/page.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});assert.equal(h.calls(),0);assert.match(ui.container.textContent,/24.8 °C/);assert.match(ui.container.textContent,/82.2 V/);assert.match(ui.container.textContent,/-1.7 A/);assert.match(ui.container.textContent,/0 %/);assert.match(ui.container.textContent,/23:50:01 IST/);assert.ok(!/Seeded|seeded|30.0C|95 %|72 V/.test(ui.container.textContent));
+ assert.match(ui.getByLabelText('Scrollable provider readings table').className,/overflow-auto/);assert.equal(ui.getByLabelText('Scrollable provider readings table').querySelector('thead').className.includes('sticky'),true);
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Open source readings for fixture-source'})));const details=ui.getByRole('region',{name:'Source readings for fixture-source'});assert.equal(document.activeElement,details);assert.match(details.textContent,/battery_temperature/);assert.match(details.textContent,/measurement_time/);assert.match(details.textContent,/Unit confidence: assumed/);assert.match(details.textContent,/Processing time does not refresh/);
+ }finally{h.remove();}
+});
+
+test('Data Quality keeps missing or rejected source temperatures unknown even when the planning adapter supplies 30',async()=>{
+ const input=structuredClone(seed);input.vehicles[0].source_signals=providerQualityFixture(null);input.vehicles[0].source_signals.signals.temp_max.raw_value=34;input.vehicles[0].source_signals.signals.temp_max.reason='The measurement timestamp is stale relative to its packet.';
+ const h=harness('/data-quality',input);try{const Page=h.load('fleet-release/app/(dashboard)/data-quality/page.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});assert.ok(!ui.container.textContent.includes('30.0'));assert.match(ui.container.textContent,/Needs verification/);assert.match(ui.container.textContent,/Raw source value: 34/);
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Open source readings for fixture-source'})));const details=ui.getByRole('article',{name:'Temperature source details'});assert.match(details.textContent,/Raw source value \(not a qualified reading\): 34/);assert.match(details.textContent,/timestamp is stale/);
+ const Component=h.load('fleet-release/components/fleet/ProviderDataQuality.tsx').ProviderDataQuality;const next=structuredClone(input);next.vehicles[0].source_signals=providerQualityFixture(0);await act(async()=>ui.rerender(React.createElement(Component,{data:next})));assert.match(ui.container.textContent,/0.0 °C/);
+ }finally{h.remove();}
+});
+
+
+test('source date-only labels do not acquire an invented observation time',async()=>{
+ const h=harness('/data-quality');try{const Component=h.load('components/activity/ActivityEvidence.tsx').SourceDetails;let ui;await act(async()=>{ui=render(React.createElement(Component,{period:{start:'2026-10-25',end:'2026-12-06T18:30:00Z'}}));});assert.match(ui.container.textContent,/25\/10\/2026/);assert.ok(!ui.container.textContent.includes('5:30'));}finally{h.remove();}
 });

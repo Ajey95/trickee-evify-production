@@ -7,6 +7,7 @@ export interface FleetDay {
   expenses: {category: string; amount: string}[];
 }
 export interface FleetDatasetVehicle {
+  source_signals?: import("./provider-signals").ProviderSignalQuality;
   catalog?:import('./week-plan').PlanVehicle;
   activity_revision?:string;activity_version?:string;reporting_at?:string;provider_period?:import('@/types/activity').SourcePeriod;source_quality?:Record<string,number>;geographic_note?:string;
   presentation?: {vehicle_name_reference?:import('@/fleet-release/types').Vehicle['vehicle_name_reference'];review_priority?:import('@/fleet-release/lib/map-vehicle-status').ReviewPriority;location_observed_at?:string|null;location_date?: string; date?: string; estimated_soc?: number|null; charging_stops?: number; style?: string; location?: {evidence_status?:string;name?: string; latitude: number; longitude: number}; maintenance?: {status?: string}; provenance: string};
@@ -17,6 +18,7 @@ export interface FleetDatasetVehicle {
   days: FleetDay[]; totals: FleetTotals;
 }
 export interface FleetDataset {
+  signal_quality_summary?: import("./provider-signals").SignalQualitySummary;
   alerts?: import("@/fleet-release/types").Alert[];
   projection?:string;planning_today?:string;history_window?:{start:string;end:string};
   provider_period?:import('@/types/activity').SourcePeriod;start: string; end: string; currency: string; vehicles: FleetDatasetVehicle[];

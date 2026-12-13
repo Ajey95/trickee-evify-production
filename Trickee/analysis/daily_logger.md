@@ -1,5 +1,11 @@
 # Trickee Daily Logger
 
+## 13 December 2026 — Provider-backed Data Quality, local review
+
+Data Quality now uses source-bound per-field observations for SOC, temperature, voltage, current, SOH and speed; it no longer inspects the planning adapter's uniform 30°C/72 V/95% SOH rows. Cleaned seeded-input headings, retained separate provenance, added per-signal times/raw/unit/quality details and sticky scrolling with accessible source inspection. No source/financial mutation or prediction-model change.
+
+Real-data reconciliation: 120 entries / all 20 vehicles; 16 qualified temperatures with 13 distinct values, four Piaggio temperatures unknown; 19 positions, 16 SOC, 8 SOC+voltage, 981,954 source samples. Original entire dataset payload compares equal after removing the additive quality fields; DB checksum unchanged. Backend full 525 passed/1 existing PG skip before final case; final affected 45 passed. Fleet 87 passed before final refinements; final affected 4 passed (overlap). Types/lint and actual desktop/390px, all signal cells, source/focus/scroll and date-window checks passed; final optimized build passed. No push/deploy, reseed, source rewrite, training, notification, APK or hosted-load test. Details: `docs/provider-signals-2026-12-13.md`; results: `docs/qualification/2026-12-13/provider-signals.json`.
+
 ## 13 December 2026 — Charging issue mock and per-vehicle charger candidates
 
 User explicitly authorized a mock. Added a red, clearly labelled charging-issue example that follows the selected vehicle, is separate from source review counts and has no DB/notification side effect. Alerts reuse the published station catalogue with each vehicle's own qualified historical position and distance; fixed the recorded-distance-v3 GPS handoff without changing the original vehicle/day/financial payload. Coordinates/clocks/flags are screened; geography, compatibility and current availability remain unconfirmed. No GPS or no nearby catalogue match yields no invented station.

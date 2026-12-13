@@ -164,8 +164,10 @@ def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,m
     activation=dict(revision=manifest['revision'],vehicle=code,source_sha256='source',evidence_cutoff=meta['evidence_cutoff'],published_at='2026-12-12T00:00:00+00:00')
     asset=SimpleNamespace(external_asset_id=code,mapping={'recorded_activity':activation})
     monkeypatch.setenv('DATASET_EVIDENCE_DIR',str(tmp_path))
-    result=recorded_stationary(asset,DAY,DAY,include_closing=True,include_alerts=True)
+    result=recorded_stationary(asset,DAY,DAY,include_closing=True,include_alerts=True,include_signals=True)
     assert result['closing_observations'][DAY]['value']==0
+    assert result['signal_quality']['signals']['soc']['value']==0
+    assert result['signal_quality']['source_revision']==manifest['revision']
     assert result['alert_days'][DAY]['covered_seconds']==60
     assert result['alert_days'][DAY]['issues']==[]
     assert result['alert_days'][DAY]['has_qualified_location']==(location_kind=='valid')
@@ -177,7 +179,8 @@ def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,m
     assert 'location' not in result['days'][DAY][0]
     assert recorded_stationary(asset,DAY,DAY,include_movements=True)['movements'][0]['id']=='carry'
     activation['source_sha256']='another source'
-    assert recorded_stationary(asset,DAY,DAY)['days'] is None
+    rejected=recorded_stationary(asset,DAY,DAY,include_signals=True)
+    assert rejected['days'] is None and rejected.get('signal_quality') is None
     activation['source_sha256']='source';(tmp_path/'vehicle.json.gz').write_bytes(b'corrupt')
     assert recorded_stationary(asset,DAY,DAY)['days'] is None
     monkeypatch.delenv('DATASET_EVIDENCE_DIR')

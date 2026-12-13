@@ -269,7 +269,7 @@ def _stationary_catalogue(path,size,modified):
     return json.loads(gzip.decompress(Path(path).read_bytes()))
 
 
-def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None,include_alerts=False):
+def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None,include_alerts=False,include_signals=False):
     """Reuse the existing v3 stationary index, bound to its immutable source archive."""
     activation=(asset.mapping or {}).get('recorded_activity') or {}
     if not activation:return None
@@ -331,7 +331,7 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
                 path=root/'index'/code/descriptor['file'];info=path.stat()
                 ignition.extend(_ignition_summary(str(path),info.st_size,info.st_mtime_ns,descriptor['sha256'],meta['continuity_seconds']))
         alert_days={};alert_locations=[]
-        if include_alerts:
+        if include_alerts or include_signals:
             for key,day in meta['days'].items():
                 if str(start)<=key<=str(end):
                     fix=day.get('latest_location') or {};location_at=instant(fix.get('location_at'));packet_at=instant(fix.get('at'))
@@ -346,7 +346,13 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
                     alert_days[key]={**{k:day.get(k) for k in ('covered_seconds','sample_count','complete_day')},
                         'has_qualified_location':eligible,
                         'issues':[{k:issue.get(k) for k in ('id','rule','message','start','end','count','field','severity','guidance','calculation','affected_metrics','detected_at','known_at','units')} for issue in day.get('issues',[])]}
-        return dict(days=days,pace_summary=pace,closing_observations=closing,movements=movements,ignition_spans=ignition,**(dict(alert_days=alert_days,alert_location=max(alert_locations,key=lambda p:instant(p['observed_at']),default=None)) if include_alerts else {}),source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
+        location=max(alert_locations,key=lambda p:instant(p['observed_at']),default=None)
+        quality={}
+        if include_signals:
+            from app.services.provider_signal_quality import projection
+            quality['signal_quality']=projection(meta,start,end,location,activation.get('published_at'))
+            quality['signal_quality'].update(source_revision=digest,source_sha256=meta['source_sha256'])
+        return dict(days=days,pace_summary=pace,closing_observations=closing,movements=movements,ignition_spans=ignition,**(dict(alert_days=alert_days,alert_location=location) if include_alerts else {}),**quality,source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
             max_gap_seconds=meta['continuity_seconds'],incomplete_days=sum(not d.get('complete_day') for key,d in meta['days'].items() if str(start)<=key<=str(end)),reason=None)
 
     except (ValueError,KeyError,TypeError,OSError,EOFError) as error:

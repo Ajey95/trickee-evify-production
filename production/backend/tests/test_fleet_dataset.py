@@ -128,7 +128,7 @@ def test_fleet_response_compression_preserves_contract_and_no_store(db_session,e
     request=Request({'type':'http','headers':[(b'accept-encoding',encoding.encode())]})
     response=Response()
     result=fleet_dataset(request,response,date(2026,12,1),date(2026,12,6),db_session,user)
-    expected=dataset_view(db_session,user,date(2026,12,1),date(2026,12,6),include_alerts=True)
+    expected=dataset_view(db_session,user,date(2026,12,1),date(2026,12,6),include_alerts=True,include_signals=True)
     if compressed:
         assert result.headers['content-encoding']=='gzip'
         assert result.headers['cache-control']=='no-store'
