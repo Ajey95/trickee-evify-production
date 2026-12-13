@@ -428,11 +428,17 @@ export function DataChart({
     setSeries(key ?? null);
     if (details.current) details.current.open = true;
   }
-  function clickPoint(point: {activeTooltipIndex?: number; activePayload?: {payload?: unknown}[]} | null) {
+  function clickPoint(point: {activeTooltipIndex?: number; activePayload?: {payload?: unknown}[]} | null, event?: {target?: EventTarget | null}) {
     if (!point) return;
     const index = visible.findIndex(row => row === point.activePayload?.[0]?.payload);
     const match = index >= 0 ? index : point.activeTooltipIndex;
-    if (match != null && match >= 0 && match < visible.length) inspect(bounds.start + match);
+    if (match == null || match < 0 || match >= visible.length) return;
+    // A line segment between dots still belongs to a single series.
+    const target = event?.target as Element | undefined;
+    const line = target?.closest?.(".recharts-line");
+    const key = line ? keys.find((_, i) => line.classList.contains(`finance-series-${i}`))?.key : undefined;
+    if (key && visible[match][key] == null) return;
+    inspect(bounds.start + match, key);
   }
   const brush = data.length > 1 ? <Brush ariaLabel={`${title} zoom range`} dataKey="label" height={26} travellerWidth={10} stroke="#07877b" fill="var(--bg-primary)" startIndex={bounds.start} endIndex={bounds.end} onChange={({ startIndex, endIndex }) => {
     if (startIndex != null && endIndex != null) setWindow(startIndex === 0 && endIndex === data.length - 1 ? null : { start: startIndex, end: endIndex });
@@ -471,7 +477,7 @@ export function DataChart({
             {selected ? <><strong>{selected.label}</strong> · {columns.map(k => {
               const value = selected[k.key];
               return (k.name === "Value" ? title : k.name) + " " +
-                (value == null || value === "" ? "Not available" : String(value) + " " + unit.split(" · ")[0]);
+                (value == null || value === "" ? "Not available" : (typeof value === "number" ? formatReading(value) : String(value)) + " " + unit.split(" · ")[0]);
             }).join(" · ")}</> : "Click a point or bar to see only that reading below."}
           </p>
           <div
@@ -583,13 +589,10 @@ export function DataChart({
                   {keys.map((k, i) => (
                     <Line
                       key={k.key}
-                      activeDot={(props: unknown) => {
-                        const {cx, cy, payload} = props as {cx?: number; cy?: number; payload: ChartRow};
-                        const index = visible.indexOf(payload);
-                        if (index < 0 || cx == null || cy == null) return <g />;
-                        return <circle cx={cx} cy={cy} r={5} fill={colors[i % colors.length]}
-                          onClick={event => {event.stopPropagation(); inspect(bounds.start + index, k.key);}} />;
-                      }}
+                      className={`finance-series-${i}`}
+                      // A hover dot can unmount between mouse down and mouse up.
+                      // Keep the stable point below it as the click target.
+                      activeDot={{r: 5, pointerEvents: "none"}}
                       type="stepAfter"
                       dataKey={k.key}
                       name={k.name}
@@ -605,10 +608,11 @@ export function DataChart({
                         };
                         // Isolated samples between gaps have no line segment to click.
                         const isolated = visible[index - 1]?.[k.key] == null && visible[index + 1]?.[k.key] == null;
-                        if (cx == null || cy == null || payload[k.key] == null ||
-                            (!pointsOnly && !isolated && visible.length > 80)) return <g key={index} />;
-                        return <circle key={index} cx={cx} cy={cy} r={3} fill={colors[i % colors.length]}
-                          stroke="transparent" strokeWidth={8}
+                        if (cx == null || cy == null || payload[k.key] == null) return <g key={index} />;
+                        const dense = !pointsOnly && !isolated && visible.length > 80;
+                        return <circle key={index} cx={cx} cy={cy} r={dense ? 2 : 3}
+                          fill={dense ? "transparent" : colors[i % colors.length]}
+                          stroke="transparent" strokeWidth={dense ? 2 : 6}
                           onClick={event => {
                             event.stopPropagation();
                             inspect(bounds.start + index, k.key);
@@ -649,7 +653,7 @@ export function DataChart({
                             ? "Not available"
                             : totals.has(k.key)
                               ? formatReading(Number(d[k.key])) + "/" + totals.get(k.key)
-                              : String(d[k.key])}
+                              : typeof d[k.key] === "number" ? formatReading(Number(d[k.key])) : String(d[k.key])}
                         </td>
                       ))}
                       {hasSource && (
