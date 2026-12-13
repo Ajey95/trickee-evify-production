@@ -52,3 +52,29 @@ test('legacy portfolio scroll appends pages, retries and preserves visible rows 
 test('legacy portfolio discards a pending previous-company response',async()=>{
  const h=harness();let finish;h.mods['./FinanceWorkspace'].panelClass='f-card';h.mods['./FinanceWorkspace'].EmptyChart=None;h.mods['@/lib/finance-api']={financeApi:{portfolio:async(partner)=>partner==='mine'?new Promise(resolve=>{finish=()=>resolve({assets:[{id:'PRIVATE-OLD-ASSET'}],total:1,page:1,page_size:25});}):{assets:[],total:0,page:1,page_size:25,source_blocker:'No records',metric_count:20}}};const Page=h.load('components/finance/LegacyPortfolio.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});h.setScope({partnerId:'other'});await act(async()=>ui.rerender(React.createElement(Page)));await act(async()=>finish());assert.ok(!ui.container.textContent.includes('PRIVATE-OLD-ASSET'));assert.match(ui.container.textContent,/0 of 0 assets loaded/);
 });
+
+
+test('workday totals include overnight stops and stay visible through a refresh', async () => {
+ const h=harness();
+ let resolve;
+ h.mods['@/lib/finance-api']={financeRead:()=>new Promise(done=>{resolve=done})};
+ h.mods['@/hooks/useFinanceRead']=h.load('hooks/useFinanceRead.ts');
+ const Chart=h.load('components/finance/WorkdayCharts.tsx').AccountWorkdayCharts;
+ const account={asset_id:'vehicle',days:times.slice(0,2).map(date=>({date,detail_available:true}))};
+ const view=()=>React.createElement(Chart,{account});
+ const ui=render(view());
+ const stop=(time,duration_minutes)=>({time,duration_minutes,costing:{inputs:{charger_type:'DC'}},starting_battery_kwh:2,ending_battery_kwh:4});
+ const detail={date:times[1],battery_ledger:{usable_kwh:10},trips:[],charging:[stop('08:58',39),stop('23:50',20)]};
+ await act(async()=>resolve(detail));
+ const title=ui.getByText('2 charging stops · 59 min total');
+ assert.match(ui.container.textContent,/08:58–09:37 · DC • 23:50–00:10 next day · DC/);
+ h.setScope({revision:1});
+ ui.rerender(view());
+ assert.ok(title.isConnected);
+ await act(async()=>resolve({...detail}));
+ assert.ok(title.isConnected);
+ fireEvent.change(ui.getByRole('combobox'),{target:{value:times[0]}});
+ assert.equal(title.isConnected,false);
+ await act(async()=>resolve({...detail,date:times[0],charging:[]}));
+ assert.ok(ui.getByText('0 charging stops · 0 min total'));
+});
