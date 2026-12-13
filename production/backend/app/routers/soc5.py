@@ -49,18 +49,31 @@ def finance_metrics(partner_id:str,mode:str='live',db:Session=Depends(get_db),us
 
 @router.get('/vehicles/{vehicle_id}')
 def vehicle_view(vehicle_id:str,comparison:bool=False,db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    from app.schemas.api import ok
+    return ok(internal('/v1/vehicle',vehicle_subject(db,user,vehicle_id,comparison)))
+
+
+def vehicle_subject(db,user,vehicle_id,comparison=False):
     vehicle=db.get(Vehicle,vehicle_id)
     if not vehicle or vehicle.deleted_at or user.role not in ('trickee_admin','fleet_operator') or (user.role!='trickee_admin' and user.fleet_id!=vehicle.fleet_id):raise HTTPException(404,'Vehicle unavailable')
     if comparison and user.role!='trickee_admin':raise HTTPException(403,'Pilot comparison access required')
-    from app.schemas.api import ok
     links=db.query(FinanceAsset).filter(FinanceAsset.operational_vehicle_id==vehicle_id,FinanceAsset.source=='dealer-demo-history',FinanceAsset.data_tag=='finance').limit(2).all()
     if len(links)>1:raise HTTPException(409,'Vehicle forecast account needs verification')
     if links:
         asset=links[0]
         require_finance_scope(db,user,asset.partner_id)
         # Dataset vehicle shells share the canonical account's archived model evidence.
-        return ok(internal('/v1/vehicle',{'tenant':asset.partner_id,'vehicle':asset.id,'comparison':str(comparison).lower()}))
-    return ok(internal('/v1/vehicle',{'tenant':'fleet:'+vehicle.fleet_id,'vehicle':vehicle_id,'comparison':str(comparison).lower()}))
+        return {'tenant':asset.partner_id,'vehicle':asset.id,'comparison':str(comparison).lower()}
+    return {'tenant':'fleet:'+vehicle.fleet_id,'vehicle':vehicle_id,'comparison':str(comparison).lower()}
+
+
+@router.get('/vehicles/{vehicle_id}/metrics')
+def vehicle_metrics(vehicle_id:str,mode:str='live',db:Session=Depends(get_db),user:User=Depends(get_current_user)):
+    if user.role!='trickee_admin':raise HTTPException(403,'Pilot comparison access required')
+    subject=vehicle_subject(db,user,vehicle_id)
+    from app.schemas.api import ok
+    # Preserve the former Finance workspace evaluation; it is not a per-vehicle accuracy claim.
+    return ok(internal('/v1/metrics',{'tenant':subject['tenant'],'mode':mode}))
 
 
 class CanonicalTelemetry(BaseModel):

@@ -4,9 +4,10 @@ import {usePathname,useRouter} from 'next/navigation';
 import {useFleetWorkspace} from './FleetWorkspaceBoundary';
 import {SocEnergyPlanning} from '@/components/finance/SocEnergyPlanning';
 import {SocForecastCard} from '@/components/finance/SocForecast';
+import {useAuth} from '@/fleet-release/components/FleetAuthBridge';
 
 export function FleetEnergyPlanning(){
- const workspace=useFleetWorkspace();const path=usePathname();const router=useRouter();
+ const workspace=useFleetWorkspace();const path=usePathname();const router=useRouter();const {user}=useAuth();
  const [chosen,choose]=useState('');const [km,route]=useState(10);
  if(!workspace)return null;
  const vehicles=workspace.data.vehicles;const vehiclePage=path==='/vehicle'||path.startsWith('/vehicle/');
@@ -23,7 +24,7 @@ export function FleetEnergyPlanning(){
    <label>Energy planning vehicle <select className="f-input" value={id} onChange={e=>select(e.target.value)}>{vehicles.map(v=><option key={v.vehicle_id} value={v.vehicle_id}>{v.source_vehicle||v.vehicle_code} · {v.oem}</option>)}</select></label>
    <label>Trip distance (km) <input className="f-input" type="number" min={0} max={500} value={km} onChange={e=>route(Number(e.target.value))}/></label>
   </div>
-  {vehiclePage&&<><SocForecastCard key={id} vehicleId={id}/><p className="f-caption">The five-minute model outlook uses recorded battery observations at the displayed time. The trip budget below uses dated estimated inventory; it has a separate starting battery level.</p></>}
+  {vehiclePage&&<><SocForecastCard key={id} vehicleId={id} showAnalysis={user?.role==='trickee_admin'}/><p className="f-caption">The five-minute model outlook uses recorded battery observations at the displayed time. The trip budget below uses dated estimated inventory; it has a separate starting battery level.</p></>}
   <SocEnergyPlanning vehicleId={id} routeKm={km} end={workspace.data.end}/>
  </div>;
 }

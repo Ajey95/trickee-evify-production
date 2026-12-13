@@ -44,3 +44,25 @@ def test_ambiguous_account_and_comparison_requests_never_read_the_model(db_sessi
  db_session.add(FinanceAsset(id='duplicate',partner_id='dealer-finance-demo',source='dealer-demo-history',external_asset_id='another',operational_vehicle_id='linked'));db_session.commit()
  with pytest.raises(HTTPException) as error:soc5.vehicle_view('linked',db=db_session,user=user)
  assert error.value.status_code==409 and not calls
+
+
+def test_fleet_evaluation_retains_the_canonical_finance_workspace(db_session,monkeypatch):
+ user,calls=setup(db_session,monkeypatch)
+ user.role='trickee_admin';db_session.commit()
+ soc5.vehicle_metrics('linked',mode='archived_replay',db=db_session,user=user)
+ assert calls==[('/v1/metrics',{'tenant':'dealer-finance-demo','mode':'archived_replay'},None)]
+ assert not db_session.new and not db_session.dirty
+ calls.clear();soc5.vehicle_view('linked',comparison=True,db=db_session,user=user)
+ assert calls[0][1]['comparison']=='true'
+
+
+@pytest.mark.parametrize('condition',['fleet-operator','missing-vehicle','inactive-company','ambiguous-link'])
+def test_evaluation_denials_never_read_the_model(db_session,monkeypatch,condition):
+ user,calls=setup(db_session,monkeypatch)
+ if condition!='fleet-operator':user.role='trickee_admin'
+ vehicle='missing' if condition=='missing-vehicle' else 'linked'
+ if condition=='inactive-company':db_session.get(FinancePartner,'dealer-finance-demo').is_active=False
+ if condition=='ambiguous-link':db_session.add(FinanceAsset(id='duplicate',partner_id='dealer-finance-demo',source='dealer-demo-history',external_asset_id='another',operational_vehicle_id='linked'))
+ db_session.commit()
+ with pytest.raises(HTTPException):soc5.vehicle_metrics(vehicle,db=db_session,user=user)
+ assert not calls

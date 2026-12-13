@@ -148,7 +148,6 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
     ["/finance/attention", "Accounts"],
     ["/finance/earnings", "Earnings"],
     ["/finance/costs", "Costs"],
-    ["/finance/soc5", "Battery forecast"],
     ["/finance/shared", "Shared plans"],
     ["/finance/recommendations", "Insurance"],
     ["/finance/reports", "Reports"],
