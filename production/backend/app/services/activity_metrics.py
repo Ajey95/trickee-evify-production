@@ -272,8 +272,13 @@ def _stationary_catalogue(path,size,modified):
 def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None,include_alerts=False,include_signals=False):
     """Reuse the existing v3 stationary index, bound to its immutable source archive."""
     activation=(asset.mapping or {}).get('recorded_activity') or {}
-    if not activation:return None
     try:
+        binding_mode='recorded_revision'
+        if not activation:
+            from app.services.fleet_evidence import deployment_activation
+            activation=deployment_activation(asset)
+            if not activation:return None
+            binding_mode='read_only_deployment'
         location=os.environ.get('DATASET_EVIDENCE_DIR')
         if not location:raise ValueError('Qualified stationary evidence bundle is not mounted')
         root=Path(location).resolve()
@@ -353,7 +358,7 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
             quality['signal_quality']=projection(meta,start,end,location,activation.get('published_at'),catalogue.get('odometer_by_day'))
             quality['signal_quality'].update(source_revision=digest,source_sha256=meta['source_sha256'])
         return dict(days=days,pace_summary=pace,closing_observations=closing,movements=movements,ignition_spans=ignition,**(dict(alert_days=alert_days,alert_location=location) if include_alerts else {}),**quality,source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
-            max_gap_seconds=meta['continuity_seconds'],incomplete_days=sum(not d.get('complete_day') for key,d in meta['days'].items() if str(start)<=key<=str(end)),reason=None)
+            max_gap_seconds=meta['continuity_seconds'],incomplete_days=sum(not d.get('complete_day') for key,d in meta['days'].items() if str(start)<=key<=str(end)),reason=None,binding_mode=binding_mode)
 
     except (ValueError,KeyError,TypeError,OSError,EOFError) as error:
         return dict(days=None,reason=str(error))

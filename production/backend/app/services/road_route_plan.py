@@ -17,11 +17,37 @@ from app.services.soc_energy_planning import asset_plan, route_plan_from_basis
 TZ = ZoneInfo('Asia/Kolkata')
 
 
+@lru_cache(maxsize=4)
+def _routing_identity(audience, bucket):
+    # Cloud Run service identity; never reuse an application user's session.
+    try:
+        with httpx.Client(timeout=3, follow_redirects=False, trust_env=False) as client:
+            response = client.get('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/identity',
+                                  params={'audience': audience, 'format': 'full'}, headers={'Metadata-Flavor': 'Google'})
+            response.raise_for_status()
+            token = response.text.strip()
+            if response.headers.get('Metadata-Flavor') != 'Google' or len(token) > 20000 or len(token.split('.')) != 3:
+                raise ValueError('Invalid service identity response')
+            return token
+    except (httpx.HTTPError, ValueError) as error:
+        raise HTTPException(503, 'Road routing service identity is unavailable') from error
+
+
+def routing_headers(base):
+    headers = {'User-Agent': 'TrickeeRouteIntel/1.0 (+https://trickee.co.in)'}
+    audience = getattr(get_settings(), 'road_routing_audience', None)
+    if audience:
+        if not base.startswith('https://') or audience != base.rstrip('/'):
+            raise HTTPException(503, 'Road routing service identity configuration needs verification')
+        headers['Authorization'] = 'Bearer ' + _routing_identity(audience, int(monotonic() // 300))
+    return headers
+
+
 @lru_cache(maxsize=128)
 def _road_response(base, coordinates, bucket):
     # Small process-local, 30s road cache; no telemetry, finance data or provider key.
     try:
-        with httpx.Client(timeout=httpx.Timeout(8, connect=3), follow_redirects=False, headers={'User-Agent':'TrickeeRouteIntel/1.0 (+https://trickee.co.in)'}) as client:
+        with httpx.Client(timeout=httpx.Timeout(8, connect=3), follow_redirects=False, headers=routing_headers(base)) as client:
             with client.stream('GET', base.rstrip('/')+'/route/v1/driving/'+coordinates,
                                params=dict(alternatives='true', geometries='geojson', overview='simplified', steps='false')) as response:
                 response.raise_for_status()

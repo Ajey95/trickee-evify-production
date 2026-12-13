@@ -29,6 +29,18 @@ def install(monkeypatch):
     monkeypatch.setattr(service,'_road_response',lambda *args:response())
     monkeypatch.setattr(service,'battery_basis',lambda *args:dict(status='available',context=dict(capacity_kwh=10,wh_per_km=100),planning_soc='80',as_of=NOW.isoformat(),source='soc_ensemble',mode='live',fallback_used=False,model_version='qualified-model',reasons=[]))
 
+
+def test_private_routing_uses_only_its_bound_service_identity(monkeypatch):
+    monkeypatch.setattr(service, 'get_settings', lambda: SimpleNamespace(road_routing_audience='https://routing.test'))
+    monkeypatch.setattr(service, '_routing_identity', lambda audience, bucket: 'service-token')
+    assert service.routing_headers('https://routing.test')['Authorization'] == 'Bearer service-token'
+    for base in ['https://different.test', 'http://routing.test']:
+        with pytest.raises(HTTPException) as error:
+            service.routing_headers(base)
+        assert error.value.status_code == 503
+    monkeypatch.setattr(service, 'get_settings', lambda: SimpleNamespace(road_routing_audience=None))
+    assert 'Authorization' not in service.routing_headers('https://public.test')
+
 def test_provider_geometry_distance_eta_and_shared_battery_arithmetic(db_session,monkeypatch):
     user=setup(db_session);install(monkeypatch)
     result=service.plan(db_session,user,payload(arrival_at='2026-12-13T16:00:00+05:30',buffer_minutes=10))
