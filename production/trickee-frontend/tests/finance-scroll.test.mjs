@@ -14,8 +14,8 @@ const times=Array.from({length:42},(_,i)=>new Date(Date.UTC(2026,9,26+i)).toISOS
 const accounts=Array.from({length:20},(_,i)=>({asset_id:'a'+i,vehicle_ref:'V'+i,customer:'Account '+i,account_ref:'ACCOUNT-'+i,model:'Model',oem:'piaggio',status:'overdue',overdue_balance:'100',balance:'100',due_date:'2026-12-01',currency:'INR',work:{distance_km:42,payout:420,costs:42,net:378},days:times.map(date=>({date,km:'1',payout:'10',cost:'1',summary:{trip_count:1,gross:'11',fees:'1',charging_cash:'0',other_cost:'1',operating_net:'9'}}))}));
 const data={demo:true,total_accounts:20,accounts,currency:'INR',month:'2026-12-01',has_statement:true,summary:{overdue:'2000',due_today:'0',due_soon:'0',collected:'100'},summary_counts:{overdue:20,due_today:0,due_soon:0,collected:1},counts:{overdue:20},ageing:[],daily:[]};
 const history={total_assets:20,scope_fingerprint:'scope',assets:accounts.map(a=>({id:a.asset_id,external_asset_id:a.vehicle_ref,profile:{variant:'Model'},distance_km:42,fields:{},issues:[],daily:times.map(date=>({date,distance_km:1}))})),oems:[{key:'piaggio',vehicle_count:20,attention_count:0}]};
-function harness(){let scope={partnerId:'mine',start:times[0],end:times.at(-1),query:'partner_id=mine',revision:0};let providerHistory=null;const mods={react:React,'next/link':{__esModule:true,default:Link},'next/navigation':{useSearchParams:()=>new URLSearchParams()},'./FinanceWorkspace':{useFinance:()=>scope},'@/hooks/useFinanceRead':{useFinanceRead:path=>({data:path.startsWith('/finance/dealer?')?data:providerHistory,error:''})},'@/hooks/useFinanceView':{useFinanceView:()=>React.useState('Collections')},'@/lib/api':{downloadAuthenticated(){}},'@/lib/chart-window':{chartBounds:n=>({start:0,end:n-1,count:n}),zoomChart:()=>null},recharts:new Proxy({},{get:()=>children}),'lucide-react':new Proxy({},{get:()=>None}),'./DealerAnalytics':{ActivityCharts:None,QualityCharts:None},'./DailyEarnings':{},'./RecordedVehicle':{},'./LoanEstimate':{},'./FinanceOutlook':{},'./InsuranceEstimate':{},'./RecordedInsurance':{},'./SocEnergyPlanning':{},'./WorkdayCharts':{},'./EmiCashExplanation':{CalculationInfo:children},'@/components/product/PartnerPage':{__esModule:true,default:None}};
- const cache={};function load(file){if(cache[file])return cache[file];const exports={};cache[file]=exports;const js=ts.transpileModule(readFileSync(new URL('../'+file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;new Function('require','exports','React',js)(name=>{if(name==='./dealer'||name==='@/components/finance/dealer')return load('components/finance/dealer.tsx');if(name==='@/components/finance/FinanceWorkspace')return mods['./FinanceWorkspace'];return mods[name]||{};},exports,React);return exports;}
+function harness(){let scope={partnerId:'mine',start:times[0],end:times.at(-1),query:'partner_id=mine',revision:0};let providerHistory=null;const mods={react:React,'next/link':{__esModule:true,default:Link},'next/navigation':{useSearchParams:()=>new URLSearchParams()},'./FinanceWorkspace':{useFinance:()=>scope},'@/hooks/useFinanceRead':{useFinanceRead:path=>({data:path.startsWith('/finance/dealer?')?data:providerHistory,error:''})},'@/hooks/useFinanceView':{useFinanceView:()=>React.useState('Collections')},'@/lib/api':{downloadAuthenticated(){}},recharts:new Proxy({},{get:()=>children}),'lucide-react':new Proxy({},{get:()=>None}),'./DealerAnalytics':{ActivityCharts:None,QualityCharts:None},'./DailyEarnings':{},'./RecordedVehicle':{},'./LoanEstimate':{},'./FinanceOutlook':{},'./InsuranceEstimate':{},'./RecordedInsurance':{},'./SocEnergyPlanning':{},'./WorkdayCharts':{},'./EmiCashExplanation':{CalculationInfo:children},'@/components/product/PartnerPage':{__esModule:true,default:None}};
+ const cache={};function load(file){if(cache[file])return cache[file];const exports={};cache[file]=exports;const js=ts.transpileModule(readFileSync(new URL('../'+file,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;new Function('require','exports','React',js)(name=>{if(name==='@/lib/chart-window')return load('lib/chart-window.ts');if(name==='./dealer'||name==='@/components/finance/dealer')return load('components/finance/dealer.tsx');if(name==='@/components/finance/FinanceWorkspace')return mods['./FinanceWorkspace'];return mods[name]||{};},exports,React);return exports;}
  return {load,mods,setHistory:value=>{providerHistory=value},setScope:value=>{scope={...scope,...value}}};}
 
 test('summary and OEM cards prioritise account counts while retaining every amount',async()=>{
@@ -51,4 +51,62 @@ test('legacy portfolio scroll appends pages, retries and preserves visible rows 
 
 test('legacy portfolio discards a pending previous-company response',async()=>{
  const h=harness();let finish;h.mods['./FinanceWorkspace'].panelClass='f-card';h.mods['./FinanceWorkspace'].EmptyChart=None;h.mods['@/lib/finance-api']={financeApi:{portfolio:async(partner)=>partner==='mine'?new Promise(resolve=>{finish=()=>resolve({assets:[{id:'PRIVATE-OLD-ASSET'}],total:1,page:1,page_size:25});}):{assets:[],total:0,page:1,page_size:25,source_blocker:'No records',metric_count:20}}};const Page=h.load('components/finance/LegacyPortfolio.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});h.setScope({partnerId:'other'});await act(async()=>ui.rerender(React.createElement(Page)));await act(async()=>finish());assert.ok(!ui.container.textContent.includes('PRIVATE-OLD-ASSET'));assert.match(ui.container.textContent,/0 of 0 assets loaded/);
+});
+
+test('clicking a reading opens only its local interval, leaving daily distance alone',async()=>{
+ const h=harness();
+ h.mods.recharts={...Object.fromEntries(['Brush','Bar','BarChart','CartesianGrid','XAxis','YAxis','Tooltip','Line'].map(k=>[k,None])),
+   ResponsiveContainer:children, LineChart:({onClick,data})=>React.createElement('button',{onClick:()=>onClick({activeLabel:data[2].time})},'Inspect reading')};
+ const Chart=h.load('components/finance/dealer.tsx').DataChart;
+ const base=Date.parse('2026-11-01T00:00:00+05:30');
+ const data=[0,60,61,61.5,120,1440,7199,7200,21600].map((m,i)=>({label:'sample '+i,time:base+m*60000,value:i===3?null:i}));
+ const ui=render(React.createElement('div',null,
+   React.createElement(Chart,{title:'Daily observed distance',bar:true,data:times.map(label=>({label,value:1}))}),
+   React.createElement(Chart,{title:'Charge history',data})));
+ const [left,right]=ui.container.querySelectorAll('section');
+ const labels=()=>[...right.querySelectorAll('tbody tr')].map(row=>row.cells[0].textContent);
+ const click=async()=>{await act(async()=>{fireEvent.click(ui.getByText('Inspect reading'));await new Promise(resolve=>setTimeout(resolve,5));});};
+ await click();
+ assert.equal(left.querySelector('details').open,false);
+ assert.equal(right.querySelector('details').open,true);
+ assert.deepEqual(labels(),data.slice(0,7).map(d=>d.label));
+ for(const [size,start,end] of [['1 day',0,5],['1 hour',1,4],['1 minute',2,4],['5 days',0,7]]){
+   fireEvent.change(ui.getByLabelText('Charge history interval'),{target:{value:size}});
+   await click();
+   assert.deepEqual(labels(),data.slice(start,end).map(d=>d.label));
+   assert.ok(right.textContent.includes('Not available'));
+ }
+ fireEvent.click(ui.getByText('Show all values'));
+ assert.equal(labels().length,data.length);
+ fireEvent.click(ui.getByLabelText('Zoom in Charge history'));
+ assert.equal(labels().length,5);
+ fireEvent.click(ui.getByLabelText('Reset zoom Charge history'));
+ assert.equal(labels().length,data.length);
+});
+test('auto interval follows the zoom span',()=>{
+ const {intervalForSpan}=harness().load('lib/chart-window.ts');
+ assert.deepEqual([42*24,5*24,24,0.5].map(hours=>intervalForSpan(hours*3600000)),['5 days','1 day','1 hour','1 minute']);
+});
+test('driving score explains factors without exposing weights or deductions',async()=>{
+ const h=harness();
+ const Card=h.load('components/finance/InsuranceEstimate.tsx').DrivingScoreCard;
+ const ui=render(React.createElement(Card,{score:{value:86,style:'Smooth',method:'private formula',components:[{label:'braking',weight:10}]}}));
+ const details=ui.container.querySelector('details');
+ await act(async()=>{details.open=true;fireEvent(details,new dom.window.Event('toggle'));});
+ assert.match(details.textContent,/brakes sharply.*accelerates quickly/);
+ assert.doesNotMatch(details.textContent,/weight|deduction|private formula/i);
+});
+
+test('Recharts plot click selects the nearest timestamp',async()=>{
+ const h=harness();
+ const charts=await import('recharts');
+ h.mods.recharts={...charts,ResponsiveContainer:({children})=>React.cloneElement(children,{width:600,height:300})};
+ const Chart=h.load('components/finance/dealer.tsx').DataChart;
+ const data=[0,1,2].map(i=>({label:'reading '+i,time:Date.UTC(2026,11,3,i),value:50+i}));
+ const ui=render(React.createElement(Chart,{title:'Charge history',data}));
+ const plot=ui.container.querySelector('.recharts-wrapper');
+ plot.getBoundingClientRect=()=>({left:0,top:0,width:600,height:300});
+ Object.defineProperty(plot,'offsetWidth',{value:600});
+ await act(async()=>{fireEvent.click(plot,{clientX:325,clientY:110});await new Promise(resolve=>setTimeout(resolve,10));});
+ assert.deepEqual([...ui.container.querySelectorAll('tbody tr')].map(row=>row.cells[0].textContent),['reading 1']);
 });
