@@ -399,17 +399,23 @@ export function DataChart({
   const interval = size === "auto" ? intervalForSpan(span) : size;
   const selected = drillable && selection != null && times.includes(selection)
     ? chartInterval(selection, Math.min(...times), interval, zone) : null;
-  const rows = selected
+  const category = !temporal && selection != null && selection >= bounds.start && selection <= bounds.end
+    ? data[selection] : null;
+  const rows = category ? [category] : selected
     ? data.slice(bounds.start, bounds.end + 1).filter(row => row.time != null && selected.contains(row.time))
-    : drillable && zoomed ? data.slice(bounds.start, bounds.end + 1) : data;
+    : zoomed ? data.slice(bounds.start, bounds.end + 1) : data;
   const hasSource = rows.some(row => row.evidence);
   function inspect(time: number) {
-    if (!times.includes(time)) return;
+    if (temporal ? !times.includes(time) : time < bounds.start || time > bounds.end) return;
     select(time);
     if (details.current) details.current.open = true;
   }
-  const clickPoint = (point: {activeLabel?: string | number} | null) => {
-    if (point?.activeLabel != null) inspect(Number(point.activeLabel));
+  const clickPoint = (point: {activeLabel?: string | number; activeTooltipIndex?: number} | null) => {
+    if (temporal) {
+      if (point?.activeLabel != null) inspect(Number(point.activeLabel));
+    } else if (point?.activeTooltipIndex != null && point.activeTooltipIndex >= 0) {
+      inspect(bounds.start + point.activeTooltipIndex);
+    }
   };
   const brush = data.length > 1 ? <Brush ariaLabel={`${title} zoom range`} dataKey="label" height={26} travellerWidth={10} stroke="#07877b" fill="var(--bg-primary)" startIndex={bounds.start} endIndex={bounds.end} onChange={({ startIndex, endIndex }) => {
     if (startIndex != null && endIndex != null) setWindow(startIndex === 0 && endIndex === data.length - 1 ? null : { start: startIndex, end: endIndex });
@@ -437,9 +443,10 @@ export function DataChart({
           <div className="f-chart-controls" role="group" aria-label={`${title} zoom controls`}>
             <button type="button" className="f-button" aria-label={`Zoom in ${title}`} disabled={bounds.count <= (temporal ? 2 : 1)} onClick={() => setWindow(zoomChart(data.length, window, "in", temporal ? 2 : 1))}>Zoom in</button>
             <button type="button" className="f-button" aria-label={`Zoom out ${title}`} disabled={!zoomed} onClick={() => setWindow(zoomChart(data.length, window, "out", temporal ? 2 : 1))}>Zoom out</button>
-            <button type="button" className="f-button" aria-label={`Reset zoom ${title}`} disabled={!window && !selected} onClick={() => setWindow(null)}>Reset</button>
+            <button type="button" className="f-button" aria-label={`Reset zoom ${title}`} disabled={!window && !selected && !category} onClick={() => setWindow(null)}>Reset</button>
             <small role="status">{bounds.count} of {data.length} points</small>
           </div>
+          {!temporal && <p className="f-caption">Click a point or bar to see its values below.</p>}
           {drillable && <div className="f-chart-controls">
             <label>Click interval{" "}
               <select className="f-input" aria-label={title + " interval"} value={size}
@@ -452,13 +459,13 @@ export function DataChart({
             <small>Click a reading to see its interval below.</small>
           </div>}
           <div
-            className="f-chart-plot"
+            className="f-chart-plot cursor-pointer"
             role="group"
             aria-label={`${title}; values available below`}
           >
             <ResponsiveContainer width="100%" height="100%">
               {bar ? (
-                <BarChart data={data} accessibilityLayer onClick={drillable ? clickPoint : undefined}>
+                <BarChart data={data} accessibilityLayer onClick={clickPoint}>
                   <CartesianGrid stroke="var(--bg-border)" vertical={false} />
                   <XAxis
                     dataKey={temporal ? "time" : "label"}
@@ -531,7 +538,7 @@ export function DataChart({
                   {brush}
                 </BarChart>
               ) : (
-                <LineChart data={data} accessibilityLayer onClick={drillable ? clickPoint : undefined}>
+                <LineChart data={data} accessibilityLayer onClick={clickPoint}>
                   <CartesianGrid stroke="var(--bg-border)" vertical={false} />
                   <XAxis
                     dataKey={temporal ? "time" : "label"}
@@ -608,11 +615,11 @@ export function DataChart({
             </ResponsiveContainer>
           </div>
           <Disclosure title="View values" detailsRef={details}>
-            {drillable && (selected || zoomed) && <div className="f-chart-controls">
-              <strong role="status">{selected?.label ?? "Visible range"} · {rows.length} {rows.length === 1 ? "reading" : "readings"}</strong>
+            {(category || selected || zoomed) && <div className="f-chart-controls">
+              <strong role="status">{category?.label ?? selected?.label ?? "Visible range"} · {rows.length} {rows.length === 1 ? "reading" : "readings"}</strong>
               <button type="button" className="f-button" onClick={() => setWindow(null)}>Show all values</button>
             </div>}
-            <div className="f-table-scroll" tabIndex={0}>
+            <div key={selection} className="f-table-scroll" tabIndex={0}>
               <table className="f-table">
                 <thead>
                   <tr>

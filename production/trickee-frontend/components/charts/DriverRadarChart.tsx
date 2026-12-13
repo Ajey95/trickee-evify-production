@@ -1,5 +1,6 @@
+import { SelectablePlot } from "@/components/charts/SelectablePlot";
 import React from "react";
-import { Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, ResponsiveContainer } from "recharts";
+import { Tooltip, Radar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis } from "recharts";
 
 interface DriverRadarChartProps {
   data: { subject: string; A: number; fullMark: number }[];
@@ -7,8 +8,9 @@ interface DriverRadarChartProps {
 
 export const DriverRadarChart = ({ data }: DriverRadarChartProps) => {
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <SelectablePlot width="100%" height="100%">
       <RadarChart cx="50%" cy="50%" outerRadius="80%" data={data}>
+        <Tooltip />
         <PolarGrid stroke="#30363d" />
         <PolarAngleAxis dataKey="subject" tick={{ fill: '#8b949e', fontSize: 10 }} />
         <PolarRadiusAxis angle={30} domain={[0, 100]} tick={false} axisLine={false} />
@@ -20,6 +22,6 @@ export const DriverRadarChart = ({ data }: DriverRadarChartProps) => {
           fillOpacity={0.6}
         />
       </RadarChart>
-    </ResponsiveContainer>
+    </SelectablePlot>
   );
 };

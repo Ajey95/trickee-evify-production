@@ -1,5 +1,5 @@
 "use client";
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {ResponsiveContainer,ComposedChart,Line,Scatter,Bar,Cell,XAxis,YAxis,CartesianGrid,Tooltip,ReferenceLine,Brush} from 'recharts';
 import {chartBounds,zoomChart,type ChartWindow} from '@/lib/chart-window';
 
@@ -9,7 +9,10 @@ const value=(n:number|null|undefined,suffix='')=>n==null?'Needs verification':`$
 const clock=(time:number)=>new Date(time).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false});
 
 export function HourlyBatteryChart({data}:{data:HourlyBattery}){
- const [window,setWindow]=useState<ChartWindow>(null);
+ const [window,zoom]=useState<ChartWindow>(null);
+ const [selected,pick]=useState<number|null>(null);
+ const details=useRef<HTMLDetailsElement>(null);
+ function setWindow(next:ChartWindow){pick(null);zoom(next);}
  const bounds=chartBounds(data.hours.length,window);const first=data.hours[bounds.start]?.time;const last=data.hours[bounds.end]?.time;
  const visibleHours=data.hours.slice(bounds.start,bounds.end+1);
  const recorded=data.recorded.filter(p=>p.time>=first&&p.time<=last);
@@ -27,7 +30,10 @@ export function HourlyBatteryChart({data}:{data:HourlyBattery}){
     <button type="button" className="f-button" disabled={!window} onClick={()=>setWindow(null)}>Reset</button>
    </div>
    <div style={{height:350,width:'100%'}} role="img" aria-label="Battery percentage and hourly gains or drops by time in IST; values available below">
-    <ResponsiveContainer width="100%" height="100%"><ComposedChart data={data.hours} margin={{top:15,right:15,left:0,bottom:5}}>
+    <ResponsiveContainer width="100%" height="100%"><ComposedChart onClick={point=>{
+      const time=Number(point?.activeLabel);
+      if(visibleHours.some(h=>h.time===time)){pick(time);if(details.current)details.current.open=true;}
+    }} data={data.hours} margin={{top:15,right:15,left:0,bottom:5}}>
      <CartesianGrid stroke="var(--bg-border)" strokeDasharray="3 3"/>
      <XAxis dataKey="time" type="number" scale="time" domain={[first,last]} ticks={visibleHours.map(h=>h.time)} interval="preserveStartEnd" allowDataOverflow tickFormatter={clock} stroke="var(--text-dim)" minTickGap={28}/>
      <YAxis yAxisId="soc" domain={[0,100]} unit="%" stroke="var(--text-dim)" width={48}/>
@@ -41,9 +47,10 @@ export function HourlyBatteryChart({data}:{data:HourlyBattery}){
     </ComposedChart></ResponsiveContainer>
    </div>
   </>:<p className="f-caption">Hourly battery evidence needs verification for this date.</p>}
-  <details className="mt-3"><summary className="cursor-pointer text-sm text-accent-teal">View hourly values</summary>
+  <details ref={details} className="mt-3"><summary className="cursor-pointer text-sm text-accent-teal">View hourly values</summary>
+   {(selected!=null||window)&&<button type="button" className="f-button" onClick={()=>setWindow(null)}>Show all values</button>}
    <p className="f-caption mt-3">Energy used is net of regen. Energy added is after charging losses. Each hourly change covers the hour ending at its displayed time; 00:00 is the opening inventory. A gain does not establish an observed charging visit.</p>
-   <div className="f-table-scroll" tabIndex={0}><table className="f-table"><thead><tr><th>Time (IST)</th><th>Estimated SOC</th><th>Hourly change</th><th>Net used</th><th>Added</th><th>Provider samples</th></tr></thead><tbody>{data.hours.map(h=><tr key={h.time}><td>{h.hour}</td><td>{value(h.estimated_soc,'%')}</td><td>{value(h.change_pp,' pp')}</td><td>{value(h.used_kwh,' kWh')}</td><td>{value(h.added_kwh,' kWh')}</td><td>{h.recorded_samples}</td></tr>)}</tbody></table></div>
+   <div className="f-table-scroll" tabIndex={0}><table className="f-table"><thead><tr><th>Time (IST)</th><th>Estimated SOC</th><th>Hourly change</th><th>Net used</th><th>Added</th><th>Provider samples</th></tr></thead><tbody>{visibleHours.filter(h=>selected==null||selected===h.time).map(h=><tr key={h.time}><td>{h.hour}</td><td>{value(h.estimated_soc,'%')}</td><td>{value(h.change_pp,' pp')}</td><td>{value(h.used_kwh,' kWh')}</td><td>{value(h.added_kwh,' kWh')}</td><td>{h.recorded_samples}</td></tr>)}</tbody></table></div>
    <p className="f-caption mt-3">{data.method}</p>
   </details>
  </section></div>;

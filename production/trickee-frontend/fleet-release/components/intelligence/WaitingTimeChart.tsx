@@ -1,5 +1,5 @@
 "use client";
-import {useState} from 'react';
+import {useRef,useState} from 'react';
 import {Bar,BarChart,CartesianGrid,ResponsiveContainer,Tooltip,XAxis,YAxis} from 'recharts';
 import {Card,CardContent,CardHeader,CardTitle} from '@/fleet-release/components/ui/Card';
 import {Button} from '@/fleet-release/components/ui/Button';
@@ -9,6 +9,8 @@ type WaitingTime={bins:{band:string;count:number;minutes:string}[];count:number|
 const display=(value:number|string|null|undefined)=>value==null?'Needs verification':Number(value).toLocaleString('en-IN',{maximumFractionDigits:2});
 export function WaitingTimeChart({data,period,loading=false,className=''}:{data?:WaitingTime;period?:{start:string;end:string};loading?:boolean;className?:string}){
  const [measure,setMeasure]=useState<'count'|'minutes'>('count');
+ const details=useRef<HTMLDetailsElement>(null);
+ const [selected,pick]=useState<string|null>(null);
  const bins=data?.bins.map(row=>({...row,minutes:Number(row.minutes)}))||[];
  const csv=()=>{if(!data)return;downloadEstimateCsv([
   ['Waiting time and frequency','Inferred intervals'],['Period start',period?.start||'Needs verification'],['Period end',period?.end||'Needs verification'],
@@ -25,14 +27,16 @@ export function WaitingTimeChart({data,period,loading=false,className=''}:{data?
      <div role="group" aria-label="Waiting chart measure" className="flex flex-wrap gap-2"><Button type="button" size="sm" variant={measure==='count'?'primary':'outline'} aria-pressed={measure==='count'} onClick={()=>setMeasure('count')}>Number of times</Button><Button type="button" size="sm" variant={measure==='minutes'?'primary':'outline'} aria-pressed={measure==='minutes'} onClick={()=>setMeasure('minutes')}>Total waiting minutes</Button></div>
      <p className="text-xs text-text-dim">{measure==='count'?'Number of times in each waiting-duration band (minutes)':'Total waiting minutes in each duration band'}</p>
      <div role="group" aria-label="Waiting duration distribution" className="h-[270px]">
-      <ResponsiveContainer width="100%" height="100%"><BarChart data={bins} margin={{top:12,right:12,left:0,bottom:8}}>
+      <ResponsiveContainer width="100%" height="100%"><BarChart onClick={point=>{
+      if(point?.activeLabel!=null){pick(String(point.activeLabel));if(details.current)details.current.open=true;}
+    }} data={bins} margin={{top:12,right:12,left:0,bottom:8}}>
        <CartesianGrid stroke="var(--bg-border)" strokeDasharray="3 3" vertical={false}/><XAxis dataKey="band" tickFormatter={value=>value.replace(' min','')} tick={{fill:'var(--text-dim)',fontSize:11}} interval={0} height={36}/><YAxis tick={{fill:'var(--text-dim)',fontSize:11}} allowDecimals={measure==='minutes'} width={48}/>
        <Tooltip cursor={false} content={({active,payload,label})=>{const row=payload?.[0]?.payload;return active&&row?<div className="rounded-lg border border-bg-border bg-bg-card p-3 text-sm text-text-primary"><p>{label}</p><p>{display(row.count)} times</p><p>{display(row.minutes)} min total</p></div>:null;}}/>
        <Bar dataKey={measure} name={measure==='count'?'Number of times':'Total waiting minutes'} fill="var(--accent-teal)" radius={[4,4,0,0]} maxBarSize={38} isAnimationActive={false}/>
       </BarChart></ResponsiveContainer>
      </div>
     </>:<p role="status" className="text-sm text-text-dim">{data?.count===0?'No waiting intervals inferred in this period.':'Waiting durations need verification.'}</p>}
-    {data&&<details className="text-xs text-text-dim"><summary className="cursor-pointer">Waiting values & sources</summary><p className="my-2">{data.method}</p><p>Unknown durations: {data.unknown_duration_count}. Days without interval evidence: {data.missing_source_days}. Recording gaps: {display(data.unobserved_minutes)} min excluded.</p><p className="my-2">Assumed trip turnarounds: {display(data.assumed_turnaround_count)}. These are work-plan assumptions and are not included as inferred waits.</p><table className="w-full text-left"><thead><tr><th>Waiting duration</th><th>Times</th><th>Total minutes</th></tr></thead><tbody>{data.bins.map(row=><tr key={row.band}><td>{row.band}</td><td>{display(row.count)}</td><td>{display(row.minutes)}</td></tr>)}</tbody></table><Button type="button" size="sm" variant="outline" className="mt-3" onClick={csv}>Download waiting CSV</Button></details>}
+    {data&&<details ref={details} className="text-xs text-text-dim"><summary className="cursor-pointer">Waiting values & sources</summary>{selected!=null&&<button type="button" onClick={()=>pick(null)}>Show all values</button>}<p className="my-2">{data.method}</p><p>Unknown durations: {data.unknown_duration_count}. Days without interval evidence: {data.missing_source_days}. Recording gaps: {display(data.unobserved_minutes)} min excluded.</p><p className="my-2">Assumed trip turnarounds: {display(data.assumed_turnaround_count)}. These are work-plan assumptions and are not included as inferred waits.</p><table className="w-full text-left"><thead><tr><th>Waiting duration</th><th>Times</th><th>Total minutes</th></tr></thead><tbody>{data.bins.filter(row=>selected==null||selected===row.band).map(row=><tr key={row.band}><td>{row.band}</td><td>{display(row.count)}</td><td>{display(row.minutes)}</td></tr>)}</tbody></table><Button type="button" size="sm" variant="outline" className="mt-3" onClick={csv}>Download waiting CSV</Button></details>}
    </>}
   </CardContent>
  </section></Card>;

@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectablePlot } from "@/components/charts/SelectablePlot";
 import {activeFleetWorkspace} from '@/fleet-release/lib/fleet-workspace-session';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -12,7 +13,6 @@ import {
   ComposedChart,
   Legend,
   Line,
-  ResponsiveContainer,
   Scatter,
   ScatterChart,
   Tooltip,
@@ -185,7 +185,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : telemetrySeries.length ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <SelectablePlot width="100%" height="100%">
                   <ComposedChart data={telemetrySeries}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} tickFormatter={dateTick} minTickGap={28} interval="preserveStartEnd" />
@@ -196,7 +196,7 @@ export default function ReportsPage() {
                     <Area yAxisId="left" type="monotone" dataKey="avg_soc" name="Average SOC %" stroke={teal} fill={teal} fillOpacity={0.16} strokeWidth={2.5} />
                     <Line yAxisId="right" type="monotone" dataKey="energy_kw" name={activeFleetWorkspace()?"Modelled power kW":"Energy kW"} stroke={amber} dot={false} strokeWidth={2} />
                   </ComposedChart>
-                </ResponsiveContainer>
+                </SelectablePlot>
               ) : <EmptyChart label="No telemetry series for this window." />}
             </CardContent>
           </Card>
@@ -210,7 +210,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : rangeAccuracy.length ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <SelectablePlot width="100%" height="100%">
                   <AreaChart data={rangeAccuracy}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} tickFormatter={dateTick} minTickGap={28} interval="preserveStartEnd" />
@@ -221,7 +221,7 @@ export default function ReportsPage() {
                     {!activeFleetWorkspace()&&<Area type="monotone" dataKey="predicted_soc" name={activeFleetWorkspace()?"Inventory replay SOC":"Predicted SOC"} stroke={teal} fill={teal} fillOpacity={0.15} strokeWidth={2.5} />}
                     <Line type="monotone" dataKey="true_next_soc" name={activeFleetWorkspace()?"Next inventory estimate":"Observed Next SOC"} stroke={green} dot={false} strokeWidth={2} />
                   </AreaChart>
-                </ResponsiveContainer>
+                </SelectablePlot>
               ) : <EmptyChart label="No prediction records for this window." />}
             </CardContent>
           </Card>
@@ -236,9 +236,9 @@ export default function ReportsPage() {
             <div className="flex flex-wrap gap-2 px-6 pb-3"><button type="button" aria-pressed={tripView==='energy'} onClick={()=>setTripView('energy')} className="rounded-lg border border-bg-border px-3 py-1 text-xs">Trip energy</button><button type="button" aria-pressed={tripView==='speed'} onClick={()=>setTripView('speed')} className="rounded-lg border border-bg-border px-3 py-1 text-xs">Speed & power</button></div>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : tripView==='energy'&&energyDistribution.length ? (
-                <ResponsiveContainer width="100%" height="100%"><BarChart data={energyDistribution} margin={{top:10,right:14,bottom:22,left:0}}><CartesianGrid stroke={chartStroke} vertical={false}/><XAxis dataKey="band" tick={{fontSize:11,fill:muted}} minTickGap={14} label={{value:'Battery energy per trip (kWh)',position:'insideBottom',offset:-15,fill:muted,fontSize:11}}/><YAxis allowDecimals={false} tick={{fontSize:11,fill:muted}} width={42}/><Tooltip contentStyle={{background:'var(--bg-card)',color:'var(--text-primary)',border:'1px solid var(--bg-border)',borderRadius:10}}/><Bar dataKey="trips" name="Trips" fill={teal} radius={[4,4,0,0]} maxBarSize={52}/></BarChart></ResponsiveContainer>
+                <SelectablePlot width="100%" height="100%"><BarChart data={energyDistribution} margin={{top:10,right:14,bottom:22,left:0}}><CartesianGrid stroke={chartStroke} vertical={false}/><XAxis dataKey="band" tick={{fontSize:11,fill:muted}} minTickGap={14} label={{value:'Battery energy per trip (kWh)',position:'insideBottom',offset:-15,fill:muted,fontSize:11}}/><YAxis allowDecimals={false} tick={{fontSize:11,fill:muted}} width={42}/><Tooltip contentStyle={{background:'var(--bg-card)',color:'var(--text-primary)',border:'1px solid var(--bg-border)',borderRadius:10}}/><Bar dataKey="trips" name="Trips" fill={teal} radius={[4,4,0,0]} maxBarSize={52}/></BarChart></SelectablePlot>
               ) : speedEnergy.length ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <SelectablePlot width="100%" height="100%">
                   <ScatterChart margin={{top:12,right:18,bottom:22,left:8}}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" />
                     <XAxis dataKey="speed" type="number" name="Speed" tickCount={6} label={{value:"Average speed (km/h)",position:"insideBottom",offset:-15,fill:muted,fontSize:11}} stroke={muted} tick={{ fontSize: 11 }} />
@@ -251,7 +251,7 @@ export default function ReportsPage() {
                       ))}
                     </Scatter>
                   </ScatterChart>
-                </ResponsiveContainer>
+                </SelectablePlot>
               ) : <EmptyChart label="No speed-energy records for this window." />}
             </CardContent>
           </Card>
@@ -265,7 +265,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : waitCounts.length || chargingDecisions.length ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <SelectablePlot width="100%" height="100%">
                   <BarChart data={dailyActivity.length?dailyActivity:waitCounts} margin={{top:12,right:14,left:0,bottom:8}}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey={dailyActivity.length?"time":"name"} stroke={muted} tick={{fontSize:11}} minTickGap={28} interval="preserveStartEnd" tickFormatter={dailyActivity.length?dateTick:undefined} height={34} />
@@ -275,7 +275,7 @@ export default function ReportsPage() {
                     <Bar dataKey={dailyActivity.length?"trips":"value"} name="Completed trips" fill={teal} radius={[4,4,0,0]} maxBarSize={32}/>
                     {dailyActivity.length>0&&<Bar dataKey="charging_sessions" name="Charging sessions" fill={amber} radius={[4,4,0,0]} maxBarSize={32}/>}
                   </BarChart>
-                </ResponsiveContainer>
+                </SelectablePlot>
               ) : <EmptyChart label="No wait or charging outcomes for this window." />}
             </CardContent>
             <div className="flex flex-wrap gap-3 px-6 pb-5 text-xs text-text-dim">{waitCounts.map((row:any)=><span key={row.name}>{row.name}: {formatNumber(row.value)}</span>)}<span>Charging purchases: ₹{formatNumber(summary.charging_cash)}</span></div>

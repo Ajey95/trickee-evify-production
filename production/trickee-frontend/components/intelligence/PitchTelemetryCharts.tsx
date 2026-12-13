@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectablePlot } from "@/components/charts/SelectablePlot";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Area,
@@ -10,7 +11,6 @@ import {
   ComposedChart,
   Legend,
   Line,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
@@ -75,7 +75,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
         </CardHeader>
         <CardContent className="h-[260px]">
           {loading ? <ChartLoading /> : telemetrySeries.length ? (
-            <ResponsiveContainer width="100%" height="100%">
+            <SelectablePlot width="100%" height="100%">
               <ComposedChart data={telemetrySeries}>
                 <CartesianGrid stroke={grid} strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="time" stroke={grey} tick={{ fontSize: 11 }} />
@@ -86,7 +86,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
                 <Area yAxisId="left" type="monotone" dataKey="avg_soc" name="Average SOC %" stroke={teal} fill={teal} fillOpacity={0.16} strokeWidth={2.5} />
                 <Line yAxisId="right" type="monotone" dataKey="energy_kw" name="Energy kW" stroke={amber} dot={false} strokeWidth={2} />
               </ComposedChart>
-            </ResponsiveContainer>
+            </SelectablePlot>
           ) : <ChartEmpty label="No telemetry records in this window." />}
         </CardContent>
       </Card>
@@ -100,7 +100,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
         </CardHeader>
         <CardContent className="h-[260px]">
           {loading ? <ChartLoading /> : rangeAccuracy.length ? (
-            <ResponsiveContainer width="100%" height="100%">
+            <SelectablePlot width="100%" height="100%">
               <AreaChart data={rangeAccuracy}>
                 <CartesianGrid stroke={grid} strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="time" stroke={grey} tick={{ fontSize: 11 }} minTickGap={24} />
@@ -110,7 +110,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
                 <Area type="monotone" dataKey="actual_soc" name="Current SOC" stroke={grey} fill={grey} fillOpacity={0.08} strokeWidth={2} />
                 <Area type="monotone" dataKey="predicted_soc" name="Predicted SOC" stroke={teal} fill={teal} fillOpacity={0.15} strokeWidth={2.5} />
               </AreaChart>
-            </ResponsiveContainer>
+            </SelectablePlot>
           ) : <ChartEmpty label="No prediction records in this window." />}
         </CardContent>
       </Card>
@@ -124,7 +124,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
         </CardHeader>
         <CardContent className="h-[260px]">
           {loading ? <ChartLoading /> : waitCounts.length ? (
-            <ResponsiveContainer width="100%" height="100%">
+            <SelectablePlot width="100%" height="100%">
               <BarChart data={waitCounts}>
                 <CartesianGrid stroke={grid} strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="name" stroke={grey} tick={{ fontSize: 11 }} />
@@ -132,7 +132,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
                 <Tooltip contentStyle={{ background: "#0f131a", border: "1px solid #252b35", borderRadius: 10 }} />
                 <Bar dataKey="value" name="Events" fill={teal} radius={[6, 6, 0, 0]} />
               </BarChart>
-            </ResponsiveContainer>
+            </SelectablePlot>
           ) : <ChartEmpty label="No wait events in this window." />}
         </CardContent>
       </Card>
@@ -146,7 +146,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
         </CardHeader>
         <CardContent className="h-[260px]">
           {loading ? <ChartLoading /> : chargingDecisions.length ? (
-            <ResponsiveContainer width="100%" height="100%">
+            <SelectablePlot width="100%" height="100%">
               <BarChart data={chargingDecisions}>
                 <CartesianGrid stroke={grid} strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="name" stroke={grey} tick={{ fontSize: 11 }} />
@@ -154,7 +154,7 @@ export function PitchTelemetryCharts({ compact = false, days = 7 }: PitchTelemet
                 <Tooltip contentStyle={{ background: "#0f131a", border: "1px solid #252b35", borderRadius: 10 }} />
                 <Bar dataKey="value" name="Decisions" fill={green} radius={[6, 6, 0, 0]} />
               </BarChart>
-            </ResponsiveContainer>
+            </SelectablePlot>
           ) : <ChartEmpty label="No charging decisions in this window." />}
         </CardContent>
       </Card>

@@ -159,6 +159,7 @@ export function ActivityCharts({ history }: { history: HistoryPortfolio }) {
   );
 }
 export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
+  const [detail,setDetail]=useState("");
   return (
     <section className="f-card">
       <div className="f-section-head">
@@ -189,7 +190,7 @@ export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
                     asset.moving_hours?.[`${i}-${String(h).padStart(2, "0")}`];
                   return (
                     <td key={h}>
-                      <span
+                      <button type="button" onClick={()=>setDetail(d+" "+String(h).padStart(2,"0")+":00 · "+(r ? r.moving+" moving samples out of "+r.observed : "No observations"))}
                         className={r ? "f-heat-cell" : "f-heat-cell unknown"}
                         style={
                           r
@@ -200,7 +201,7 @@ export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
                         }
                       >
                         {r ? `${r.moving}/${r.observed}` : "—"}
-                      </span>
+                      </button>
                     </td>
                   );
                 })}
@@ -209,6 +210,7 @@ export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
           </tbody>
         </table>
       </div>
+      {detail&&<p role="status">{detail} <button type="button" onClick={()=>setDetail("")}>Clear</button></p>}
       <Disclosure title="Exposure basis">
         <p>
           This shows how often the vehicle was moving by weekday and hour. Sample share does
@@ -219,6 +221,7 @@ export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
   );
 }
 export function QualityCharts({ history }: { history: HistoryPortfolio }) {
+  const [detail,setDetail]=useState("");
   const fields = [
     "soc",
     "speed",
@@ -261,7 +264,7 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
                       present = v?.present ?? v?.observed ?? 0;
                     return (
                       <td key={f}>
-                        <span
+                        <button type="button" onClick={()=>setDetail(a.external_asset_id+" · "+f.replaceAll("_"," ")+" · "+eligible+" eligible, "+present+" present")}
                           className={`f-heat-cell ${!present ? "unknown" : eligible < present ? "review" : ""}`}
                           title={v?.states.join(", ").replaceAll("_", " ")}
                         >
@@ -270,7 +273,7 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
                             {v?.states.join(", ").replaceAll("_", " ") ||
                               "Absent"}
                           </small>
-                        </span>
+                        </button>
                       </td>
                     );
                   })}
@@ -288,6 +291,7 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
           </p>
         </Disclosure>
       </section>
+      {detail&&<p role="status">{detail} <button type="button" onClick={()=>setDetail("")}>Clear</button></p>}
       {history.assets.length === 1 && (
         <div className="f-chart-grid">
           <DataChart

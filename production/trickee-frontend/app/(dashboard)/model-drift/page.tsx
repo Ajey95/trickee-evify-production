@@ -1,12 +1,12 @@
 "use client";
 
+import { SelectablePlot } from "@/components/charts/SelectablePlot";
 import React, { useEffect, useMemo, useState } from "react";
 import { BrainCircuit, CircleCheck, Gauge, LineChart, Sigma, TrendingDown, TrendingUp } from "lucide-react";
 import {
   CartesianGrid,
   Line,
   LineChart as ReLineChart,
-  ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
@@ -106,7 +106,7 @@ export default function ModelDriftPage() {
             </CardHeader>
             <CardContent className="h-[360px]">
               {chartRows.length ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <SelectablePlot width="100%" height="100%">
                   <ReLineChart data={chartRows}>
                     <CartesianGrid stroke="#30363d" strokeDasharray="3 3" />
                     <XAxis dataKey="index" stroke="#8b949e" tick={{ fontSize: 11 }} />
@@ -116,7 +116,7 @@ export default function ModelDriftPage() {
                     <Line type="monotone" dataKey="predicted" name="Predicted SOC" stroke="#00b4d8" strokeWidth={2} dot={false} />
                     {hasGroundTruth && <Line type="monotone" dataKey="actual" name="Observed Next SOC" stroke="#3fb950" strokeWidth={2} dot={false} />}
                   </ReLineChart>
-                </ResponsiveContainer>
+                </SelectablePlot>
               ) : (
                 <div className="flex h-full items-center justify-center rounded-lg border border-dashed border-bg-border text-sm text-text-dim">
                   Run predictions to populate model coverage.
