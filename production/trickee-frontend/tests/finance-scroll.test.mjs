@@ -83,6 +83,7 @@ test('overdue bars show only accounts in the selected interval',()=>{
  const h=harness();
  const Chart=h.load('components/finance/DealerPage.tsx').CollectionsCharts;
  const accounts=[7,8,30,31].map(days=>({vehicle:'EV'+days,asset_id:String(days),days_past_due:days,status:'overdue',currency:'INR',overdue_balance:'400'}));
+ accounts.push({vehicle:'Unknown days',asset_id:'unknown',days_past_due:null,status:'overdue',currency:'INR',overdue_balance:'400'});
  const ageing=['1–7 days','8–30 days','31+ days'].map((label,i)=>({label,count:i===1?2:1}));
  const ui=render(React.createElement(Chart,{data:{daily:[],currency:'INR',accounts,ageing}}));
  for(const [i,expected] of [['8–30',['EV8','EV30']],['31+',['EV31']],['1–7',['EV7']]]){
@@ -143,4 +144,29 @@ test('Data starts with full coverage, scopes all results by day and clears previ
  fireEvent.click(ui.getByRole('button',{name:'All dates'}));
  assert.equal(ui.getAllByText('120').length,2);
  assert.equal(pending.length,3);
+});
+
+test('score meter opens retained calculation details and preserves a known zero',async()=>{
+ const h=harness();const Card=h.load('components/finance/InsuranceEstimate.tsx').DrivingScoreCard;
+ const score={value:0,style:'Harsh',provenance:'declared_scenario',eligible_trips:1,moving_seconds:60,braking_events:2,acceleration_events:1,method:'Preserved score method',components:[],limitations:'Estimated inputs'};
+ const ui=render(React.createElement(Card,{score}));const details=ui.container.querySelector('details');
+ assert.equal(details.open,false);fireEvent.click(ui.getByRole('button',{name:'Toggle driving score details'}));
+ assert.equal(details.open,true);await ui.findByText('Preserved score method');assert.match(ui.container.textContent,/0 \/ 100/);assert.match(details.textContent,/Preserved score method/);
+ fireEvent.click(ui.getByRole('button',{name:'Toggle driving score details'}));assert.equal(details.open,false);
+});
+
+test('dense-chart zoom keeps the correct points and reset restores every reading',async()=>{
+ const h=harness();const charts=await import('recharts');
+ h.mods['@/lib/chart-window']=h.load('lib/chart-window.ts');
+ h.mods.recharts={...charts,ResponsiveContainer:({children})=>React.cloneElement(children,{width:600,height:300})};
+ const Chart=h.load('components/finance/dealer.tsx').DataChart;
+ const data=Array.from({length:101},(_,i)=>({label:'day '+i,value:i}));
+ const ui=render(React.createElement(Chart,{title:'Zoom check',unit:'km',data}));
+ fireEvent.click(ui.getByRole('button',{name:'Zoom in Zoom check'}));
+ const count=Number(ui.getByRole('status').textContent.match(/^\d+/)[0]);
+ const dots=ui.container.querySelectorAll('.finance-series-0 .recharts-line-dots circle');assert.equal(dots.length,count);
+ fireEvent.click(dots[0]);await ui.findByText('day '+Math.floor((101-count)/2),{selector:'td'});const label=ui.container.querySelector('tbody td').textContent;
+ assert.equal(label,'day '+Math.floor((101-count)/2));
+ fireEvent.click(ui.getByRole('button',{name:'Reset zoom Zoom check'}));
+ assert.equal(ui.container.querySelectorAll('.finance-series-0 .recharts-line-dots circle').length,101);
 });

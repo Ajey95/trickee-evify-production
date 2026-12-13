@@ -112,7 +112,7 @@ export function CollectionsCharts({ data }: { data: Dealer }) {
   const [bucket, selectBucket] = useState<string | null>(null);
   const selected = data.ageing.find(row => row.label === bucket);
   const accounts = selected ? data.accounts.filter(account => {
-    if (account.status !== "overdue") return false;
+    if (account.status !== "overdue" || account.days_past_due == null) return false;
     const days = account.days_past_due ?? 0;
     return selected.label === (days <= 7 ? "1–7 days" : days <= 30 ? "8–30 days" : "31+ days");
   }) : [];
