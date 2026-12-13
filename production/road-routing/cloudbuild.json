@@ -24,55 +24,15 @@
         "india.osm.pbf",
         "source.json",
         "source.md5",
-        "gs://trickee-jaswanth-pilot_cloudbuild/road-routing/source-261212/"
-      ]
-    },
-    {
-      "name": "ghcr.io/project-osrm/osrm-backend@sha256:86140c634512916259f51e59587d9ef828e5551fe4a893a1115d71069cf82775",
-      "entrypoint": "osrm-extract",
-      "args": [
-        "-p",
-        "/opt/car.lua",
-        "--threads",
-        "8",
-        "india.osm.pbf"
-      ]
-    },
-    {
-      "name": "ghcr.io/project-osrm/osrm-backend@sha256:86140c634512916259f51e59587d9ef828e5551fe4a893a1115d71069cf82775",
-      "entrypoint": "osrm-partition",
-      "args": [
-        "--threads",
-        "8",
-        "india.osrm"
-      ]
-    },
-    {
-      "name": "ghcr.io/project-osrm/osrm-backend@sha256:86140c634512916259f51e59587d9ef828e5551fe4a893a1115d71069cf82775",
-      "entrypoint": "osrm-customize",
-      "args": [
-        "--threads",
-        "8",
-        "india.osrm"
-      ]
-    },
-    {
-      "name": "gcr.io/cloud-builders/docker",
-      "args": [
-        "build",
-        "-t",
-        "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/road-routing:india-1213",
-        "."
+        "Dockerfile",
+        ".dockerignore",
+        "gs://trickee-road-build-397358873357/source/"
       ]
     }
   ],
-  "images": [
-    "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/road-routing:india-1213"
-  ],
   "options": {
     "logging": "CLOUD_LOGGING_ONLY",
-    "machineType": "E2_HIGHCPU_32",
     "diskSizeGb": 100
   },
-  "timeout": "3600s"
+  "timeout": "1200s"
 }
