@@ -389,6 +389,7 @@ export function DataChart({
   const { partner } = useFinance();
   const [window, changeWindow] = useState<ChartWindow>(null);
   const [selection, select] = useState<number | null>(null);
+  const pointer = useRef<{x: number; y: number} | null>(null);
   const [series, setSeries] = useState<string | null>(null);
   const details = useRef<HTMLDetailsElement>(null);
   function setWindow(next: ChartWindow) {
@@ -437,6 +438,9 @@ export function DataChart({
     const target = event?.target as Element | undefined;
     const line = target?.closest?.(".recharts-line");
     const key = line ? keys.find((_, i) => line.classList.contains(`finance-series-${i}`))?.key : undefined;
+    // Recharts reports the nearest tick even for empty grid space and the brush.
+    // Bars and dots handle their own clicks. Only curves use the chart fallback.
+    if (target && (!key || !target.closest?.(".recharts-line-curve"))) return;
     if (key && visible[match][key] == null) return;
     inspect(bounds.start + match, key);
   }
@@ -454,10 +458,12 @@ export function DataChart({
       {keys.length > 1 && (
         <div className="f-chart-legend">
           {keys.map((k, i) => (
-            <span key={k.key}>
+            <button key={k.key} type="button" disabled={!selected || selected[k.key] == null}
+              aria-pressed={!!selected && series === k.key}
+              onClick={() => { if (selection != null) inspect(selection, k.key); }}>
               <i style={{ background: colors[i % colors.length] }} />
               {k.name}
-            </span>
+            </button>
           ))}
         </div>
       )}
@@ -482,6 +488,8 @@ export function DataChart({
           </p>
           <div
             className="f-chart-plot cursor-pointer"
+            onPointerDownCapture={e => { pointer.current = {x: e.clientX, y: e.clientY}; }}
+            onPointerCancel={() => { pointer.current = null; }}
             role="group"
             aria-label={`${title}; values available below`}
           >
@@ -611,11 +619,31 @@ export function DataChart({
                         if (cx == null || cy == null || payload[k.key] == null) return <g key={index} />;
                         const dense = !pointsOnly && !isolated && visible.length > 80;
                         return <circle key={index} cx={cx} cy={cy} r={dense ? 2 : 3}
+                          data-reading={index} data-series={k.key}
                           fill={dense ? "transparent" : colors[i % colors.length]}
                           stroke="transparent" strokeWidth={dense ? 2 : 6}
                           onClick={event => {
                             event.stopPropagation();
-                            inspect(bounds.start + index, k.key);
+                            // Dense traces overlap in time as well as across series. Use
+                            // subpixel pointer coordinates before click rounding where available.
+                            const pos = pointer.current ?? {x: event.clientX, y: event.clientY};
+                            pointer.current = null;
+                            let nearest = k.key;
+                            let row = index;
+                            let distance = Infinity;
+                            const svg = event.currentTarget.ownerSVGElement;
+                            svg?.querySelectorAll<SVGCircleElement>("circle[data-reading]").forEach(dot => {
+                              const rect = dot.getBoundingClientRect();
+                              if (!rect.height) return;
+                              const delta = Math.hypot(rect.left + rect.width / 2 - pos.x,
+                                rect.top + rect.height / 2 - pos.y);
+                              if (delta < distance) {
+                                nearest = dot.dataset.series || k.key;
+                                row = Number(dot.dataset.reading);
+                                distance = delta;
+                              }
+                            });
+                            inspect(bounds.start + row, nearest);
                           }} />;
                       }}
                       isAnimationActive={false}

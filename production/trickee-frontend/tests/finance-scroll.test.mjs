@@ -91,7 +91,7 @@ test('driving score explains factors without exposing weights or deductions',asy
  assert.doesNotMatch(details.textContent,/weight|deduction|private formula/i);
 });
 
-test('Recharts plot click selects the nearest timestamp',async()=>{
+test('only clicks on a curve or point select a timestamp',async()=>{
  const h=harness();
  const charts=await import('recharts');
  h.mods.recharts={...charts,ResponsiveContainer:({children})=>React.cloneElement(children,{width:600,height:300})};
@@ -102,6 +102,9 @@ test('Recharts plot click selects the nearest timestamp',async()=>{
  plot.getBoundingClientRect=()=>({left:0,top:0,width:600,height:300});
  Object.defineProperty(plot,'offsetWidth',{value:600});
  await act(async()=>{fireEvent.click(plot,{clientX:325,clientY:110});await new Promise(resolve=>setTimeout(resolve,10));});
+ assert.equal(ui.container.querySelector('details').open,false);
+ fireEvent.click(plot.querySelector('.recharts-line-curve'),{clientX:325,clientY:110});
+ await ui.findByText('reading 1',{selector:'td'});
  assert.deepEqual([...ui.container.querySelectorAll('tbody tr')].map(row=>row.cells[0].textContent),['reading 1']);
 });
 
@@ -120,7 +123,8 @@ test('speed and odometer filter independently and a daily bar filters its own ta
    const plot=section.querySelector('.recharts-wrapper');
    plot.getBoundingClientRect=()=>({left:0,top:0,width:600,height:300});
    Object.defineProperty(plot,'offsetWidth',{value:600,configurable:true});
-   await act(async()=>{fireEvent.click(plot,{clientX:x,clientY:110});await new Promise(resolve=>setTimeout(resolve,10));});
+   const target=plot.querySelector('.recharts-line-curve,.recharts-bar-rectangle path');
+   await act(async()=>{fireEvent.click(target,{clientX:x,clientY:110});await new Promise(resolve=>setTimeout(resolve,10));});
  }
  const values=s=>[...s.querySelectorAll('tbody tr')].map(row=>row.cells[1].textContent);
  assert.match(speed.textContent,/X · Date and time/);
@@ -279,6 +283,8 @@ test('dense finance lines retain click targets and isolate a series on both dots
  fireEvent.click(dots[42]);
  await ui.findByText('242',{selector:'td'});
  assert.deepEqual([...ui.container.querySelectorAll('tbody td')].map(c=>c.textContent),['day 42','242']);
+ fireEvent.click(plot,{clientX:325,clientY:110});
+ assert.deepEqual([...ui.container.querySelectorAll('tbody td')].map(c=>c.textContent),['day 42','242']);
  fireEvent.click(plot.querySelector('.finance-series-0 .recharts-line-curve'),{clientX:325,clientY:110});
  assert.equal(ui.container.querySelectorAll('tbody td').length,2);
  assert.match(ui.container.querySelector('thead').textContent,/Actual/);
@@ -314,4 +320,48 @@ test('Data starts with full coverage, scopes all results by day and clears previ
  fireEvent.click(ui.getByRole('button',{name:'All dates'}));
  assert.equal(ui.getAllByText('120').length,2);
  assert.equal(pending.length,3);
+});
+
+test('overlapping line targets choose the nearest series and the legend switches series',async()=>{
+ const h=harness();
+ const charts=await import('recharts');
+ h.mods.recharts={...charts,ResponsiveContainer:({children})=>React.cloneElement(children,{width:600,height:300})};
+ const Chart=h.load('components/finance/dealer.tsx').DataChart;
+ const data=[{label:'Today',low:200,high:201},{label:'Tomorrow',low:202,high:203}];
+ const ui=render(React.createElement(Chart,{title:'EMI',data,keys:[{key:'low',name:'Lower'},{key:'high',name:'Higher'}]}));
+ const dots=ui.container.querySelectorAll('circle[data-reading="0"]');
+ dots.forEach((dot,i)=>{dot.getBoundingClientRect=()=>({top:100-i*3,height:6,left:-3,width:6});});
+ fireEvent.click(dots[1],{clientY:103});
+ await ui.findByText('200',{selector:'td'});
+ assert.equal(ui.container.querySelectorAll('tbody td').length,2);
+ fireEvent.click(ui.getByRole('button',{name:'Higher'}));
+ assert.deepEqual([...ui.container.querySelectorAll('tbody td')].map(c=>c.textContent),['Today','201']);
+});
+
+test('trip energy bars isolate the selected measurement, including zero',()=>{
+ const h=harness();
+ const Energy=h.load('components/charging/CostExplanation.tsx').EnergyExplanation;
+ const ui=render(React.createElement(Energy,{compact:true,energy:{net_battery_kwh:'1',regen_kwh:'0',charging_loss_kwh:'0.1',wall_equivalent_kwh:'1.1',inputs:{}}}));
+ const buttons=ui.getAllByRole('button');
+ for (const [i,label] of ['Battery used','Regen recovered','Charging loss'].entries()){
+   fireEvent.click(buttons[i]);
+   assert.equal(ui.container.querySelectorAll('[aria-pressed=true]').length,1);
+   assert.ok(ui.container.querySelector('[aria-live]').textContent.startsWith(label));
+ }
+ fireEvent.click(buttons[2]);
+ assert.equal(ui.container.querySelectorAll('[aria-pressed=true]').length,0);
+});
+
+test('dense samples on one line select the nearest timestamp instead of the last painted dot',async()=>{
+ const h=harness();
+ const charts=await import('recharts');
+ h.mods.recharts={...charts,ResponsiveContainer:({children})=>React.cloneElement(children,{width:600,height:300})};
+ const Chart=h.load('components/finance/dealer.tsx').DataChart;
+ const data=Array.from({length:101},(_,i)=>({label:'sample '+i,value:95}));
+ const ui=render(React.createElement(Chart,{title:'Health',data}));
+ const dots=ui.container.querySelectorAll('circle[data-reading]');
+ dots.forEach((dot,i)=>{dot.getBoundingClientRect=()=>({top:97,left:100+i-3,width:6,height:6});});
+ fireEvent.click(dots[57],{clientX:155,clientY:100});
+ await ui.findByText('sample 55',{selector:'td'});
+ assert.equal(ui.container.querySelectorAll('tbody tr').length,1);
 });

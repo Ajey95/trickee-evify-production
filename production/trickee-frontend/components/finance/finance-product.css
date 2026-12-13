@@ -1144,7 +1144,7 @@
   flex-wrap: wrap;
   margin: -4px 0 13px;
 }
-.f-chart-legend span {
+.f-chart-legend button {
   display: flex;
   gap: 5px;
   align-items: center;
@@ -1173,11 +1173,11 @@
 .f-cost-amount { white-space: nowrap; font-size: 25px; }
 .f-bill-image { width: 100%; height: auto; border: 1px solid var(--bg-border); border-radius: 10px; }
 .f-cost-energy { display: grid; gap: 10px; padding: 14px; background: color-mix(in srgb, var(--accent-teal) 12%, var(--bg-card)); border-radius: 12px; }
-.f-cost-energy > div { display: grid; grid-template-columns: 120px minmax(0, 1fr) 85px; align-items: center; gap: 10px; }
+.f-cost-energy > button { display: grid; grid-template-columns: 120px minmax(0, 1fr) 85px; align-items: center; gap: 10px; }
 .f-cost-energy i { min-height: 8px; background: #0b8073; border-radius: 4px; }
 .f-cost-energy b { font-size: 12px; text-align: right; }
 @media (max-width: 900px) { .f-cost-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 650px) { .f-cost-grid, .f-cost-fields { grid-template-columns: minmax(0, 1fr); } .f-cost-energy > div { grid-template-columns: 96px minmax(0, 1fr) 72px; gap: 6px; font-size: 12px; } }
+@media (max-width: 650px) { .f-cost-grid, .f-cost-fields { grid-template-columns: minmax(0, 1fr); } .f-cost-energy > button { grid-template-columns: 96px minmax(0, 1fr) 72px; gap: 6px; font-size: 12px; } }
 
 .finance-product .f-main { max-width: none; margin: 0; padding: 18px 0; }
 .finance-product .f-nav { display:flex; flex-wrap:wrap; gap:8px; position:static; padding:12px 0; background:transparent; }
@@ -1296,8 +1296,8 @@ html[data-theme="light"] .f-heat-cell.review {color:#785600;}
 .trip-calc .f-facts dd { font-size: 12px; }
 .trip-calc .f-cost-energy { gap: 6px; padding: 12px; }
 .trip-calc .f-cost-energy i { background: var(--accent-teal); min-height: 6px; }
-.trip-calc .f-cost-energy > div:nth-child(2) i { background: #54aeff; }
-.trip-calc .f-cost-energy > div:nth-child(3) i { background: #e9ac47; }
+.trip-calc .f-cost-energy > button:nth-child(2) i { background: #54aeff; }
+.trip-calc .f-cost-energy > button:nth-child(3) i { background: #e9ac47; }
 .trip-calc .f-disclosure summary { font-size: 12px; padding: 2px 0; }
 .trip-calc .f-disclosure-body { padding-block: 4px; }
 .trip-evidence { grid-column: 1 / -1; }
@@ -1329,7 +1329,7 @@ html[data-theme="light"] .f-heat-cell.review {color:#785600;}
   .trip-map, .trip-map-placeholder { grid-row: 1; }
   .trip-map-placeholder { min-height: 310px; }
   .trip-map-frame, .trip-map-empty { min-height: 235px; }
-  .trip-calc .f-cost-energy > div { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 4px; }
+  .trip-calc .f-cost-energy > button { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 4px; }
   .trip-table .trip-summary { grid-template-columns: repeat(3,minmax(0,1fr)); }
   .trip-summary td:last-child { grid-column: 1 / -1; }
   .trip-calc .f-table { min-width: 0; }
@@ -1351,3 +1351,10 @@ html[data-theme="light"] .f-metric.battery-green { --battery-tone: #087342; }
 .f-age-row[aria-pressed="true"] { color: var(--accent-teal); font-weight: 700; }
 .f-age-row[aria-pressed="true"] .f-age-bar { outline: 2px solid currentColor; }
 .f-ageing + .f-table-scroll { margin-top: 18px; }
+
+.f-chart-legend button:enabled, .f-cost-energy > button { cursor: pointer; text-align: left; }
+.f-chart-legend button[aria-pressed="true"], .f-cost-energy > button[aria-pressed="true"] {
+  color: var(--accent-teal);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

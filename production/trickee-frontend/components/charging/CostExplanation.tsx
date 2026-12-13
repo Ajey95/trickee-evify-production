@@ -8,10 +8,24 @@ const money = (v: string | number, currency = "INR") => new Intl.NumberFormat("e
 const num = (v: string) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 });
 export function EnergyExplanation({ energy, compact = false }: { energy: EnergyBreakdown; compact?: boolean }) {
   const e = energy, i = e.inputs;
-  const explanation = <p className="f-caption">Driving conditions affect battery use. Braking can recover some energy.</p>;
+  const [picked, pick] = useState<string | null>(null);
+  const readings = [
+    ["Battery used", e.net_battery_kwh, "Energy drawn from the battery during the trip."],
+    ["Regen recovered", e.regen_kwh, "Energy returned to the battery during braking."],
+    ["Charging loss", e.charging_loss_kwh, "Energy lost while charging the battery."],
+  ];
+  const selected = readings.find(([name]) => name === picked);
+  const explanation = <p className="f-caption" aria-live="polite">{selected
+    ? <><strong>{selected[0]} · {num(selected[1])} kWh</strong> — {selected[2]}</>
+    : "Driving conditions affect battery use. Braking can recover some energy."}</p>;
   return <div className="f-page">
-    <div className="f-cost-energy" role="img" aria-label={`Battery used ${num(e.net_battery_kwh)} kWh; regenerated ${num(e.regen_kwh)} kWh; wall equivalent ${num(e.wall_equivalent_kwh)} kWh`}>
-      {[["Battery used", e.net_battery_kwh], ["Regen recovered", e.regen_kwh], ["Charging loss", e.charging_loss_kwh]].map(([label, v]) => <div key={label}><span>{label}</span><i style={{ width: `${Math.max(0, Math.min(100, Number(v) / Math.max(.001, Number(e.wall_equivalent_kwh)) * 100))}%` }} /><b>{num(v)} kWh</b></div>)}
+    <div className="f-cost-energy" role="group" aria-label="Trip energy in kWh">
+      {readings.map(([label, v]) => <button key={label} type="button" aria-pressed={picked === label}
+        onClick={() => pick(picked === label ? null : label)}>
+        <span>{label}</span>
+        <i style={{ width: `${Math.max(0, Math.min(100, Number(v) / Math.max(.001, Number(e.wall_equivalent_kwh)) * 100))}%` }} />
+        <b>{num(v)} kWh</b>
+      </button>)}
     </div>
     {!compact && <p>Distance {num(i.distance_km)} km</p>}
     {explanation}
