@@ -35,6 +35,8 @@ def deployment_activation(asset):
         return None
     if (binding.get('partner_id') != getattr(asset, 'partner_id', None)
             or binding.get('vehicle') != asset.external_asset_id
+            or not binding.get('operational_vehicle_id')
+            or binding['operational_vehicle_id'] != getattr(asset, 'operational_vehicle_id', None)
             or binding.get('source') != getattr(asset, 'source', None)
             or binding.get('source_history_sha256') != source_history_digest(asset.mapping)):
         raise ValueError('Fleet evidence account/source binding changed')

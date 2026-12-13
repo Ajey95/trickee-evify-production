@@ -7,11 +7,11 @@ from app.services.fleet_evidence import deployment_activation, source_history_di
 
 
 def fixture(tmp_path, monkeypatch):
-    asset = SimpleNamespace(id='a', partner_id='p', source='dealer-demo-history', external_asset_id='vehicle',
+    asset = SimpleNamespace(id='a', partner_id='p', source='dealer-demo-history', external_asset_id='vehicle', operational_vehicle_id='fleet-vehicle',
                             mapping={'oem_history': {'dataset_version': 'provider-v1'}, 'dealer_profile': {'loan': 100}})
     activation = {'revision': 'revision', 'vehicle': 'vehicle', 'source_sha256': 'source'}
     data = {'version': 'fleet-read-evidence-v1', 'revision': 'revision', 'accounts': {'a': {
-        'partner_id': 'p', 'vehicle': 'vehicle', 'source': asset.source,
+        'partner_id': 'p', 'vehicle': 'vehicle', 'source': asset.source, 'operational_vehicle_id': asset.operational_vehicle_id,
         'source_history_sha256': source_history_digest(asset.mapping), 'activation': activation}}}
     path = tmp_path / 'bindings.json'
     encoded = json.dumps(data).encode(); path.write_bytes(encoded)
@@ -29,7 +29,7 @@ def test_read_projection_preserves_all_stored_mapping_and_financial_terms(tmp_pa
     assert deployment_activation(asset) is None
 
 
-@pytest.mark.parametrize('field,value', [('partner_id', 'another-company'), ('external_asset_id', 'another-vehicle'), ('source', 'manual')])
+@pytest.mark.parametrize('field,value', [('partner_id', 'another-company'), ('external_asset_id', 'another-vehicle'), ('source', 'manual'), ('operational_vehicle_id', 'another-fleet-vehicle')])
 def test_binding_rejects_company_vehicle_and_source_changes(tmp_path, monkeypatch, field, value):
     asset, _, _ = fixture(tmp_path, monkeypatch); setattr(asset, field, value)
     with pytest.raises(ValueError): deployment_activation(asset)
