@@ -53,28 +53,34 @@ def impact_projection(vehicles,report_date,pace=18,db=None):
     from app.services.activity_metrics import dataset_metrics,legacy_values,COMPATIBILITY,application_intervals
     if not 1<=D(str(pace))<=60:raise ValueError('Choose a comparison pace between 1 and 60 km/h')
     app=application_intervals(db,[v['vehicle_id'] for v in vehicles],report_date,report_date) if db is not None else dict(charging=[],waiting=[])
+    from app.services.recommendation_evidence import recommendation_counts,empty
+    recommendations=recommendation_counts(db,[v['vehicle_id'] for v in vehicles],report_date,report_date)
     reports=[]
     for vehicle in vehicles:
         selected={**vehicle,'days':[d for d in vehicle['days'] if d['date']==str(report_date)]}
         day=next(iter(selected['days']),None)
-        if not day:continue
+        known_day=day is not None
+        day=day or dict(trips=[],activity={},calculated={})
         evidence=dataset_metrics([selected],report_date,report_date,app={k:[r for r in rows if r['vehicle_id']==vehicle['vehicle_id']] for k,rows in app.items()})
         values=legacy_values(evidence)
         values.update(operating_contribution_inr=float(num(day['operating_net'])) if day.get('operating_net') is not None else None,charging_purchases_inr=float(num(day['charging_cash'])) if day.get('charging_cash') is not None else None,
-            estimated_work_allocations=len(day['trips']),delivered_orders=None,distance_km=float(num(day['aligned_km'])) if day.get('aligned_km') is not None else None,
-            travel_minutes=float(num(day['calculated']['travel_minutes'])),acknowledged_nudges=None,
-            telemetry_rows=day.get('activity',{}).get('coordinate_count',0))
+            estimated_work_allocations=len(day['trips']) if known_day else None,delivered_orders=None,distance_km=float(num(day['aligned_km'])) if day.get('aligned_km') is not None else None,
+            travel_minutes=float(num(day['calculated'].get('travel_minutes'))) if known_day else None,acknowledged_nudges=None,
+            telemetry_rows=day.get('activity',{}).get('coordinate_count'))
         reports.append(dict(driver_id=vehicle['vehicle_id'],driver_code=vehicle['source_vehicle'],driver_name=vehicle['source_vehicle']+' · '+vehicle['oem'].title(),
-            headline=f"{len(day['trips'])} estimated work allocations; stationary purpose unknown",confidence='low',metrics=values,metric_evidence=evidence,source_minutes=day.get('activity',{}).get('minutes',{})))
+            headline=f"{len(day['trips'])} estimated work allocations; stationary purpose unknown" if known_day else 'No work-ledger entry for this date; activity and cash amounts unavailable',confidence='low',metrics=values,metric_evidence=evidence,recommendation_evidence={**{k:v for k,v in recommendations.items() if k not in ('vehicles','drivers')},'summary':recommendations['vehicles'].get(vehicle['vehicle_id'],empty(db is not None))},source_minutes=day.get('activity',{}).get('minutes',{})))
     evidence=dataset_metrics(vehicles,report_date,report_date,app=app)
     summary=legacy_values(evidence)
+    partial_totals={}
     for key in ('operating_contribution_inr','charging_purchases_inr','estimated_work_allocations','distance_km','travel_minutes','telemetry_rows'):
         values=[row['metrics'][key] for row in reports]
         summary[key]=round(sum(values),2) if values and all(v is not None for v in values) else None
+        known=[v for v in values if v is not None]
+        partial_totals[key]=dict(known_subtotal=round(float(sum((num(v) for v in known),D(0))),2) if known else None,available_vehicles=len(known),selected_vehicles=len(vehicles),missing_vehicles=len(values)-len(known),classification='estimated')
     summary.update(confidence='low',delivered_orders=None,acknowledged_nudges=None,active_vehicles=sum(bool(r['metrics']['estimated_work_allocations']) for r in reports))
     return dict(generated_at=datetime.now(timezone.utc).isoformat(),period=dict(date=str(report_date),start=str(report_date),end=str(report_date),timezone='Asia/Kolkata'),
         headline='Daily activity evidence and work planning',comparison_basis='Durations are distinct from benefits. No counterfactual or recorded intervention outcome establishes savings or avoided incidents.',
-        summary=summary,metric_evidence=evidence,driver_reports=reports,compatibility=COMPATIBILITY,
+        summary=summary,partial_totals=partial_totals,metric_evidence=evidence,recommendation_evidence={k:v for k,v in recommendations.items() if k not in ('vehicles','drivers')},driver_reports=reports,compatibility=COMPATIBILITY,
         tool_evidence=[dict(tool='Shared daily work ledger',records=len(reports),source='declared_scenario')],demo_only=True,decision_authorized=False,provenance='declared_scenario')
 
 
@@ -82,6 +88,7 @@ def chart_projection(vehicles,start,end,days=7,db=None):
     from app.services.waiting_time import waiting_summary
     from app.services.activity_metrics import dataset_metrics,COMPATIBILITY
     from app.services.charging_activity import charging_projection
+    from app.services.closing_battery import dataset_records,projection as closing_projection
     first=max(str(start),str(date.fromisoformat(str(end))-timedelta(days=days-1)))
     work=[d for v in vehicles for d in v['days'] if first<=d['date']<=str(end)];dates=sorted({d['date'] for d in work});series=[];activity=[];energy_bins={};speed_bins={}
     for key in dates:
@@ -102,4 +109,4 @@ def chart_projection(vehicles,start,end,days=7,db=None):
     # Deployed charts still consume name/value rows; keep their shape and correct the waiting basis.
     wait_counts=[dict(name=b['band'],value=b['count'],minutes=b['minutes'],evidence_status='inferred') for b in waiting['bins']] if waiting['count'] is not None else []
     if waiting['unknown_duration_count']:wait_counts.append(dict(name='Duration unknown',value=waiting['unknown_duration_count'],minutes=None,evidence_status='inferred'))
-    return dict(metric_evidence=dataset_metrics(vehicles,first,end,db),compatibility=COMPATIBILITY,summary=summary,telemetry_series=series,range_accuracy=[dict(time=s['time'],actual_soc=s['avg_soc'],predicted_soc=None,true_next_soc=series[i+1]['avg_soc'] if i+1<len(series) else None) for i,s in enumerate(series)],daily_activity=activity,speed_energy=speed_energy,energy_distribution=distribution,waiting_time=waiting,wait_type_counts=wait_counts,assumed_turnaround_counts=[dict(name='Assumed turnaround',value=waiting['assumed_turnaround_count'])],charging_activity=charging_projection(vehicles,first,end),charging_decisions=[dict(name=d['time'],value=d['charging_sessions'],count=d['charging_sessions'],cost=d['charging_cash'],evidence_type='estimated') for d in activity],period=dict(start=first,end=str(end)),source='Calculated from the shared activity ledger; waiting intervals are inferred, while battery, fares and paid work are estimated. Recorded charging-status periods are separate.',demo_only=True,decision_authorized=False,provenance='declared_scenario')
+    return dict(closing_battery=closing_projection(dataset_records(vehicles,first,end),first,end,len(vehicles)),metric_evidence=dataset_metrics(vehicles,first,end,db),compatibility=COMPATIBILITY,summary=summary,telemetry_series=series,range_accuracy=[dict(time=s['time'],actual_soc=s['avg_soc'],predicted_soc=None,true_next_soc=series[i+1]['avg_soc'] if i+1<len(series) else None) for i,s in enumerate(series)],daily_activity=activity,speed_energy=speed_energy,energy_distribution=distribution,waiting_time=waiting,wait_type_counts=wait_counts,assumed_turnaround_counts=[dict(name='Assumed turnaround',value=waiting['assumed_turnaround_count'])],charging_activity=charging_projection(vehicles,first,end),charging_decisions=[dict(name=d['time'],value=d['charging_sessions'],count=d['charging_sessions'],cost=d['charging_cash'],evidence_type='estimated') for d in activity],period=dict(start=first,end=str(end)),source='Calculated from the shared activity ledger; waiting intervals are inferred, while battery, fares and paid work are estimated. Recorded charging-status periods are separate.',demo_only=True,decision_authorized=False,provenance='declared_scenario')

@@ -6,8 +6,8 @@ function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const Table = ({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) => (
-  <div className="w-full overflow-auto">
+export const Table = ({ className, containerClassName, containerProps, ...props }: React.TableHTMLAttributes<HTMLTableElement> & {containerClassName?:string;containerProps?:React.HTMLAttributes<HTMLDivElement>}) => (
+  <div className={cn("w-full overflow-auto",containerClassName)} {...containerProps}>
     <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
   </div>
 );

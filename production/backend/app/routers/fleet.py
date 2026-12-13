@@ -185,3 +185,12 @@ def fleet_activity_metrics(start:date,end:date,response:Response,vehicle_id:str|
     data=dataset_view(db,current_user,start,end,vehicle_id=vehicle_id,fleet_id=fleet_id,include_charging=True,include_history=True)
     response.headers['Cache-Control']='no-store'
     return ok(dict(period=dict(start=str(start),end=str(end),timezone='Asia/Kolkata'),metric_evidence=dataset_metrics(data['vehicles'],start,end,db),compatibility=COMPATIBILITY))
+
+
+@router.get('/dataset/closing-battery')
+def closing_battery_details(report_date:date,response:Response,band:str=Query('all',pattern='^(all|low|medium|high|unknown)$'),offset:int=Query(0,ge=0,le=500),limit:int=Query(100,ge=1,le=500),vehicle_id:str|None=Query(None,max_length=64),fleet_id:str|None=Query(None,max_length=64),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
+    from app.services.fleet_dataset import dataset_view
+    from app.services.closing_battery import dataset_records,details
+    data=dataset_view(db,current_user,report_date,report_date,vehicle_id=vehicle_id,fleet_id=fleet_id)
+    response.headers['Cache-Control']='no-store'
+    return ok(details(db,list(dataset_records(data['vehicles'],report_date,report_date)),band,offset,limit))

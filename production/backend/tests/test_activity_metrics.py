@@ -127,6 +127,15 @@ def test_daily_projection_missing_inputs_do_not_crash_or_become_zero():
     assert report['summary']['charging_purchases_inr'] is None
     assert report['summary']['distance_km'] is None
     assert report['summary']['estimated_work_allocations']==0
+    missing=impact_projection([dict(vehicle_id='v',source_vehicle='v',oem='jsa',days=[])],DAY)
+    assert len(missing['driver_reports'])==1
+    assert missing['driver_reports'][0]['metrics']['estimated_work_allocations'] is None
+    assert missing['summary']['operating_contribution_inr'] is None
+    partial=impact_projection([dict(vehicle_id='v',source_vehicle='v',oem='jsa',days=[{**day,'operating_net':'100.25'}]),dict(vehicle_id='other',source_vehicle='other',oem='jsa',days=[])],DAY)
+    assert partial['summary']['operating_contribution_inr'] is None
+    assert partial['partial_totals']['operating_contribution_inr']['known_subtotal']==100.25
+    assert partial['partial_totals']['operating_contribution_inr']['available_vehicles']==1
+    assert partial['partial_totals']['operating_contribution_inr']['selected_vehicles']==2
 
 
 def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,monkeypatch):
@@ -136,7 +145,7 @@ def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,m
     from app.services.activity_metrics import recorded_stationary
     code='vehicle';archive=gzip.compress(b'{}');(tmp_path/'vehicle.json.gz').write_bytes(archive)
     meta=dict(file='vehicle.json.gz',sha256=sha256(archive).hexdigest(),source_sha256='source',evidence_cutoff='2026-12-06T18:30:00+00:00',
-        continuity_seconds=180,days={DAY:dict(covered_seconds=60,complete_day=False)})
+        continuity_seconds=180,days={DAY:dict(covered_seconds=60,complete_day=False,latest_samples={'soc':{'value':0,'at':DAY+'T18:29:00+00:00','reason':None,'source_field':'soc'}})})
     manifest=dict(version='recorded-distance-v3',vehicles={code:meta});manifest['revision']=sha256(json.dumps(manifest,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()).hexdigest()
     (tmp_path/'manifest.json.gz').write_bytes(gzip.compress(json.dumps(manifest).encode()))
     folder=tmp_path/'index'/code;folder.mkdir(parents=True)
@@ -145,7 +154,8 @@ def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,m
     activation=dict(revision=manifest['revision'],vehicle=code,source_sha256='source',evidence_cutoff=meta['evidence_cutoff'],published_at='2026-12-12T00:00:00+00:00')
     asset=SimpleNamespace(external_asset_id=code,mapping={'recorded_activity':activation})
     monkeypatch.setenv('DATASET_EVIDENCE_DIR',str(tmp_path))
-    result=recorded_stationary(asset,DAY,DAY)
+    result=recorded_stationary(asset,DAY,DAY,include_closing=True)
+    assert result['closing_observations'][DAY]['value']==0
     assert len(result['days'][DAY])==1 and result['incomplete_days']==1
     assert result['days'][DAY][0]['state']=='stationary'
     assert 'location' not in result['days'][DAY][0]

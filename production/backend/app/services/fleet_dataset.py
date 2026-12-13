@@ -136,7 +136,7 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             from app.services.activity_ledger_views import day_projection
             from app.services.waiting_time import waiting_day
             projected=days[row.asset_id][-1];activity=breakdown.get('activity') or {}
-            projected.update(activity_revision=breakdown.get('activity_revision'),activity_version=breakdown.get('version'),reporting_at=breakdown.get('reporting_at'),source_period=breakdown.get('source_period'),calculated=day_projection(breakdown),activity=activity if include_activity else {k:activity.get(k) for k in ('minutes','coordinate_count','source_period','geographic_note')},movement_count=activity.get('_movement_count',len(activity.get('movements',[]))), stop_samples=stop_details(activity))
+            projected.update(driver_reference=getattr(row,'driver_reference',None) if getattr(row,'driver_verified',False) else None,driver_verified=bool(getattr(row,'driver_verified',False)),activity_revision=breakdown.get('activity_revision'),activity_version=breakdown.get('version'),reporting_at=breakdown.get('reporting_at'),source_period=breakdown.get('source_period'),calculated=day_projection(breakdown),activity=activity if include_activity else {k:activity.get(k) for k in ('minutes','coordinate_count','source_period','geographic_note')},movement_count=activity.get('_movement_count',len(activity.get('movements',[]))), stop_samples=stop_details(activity))
             projected['waiting_time']=waiting_day(activity)
             if include_history:
                 projected['history_intervals']=activity.get('_history_intervals',activity.get('states'))
@@ -156,7 +156,12 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             from app.services.driving_score import driving_score
             trips = insurance.get('eligible_trips', 0)
             score = driving_score(insurance.get('braking_events',0), insurance.get('acceleration_events',0), insurance.get('moving_seconds',trips*720), trips, qualified=bool(trips), provenance='declared_scenario')
-            presentation = dict(presentations.get(asset.id) or {}, driving_score=score, style=score.get('style') or 'Estimated profile', maintenance=scenario.get('maintenance'), provenance='declared_scenario')
+            from app.services.scorecard_factor import factor
+            pace_factor=factor(asset,work,start,end)
+            from app.services.activity_metrics import recorded_stationary
+            closing_source=recorded_stationary(asset,start,end,include_closing=True) or {}
+            for item in work:item['closing_soc_evidence']=(closing_source.get('closing_observations') or {}).get(item['date'])
+            presentation = dict(presentations.get(asset.id) or {}, personal_factor_evidence=pace_factor,driving_score=score, style=score.get('style') or 'Estimated profile', maintenance=scenario.get('maintenance'), provenance='declared_scenario')
             model_reference = asset.mapping.get('dealer_profile', {}).get('loan_estimate') or {}
             if model_reference.get('assumed_model'):
                 presentation['vehicle_name_reference'] = dict(name=model_reference['assumed_model'], evidence_status='assumed', source_url=model_reference.get('source_url'), source_checked_on=model_reference.get('source_checked_on'))

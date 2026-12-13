@@ -7,6 +7,7 @@ from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
 import gzip
+import io
 import json
 import os
 import re
@@ -200,7 +201,7 @@ def application_intervals(db, vehicle_ids, start, end, *, as_of=None):
 def dataset_metrics(vehicles,start,end,db=None,app=None):
     from app.services.charging_activity import charging_projection
     projection=charging_projection(vehicles,start,end)
-    charging=[];modelled=[];stationary=[];stationary_vehicles=set();turnaround=0.;turnaround_known=bool(vehicles)
+    charging=[];modelled=[];stationary=[];stationary_vehicles=set();turnaround=0.;turnaround_known=bool(vehicles) and all(v['days'] for v in vehicles)
     for record in projection['recorded_periods']:
         charging.append(dict(id=record['id'],vehicle_id=record['vehicle_id'],start=record['first_observation'],end=record['last_observation'],
             source=record['source_field'],source_status='provider_recorded',observation_span=True,
@@ -230,7 +231,7 @@ def dataset_metrics(vehicles,start,end,db=None,app=None):
     metrics=duration_metrics(start,end,charging=charging+app['charging'],waiting=app['waiting'],stationary=stationary,modelled=modelled,
         recorded_available=projection['totals']['recorded_available_vehicles'],stationary_available=len(stationary_vehicles),
         modelled_available=sum(bool(v['days']) for v in vehicles),selected=len(vehicles),turnaround=round(turnaround,2) if turnaround_known else None)
-    metrics['modelled_charging_sessions']=metric('modelled_charging_sessions',projection['totals']['estimated_sessions'],'modelled',dict(start=str(start),end=str(end),timezone='Asia/Kolkata'),rows=modelled,selected=len(vehicles),available=sum(bool(v['days']) for v in vehicles),reasons=['Modelled charging ledger unavailable.'],assumptions=['Count ledger entries on their assigned IST workday, independently of whether their duration is known. No actual station visit is established.'])
+    metrics['modelled_charging_sessions']=metric('modelled_charging_sessions',projection['totals']['estimated_sessions'] if any(v['days'] for v in vehicles) else None,'modelled',dict(start=str(start),end=str(end),timezone='Asia/Kolkata'),rows=modelled,selected=len(vehicles),available=sum(bool(v['days']) for v in vehicles),reasons=['Modelled charging ledger unavailable.'],assumptions=['Count ledger entries on their assigned IST workday, independently of whether their duration is known. No actual station visit is established.'])
     coverage=[{k:row.get(k) for k in ('vehicle','oem','source_field','source_clock','valid_observations','charging_observations','status','reason','evidence_cutoff','max_gap_seconds','median_cadence_seconds')} for row in projection['vehicles']]
     for key in ('recorded_charging_minutes','observed_charging_periods'):
         metrics[key]['source_coverage']=coverage
@@ -268,7 +269,7 @@ def _stationary_catalogue(path,size,modified):
     return json.loads(gzip.decompress(Path(path).read_bytes()))
 
 
-def recorded_stationary(asset,start,end):
+def recorded_stationary(asset,start,end,include_pace=False,include_closing=False):
     """Reuse the existing v3 stationary index, bound to its immutable source archive."""
     activation=(asset.mapping or {}).get('recorded_activity') or {}
     if not activation:return None
@@ -300,11 +301,46 @@ def recorded_stationary(asset,start,end):
                 for day in days:
                     left,right=bounds(day,day)
                     if a<right and b>left:days[day].append({**{k:block.get(k) for k in ('id','start','end','first_observation','last_observation','sample_intervals')},'state':'stationary'})
-        return dict(days=days,source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
+        pace=[]
+        if include_pace:
+            for day,descriptor in catalogue.get('kinds',{}).get('intervals',{}).items():
+                if not str(start)<=day<=str(end):continue
+                if descriptor.get('file')!=f'intervals-{day}.json.gz':raise ValueError('Movement interval path needs verification')
+                path=root/'index'/code/descriptor['file'];info=path.stat()
+                pace.append(_pace_summary(str(path),info.st_size,info.st_mtime_ns,descriptor['sha256'],meta['continuity_seconds']))
+        closing={}
+        if include_closing:
+            for key,day in meta['days'].items():
+                if not str(start)<=key<=str(end):continue
+                sample=(day.get('latest_samples') or {}).get('soc') or {}
+                at=instant(sample.get('at'));value=finite(sample.get('value'))
+                if at and at<=instant(meta['evidence_cutoff']) and at.astimezone(TZ).date().isoformat()==key and value is not None and 0<=value<=100 and sample.get('reason') is None:
+                    closing[key]={**sample,'value':round(value,2),'classification':'provider_recorded'}
+        return dict(days=days,pace_summary=pace,closing_observations=closing,source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
             max_gap_seconds=meta['continuity_seconds'],incomplete_days=sum(not d.get('complete_day') for key,d in meta['days'].items() if str(start)<=key<=str(end)),reason=None)
 
     except (ValueError,KeyError,TypeError,OSError,EOFError) as error:
         return dict(days=None,reason=str(error))
+
+
+@lru_cache(maxsize=512)
+def _pace_summary(path,size,modified,expected,continuity):
+    if size>4_000_000:raise ValueError('Movement index exceeds the bounded scorecard window')
+    encoded=Path(path).read_bytes()
+    if sha256(encoded).hexdigest()!=expected:raise ValueError('Movement index checksum mismatch')
+    with gzip.GzipFile(fileobj=io.BytesIO(encoded)) as source:body=source.read(32_000_001)
+    if len(body)>32_000_000:raise ValueError('Movement index is too large')
+    rows=json.loads(body)
+    if not isinstance(rows,list) or len(rows)>50000:raise ValueError('Movement index rows need verification')
+    distance=seconds=0.;count=0
+    for row in rows:
+        if not isinstance(row,dict):raise ValueError('Movement index row needs verification')
+        a,b=instant(row.get('start')),instant(row.get('end'));km=finite(row.get('distance_km'))
+        if row.get('status')!='accepted' or row.get('timing_confidence')!='inferred' or row.get('daily_allocation')!='same_business_day' or not a or not b or km is None or km<=0:continue
+        span=(b-a).total_seconds()
+        if not 0<span<=continuity or a.astimezone(TZ).date()!=b.astimezone(TZ).date():continue
+        distance+=km;seconds+=span;count+=1
+    return dict(km=distance,moving_seconds=seconds,intervals=count)
 
 
 def legacy_values(evidence):

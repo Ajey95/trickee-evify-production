@@ -37,6 +37,8 @@ def build_daily_impact_report(db,user,report_date=None):
     # A driver cannot inherit other drivers' sessions on a vehicle shared by the fleet.
     app={k:[r for r in rows if r.get('driver_id') in ids] for k,rows in app.items()}
     evidence=duration_metrics(selected,selected,charging=app['charging'],waiting=app['waiting'],selected=len(vehicles))
+    from app.services.recommendation_evidence import recommendation_counts,empty
+    recommendations=recommendation_counts(db,[v.id for v in vehicles],selected,selected,ids)
     summary=legacy_values(evidence)
     summary.update(delivered_orders=None,completed_trips=sum(bool(t.ended_at) for t in trips),distance_km=round(sum(finite(t.distance_km) or 0 for t in trips if t.ended_at),2),
         kwh_used=round(sum(finite(t.kwh_used) or 0 for t in trips if t.ended_at),3),acknowledged_nudges=len(nudges),telemetry_rows=sum(counts.values()),confidence='low')
@@ -47,8 +49,8 @@ def build_daily_impact_report(db,user,report_date=None):
         ownvehicles={r['vehicle_id'] for rows in own.values() for r in rows}|{t.vehicle_id for t in owntrips}
         metrics=duration_metrics(selected,selected,charging=own['charging'],waiting=own['waiting'],selected=len(ownvehicles))
         values=legacy_values(metrics);values.update(delivered_orders=None,completed_trips=len(owntrips),distance_km=round(sum(finite(t.distance_km) or 0 for t in owntrips),2),telemetry_rows=counts.get(driver.id,0),acknowledged_nudges=sum(n.driver_id==driver.id for n in nudges))
-        reports.append(dict(driver_id=driver.id,driver_code=driver.driver_code,driver_name=driver.full_name,headline=f'{len(owntrips)} saved completed trips; customer orders not established',confidence='low',metrics=values,metric_evidence=metrics))
+        reports.append(dict(driver_id=driver.id,driver_code=driver.driver_code,driver_name=driver.full_name,headline=f'{len(owntrips)} saved completed trips; customer orders not established',confidence='low',metrics=values,metric_evidence=metrics,recommendation_evidence={**{k:v for k,v in recommendations.items() if k not in ('vehicles','drivers')},'summary':recommendations['drivers'].get(driver.id,empty())}))
     return dict(generated_at=datetime.now(timezone.utc).isoformat(),period=dict(date=str(selected),start=str(selected),end=str(selected),timezone='Asia/Kolkata'),
-        headline='Daily application activity evidence',summary=summary,metric_evidence=evidence,driver_reports=reports,compatibility=COMPATIBILITY,
+        headline='Daily application activity evidence',summary=summary,metric_evidence=evidence,recommendation_evidence={k:v for k,v in recommendations.items() if k not in ('vehicles','drivers')},driver_reports=reports,compatibility=COMPATIBILITY,
         comparison_basis='Charging and waiting are driver-reported application intervals, not independently verified. Saved decisions, resolved alerts and stationary classifiers do not prove benefits.',
         tool_evidence=[dict(tool=key,records=len(rows),source='mobile_charging_sessions' if key=='charging' else 'mobile_wait_events') for key,rows in app.items()])

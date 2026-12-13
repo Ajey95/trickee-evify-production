@@ -295,6 +295,8 @@ async def report_charts(
     if len(evidence_ids)>500:raise HTTPException(422,'Narrow the fleet reporting scope')
     intervals=application_intervals(db,evidence_ids,first_day,report_day)
     metric_evidence=duration_metrics(first_day,report_day,charging=intervals['charging'],waiting=intervals['waiting'],selected=len(evidence_ids))
+    from app.services.closing_battery import application_records,projection as closing_projection
+    closing=closing_projection(application_records(db,evidence_ids,first_day,report_day,driver_ids),first_day,report_day,len(evidence_ids))
 
     telemetry_query = db.query(Telemetry).filter(Telemetry.recorded_at >= since, Telemetry.recorded_at < until)
     if driver_ids is not None:
@@ -376,7 +378,7 @@ async def report_charts(
         {
             "generated_at": datetime.utcnow().isoformat(),
             "period": {"days": days, "since": since.isoformat(), "since_timezone":"UTC", "start":str(first_day),"end":str(report_day),"timezone":"Asia/Kolkata"},
-            "metric_evidence":metric_evidence,"compatibility":COMPATIBILITY,
+            "closing_battery":closing,"metric_evidence":metric_evidence,"compatibility":COMPATIBILITY,
             "summary": {
                 "telemetry_rows": len(telemetry_rows),
                 "prediction_rows": len(prediction_rows),
@@ -567,3 +569,15 @@ async def application_evidence_history(request:Request,start:date,end:date,vehic
     from app.services.decision_history import decision_history
     vehicle=db.get(Vehicle,vehicle_id)
     return ok(decision_history(db,[dict(vehicle_id=vehicle.id,source_vehicle=vehicle.vehicle_code,oem=vehicle.make or 'Unknown',days=[])],start,end,group=group,offset=offset,limit=limit))
+
+
+@router.get('/reports/closing-battery')
+async def application_closing_battery(request:Request,report_date:date,band:str=Query('all',pattern='^(all|low|medium|high|unknown)$'),offset:int=Query(0,ge=0,le=500),limit:int=Query(100,ge=1,le=500),vehicle_id:str|None=Query(None,max_length=64),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
+    await _limit_intelligence(request,current_user,'closing-battery-details')
+    from app.services.closing_battery import application_records,details
+    ids=_scoped_vehicle_ids(db,current_user)
+    ids=ids if ids is not None else [v.id for v in db.query(Vehicle).filter(Vehicle.deleted_at.is_(None)).limit(501)]
+    if vehicle_id:
+        assert_vehicle_access(db,current_user,vehicle_id);ids=[vehicle_id]
+    if len(ids)>500:raise HTTPException(422,'Narrow the fleet scope')
+    return ok(details(db,application_records(db,ids,report_date,report_date,_scoped_driver_ids(db,current_user)),band,offset,limit))

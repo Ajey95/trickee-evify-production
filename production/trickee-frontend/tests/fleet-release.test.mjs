@@ -288,7 +288,7 @@ for(const name of ['decisions','reports'])test(`${name} uses the shared waiting-
 
 test('late previous report windows cannot replace the selected waiting-duration period',async()=>{
  const h=harness('/reports');const Page=h.load('fleet-release/app/(dashboard)/reports/page.tsx').default;const pending=[];h.api.intelligence.reportCharts=days=>new Promise(resolve=>pending.push({days,resolve}));let ui;
- try{await act(async()=>{ui=render(React.createElement(Page));});assert.equal(pending[0].days,7);await act(async()=>fireEvent.change(ui.getByRole('combobox'),{target:{value:'1'}}));assert.equal(pending[1].days,1);
+ try{await act(async()=>{ui=render(React.createElement(Page));});assert.equal(pending[0].days,7);await act(async()=>fireEvent.change(ui.getByLabelText('Report period'),{target:{value:'1'}}));assert.equal(pending[1].days,1);
   await act(async()=>pending[1].resolve({success:true,data:{waiting_time:waitingFixture,period:{start:'2026-12-06',end:'2026-12-06'}}}));await act(async()=>pending[0].resolve({success:true,data:{waiting_time:{...waitingFixture,total_minutes:'99999.00'},period:{start:'OLD-PERIOD',end:'OLD-PERIOD'}}}));const region=ui.getByRole('region',{name:'Waiting time and frequency'});assert.match(region.textContent,/306 min/);assert.match(region.textContent,/2026-12-06 to 2026-12-06/);assert.doesNotMatch(region.textContent,/OLD-PERIOD|99,999/);
  }finally{cleanup();h.remove();}
 });
@@ -461,7 +461,7 @@ test('missing charging-plan inputs stay unknown and recommendations do not imply
 test('daily selection scopes the financial cards, comparison and breakdown without recalculating money',async()=>{
  const h=harness('/impact');const metrics=durationFixture();const rows=[{driver_id:'fixture-v',driver_code:'FIRST',driver_name:'First',headline:'Estimated work',metrics:{operating_contribution_inr:100,charging_purchases_inr:10,estimated_work_allocations:1,distance_km:2},metric_evidence:metrics},{driver_id:'second',driver_code:'SECOND',driver_name:'Second',headline:'Estimated work',metrics:{operating_contribution_inr:400,charging_purchases_inr:40,estimated_work_allocations:4,distance_km:8},metric_evidence:metrics}];
  h.api.intelligence.dailyImpact=async()=>({success:true,data:{headline:'Activity evidence',summary:{operating_contribution_inr:500,charging_purchases_inr:50,estimated_work_allocations:5,distance_km:10},metric_evidence:metrics,driver_reports:rows}});const Page=h.load('fleet-release/app/(dashboard)/impact/page.tsx').default;let ui;
- try{await act(async()=>{ui=render(React.createElement(Page));});const card=ui.getByText('Estimated operating contribution',{exact:true}).closest('article');assert.match(card.textContent,/500.00/);const chart=ui.getByRole('region',{name:'Operating contribution comparison'});assert.match(chart.textContent,/FIRST.*SECOND/);await act(async()=>fireEvent.change(ui.getByLabelText('Impact vehicle or driver'),{target:{value:'fixture-v'}}));assert.match(card.textContent,/100.00/);assert.ok(!chart.textContent.includes('SECOND'));assert.equal(ui.container.querySelectorAll('tbody tr').length,1);assert.ok(ui.getByText('Source record coverage',{exact:true}));
+ try{await act(async()=>{ui=render(React.createElement(Page));});const card=ui.getByText('Estimated operating contribution',{exact:true}).closest('article');assert.match(card.textContent,/500.00/);const chart=ui.getByRole('region',{name:'Operating contribution comparison'});assert.match(chart.textContent,/FIRST.*SECOND/);await act(async()=>fireEvent.change(ui.getByLabelText('Impact vehicle or driver'),{target:{value:'fixture-v'}}));assert.match(card.textContent,/100.00/);assert.ok(!chart.textContent.includes('SECOND'));assert.equal(ui.getByRole('region',{name:'Daily vehicle breakdown'}).querySelectorAll('tbody tr').length,1);assert.ok(ui.getByText('Source record coverage',{exact:true}));
  const format=h.load('fleet-release/components/intelligence/ActivityMetrics.tsx').activityValue;assert.equal(format(0,'INR'),'₹0.00');assert.equal(format(null,'INR'),'Unavailable');
  }finally{cleanup();h.remove();}
 });
@@ -471,6 +471,68 @@ function roadPlanFixture(){
  const route={route_id:'road-one',route_name:'Road option 1',distance_km:8.4565,duration_min:10.46,personalized_eta_min:10.46,ev_kwh_used:.9,soc_start:80,soc_end_pct:71,range_remaining_km:50,is_feasible:null,is_ev_optimal:false,departure:{recommended_departure:'13 Dec 2026, 15:40 IST',buffer_applied_min:10,message:'Arrival deadline minus road ETA minus chosen buffer'},geometry:{type:'LineString',coordinates:[[72.83,21.17],[72.84,21.19],[72.87,21.21]]}};
  return {vehicle_id:'fixture-v',decision_authorized:false,route_source:'OSRM / OpenStreetMap',route_status:'road_preview_ready',selected_route_id:route.route_id,ranked_routes:[route],best_informational_route:route,nudge:route.departure,message:'Road provider geometry; battery estimated; no live traffic',attribution:'OpenStreetMap / OSRM'};
 }
+
+function closingFixture(){
+ const day={date:'2026-12-06',low:1,medium:0,high:0,unknown:0,closing_kwh:0,opening_kwh:2,known_inventory_vehicles:1,known_opening_vehicles:1,selected_vehicles:1};
+ return {period:{start:'2026-12-05',end:'2026-12-06',timezone:'Asia/Kolkata'},rules:'Low <25%; medium 25–<60%; high ≥60%.',closing:day,daily:[{...day,date:'2026-12-05'},day],attribution_note:'Closing SOC does not establish driver fault.'};
+}
+function closingRow(){return {date:'2026-12-06',vehicle_id:'fixture-v',vehicle:'fixture-source',oem:'Montra',closing_soc:0,band:'low',closing_kwh:0,opening_kwh:2,classification:'provider_recorded',inventory_classification:'estimated',as_of:'2026-12-06T18:29:00Z',source:'Qualified SOC',reason:'Latest available observation; inventory estimated',driver_id:null,driver_name:null,driver_status:'No attributable driver record',activity_revision:'revision'};}
+
+test('a closing-only report remains chartable when work-ledger or prediction charts are absent',async()=>{
+ const h=harness('/reports');h.api.intelligence.reportCharts=async()=>({success:true,data:{closing_battery:closingFixture()}});const Page=h.load('fleet-release/app/(dashboard)/reports/page.tsx').default;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});assert.ok(ui.getByRole('button',{name:'Open closing low SOC vehicles'}));assert.doesNotMatch(ui.container.textContent,/No chartable records were found/);assert.equal(ui.queryByText('Daily observations',{exact:true}),null);
+ }finally{cleanup();h.remove();}
+});
+
+test('closing SOC cards, accessible date controls, vehicle links and CSV use the same scoped source rows',async()=>{
+ const h=harness('/reports');const reads=[];let saved;
+ h.override('@/lib/api',{fetcher:async url=>{reads.push(String(url));return {success:true,data:{rows:[closingRow()],total:1,has_more:false}};}});
+ h.override('@/lib/finance-estimate-csv',{downloadEstimateCsv:(rows,filename)=>{saved={rows,filename};}});
+ const Component=h.load('fleet-release/components/intelligence/ClosingSocReport.tsx').ClosingSocReport;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Component,{data:closingFixture(),vehicleId:'fixture-v'}));});assert.equal(reads.length,0);
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Open closing low SOC vehicles'})));
+ assert.match(reads[0],/fleet\/dataset\/closing-battery\?/);assert.match(reads[0],/vehicle_id=fixture-v/);assert.match(reads[0],/band=low/);
+ const detail=ui.getByRole('region',{name:'Closing vehicle breakdown'});assert.match(detail.textContent,/0 %/);assert.match(detail.textContent,/Driver not recorded/);assert.match(within(detail).getByRole('link',{name:'Vehicle scorecard'}).getAttribute('href'),/scorecards\?vehicle=fixture-v/);
+ await act(async()=>fireEvent.click(within(detail).getByRole('button',{name:'Download closing battery CSV'})));assert.equal(saved.rows[1][3],0);assert.equal(saved.rows[1][6],0);assert.equal(saved.rows[1][7],'provider_recorded');assert.equal(saved.rows[1][8],'estimated');
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Open 2026-12-05 high SOC vehicles'})));assert.match(reads.at(-1),/report_date=2026-12-05&band=high/);
+ assert.equal(ui.queryByText('Average SOC',{exact:true}),null);
+ }finally{cleanup();h.remove();}
+});
+
+test('late closing breakdown responses cannot replace another selected date',async()=>{
+ const h=harness('/reports');const pending=[];h.override('@/lib/api',{fetcher:url=>new Promise(resolve=>pending.push({url:String(url),resolve}))});
+ const Component=h.load('fleet-release/components/intelligence/ClosingSocReport.tsx').ClosingSocReport;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Component,{data:closingFixture()}));});await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Open closing low SOC vehicles'})));
+ await act(async()=>fireEvent.change(ui.getByLabelText('Closing breakdown date'),{target:{value:'2026-12-05'}}));assert.equal(pending.length,2);
+ await act(async()=>pending[1].resolve({success:true,data:{rows:[{...closingRow(),vehicle:'CURRENT-VEHICLE'}],total:1}}));await act(async()=>pending[0].resolve({success:true,data:{rows:[{...closingRow(),vehicle:'OLD-SECRET'}],total:1}}));
+ const detail=ui.getByRole('region',{name:'Closing vehicle breakdown'});assert.match(detail.textContent,/CURRENT-VEHICLE/);assert.doesNotMatch(detail.textContent,/OLD-SECRET/);
+ }finally{cleanup();h.remove();}
+});
+
+test('scorecards retain scroll and sticky labels, mark Harsh red, and display source-backed varying factors',async()=>{
+ const h=harness('/scorecards');h.override('@/fleet-release/components/ui/Badge',h.load('fleet-release/components/ui/Badge.tsx'));
+ const first={id:'a',driver_code:'A',full_name:'Vehicle A',style_label:'Harsh',demo_only:true,personal_factor:1.12,avg_regen_ratio:.1,avg_throttle_variance:.4,avg_current_30m:5,avg_speed_30m:20,driving_score:{value:50,components:[]},personal_factor_evidence:{classification:'estimated',start:'2026-12-01',end:'2026-12-06',moving_minutes:60,distance_km:20,contributing_records:50,formula:'Matching movement minutes / reference minutes',source:'Accepted source intervals',limitation:'Not a learned driver calibration'}};
+ h.api.drivers.list=async()=>({success:true,data:[first,{...first,id:'b',full_name:'Vehicle B',personal_factor:1.45}]});
+ const Page=h.load('fleet-release/app/(dashboard)/scorecards/page.tsx').default;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});const table=ui.getByRole('region',{name:'Scrollable driver scorecards'});assert.match(table.className,/max-h-\[65vh\]/);assert.equal(table.tabIndex,0);assert.match(table.querySelector('thead').className,/sticky top-0/);assert.match(table.querySelector('.status-badge').className,/text-accent-red/);assert.match(table.textContent,/1.120×/);assert.match(table.textContent,/1.450×/);
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Vehicle B'})));assert.match(ui.getAllByText('Personal Factor',{exact:true}).at(-1).parentElement.textContent,/1.450×/);assert.match(ui.getByText('Personal factor calculation').parentElement.textContent,/Accepted source intervals/);
+ h.api.drivers.list=async()=>new Promise(()=>{});h.changeSession();await act(async()=>ui.rerender(React.createElement(Page)));assert.doesNotMatch(ui.container.textContent,/Vehicle A|Vehicle B/);
+ }finally{cleanup();h.remove();}
+});
+
+test('daily coverage explains unavailable outcomes and separates message events from modelled charging',async()=>{
+ const h=harness('/impact');const Component=h.load('fleet-release/components/intelligence/ImpactEvidenceSummary.tsx').ImpactEvidenceSummary;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Component,{metrics:durationFixture(),scopeLabel:'Selected vehicle',recommendations:{summary:{generated:3,sent:1,acknowledged:0,delivered:null,acted_on:null,example_records:2},period:{start:'2026-12-06',end:'2026-12-06'},classification:'application_action',source:'nudge_events',method:'State dates in IST',limitation:'No acknowledgement does not establish ignored messages'}}));});const region=ui.getByRole('region',{name:'Daily evidence coverage'});assert.match(region.textContent,/Send result records1/);assert.match(region.textContent,/Delivery receiptsUnavailable/);assert.match(region.textContent,/Evidence coverage/);assert.doesNotMatch(region.textContent,/Wait captured|Useful charging|Useful top-ups/);assert.match(region.textContent,/separate from modelled top-ups/);
+ }finally{cleanup();h.remove();}
+});
+
+test('an unknown scorecard link never selects an unrelated driver',async()=>{
+ const h=harness('/scorecards');const previous=window.location.href;window.history.replaceState({},'','/scorecards?driver=not-in-current-fleet');
+ h.api.drivers.list=async()=>({success:true,data:[{id:'known',driver_code:'Known',full_name:'Known vehicle',demo_only:true,style_label:'Not scored',personal_factor:null}]});
+ const Page=h.load('fleet-release/app/(dashboard)/scorecards/page.tsx').default;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});assert.match(ui.container.textContent,/No scorecard matches this link in your current fleet/);assert.equal(ui.queryByText('Personal factor calculation'),null);
+ }finally{window.history.replaceState({},'',previous);cleanup();h.remove();}
+});
 
 test('changing the dataset driver aligns its vehicle and retires the previous SOC override',async()=>{
  const data=structuredClone(seed);const second=structuredClone(data.vehicles[0]);second.vehicle_id='fixture-second';second.source_vehicle='SECOND';data.vehicles.push(second);

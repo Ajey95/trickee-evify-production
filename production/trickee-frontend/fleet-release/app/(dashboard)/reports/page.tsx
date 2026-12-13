@@ -1,4 +1,5 @@
 "use client";
+import {ClosingSocReport} from '@/fleet-release/components/intelligence/ClosingSocReport';
 import {ActivityMetrics} from "@/fleet-release/components/intelligence/ActivityMetrics";
 
 import {activeFleetWorkspace} from '@/fleet-release/lib/fleet-workspace-session';
@@ -21,7 +22,7 @@ import {
   YAxis,
   ZAxis,
 } from "recharts";
-import { Activity, BarChart3, BatteryCharging, Clock3, Gauge, RefreshCcw, TrendingUp } from "lucide-react";
+import { Activity, Clock3, Gauge, RefreshCcw, TrendingUp } from "lucide-react";
 import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
 import { Button } from "@/fleet-release/components/ui/Button";
@@ -71,8 +72,10 @@ function ChartSkeleton() {
 
 export default function ReportsPage() {
   const [days, setDays] = useState(7);
+  const workspace=activeFleetWorkspace();const [vehicleId,setVehicleId]=useState('');
+  const selectedVehicle=workspace?.data.vehicles.some(v=>v.vehicle_id===vehicleId)?vehicleId:undefined;
   const [tripView,setTripView]=useState<"energy"|"speed">("energy");
-  const auth=useAuth();const accountScope=JSON.stringify([auth.status,auth.user?.id,auth.user?.role,auth.user?.fleet_id,readAuthSessionVersion(),days]);const currentAccount=useRef(accountScope);currentAccount.current=accountScope;
+  const auth=useAuth();const accountScope=JSON.stringify([auth.status,auth.user?.id,auth.user?.role,auth.user?.fleet_id,readAuthSessionVersion(),workspace?.fingerprint,days,selectedVehicle]);const currentAccount=useRef(accountScope);currentAccount.current=accountScope;
   const [snapshot,setSnapshot]=useState<{scope:string;data:any}|null>(null);const reportData=snapshot?.scope===accountScope?snapshot.data:null;
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
@@ -83,7 +86,7 @@ export default function ReportsPage() {
   const load = useCallback(async (showLoading = false) => {
     const request=++requestVersion.current;
     if (showLoading) setIsLoading(true);
-    const result = await api.intelligence.reportCharts(days);
+    const result = await api.intelligence.reportCharts(days,selectedVehicle);
     if(accountScope!==currentAccount.current)return;
     if(request!==requestVersion.current)return;
     if (result.success) {
@@ -94,7 +97,7 @@ export default function ReportsPage() {
       setError(result.error || "Unable to load report charts");
     }
     setIsLoading(false);
-  }, [days,accountScope]);
+  }, [days,accountScope,selectedVehicle]);
 
   useEffect(() => {
     load(true);
@@ -111,10 +114,11 @@ export default function ReportsPage() {
   const waitCounts = reportData?.wait_type_counts || [];
   const chargingDecisions = reportData?.charging_decisions || [];
   const dailyActivity=reportData?.daily_activity||[];
+  const closingSeries=reportData?.closing_battery?.daily||[];
 
   const hasAnyData = useMemo(
-    () => telemetrySeries.length || rangeAccuracy.length || speedEnergy.length || waitCounts.length || chargingDecisions.length,
-    [telemetrySeries.length, rangeAccuracy.length, speedEnergy.length, waitCounts.length, chargingDecisions.length]
+    () => closingSeries.length || telemetrySeries.length || rangeAccuracy.length || speedEnergy.length || waitCounts.length || chargingDecisions.length,
+    [closingSeries.length, telemetrySeries.length, rangeAccuracy.length, speedEnergy.length, waitCounts.length, chargingDecisions.length]
   );
 
   return (
@@ -128,6 +132,7 @@ export default function ReportsPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
+            {workspace&&<label className="text-sm">Vehicle<select aria-label="Report vehicle" className="ml-2 max-w-full rounded-lg border border-bg-border bg-bg-card p-2" value={selectedVehicle||''} onChange={e=>setVehicleId(e.target.value)}><option value="">All selected vehicles</option>{workspace.data.vehicles.map(v=><option key={v.vehicle_id} value={v.vehicle_id}>{v.source_vehicle} · {v.presentation?.vehicle_name_reference?.name||v.oem}</option>)}</select></label>}
             <select
               aria-label="Report period"
               value={days}
@@ -153,14 +158,11 @@ export default function ReportsPage() {
           </Card>
         )}
 
-        {isLoading?<p role="status">Loading activity evidence…</p>:<ActivityMetrics metrics={reportData?.metric_evidence} title="Report activity evidence"/>}
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <ClosingSocReport data={reportData?.closing_battery} vehicleId={selectedVehicle} loading={isLoading}/>
+        <div className="grid grid-cols-2 gap-4">
           {[
             [activeFleetWorkspace()?"Vehicle-days":"Telemetry Rows", formatNumber(summary.telemetry_rows), Activity],
-            [activeFleetWorkspace()?"Daily observations":"Prediction Rows", formatNumber(summary.prediction_rows), TrendingUp],
-            ["Average SOC", summary.avg_soc == null ? "Unavailable" : `${summary.avg_soc}%`, Gauge],
-            ["Average Speed", summary.avg_speed == null ? "Unavailable" : `${summary.avg_speed} km/h`, BarChart3],
-            [activeFleetWorkspace()?"Closing low-SOC vehicles":"Low SOC Events", formatNumber(summary.low_soc_events), BatteryCharging],
+            [activeFleetWorkspace()?"Daily ledger summaries":"Prediction Rows", formatNumber(summary.prediction_rows), TrendingUp],
           ].map(([label, value, Icon]) => (
             <Card key={String(label)} className="p-4">
               <div className="flex items-center justify-between gap-3">
@@ -187,7 +189,7 @@ export default function ReportsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Gauge className="h-4 w-4 text-accent-teal" />
-                SOC And Energy Trend
+                Power Trend
               </CardTitle>
             </CardHeader>
             <CardContent className="h-[300px]">
@@ -196,11 +198,11 @@ export default function ReportsPage() {
                   <ComposedChart data={telemetrySeries}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} tickFormatter={dateTick} minTickGap={28} interval="preserveStartEnd" />
-                    <YAxis yAxisId="left" stroke={muted} tick={{ fontSize: 11 }} domain={[0,100]} unit="%" width={42} />
+
                     <YAxis yAxisId="right" orientation="right" stroke={teal} tick={{ fontSize: 11 }} />
                     <Tooltip contentStyle={{ background: "var(--bg-card)", color: "var(--text-primary)", border: "1px solid var(--bg-border)", borderRadius: 10 }} />
                     <Legend />
-                    <Area yAxisId="left" type="monotone" dataKey="avg_soc" name="Average SOC %" stroke={teal} fill={teal} fillOpacity={0.16} strokeWidth={2.5} />
+
                     <Line yAxisId="right" type="monotone" dataKey="energy_kw" name={activeFleetWorkspace()?"Modelled power kW":"Energy kW"} stroke={amber} dot={false} strokeWidth={2} />
                   </ComposedChart>
                 </ResponsiveContainer>
@@ -208,7 +210,7 @@ export default function ReportsPage() {
             </CardContent>
           </Card>
 
-          <Card>
+          {!workspace&&<Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <TrendingUp className="h-4 w-4 text-accent-teal" />
@@ -231,7 +233,7 @@ export default function ReportsPage() {
                 </ResponsiveContainer>
               ) : <EmptyChart label="No prediction records for this window." />}
             </CardContent>
-          </Card>
+          </Card>}
 
           <Card>
             <CardHeader>
@@ -279,16 +281,17 @@ export default function ReportsPage() {
                     <YAxis stroke={muted} tick={{ fontSize: 11 }} allowDecimals={false} />
                     <Tooltip contentStyle={{ background: "var(--bg-card)", color: "var(--text-primary)", border: "1px solid var(--bg-border)", borderRadius: 10 }} />
                     <Legend wrapperStyle={{fontSize:11,paddingTop:8}} />
-                    <Bar dataKey={dailyActivity.length?"trips":"value"} name="Completed trips" fill={teal} radius={[4,4,0,0]} maxBarSize={32}/>
+                    <Bar dataKey={dailyActivity.length?"trips":"value"} name={workspace?"Estimated work allocations":"Saved completed trips"} fill={teal} radius={[4,4,0,0]} maxBarSize={32}/>
                     {dailyActivity.length>0&&<Bar dataKey="charging_sessions" name="Estimated charging sessions" fill={amber} radius={[4,4,0,0]} maxBarSize={32}/>}
                   </BarChart>
                 </ResponsiveContainer>
-              ) : <EmptyChart label="No wait or charging outcomes for this window." />}
+              ) : <EmptyChart label="No activity entries for this window." />}
             </CardContent>
             <div className="flex flex-wrap gap-3 px-6 pb-5 text-xs text-text-dim">{waitCounts.map((row:any)=><span key={row.name}>{row.name}: {formatNumber(row.value)}</span>)}<span>Charging purchases: ₹{formatNumber(summary.charging_cash)}</span></div>
           </Card>
         </div>
 
+        <details className="rounded-xl border border-bg-border p-4"><summary className="cursor-pointer">Charging, stationary and waiting evidence</summary><div className="mt-4">{isLoading?<p role="status">Loading activity evidence…</p>:<ActivityMetrics metrics={reportData?.metric_evidence} title="Report activity evidence"/>}</div></details>
         <ChargingActivityChart report={reportData} loading={isLoading}/>
         <WaitingTimeChart data={reportData?.waiting_time} period={reportData?.period} loading={isLoading}/>
         <p className="text-xs text-text-dim">
