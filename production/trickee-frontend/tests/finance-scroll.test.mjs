@@ -85,7 +85,8 @@ test('driving score explains factors without exposing weights or deductions',asy
  const Card=h.load('components/finance/InsuranceEstimate.tsx').DrivingScoreCard;
  const ui=render(React.createElement(Card,{score:{value:86,style:'Smooth',method:'private formula',components:[{label:'braking',weight:10}]}}));
  const details=ui.container.querySelector('details');
- await act(async()=>{details.open=true;fireEvent(details,new dom.window.Event('toggle'));});
+ fireEvent.click(ui.getByRole('button',{name:'Toggle driving score details'}));
+ await ui.findByText(/brakes sharply/);
  assert.match(details.textContent,/brakes sharply.*accelerates quickly/);
  assert.doesNotMatch(details.textContent,/weight|deduction|private formula/i);
 });
@@ -247,4 +248,18 @@ test('isolated battery readings open the exact row across gaps',async()=>{
  assert.equal(ui.container.querySelectorAll('tbody tr').length,1);
  assert.match(ui.container.querySelector('tbody').textContent,/2026-10-2868/);
  assert.match(ui.container.querySelector('[aria-live="polite"]').textContent,/Battery health 68 %/);
+});
+
+test('overdue bars show only accounts in the selected interval',()=>{
+ const h=harness();
+ const Chart=h.load('components/finance/DealerPage.tsx').CollectionsCharts;
+ const accounts=[7,8,30,31].map(days=>({vehicle:'EV'+days,asset_id:String(days),days_past_due:days,status:'overdue',currency:'INR',overdue_balance:'400'}));
+ const ageing=['1–7 days','8–30 days','31+ days'].map((label,i)=>({label,count:i===1?2:1}));
+ const ui=render(React.createElement(Chart,{data:{daily:[],currency:'INR',accounts,ageing}}));
+ for(const [i,expected] of [['8–30',['EV8','EV30']],['31+',['EV31']],['1–7',['EV7']]]){
+   fireEvent.click(ui.getByText(i+' days'));
+   assert.deepEqual([...ui.container.querySelectorAll('tbody a')].map(a=>a.textContent),expected);
+ }
+ fireEvent.click(ui.getByText('1–7 days'));
+ assert.equal(ui.queryByRole('status'),null);
 });

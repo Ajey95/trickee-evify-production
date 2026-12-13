@@ -1347,3 +1347,7 @@ html[data-theme="light"] .f-metric.battery-orange { --battery-tone: #aa4900; }
 html[data-theme="light"] .f-metric.battery-yellow { --battery-tone: #826800; }
 html[data-theme="light"] .f-metric.battery-green { --battery-tone: #087342; }
 .f-metric[class*="battery-"] :is(strong, small) { color: var(--battery-tone); }
+
+.f-age-row[aria-pressed="true"] { color: var(--accent-teal); font-weight: 700; }
+.f-age-row[aria-pressed="true"] .f-age-bar { outline: 2px solid currentColor; }
+.f-ageing + .f-table-scroll { margin-top: 18px; }

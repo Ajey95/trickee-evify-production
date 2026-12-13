@@ -9,10 +9,13 @@ import { InsuranceRenewalOutlook } from "./FinanceOutlook";
 import { amount, day, DataChart, Disclosure, Metric, type Account } from "./dealer";
 
 export function DrivingScoreCard({ score }: { score?: DrivingScore | null }) {
+  const details = useRef<HTMLDetailsElement>(null);
   return <section className="f-card">
     <div className="f-section-head"><h3>Driving score</h3><strong>{score?.value == null ? "Not scored yet" : `${score.value} / 100`}</strong></div>
-    {score?.value != null && <><p className="f-caption">{score.style} · {score.provenance === "declared_scenario" ? "Estimated driving profile; provider observations are separate" : "Qualified driving trips"}</p><progress className="f-driving-progress" max={100} value={score.value} aria-label={`Driving score ${score.value} out of 100`} /></>}
-    <Disclosure title="What affects the driving score?">
+    {score?.value != null && <><p className="f-caption">{score.style} · {score.provenance === "declared_scenario" ? "Estimated driving profile; provider observations are separate" : "Qualified driving trips"}</p><button type="button" className="w-full cursor-pointer" aria-label="Toggle driving score details"
+      onClick={() => { if (details.current) details.current.open = !details.current.open; }}>
+      <progress className="f-driving-progress" max={100} value={score.value} aria-label={`Driving score ${score.value} out of 100`} /></button></>}
+    <Disclosure detailsRef={details} title="What affects the driving score?">
       <p>The score considers how often the driver brakes sharply or accelerates quickly while driving.</p>
       {score?.value == null && <p>More trip data is needed to show a score.</p>}
     </Disclosure>
