@@ -49,7 +49,7 @@ function TripCalculation({ trip: t, oem, currency }: { trip: Trip; oem: string; 
       </div>
       <EnergyExplanation energy={t.energy} compact />
       <p>Battery {Number(t.starting_battery_kwh).toFixed(3)} → {Number(t.ending_battery_kwh).toFixed(3)} kWh
-        {" · "}{Number(t.energy.net_battery_kwh).toFixed(3)} kWh × {amount(t.unit_cost_per_battery_kwh, currency)}/kWh = {amount(t.energy_cost, currency)}</p>
+        {" · "}Energy cost {amount(t.energy_cost, currency)}</p>
       <details className="f-disclosure">
         <summary>Trip sources &amp; timing</summary>
         <div className="f-disclosure-body">
@@ -106,7 +106,7 @@ export function TripCharges({ data, oem }: { data: DayDetail; oem: string }) {
                         <ChevronDown aria-hidden size={16} />
                         <span><strong>Trip {i + 1} · {t.time}</strong>
                           <small>{t.route}</small>
-                          <span className="sr-only">Trip calculation and sources</span>
+                          <span className="sr-only">Trip details and sources</span>
                         </span>
                       </button>
                     </td>

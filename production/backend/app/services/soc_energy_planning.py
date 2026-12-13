@@ -62,13 +62,13 @@ def calculate_plan(context, evidence, route_km, reserve_pct, now):
     selected=selected.quantize(D('.01'),rounding=ROUND_FLOOR);rate=rate.quantize(D('.01'),rounding=ROUND_CEILING)
     planning_rate=rate*D('1.15');usable=max(D(0),selected-reserve)/100*capacity;required=route*planning_rate/1000;target_soc=reserve+required/capacity*100;target_ceiling=target_soc.quantize(D('.01'),rounding=ROUND_CEILING);need=max(D(0),min(D(95),target_ceiling)-selected)/100*capacity;wall=(need/D('.9')).quantize(D('.01'),rounding=ROUND_CEILING);arrival=max(D(0),selected-required/capacity*100)
     action='split_trip' if target_ceiling>95 else 'charge_before_trip' if selected<target_ceiling else 'enough_for_trip'
-    result.update(status='available',source=source,mode=mode or 'measured',as_of=asof.isoformat(),planning_soc=money(selected),range_km=str((usable*1000/planning_rate).quantize(D('.01'),rounding=ROUND_FLOOR)),arrival_soc=money(arrival),fallback_used=source!='soc_ensemble',capacity_kwh=money(capacity),consumption_wh_per_km=money(rate),planning_wh_per_km=money(planning_rate),required_battery_kwh=money(required),charge=dict(action=action,target_soc=money(min(D(95),max(selected,target_ceiling))),wall_kwh=money(wall),battery_kwh=money(need),charging_efficiency='0.90',estimated_cost='0.00' if not need else None,command_sent=False))
+    result.update(status='available',source=source,mode=mode or 'measured',as_of=asof.isoformat(),planning_soc=money(selected),range_km=str((usable*1000/planning_rate).quantize(D('.01'),rounding=ROUND_FLOOR)),arrival_soc=money(arrival.quantize(D('.01'),rounding=ROUND_FLOOR)),fallback_used=source!='soc_ensemble',capacity_kwh=money(capacity),consumption_wh_per_km=money(rate),planning_wh_per_km=money(planning_rate),required_battery_kwh=money(required),charge=dict(action=action,target_soc=money(min(D(95),max(selected,target_ceiling))),wall_kwh=money(wall),battery_kwh=money(need),charging_efficiency='0.90',estimated_cost='0.00' if not need else None,command_sent=False))
     if action=='split_trip':result['reasons'].append('The route exceeds the selected battery and reserve budget; plan an intermediate charge or a shorter leg')
     result['formula']='Range = capacity × max(0, planning SOC − reserve) / 100 × 1000 / (consumption Wh/km × 1.15). Charging wall energy = battery energy needed / 0.90. Planning SOC and range round down; route distance, reserve, consumption and charging quantity round up to two decimals.'
     return result
 
 
-def asset_plan(db, scope, asset_id, route_km=10, reserve_pct=15, end=None, now=None, compare_km=None):
+def asset_plan(db, scope, asset_id, route_km=10, reserve_pct=10, end=None, now=None, compare_km=None):
     from app.services.finance_access import assert_finance_asset
     from app.config import get_settings
     from app.models.finance import FinanceRideEarnings

@@ -38,7 +38,7 @@ export function FleetDatasetPanel({onDataset}: {onDataset?: (data: FleetDataset 
   const vehicles=useMemo(()=>(data?.vehicles||[]).filter(v=>(!oem||v.oem===oem)&&(!search||`${v.source_vehicle} ${v.vehicle_code}`.toLowerCase().includes(search.toLowerCase()))),[data,oem,search]);
   const manufacturers=[...new Set((data?.vehicles||[]).map(v=>v.oem))].sort();
   return <Card>
-    <CardHeader><CardTitle>Dataset activity and work estimates</CardTitle><p className="mt-2 text-sm text-text-dim">Shared with the finance calculations. Historical provider readings stay separate from current fleet supervision.</p></CardHeader>
+    <CardHeader><CardTitle>Dataset activity and work estimates</CardTitle><p className="mt-2 text-sm text-text-dim">Shared with Finance. Historical provider readings stay separate from current fleet supervision.</p></CardHeader>
     <CardContent className="space-y-5">
       <form className="flex flex-wrap items-end gap-3" onSubmit={e=>{e.preventDefault();if(workspace){workspace.setWindow(start,end);return;}setData(null);onDataset?.(null);setLoading(true);setError('');setWindow({start,end});}}>
         <label className="text-xs text-text-dim">From<input aria-label="Dataset start date" className={`mt-1 block ${inputClass}`} type="date" required value={start} max={end} onChange={e=>setStart(e.target.value)}/></label>

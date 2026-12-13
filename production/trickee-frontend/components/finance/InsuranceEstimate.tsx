@@ -92,7 +92,7 @@ function Estimate({ account, seed }: { account: Account; seed: VehicleInsuranceE
     <section className="f-card">
       <div className="f-section-head"><div><h3>Annual insurance estimate</h3><small>{seed.assumed_model} · {seed.city}</small></div><strong>{amount(seed.annual_premium, "INR")} / year</strong></div>
       <p className="f-caption">Vehicle-based assumptions · Insurer approval required</p>
-      <Disclosure title="View premium calculation & adjust assumptions">
+      <Disclosure title="Adjust premium assumptions">
         <form onSubmit={async (event) => {
           event.preventDefault();if (busy) return;
           const controller = new AbortController();request.current = controller;setBusy(true);setError("");
@@ -115,11 +115,7 @@ function Estimate({ account, seed }: { account: Account; seed: VehicleInsuranceE
         {dirty ? <p role="status">Calculate to update the breakdown.</p> : <>
           <p className="f-caption" role="status">{edited ? "Your what-if estimate · not saved to account" : "Assumed annual policy and driving inputs"}</p>
           <ol className="f-loan-steps">
-            <li>Own damage = insured value {amount(result.terms.insured_value, "INR")} × {result.terms.own_damage_rate}% = <strong>{amount(result.base_own_damage, "INR")}</strong>.</li>
-            <li>No-claim reduction = {result.terms.no_claim_discount}% of base own damage = {amount(result.no_claim_reduction, "INR")}. Remaining own damage = {amount(result.own_damage_after_ncb, "INR")}.</li>
-            <li>Driving score {result.driving_score.value ?? "not scored"} / 100 → {result.score_discount_pct}% reduction on remaining own damage = <strong>{amount(result.driving_reduction, "INR")}</strong>. {result.reason}</li>
-            <li>Subtotal = own damage {amount(result.own_damage_after_driving, "INR")} + third party {amount(result.terms.third_party, "INR")} + personal accident {amount(result.terms.personal_accident, "INR")} + add-ons {amount(result.terms.add_ons, "INR")} = {amount(result.subtotal, "INR")}.</li>
-            <li>Assumed tax = {result.terms.tax_rate}% × subtotal = {amount(result.tax, "INR")}. Annual estimate = <strong>{amount(result.annual_premium, "INR")}</strong>; estimated annual saving {amount(result.annual_saving, "INR")}.</li>
+            <li>The premium includes coverage, discounts and estimated tax.</li>
           </ol>
           <DataChart title="Annual premium comparison" unit="INR" bar data={[{ label: "Without driving discount", value: Number(result.baseline_annual) }, { label: "With driving discount", value: Number(result.annual_premium) }]} />
           <p>{amount(result.monthly_equivalent, "INR")} / month is a budgeting equivalent of the annual estimate, not an insurer instalment. Assumed renewal {day(result.renewal_on)}.</p>

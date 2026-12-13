@@ -134,13 +134,11 @@ export function RecordedVehicle({ account }: { account: Account }) {
                 </tbody>
               </table>
             </div>
-            <Disclosure title="Payment calculation">
+            <Disclosure title="Payment details">
               <p>
                 Total due balance: {amount(account.balance, account.currency)}
               </p>
-              {account.steps.map((s, i) => (
-                <p key={i}>{s}</p>
-              ))}
+          <p>The balance reflects payments recorded so far.</p>
             </Disclosure>
           </section>
           {data.earnings.totals.map((t) => (

@@ -52,7 +52,7 @@ export default function VehiclePage() {
     <h1 className="page-title mb-0">{visible?.vehicle?.vehicle_code || id}</h1>
     <SupervisorPanel status={status} />
     {activeFleetWorkspace()&&<VehicleActivity vehicleId={id}/>}
-    {activeFleetWorkspace()&&visible?.vehicle&&<Card><CardHeader><CardTitle>Estimated range and next-trip outlook</CardTitle></CardHeader><CardContent><p>Battery reserve range: {visible.vehicle.latest_dynamic_range_km?.toFixed(1)} km under the same shared energy ledger and 15% reserve.</p><p className="text-xs text-text-dim">Calculated from dated battery inventory and estimated consumption. Sources and assumptions are expandable.</p></CardContent></Card>}
+    {activeFleetWorkspace()&&visible?.vehicle&&<Card><CardHeader><CardTitle>Estimated range and next-trip outlook</CardTitle></CardHeader><CardContent><p>Battery reserve range: {visible.vehicle.latest_dynamic_range_km?.toFixed(1)} km under the same shared energy ledger and 10% reserve.</p><p className="text-xs text-text-dim">Check the current battery level before departure.</p></CardContent></Card>}
     {visible?.error && <Card><p>{visible.error}</p></Card>}
     {!activeFleetWorkspace()&&<Card>
       <CardHeader><CardTitle>{activeFleetWorkspace()?"Calculated battery inventory":"Observed battery history"}</CardTitle><CardDescription>Past measurements; separate from the current reserve and future SOC estimate.</CardDescription></CardHeader>

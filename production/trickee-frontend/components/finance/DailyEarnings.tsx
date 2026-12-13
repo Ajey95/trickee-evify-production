@@ -206,7 +206,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                 filename="trickee-day-breakdown.csv"
               />
             </div>
-            {data.alignment && <section className="f-card" aria-label="Daily distance alignment"><h3>Distance behind these earnings</h3><p>Dataset {data.alignment.observed_available ? count(Number(data.alignment.observed_km))+" km" : "not available for this day"} + estimated gaps {count(Number(data.alignment.estimated_km))} km = {count(Number(data.alignment.total_km))} km.</p><Disclosure title="How the gaps were estimated"><p>{data.alignment.estimate_basis}</p>{data.alignment.estimate_inputs && <p>Sampled speed mean {Number(data.alignment.estimate_inputs.mean_speed).toFixed(4)} km/h × {Number(data.alignment.estimate_inputs.used_hours).toFixed(2)} h (signal span capped at {data.alignment.estimate_inputs.max_hours} h) = {data.alignment.estimate_inputs.result_km} estimated km. Sparse samples are assumed representative; this is not integrated measured distance.</p>}<p>{data.alignment.method}</p><p style={{overflowWrap:"anywhere"}}>Dataset as of {day(data.alignment.dataset_as_of)} · Source {data.alignment.source_hash || "No day-specific dataset evidence; explicit gap estimate"}</p></Disclosure>{data.rates && <p className="f-caption">Assumed fare rates: {amount(data.rates.gross_per_km)}/km gross − {amount(data.rates.fees_per_km)}/km fees; {amount(data.rates.other_per_km)}/km running allowance. The retained charging rate is a planning assumption; geographic eligibility is unconfirmed.</p>}</section>}
+            {data.alignment && <section className="f-card" aria-label="Daily distance alignment"><h3>Distance behind these earnings</h3><p>{count(Number(data.alignment.total_km))} km in total. Estimated distance covers gaps in the records.</p></section>}
             {data.activity&&<ActivityEvidence data={data}/>}
             <div className="f-chart-grid">
               <DataChart
@@ -286,8 +286,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                     Declared contribution goal:{" "}
                     {amount(data.goal.declared_goal, data.currency)}. EMI per
                     remaining day:{" "}
-                    {amount(data.goal.emi_daily_target, data.currency)}. Gap =
-                    target − calculated operating earnings, floored at zero.
+                    {amount(data.goal.emi_daily_target, data.currency)}. The gap shows what is still needed.
                   </p>
                   <p>
                     Extra work uses this day’s contribution per km and average
@@ -301,7 +300,7 @@ export function DailyEarnings({ account }: { account: Account }) {
               </section>
             </div>
             <Disclosure title="What counts as a running cost?">
-              <p>{data.cost_scope?.earnings_basis || "Trip charges minus platform fees, energy consumed and other work expenses. EMI is separate."}</p>
+              <p>Work expenses include fees and energy use. EMI is separate.</p>
               <dl className="f-facts">{data.cost_scope?.included.map((item) => <div key={item.label}><dt>{item.label}</dt><dd>{amount(item.amount, data.currency)}</dd><small>{item.basis}</small></div>)}</dl>
               <p>{data.cost_scope?.cash_basis}</p>
               <p>{data.cost_scope?.financing_basis}</p>
@@ -320,14 +319,14 @@ export function DailyEarnings({ account }: { account: Account }) {
                         {c.time} · {c.after_trip === 0 ? "Before first trip" : `After trip ${c.after_trip}`}
                       </strong>
                       <small>
-                        {c.kwh} kWh × {amount(c.tariff, data.currency)}/kWh ·{" "}
+                        {c.kwh} kWh at {amount(c.tariff, data.currency)}/kWh ·{" "}
                         {c.duration_minutes} min
                       </small>
                       <Disclosure title="Charging receipt">
                         <p>{c.reference}</p>
                         <p>{c.source}</p>
                         <CostExplanation cost={c.costing} bill={c.bill} assetId={account.asset_id} partnerId={partnerId} />
-                        <p>{Number(c.kwh).toFixed(3)} wall kWh − {Number(c.charging_loss_kwh).toFixed(3)} loss = {Number(c.battery_delivered_kwh).toFixed(3)} kWh stored. Battery: {Number(c.starting_battery_kwh).toFixed(3)} → {Number(c.ending_battery_kwh).toFixed(3)} kWh.</p>
+                        <p>Some energy is lost during charging.</p>
                       </Disclosure>
                     </div>
                     <strong>{amount(c.cost, data.currency)}</strong>
@@ -353,10 +352,7 @@ export function DailyEarnings({ account }: { account: Account }) {
               <section className="f-reconciliation">
                 <h3>Earnings before EMI</h3>
                 <p>
-                  {amount(data.totals.payout, data.currency)} payout −{" "}
-                  {amount(data.totals.consumed_energy_cost, data.currency)}{" "}
-                  consumed energy −{" "}
-                  {amount(data.totals.other_cost, data.currency)} other costs
+                  Earnings after energy use and other work costs.
                 </p>
                 <strong>
                   {amount(data.totals.operating_net, data.currency)}
@@ -365,10 +361,7 @@ export function DailyEarnings({ account }: { account: Account }) {
               <section className="f-reconciliation">
                 <h3>Cash after charging purchases · before EMI</h3>
                 <p>
-                  {amount(data.totals.payout, data.currency)} received −{" "}
-                  {amount(data.totals.charging_cash, data.currency)} charging
-                  purchases − {amount(data.totals.other_cost, data.currency)}{" "}
-                  other expenses
+                  Cash left after charging purchases and other expenses.
                 </p>
                 <strong>
                   {amount(data.totals.work_cash_surplus, data.currency)}
@@ -379,7 +372,7 @@ export function DailyEarnings({ account }: { account: Account }) {
               <p>{data.allocation}</p>
               <p>{data.battery_ledger.opening_price_source}. <a href={data.battery_ledger.source_url} target="_blank" rel="noopener noreferrer">Opening-stock price reference ↗</a></p>
               <p>
-                {data.battery_ledger.method}. Opening energy value {amount(data.battery_ledger.opening_energy_value, data.currency)} + charging purchases {amount(data.totals.charging_cash, data.currency)} − consumed energy {amount(data.totals.consumed_energy_cost, data.currency)} = closing energy value {amount(data.battery_ledger.closing_energy_value, data.currency)}. Battery: {Number(data.battery_ledger.opening_kwh).toFixed(3)} kWh opening, {Number(data.battery_ledger.closing_kwh).toFixed(3)} kWh closing. Purchases include charging losses; only delivered energy enters battery stock. Neither earnings nor the cash scenario confirms an available bank balance.
+                Unused battery energy carries over to the next day.
               </p>
               <p>
                 {data.earnings_source} · {day(data.as_of)}

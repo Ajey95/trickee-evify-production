@@ -41,7 +41,7 @@ export function HourlyBatteryChart({data}:{data:HourlyBattery}){
     </ComposedChart></ResponsiveContainer>
    </div>
   </>:<p className="f-caption">Hourly battery evidence needs verification for this date.</p>}
-  <details className="mt-3"><summary className="cursor-pointer text-sm text-accent-teal">View hourly values and calculation</summary>
+  <details className="mt-3"><summary className="cursor-pointer text-sm text-accent-teal">View hourly values</summary>
    <p className="f-caption mt-3">Energy used is net of regen. Energy added is after charging losses. Each hourly change covers the hour ending at its displayed time; 00:00 is the opening inventory. A gain does not establish an observed charging visit.</p>
    <div className="f-table-scroll" tabIndex={0}><table className="f-table"><thead><tr><th>Time (IST)</th><th>Estimated SOC</th><th>Hourly change</th><th>Net used</th><th>Added</th><th>Provider samples</th></tr></thead><tbody>{data.hours.map(h=><tr key={h.time}><td>{h.hour}</td><td>{value(h.estimated_soc,'%')}</td><td>{value(h.change_pp,' pp')}</td><td>{value(h.used_kwh,' kWh')}</td><td>{value(h.added_kwh,' kWh')}</td><td>{h.recorded_samples}</td></tr>)}</tbody></table></div>
    <p className="f-caption mt-3">{data.method}</p>

@@ -361,17 +361,13 @@ function Payments({ account }: { account: Account }) {
 function AccountEvidence({ account }: { account: Account }) {
   return (
     <section className="f-card">
-      <h3>Payment calculation</h3>
+      <h3>Payment details</h3>
       <p className="f-caption">
         Total due balance:{" "}
         <strong>{amount(account.balance, account.currency)}</strong>
       </p>
       <Disclosure>
-        <ol>
-          {account.steps.map((step, i) => (
-            <li key={i}>{step}</li>
-          ))}
-        </ol>
+          <p>The balance reflects payments recorded so far.</p>
         <p className="f-source">
           {account.source_ref || "No statement recorded"} ·{" "}
           {day(account.source_as_of)}
@@ -460,18 +456,9 @@ function WorkRange({
               data={work.weekly.map((w) => ({ label: w.label, value: w.km }))}
             />
             <section className="f-card">
-              <h3>Work-plan calculation</h3>
+              <h3>Work outlook</h3>
               <Disclosure>
-                <p>
-                  {amount(account.balance, account.currency)} total due balance
-                  ÷ {amount(work.net_per_km, account.currency)} contribution per
-                  kilometre = {count(work.required_km)} km.
-                </p>
-                <p>
-                  Earnings before EMI = recorded payouts − work costs.
-                  Available work uses the recent seven-day average and remaining
-                  days.
-                </p>
+                <p>Estimated work depends on the balance due, recent earnings and remaining days.</p>
                 <p className="f-source">{work.method.basis}</p>
               </Disclosure>
               <dl className="f-facts" style={{ marginTop: 16 }}>
@@ -519,7 +506,7 @@ function WorkRange({
           </div>
           {selected && (
             <>
-              <SocEnergyPlanning assetId={account.asset_id} routeKm={Number(selected.km)} reserve={Number(work.reserve)} comparisonRoutes={work.routes} />
+              <SocEnergyPlanning assetId={account.asset_id} routeKm={Number(selected.km)} comparisonRoutes={work.routes} />
             </>
           )}
         </section>
@@ -545,7 +532,7 @@ function WorkDetails({ account }: { account: Account }) {
       </div>
       {view === "Daily earnings" ? (
         <>
-        {account.alignment && <section className="f-card"><h3>Distance behind this work plan</h3><p>{day(account.alignment.start)} – {day(account.alignment.end)} · Dataset {account.alignment.observed_days ? count(Number(account.alignment.observed_km))+" km" : "not available (no anchored km)"} + estimated gaps {count(Number(account.alignment.estimated_km))} km = {count(Number(account.alignment.total_km))} km.</p><p className="f-caption">The trips, fares and costs below use this same distance ledger. Trip boundaries and gap activity remain estimates.</p></section>}
+        {account.alignment && <section className="f-card"><h3>Distance behind this work plan</h3><p>{day(account.alignment.start)} – {day(account.alignment.end)} · Dataset {account.alignment.observed_days ? count(Number(account.alignment.observed_km))+" km" : "not available (no anchored km)"} · Estimated gaps {count(Number(account.alignment.estimated_km))} km · Total {count(Number(account.alignment.total_km))} km.</p><p className="f-caption">The trips, fares and costs below use this same distance ledger. Trip boundaries and gap activity remain estimates.</p></section>}
         <DailyEarnings account={account} />
         </>
       ) : view === "Range by route" ? (
@@ -613,11 +600,7 @@ function Programmes({
           </p>
           <Disclosure title="Schedule basis">
             <p>
-              Last service {day(work.maintenance.last_service)} +{" "}
-              {work.maintenance.interval_days} days = next service{" "}
-              {day(work.maintenance.next_date)}. This is the assumed
-              service policy. Service records do not clear a driving safety
-              hold.
+              Next service is estimated for {day(work.maintenance.next_date)}. Check any safety holds separately.
             </p>
           </Disclosure>
         </section>
@@ -660,23 +643,9 @@ function Programmes({
           ]}
         />
         <section className="f-card">
-          <h3>Carbon calculation</h3>
+          <h3>Emissions estimate</h3>
           <Disclosure>
-            <p>
-              Fuel comparator: {count(work.distance_km)} km ×{" "}
-              {work.carbon.fuel_factor} kg/km = {count(work.carbon.fuel_kg)} kg
-              CO₂.
-            </p>
-            <p>
-              Electricity: {count(work.carbon.energy_kwh)} kWh ×{" "}
-              {work.carbon.grid_factor} kg/kWh = {count(work.carbon.grid_kg)} kg
-              CO₂.
-            </p>
-            <p>
-              Signed difference: {count(work.carbon.fuel_kg)} −{" "}
-              {count(work.carbon.grid_kg)} = {count(work.carbon.avoided_kg)} kg
-              CO₂.
-            </p>
+            <p>Estimated emissions compare electric driving with a fuel vehicle.</p>
             <p className="f-source">
               Assumed factors. Credit issuance and proceeds are not
               recorded.

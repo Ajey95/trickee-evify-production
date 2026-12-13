@@ -277,7 +277,7 @@ export function Metric({
   );
 }
 export function Disclosure({
-  title = "How is this calculated?",
+  title = "About this estimate",
   children,
 }: {
   title?: string;

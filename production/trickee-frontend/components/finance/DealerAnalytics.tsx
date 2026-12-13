@@ -211,8 +211,7 @@ export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
       </div>
       <Disclosure title="Exposure basis">
         <p>
-          One vehicle, de-duplicated speed samples at or above 3 km/h divided by
-          observed samples, grouped by local weekday and hour. Sample share does
+          This shows how often the vehicle was moving by weekday and hour. Sample share does
           not establish hours worked or lost earnings.
         </p>
       </Disclosure>
@@ -441,12 +440,9 @@ export function FinancialGraphs({ account }: { account: Account }) {
           ]}
         />
       </div>
-      <Disclosure title="Financial graph calculations">
+      <Disclosure title="About these charts">
         <p>
-          Payout allocation: {amount(w.payout, account.currency)} −{" "}
-          {amount(w.costs, account.currency)} ={" "}
-          {amount(w.net, account.currency)}. Work costs are aggregated; no
-          duplicate charging deduction is applied.
+          Work costs include charging once.
         </p>
         <p>
           Required work uses {amount(account.balance, account.currency)} total
@@ -469,7 +465,7 @@ export function FinancialGraphs({ account }: { account: Account }) {
         <div className="f-section-head"><h3>Cash to EMI due dates</h3><span className="f-seed-label">Declared cash scenario</span></div>
         <DataChart title="Projected closing cash" unit={account.currency} data={w.cash_scenario.rows.map(r => ({label:day(r.date),value:r.closing == null ? null : Number(r.closing)}))} />
         <p>{w.cash_scenario.state === "needs_review" ? "A repayment amount needs review. Closing cash after that date is unresolved." : w.cash_scenario.state === "shortfall" ? `This scenario falls short by ${amount(Math.abs(Number(w.cash_scenario.minimum_balance)),account.currency)} at its lowest point.` : "This scenario remains above zero; confirm actual available funds before repayment."}</p>
-        <Disclosure title="Cash assumptions & daily calculation">
+        <Disclosure title="Daily cash assumptions">
           <p>Opening cash {amount(w.cash_scenario.opening_cash,account.currency)}. Settlement delay {w.cash_scenario.settlement_delay_days} days. Daily payout {amount(w.cash_scenario.daily_payout,account.currency)}, charging purchases {amount(w.cash_scenario.daily_charging_purchases,account.currency)} and other work costs {amount(w.cash_scenario.daily_other_cost,account.currency)}.</p>
           <p>{w.cash_scenario.method}</p><p>{w.cash_scenario.source_note}</p>
           {w.cash_scenario.prior_obligations.map((o,i) => <p key={i}>{day(o.date)} · {o.label} · {amount(o.amount,account.currency)}</p>)}
