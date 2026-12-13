@@ -3,12 +3,16 @@ export type ProviderSignal={label:string;unit:string;value:number|null;status:st
   observed_at:string|null;raw_value:unknown;source_field:string|null;source_clock:string|null;source_row:number|null;
   packet_at:string|null;received_at:string|null;ingested_at:string|null;unit_basis:string|null;unit_confidence:string|null;
   qualified_values:number|null;period_min:number|null;period_max:number|null};
+export type OdometerCoverage={status:string;selected_days:number;days_with_readings:number|null;day_coverage_pct:number|null;
+  present_samples:number|null;indexed_samples:number|null;reading_coverage_pct:number|null;flagged_days:number|null;unknown_index_days:number|null;
+  counter_min:number|null;counter_max:number|null;source_field:string|null;source_clock:string|null;raw_unit:string|null;
+  unit_confidence:string|null;unit_basis:string|null;issues:string[];note:string};
 export type ProviderSignalQuality={version:string;status:string;period:{start:string;end:string;timezone:string};
   source_revision?:string;source_sha256?:string;
   source_period:{start:string|null;end:string|null};evidence_cutoff:string|null;known_at:string|null;
   source_samples:number|null;latest_packet_at:string|null;
   position:{latitude:number;longitude:number;observed_at:string;geographic_meaning:string}|null;
-  signals:Record<SignalKey,ProviderSignal>;note:string};
-export type SignalQualitySummary={vehicles:number;gps:number;soc:number;temperature:number;battery:number;needs_review:number;low_soc:number;
+  signals:Record<SignalKey,ProviderSignal>;odometer?:OdometerCoverage;note:string};
+export type SignalQualitySummary={odometer?:number;odometer_review?:number;odometer_day_coverage_pct?:number|null;vehicles:number;gps:number;soc:number;temperature:number;battery:number;needs_review:number;low_soc:number;
   source_period?:{start:string|null;end:string|null};
   source_samples:number|null;known_source_samples:number;unknown_sample_vehicles:number};

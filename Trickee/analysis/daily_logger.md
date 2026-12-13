@@ -1,5 +1,11 @@
 # Trickee Daily Logger
 
+## 13 December 2026 — Odometer coverage in Data Quality
+
+Added fleet counter availability, per-vehicle indexed date/sample coverage and source details using the existing source-bound odometer catalogue. Flagged/stuck/reset counters and original unit assumptions remain explicit; GPS distance is not counter evidence. Missing/corrupt indices withhold percentages, zero counters remain zero and counter checks contribute to source-review counts.
+
+All 20 counts/percentages reconcile: 20/20 with counter values, 95.36% of selected vehicle-days, 16 with counter checks; per-vehicle date coverage 71.43–100%. Original vehicle/day/financial payload and DB checksum unchanged. 59 backend tests plus final 13-provider subset, 89 Fleet tests plus final display regression (overlap), types/lint/build and actual desktop/390px checks passed. No push/deploy, data rewrite, reseed, training, notification or hosted-load test. Details: `docs/provider-signals-2026-12-13.md`; results: `docs/qualification/2026-12-13/odometer-coverage.json`.
+
 ## 13 December 2026 — Provider-backed Data Quality, local review
 
 Data Quality now uses source-bound per-field observations for SOC, temperature, voltage, current, SOH and speed; it no longer inspects the planning adapter's uniform 30°C/72 V/95% SOH rows. Cleaned seeded-input headings, retained separate provenance, added per-signal times/raw/unit/quality details and sticky scrolling with accessible source inspection. No source/financial mutation or prediction-model change.

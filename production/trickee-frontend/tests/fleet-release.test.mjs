@@ -664,3 +664,13 @@ test('Data Quality keeps missing or rejected source temperatures unknown even wh
 test('source date-only labels do not acquire an invented observation time',async()=>{
  const h=harness('/data-quality');try{const Component=h.load('components/activity/ActivityEvidence.tsx').SourceDetails;let ui;await act(async()=>{ui=render(React.createElement(Component,{period:{start:'2026-10-25',end:'2026-12-06T18:30:00Z'}}));});assert.match(ui.container.textContent,/25\/10\/2026/);assert.ok(!ui.container.textContent.includes('5:30'));}finally{h.remove();}
 });
+
+
+test('Data Quality odometer coverage labels indexed dates/samples and keeps stuck zero counters separate from GPS distance',async()=>{
+ const input=structuredClone(seed);input.vehicles[0].observed_km='76.20';input.vehicles[0].source_signals=providerQualityFixture(24.8);
+ input.vehicles[0].source_signals.odometer={status:'review',selected_days:2,days_with_readings:2,day_coverage_pct:100,present_samples:20,indexed_samples:20,reading_coverage_pct:100,flagged_days:2,unknown_index_days:0,counter_min:0,counter_max:0,source_field:'odometer',source_clock:'event_time',raw_unit:'km',unit_basis:'User-authorized km interpretation',unit_confidence:'assumed',issues:['Counter unchanged during movement.'],note:'GPS-derived distance is not odometer evidence.'};
+ input.signal_quality_summary={vehicles:1,gps:1,battery:1,soc:1,temperature:1,needs_review:1,low_soc:0,source_samples:20,known_source_samples:20,unknown_sample_vehicles:0,odometer:1,odometer_review:1,odometer_day_coverage_pct:100};
+ const h=harness('/data-quality',input);try{const Page=h.load('fleet-release/app/(dashboard)/data-quality/page.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});assert.ok(ui.getByRole('columnheader',{name:'Odometer coverage'}));const cell=ui.container.querySelector('[data-odometer-coverage]');assert.match(cell.textContent,/100% of dates/);assert.match(cell.textContent,/2 \/ 2 dates/);assert.match(cell.textContent,/20 \/ 20 indexed counter samples/);assert.match(cell.textContent,/2 flagged source dates/);
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Open source readings for fixture-source'})));const details=ui.getByRole('article',{name:'Odometer coverage source details'});assert.match(details.textContent,/0–0/);assert.match(details.textContent,/not travel distance/);assert.match(details.textContent,/Counter unchanged during movement/);assert.match(details.textContent,/GPS-derived distance is not odometer evidence/);
+ }finally{h.remove();}
+});

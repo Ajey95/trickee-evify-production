@@ -2,7 +2,7 @@ from copy import deepcopy
 from datetime import date
 import pytest
 from app.models import User
-from app.services.provider_signal_quality import projection,summary
+from app.services.provider_signal_quality import projection,summary,odometer_coverage
 from app.services.fleet_dataset import dataset_view
 from test_fleet_dataset import fixture
 
@@ -65,3 +65,40 @@ def test_shared_dataset_optional_enrichment_preserves_financial_rows_and_scope(d
     for row in after['vehicles']:
         quality=row.pop('source_signals');assert quality['status']=='needs_verification' and all(s['value'] is None for s in quality['signals'].values())
     assert after==before and 'provider1' not in str(after)
+
+
+def test_odometer_coverage_separates_recorded_values_flagged_counters_gaps_and_distance():
+    index={'2026-12-01':dict(present=100,total=100,state='observed',min=1,max=500),
+        '2026-12-02':dict(present=10,total=10,state='observed',min=100,max=110),
+        '2026-12-03':dict(present=5,total=10,state='observed',min=110,max=120),
+        '2026-12-05':dict(present=0,total=10,state='empty',min=None,max=None),
+        DAY:dict(present=8,total=8,state='suspect',min=0,max=0)}
+    meta=source({});meta['days'][DAY]['issues']=[dict(rule='odometer_stuck_during_movement',message='Counter unchanged during movement.')]
+    before=deepcopy((meta,index));c=odometer_coverage(meta,'2026-12-02',DAY,index)
+    assert (meta,index)==before and c['selected_days']==5 and c['days_with_readings']==3 and c['day_coverage_pct']==60
+    assert c['present_samples']==23 and c['indexed_samples']==38 and c['reading_coverage_pct']==60.53
+    assert c['flagged_days']==1 and c['status']=='review' and c['counter_min']==0 and c['counter_max']==120
+    assert c['issues']==['Counter unchanged during movement.'] and 'GPS-derived distance is not odometer evidence' in c['note']
+
+
+def test_odometer_unknown_empty_and_invalid_denominators_are_distinct():
+    assert odometer_coverage(source({}),DAY,DAY,None)['day_coverage_pct'] is None
+    empty=odometer_coverage(source({}),DAY,DAY,{})
+    assert empty['day_coverage_pct']==0 and empty['reading_coverage_pct'] is None and empty['status']=='missing'
+    bad=odometer_coverage(source({}),DAY,DAY,{DAY:dict(present=11,total=10,state='observed')})
+    assert bad['day_coverage_pct'] is None and bad['reading_coverage_pct'] is None and bad['unknown_index_days']==1
+    assert odometer_coverage(source({}),DAY,DAY,{DAY:None})['day_coverage_pct'] is None
+    assert odometer_coverage(source({}),DAY,DAY,[])['status']=='needs_verification'
+
+
+def test_odometer_fleet_counts_do_not_count_gps_distance_as_counter_evidence():
+    with_counter=projection(source({}),DAY,DAY,odometer_index={DAY:dict(present=10,total=10,state='suspect',min=0,max=0)})
+    gps_only=projection(source({}),DAY,DAY,position={'latitude':28.32,'longitude':77.32},odometer_index={})
+    result=summary([dict(source_signals=with_counter),dict(source_signals=gps_only)])
+    assert result['odometer']==1 and result['gps']==1 and result['odometer_review']==1 and result['odometer_day_coverage_pct']==50
+
+
+def test_flagged_counter_needs_review_even_when_the_other_signals_are_present():
+    values={key:sample(value) for key,value in dict(soc=50,temp_max=25,battery_voltage=72,current=5,soh=95,speed=20).items()}
+    quality=projection(source(values),DAY,DAY,position={'latitude':28.32,'longitude':77.32},odometer_index={DAY:dict(present=8,total=8,state='suspect',min=0,max=0)})
+    assert summary([dict(source_signals=quality)])['needs_review']==1

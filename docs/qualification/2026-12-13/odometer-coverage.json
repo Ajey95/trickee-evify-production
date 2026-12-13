@@ -1,0 +1,243 @@
+{
+  "vehicles": [
+    {
+      "vehicle": "ckiv000000405",
+      "days": 40,
+      "selected_days": 42,
+      "day_coverage_pct": 95.24,
+      "present_samples": 40722,
+      "indexed_samples": 40722,
+      "flagged_days": 0,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000000518",
+      "days": 41,
+      "selected_days": 42,
+      "day_coverage_pct": 97.62,
+      "present_samples": 7437,
+      "indexed_samples": 7437,
+      "flagged_days": 0,
+      "status": "recorded"
+    },
+    {
+      "vehicle": "ckiv000000725",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 5848,
+      "indexed_samples": 5848,
+      "flagged_days": 42,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000001287",
+      "days": 40,
+      "selected_days": 42,
+      "day_coverage_pct": 95.24,
+      "present_samples": 33629,
+      "indexed_samples": 33629,
+      "flagged_days": 40,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000001346",
+      "days": 37,
+      "selected_days": 42,
+      "day_coverage_pct": 88.1,
+      "present_samples": 2340,
+      "indexed_samples": 2340,
+      "flagged_days": 37,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000001374",
+      "days": 36,
+      "selected_days": 42,
+      "day_coverage_pct": 85.71,
+      "present_samples": 27379,
+      "indexed_samples": 27379,
+      "flagged_days": 0,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000001432",
+      "days": 39,
+      "selected_days": 42,
+      "day_coverage_pct": 92.86,
+      "present_samples": 1742,
+      "indexed_samples": 1742,
+      "flagged_days": 0,
+      "status": "recorded"
+    },
+    {
+      "vehicle": "ckiv000001493",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 30295,
+      "indexed_samples": 30295,
+      "flagged_days": 42,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000001691",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 21151,
+      "indexed_samples": 21151,
+      "flagged_days": 42,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000001710",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 9679,
+      "indexed_samples": 9679,
+      "flagged_days": 42,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000001804",
+      "days": 30,
+      "selected_days": 42,
+      "day_coverage_pct": 71.43,
+      "present_samples": 783,
+      "indexed_samples": 783,
+      "flagged_days": 0,
+      "status": "recorded"
+    },
+    {
+      "vehicle": "ckiv000001968",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 53993,
+      "indexed_samples": 53993,
+      "flagged_days": 0,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000002198",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 14865,
+      "indexed_samples": 14865,
+      "flagged_days": 42,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000002217",
+      "days": 41,
+      "selected_days": 42,
+      "day_coverage_pct": 97.62,
+      "present_samples": 9770,
+      "indexed_samples": 9770,
+      "flagged_days": 0,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000002466",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 26886,
+      "indexed_samples": 26886,
+      "flagged_days": 42,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000002742",
+      "days": 35,
+      "selected_days": 42,
+      "day_coverage_pct": 83.33,
+      "present_samples": 4998,
+      "indexed_samples": 4998,
+      "flagged_days": 0,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000003175",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 45994,
+      "indexed_samples": 45994,
+      "flagged_days": 42,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000003338",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 40828,
+      "indexed_samples": 40828,
+      "flagged_days": 0,
+      "status": "recorded"
+    },
+    {
+      "vehicle": "ckiv000003668",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 30071,
+      "indexed_samples": 30071,
+      "flagged_days": 0,
+      "status": "review"
+    },
+    {
+      "vehicle": "ckiv000003677",
+      "days": 42,
+      "selected_days": 42,
+      "day_coverage_pct": 100.0,
+      "present_samples": 32576,
+      "indexed_samples": 32576,
+      "flagged_days": 0,
+      "status": "review"
+    }
+  ],
+  "summary": {
+    "vehicles": 20,
+    "gps": 19,
+    "odometer": 20,
+    "odometer_review": 16,
+    "odometer_day_coverage_pct": 95.36,
+    "source_period": {
+      "start": "2026-10-25",
+      "end": "2026-12-06T18:30:00+00:00"
+    },
+    "soc": 16,
+    "temperature": 16,
+    "battery": 8,
+    "needs_review": 20,
+    "low_soc": 3,
+    "source_samples": 981954,
+    "known_source_samples": 981954,
+    "unknown_sample_vehicles": 0
+  },
+  "all_20_catalogue_counts_match": true,
+  "existing_financial_vehicle_payload_unchanged": true,
+  "gps_does_not_substitute_for_counter": true,
+  "rendered": {
+    "checks": [
+      "Coverage card, all 20 per-vehicle date percentages and dates/sample counts match API",
+      "Montra zero/stuck counter remains visible and flagged, independently of GPS distance; keyboard source details and mobile focus/fit pass"
+    ],
+    "page_errors": [],
+    "console_errors": [],
+    "writes": []
+  },
+  "database_checksum_unchanged": true,
+  "backend_affected": "59 passed; final provider subset 13 passed (overlap)",
+  "frontend_fleet": "89 passed; final odometer display regression 1 passed (overlap)",
+  "typescript": "passed",
+  "build": "passed: Next 16.3.3 webpack optimized build with type checks",
+  "lint": "passed: final display refinement, no warnings",
+  "published": false,
+  "self_review": "Reviewed availability vs distance suitability, zero/stuck counters, GPS independence, selected IST date denominator, index/sample denominator, missing/invalid index handling, unit assumptions, source/tenant binding, immutable financial records and keyboard/mobile access. No unresolved high-severity findings."
+}

@@ -1,5 +1,22 @@
 # Provider-backed Data Quality — 13 December 2026
 
+## Follow-up — odometer coverage, 13 December 2026
+
+Added an **Odometer coverage** card, per-vehicle coverage column and expandable counter-source details. The existing source-bound catalogue's `odometer_by_day` supplies counts; no GPS distance, planning kilometres or max-minus-min calculation is substituted for counter evidence. The existing manifest/archive/index revision checks run before exposing these statistics.
+
+The card counts vehicles with source counter values. Date coverage counts selected Asia/Kolkata dates with at least one indexed counter value, divided by selected calendar dates; fleet date coverage uses selected vehicle-days. It is not continuous recording/uptime. Sample coverage uses provided indexed counter slots (`present` / `total`), not the larger raw telemetry count. Stuck/unchanged, reset and other counter checks remain separate from availability. Known zero counters are retained and can be flagged; counter min/max is a range, never travelled distance. Original units/assumptions, source fields/clocks, range, flagged dates and validation messages remain visible in the source panel.
+
+Missing indices, malformed rows/counts and zero sample denominators withhold percentages. Where index counts are invalid, displayed counts are labelled as known subtotals. Counter flags also contribute to the general source-review count. All existing sensor fields, source clocks, account identities and financial calculations remain unchanged.
+
+For **26 Oct–6 Dec 2026**: all **20/20** vehicles have counter readings, with coverage on **95.36%** of selected vehicle-days; **16** vehicles have counter checks to review. Per-vehicle date coverage ranges from **71.43% to 100%**. Montra `ckiv000001493` retains its zero counter range and 42 flagged dates; its GPS-derived distance does not make that counter usable. All 20 count/percentage/flag totals reconcile independently with the source catalogue. The original vehicle/day/financial payload and database checksum remain unchanged.
+
+Validation: **59 affected backend tests**, final provider subset **13**; **89 Fleet frontend tests**, final display regression **1** (counts overlap), TypeScript/lint/optimized build and real read-only-backend desktop/390px checks passed. Actual coverage card, all 20 table percentages/counts, source inspection, zero/stuck handling, keyboard/tap/focus and page fit were exercised. No page/console errors or API writes. Self-review checked denominators, missing vs zero, corrupt indices, source binding, scope isolation, unit uncertainty, and no financial mutation; no unresolved high-severity finding.
+
+Main changes: `provider_signal_quality.py`, its existing reader call, `ProviderDataQuality.tsx`, shared types and regression tests. Results including all 20 vehicles: `docs/qualification/2026-12-13/odometer-coverage.json`. Private QA: `C:/Users/AJEYA/.codex/qa/odometer-coverage-1213`.
+
+No publication, source/DB rewrite, activity reseed/revision, training or notification. Historical/partial records and unit/geographic limitations remain; production rendering/authentication, hosted-load testing and PostgreSQL execution were not run.
+
+
 Local branch `codex/alerts-evidence-1213`, extending unpublished `5f6a83a`. No deployment, source rewrite, database mutation, reseed, model training, message sending or APK release.
 
 ## Cause and change

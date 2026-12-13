@@ -350,7 +350,7 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
         quality={}
         if include_signals:
             from app.services.provider_signal_quality import projection
-            quality['signal_quality']=projection(meta,start,end,location,activation.get('published_at'))
+            quality['signal_quality']=projection(meta,start,end,location,activation.get('published_at'),catalogue.get('odometer_by_day'))
             quality['signal_quality'].update(source_revision=digest,source_sha256=meta['source_sha256'])
         return dict(days=days,pace_summary=pace,closing_observations=closing,movements=movements,ignition_spans=ignition,**(dict(alert_days=alert_days,alert_location=location) if include_alerts else {}),**quality,source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
             max_gap_seconds=meta['continuity_seconds'],incomplete_days=sum(not d.get('complete_day') for key,d in meta['days'].items() if str(start)<=key<=str(end)),reason=None)
