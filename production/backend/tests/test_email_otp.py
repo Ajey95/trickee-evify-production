@@ -1,5 +1,6 @@
 import asyncio
 import json
+import uuid
 from datetime import datetime, timedelta
 
 import pytest
@@ -48,7 +49,8 @@ def otp(monkeypatch):
         return True
     monkeypatch.setattr(email_otp, 'send_code', send)
     monkeypatch.setattr(email_otp.secrets, 'randbelow', lambda _: 7)
-    with TestClient(app) as client:
+    # Keep the pre-existing process-global API limiter separate from other fixtures.
+    with TestClient(app, headers={'X-Forwarded-For': 'isolated-otp-' + uuid.uuid4().hex}) as client:
         yield client, sessions, outbox
     app.dependency_overrides.clear()
     engine.dispose()
@@ -106,6 +108,19 @@ def test_refresh_does_not_relabel_email_session_as_google_and_logout_revokes(otp
     assert client.post('/api/v1/auth/refresh', json={'refresh_token': original}).status_code == 401
     assert client.post('/api/v1/auth/logout', json={'refresh_token': new['refresh_token']}).status_code == 200
     assert client.post('/api/v1/auth/refresh', json={'refresh_token': new['refresh_token']}).status_code == 401
+
+
+def test_approved_viewer_without_any_google_identity_can_sign_in(otp):
+    client, sessions, _ = otp
+    with sessions.begin() as db:
+        user = db.get(User, 'viewer')
+        user.google_sub = None; user.auth_provider = 'supabase'
+    response = verify(client, request(client).json()['data']['challenge_id'])
+    assert response.status_code == 200
+    data = response.json()['data']
+    assert data['user']['google_sub'] is None and data['user']['access_mode'] == 'read_only'
+    assert client.get('/api/v1/auth/me', headers={'Authorization':'Bearer '+data['access_token']}).status_code == 200
+    with sessions() as db: assert db.get(User, 'viewer').auth_provider == 'supabase'
 
 
 @pytest.mark.parametrize('change', ['inactive', 'deleted', 'admin', 'finance'])
@@ -167,6 +182,16 @@ def test_wrong_email_cannot_reuse_another_accounts_challenge(otp):
     challenge = request(client).json()['data']['challenge_id']
     assert verify(client, challenge, email='different@example.com').status_code == 400
     assert verify(client, challenge).status_code == 200
+
+
+def test_changing_forwarded_headers_cannot_bypass_the_otp_peer_quota(otp):
+    client, _, outbox = otp
+    prefix=uuid.uuid4().hex
+    for index in range(31):
+        response=client.post('/api/v1/auth/email-otp/request', json={'email':f'unknown{index}@example.com'},
+                             headers={'X-Forwarded-For':prefix+str(index)})
+        assert response.status_code==(202 if index<30 else 429)
+    assert not outbox
 
 
 def test_delivery_failure_never_activates_the_challenge(otp, monkeypatch):
