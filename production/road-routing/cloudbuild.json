@@ -1,6 +1,13 @@
 {
   "steps": [
     {
+      "name": "ghcr.io/project-osrm/osrm-backend@sha256:86140c634512916259f51e59587d9ef828e5551fe4a893a1115d71069cf82775",
+      "entrypoint": "osrm-routed",
+      "args": [
+        "--help"
+      ]
+    },
+    {
       "name": "python:3.12-slim",
       "entrypoint": "bash",
       "args": [
@@ -9,7 +16,19 @@
       ]
     },
     {
-      "name": "ghcr.io/project-osrm/osrm-backend:v26.11.0",
+      "name": "gcr.io/google.com/cloudsdktool/google-cloud-cli:stable",
+      "entrypoint": "gcloud",
+      "args": [
+        "storage",
+        "cp",
+        "india.osm.pbf",
+        "source.json",
+        "source.md5",
+        "gs://trickee-jaswanth-pilot_cloudbuild/road-routing/source-261212/"
+      ]
+    },
+    {
+      "name": "ghcr.io/project-osrm/osrm-backend@sha256:86140c634512916259f51e59587d9ef828e5551fe4a893a1115d71069cf82775",
       "entrypoint": "osrm-extract",
       "args": [
         "-p",
@@ -20,7 +39,7 @@
       ]
     },
     {
-      "name": "ghcr.io/project-osrm/osrm-backend:v26.11.0",
+      "name": "ghcr.io/project-osrm/osrm-backend@sha256:86140c634512916259f51e59587d9ef828e5551fe4a893a1115d71069cf82775",
       "entrypoint": "osrm-partition",
       "args": [
         "--threads",
@@ -29,7 +48,7 @@
       ]
     },
     {
-      "name": "ghcr.io/project-osrm/osrm-backend:v26.11.0",
+      "name": "ghcr.io/project-osrm/osrm-backend@sha256:86140c634512916259f51e59587d9ef828e5551fe4a893a1115d71069cf82775",
       "entrypoint": "osrm-customize",
       "args": [
         "--threads",

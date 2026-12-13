@@ -1,4 +1,4 @@
-FROM ghcr.io/project-osrm/osrm-backend:v26.11.0
+FROM ghcr.io/project-osrm/osrm-backend@sha256:86140c634512916259f51e59587d9ef828e5551fe4a893a1115d71069cf82775
 COPY india.osrm* /data/
 COPY source.json /data/source.json
 EXPOSE 8080
