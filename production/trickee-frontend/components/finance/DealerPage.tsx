@@ -858,8 +858,6 @@ function AssetRecord({
     "Carbon",
     "Data",
   ];
-  const limit = temperatureLimit(account.oem, account.model);
-  const {health, heat, messages} = batteryReview(asset.fields.soh?.mean, asset.fields.temp_max?.max, limit);
   const {trace, domain} = historyChartData(asset, history);
   return (
     <div className="f-page">
