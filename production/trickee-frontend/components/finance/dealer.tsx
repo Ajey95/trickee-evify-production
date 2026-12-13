@@ -537,6 +537,7 @@ export function DataChart({
                   )}{" "}
                   {keys.map((k, i) => (
                     <Bar
+                      isAnimationActive={false}
                       onClick={(_, index, event) => {
                         event.stopPropagation();
                         inspect(bounds.start + index, k.key);

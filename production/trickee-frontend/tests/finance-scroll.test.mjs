@@ -192,3 +192,28 @@ test('only named additive columns show period totals and keep them after a click
  fireEvent.click(ui.getByText('Choose first'));
  assert.deepEqual(cells(),[['400/900','0.1/0.3','15','0']]);
 });
+
+test('workday totals include overnight stops and stay visible through a refresh', async () => {
+ const h=harness();
+ let resolve;
+ h.mods['@/lib/finance-api']={financeRead:()=>new Promise(done=>{resolve=done})};
+ h.mods['@/hooks/useFinanceRead']=h.load('hooks/useFinanceRead.ts');
+ const Chart=h.load('components/finance/WorkdayCharts.tsx').AccountWorkdayCharts;
+ const account={asset_id:'vehicle',days:times.slice(0,2).map(date=>({date,detail_available:true}))};
+ const view=()=>React.createElement(Chart,{account});
+ const ui=render(view());
+ const stop=(time,duration_minutes)=>({time,duration_minutes,costing:{inputs:{charger_type:'DC'}},starting_battery_kwh:2,ending_battery_kwh:4});
+ const detail={date:times[1],battery_ledger:{usable_kwh:10},trips:[],charging:[stop('08:58',39),stop('23:50',20)]};
+ await act(async()=>resolve(detail));
+ const title=ui.getByText('2 charging stops · 59 min total');
+ assert.match(ui.container.textContent,/08:58–09:37 · DC • 23:50–00:10 next day · DC/);
+ h.setScope({revision:1});
+ ui.rerender(view());
+ assert.ok(title.isConnected);
+ await act(async()=>resolve({...detail}));
+ assert.ok(title.isConnected);
+ fireEvent.change(ui.getByRole('combobox'),{target:{value:times[0]}});
+ assert.equal(title.isConnected,false);
+ await act(async()=>resolve({...detail,date:times[0],charging:[]}));
+ assert.ok(ui.getByText('0 charging stops · 0 min total'));
+});
