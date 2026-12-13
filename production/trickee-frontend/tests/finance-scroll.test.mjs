@@ -78,3 +78,17 @@ test('workday totals include overnight stops and stay visible through a refresh'
  await act(async()=>resolve({...detail,date:times[0],charging:[]}));
  assert.ok(ui.getByText('0 charging stops · 0 min total'));
 });
+
+test('overdue bars show only accounts in the selected interval',()=>{
+ const h=harness();
+ const Chart=h.load('components/finance/DealerPage.tsx').CollectionsCharts;
+ const accounts=[7,8,30,31].map(days=>({vehicle:'EV'+days,asset_id:String(days),days_past_due:days,status:'overdue',currency:'INR',overdue_balance:'400'}));
+ const ageing=['1–7 days','8–30 days','31+ days'].map((label,i)=>({label,count:i===1?2:1}));
+ const ui=render(React.createElement(Chart,{data:{daily:[],currency:'INR',accounts,ageing}}));
+ for(const [i,expected] of [['8–30',['EV8','EV30']],['31+',['EV31']],['1–7',['EV7']]]){
+   fireEvent.click(ui.getByText(i+' days'));
+   assert.deepEqual([...ui.container.querySelectorAll('tbody a')].map(a=>a.textContent),expected);
+ }
+ fireEvent.click(ui.getByText('1–7 days'));
+ assert.equal(ui.queryByRole('status'),null);
+});

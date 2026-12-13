@@ -1234,3 +1234,8 @@ html[data-theme="light"] .f-heat-cell.review {color:#785600;}
 .f-account-metrics .f-metric small { font-size: 13px; overflow-wrap: anywhere; }
 .f-oem-top small { font-size: 12px; overflow-wrap: anywhere; }
 .f-emi-cash-table thead th { background: #fff; color: #162435; }
+
+
+.f-age-row[aria-pressed="true"] { color: var(--accent-teal); font-weight: 700; }
+.f-age-row[aria-pressed="true"] .f-age-bar { outline: 2px solid currentColor; }
+.f-ageing + .f-table-scroll { margin-top: 18px; }
