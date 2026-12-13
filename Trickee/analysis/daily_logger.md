@@ -1,5 +1,11 @@
 # Trickee Daily Logger
 
+## 14 December 2026 — Forecast consolidation and fleet viewer access
+
+Deployed removal of Finance Battery forecast navigation/page, preserving old links by redirecting to Fleet Vehicle Forecasts. Moved authorized comparison/evaluation there; retained charts, evidence, exports, hourly activity and unchanged shared financial/energy/model services. Requested external user approved as view-only fleet operator via existing audited admin functions; no password/token or email generated, first owner Google sign-in pending.
+
+UI f25c3ca, Vercel dpl_7hSraj9X2t8sZdoE5EwCuehZS9fv READY on both domains; backend trickee-backend-forecast1214 100%. 542 backend passed / one existing skip; 178 frontend checks, types/lint/hosted builds passed. Nine financial fingerprints and six source files match. Live redirect, navigation removal, retained forecast values/comparison/evaluation/zoom and fresh navigation passed. One cold-load retry and existing latency remain; actual CSV save/parse still blocked by E: storage. Details: `docs/forecast-consolidation-2026-12-14.md`.
+
 ## 13 December 2026 — Pending Fleet release deployed
 
 Deployed all ten pending Fleet commits and production private road routing, preserving the five Finance commits. Runtime source `1608927`, branch `codex/fleet-production-1213`; Vercel `dpl_GiwCyuS6PYRRwAc6UFeRwFxb8ys9` READY on both domains and backend `trickee-backend-fleetfinal1213` at 100%. Real road polylines, alternatives, departure and reroutes passed signed-in live tests. Reports, Impact, Scorecards, categorized Decisions history, Alerts, provider Data Quality/odometer and seven-day planning are live. All nine Finance fingerprints and six original dataset files match before/after. No financial reseed or revision activation.

@@ -1,5 +1,11 @@
 # Trickee Implementation Status And Remaining Work
 
+## 14 December 2026 — Battery forecast consolidated in Fleet
+
+Removed Finance's duplicate navigation/page and redirected old links to Fleet. Retained forecast, evidence, CSV, hourly activity and authorized administrator comparison/evaluation; added canonical read-only Fleet evaluation route and permission-withdrawal/missing-evidence handling. No financial/energy/model calculations, stored financial records or original data changed. Nine Finance fingerprints and all six original files match. Requested external account provisioned as an audited view-only fleet operator; owner must complete normal Google sign-in.
+
+Live UI source f25c3ca / Vercel dpl_7hSraj9X2t8sZdoE5EwCuehZS9fv READY on both domains; backend trickee-backend-forecast1214 at 100%. 542 backend passed / one existing PG skip, 85 general + 93 Fleet tests, types/lint/hosted builds passed. Live redirect, missing Finance tab, comparison/evaluation/zoom and fresh Fleet navigation verified. Cold initial dataset/model delays remain (one retry needed), as does CSV save/parse blockage from full E:. No notifications, training, load test or APK. Details/rollback: `docs/forecast-consolidation-2026-12-14.md`.
+
 ## 13 December 2026 — Pending Fleet release deployed
 
 All ten pending Fleet commits plus the existing five pure Finance commits are live on both production domains, runtime source `1608927` on `codex/fleet-production-1213`. Private authenticated OSRM provides real road routes, departure and rerouting; complete 24h plans, evidence-separated charging/activity, Reports SOC groups, sticky Scorecards, Impact metrics, detailed Alerts and provider Data Quality/odometer are deployed. Backend `trickee-backend-fleetfinal1213` receives 100% traffic. No features or financial revision removed; nine Finance fingerprints (9,991 rows) and six original dataset files exactly match before/after.
