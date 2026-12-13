@@ -107,7 +107,15 @@ function UrgentAccounts({ data }: { data: Dealer }) {
     </section>
   );
 }
-function CollectionsCharts({ data }: { data: Dealer }) {
+export function CollectionsCharts({ data }: { data: Dealer }) {
+  const {query} = useFinance();
+  const [bucket, selectBucket] = useState<string | null>(null);
+  const selected = data.ageing.find(row => row.label === bucket);
+  const accounts = selected ? data.accounts.filter(account => {
+    if (account.status !== "overdue") return false;
+    const days = account.days_past_due ?? 0;
+    return selected.label === (days <= 7 ? "1–7 days" : days <= 30 ? "8–30 days" : "31+ days");
+  }) : [];
   return (
     <div className="f-chart-grid">
       <DataChart
@@ -128,9 +136,12 @@ function CollectionsCharts({ data }: { data: Dealer }) {
           <h3>Overdue ageing</h3>
           <small>Accounts</small>
         </div>
+        <p className="f-caption">X · Accounts &nbsp; Y · Days overdue</p>
         <div className="f-ageing">
           {data.ageing.map((a) => (
-            <div className="f-age-row" key={a.label}>
+            <button type="button" className="f-age-row cursor-pointer" key={a.label}
+              aria-pressed={bucket === a.label}
+              onClick={() => selectBucket(bucket === a.label ? null : a.label)}>
               <span>{a.label}</span>
               <span className="f-age-bar">
                 <i
@@ -140,9 +151,20 @@ function CollectionsCharts({ data }: { data: Dealer }) {
                 />
               </span>
               <strong>{a.count}</strong>
-            </div>
+            </button>
           ))}
         </div>
+        {selected && <div className="f-table-scroll">
+          <p role="status">{selected.label} · {selected.count} overdue {selected.count === 1 ? "account" : "accounts"}</p>
+          {accounts.length > 0 && <table className="f-table">
+            <thead><tr><th>Vehicle</th><th>Days overdue</th><th>Overdue balance</th></tr></thead>
+            <tbody>{accounts.map(a => <tr key={a.asset_id}>
+              <td><Link className="f-link" href={`/finance/assets/${a.asset_id}?${query}`}>{a.vehicle}</Link></td>
+              <td>{a.days_past_due ?? "Not available"}</td>
+              <td>{amount(a.overdue_balance, a.currency)}</td>
+            </tr>)}</tbody>
+          </table>}
+        </div>}
       </section>
     </div>
   );

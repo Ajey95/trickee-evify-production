@@ -279,13 +279,16 @@ export function Metric({
 export function Disclosure({
   title = "How is this calculated?",
   children,
+  detailsRef,
 }: {
   title?: string;
   children: React.ReactNode;
+  detailsRef?: React.RefObject<HTMLDetailsElement | null>;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <details
+      ref={detailsRef}
       className="f-disclosure"
       onToggle={(e) => setOpen(e.currentTarget.open)}
     >
