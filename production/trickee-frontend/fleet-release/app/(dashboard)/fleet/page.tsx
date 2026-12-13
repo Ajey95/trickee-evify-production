@@ -1,4 +1,5 @@
 "use client";
+import { GpsActivity } from "@/fleet-release/components/fleet/GpsActivity";
 
 import React, { useCallback, useEffect, useState } from "react";
 import { FleetKpiBar } from "@/fleet-release/components/fleet/FleetKpiBar";
@@ -93,6 +94,7 @@ export default function FleetPage() {
         </div>
 
         {visible && selectedDataset && !error && <FleetKpiBar vehicles={vehicles} dataset={selectedDataset} />}
+        {enabled && <GpsActivity />}
         {enabled && <FleetDatasetPanel key={scope} onDataset={selectDataset} />}
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">

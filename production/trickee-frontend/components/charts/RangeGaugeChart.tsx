@@ -8,6 +8,7 @@ interface RangeGaugeChartProps {
 }
 
 export const RangeGaugeChart = ({ current, total, color }: RangeGaugeChartProps) => {
+  const [remaining, showRemaining] = React.useState(true);
   const data = [
     { value: current },
     { value: Math.max(0, total - current) },
@@ -17,7 +18,7 @@ export const RangeGaugeChart = ({ current, total, color }: RangeGaugeChartProps)
     <div className="w-full h-full relative">
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
-          <Pie
+          <Pie onClick={(_, index) => showRemaining(index === 0)}
             data={data}
             cx="50%"
             cy="100%"
@@ -34,9 +35,9 @@ export const RangeGaugeChart = ({ current, total, color }: RangeGaugeChartProps)
           </Pie>
         </PieChart>
       </ResponsiveContainer>
-      <div className="absolute inset-0 flex flex-col items-center justify-end pb-2">
-        <span className="text-2xl font-bold font-mono text-text-primary">{current.toFixed(1)}</span>
-        <span className="text-[10px] text-text-dim uppercase font-bold tracking-widest">km Left</span>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end pb-2">
+        <span className="text-2xl font-bold font-mono text-text-primary">{data[remaining ? 0 : 1].value.toFixed(1)}</span>
+        <span className="text-[10px] text-text-dim uppercase font-bold tracking-widest">{remaining ? "km Left" : "km Used"}</span>
       </div>
     </div>
   );

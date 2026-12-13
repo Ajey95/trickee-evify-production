@@ -39,6 +39,7 @@ import {
 
 function FinancialCards({ data, oem }: { data: Dealer; oem?: string }) {
   const { query } = useFinance();
+  if (data.partner_id === "company-telemetry") return null;
   const scopeQuery = query + (oem ? `&oem=${oem}` : "");
   return (
     <div className="f-metrics f-account-metrics">
@@ -107,11 +108,19 @@ function UrgentAccounts({ data }: { data: Dealer }) {
     </section>
   );
 }
-function CollectionsCharts({ data }: { data: Dealer }) {
+export function CollectionsCharts({ data }: { data: Dealer }) {
+  const {query} = useFinance();
+  const [bucket, selectBucket] = useState<string | null>(null);
+  const selected = data.ageing.find(row => row.label === bucket);
+  const accounts = selected ? data.accounts.filter(account => {
+    if (account.status !== "overdue") return false;
+    const days = account.days_past_due ?? 0;
+    return selected.label === (days <= 7 ? "1–7 days" : days <= 30 ? "8–30 days" : "31+ days");
+  }) : [];
   return (
     <div className="f-chart-grid">
       <DataChart
-        title="Scheduled vs received"
+        title="Scheduled vs received" totalColumns={["scheduled", "received"]}
         unit={data.currency}
         data={data.daily.map((d) => ({
           label: day(d.date).split(" ").slice(0, 2).join(" "),
@@ -128,9 +137,12 @@ function CollectionsCharts({ data }: { data: Dealer }) {
           <h3>Overdue ageing</h3>
           <small>Accounts</small>
         </div>
+        <p className="f-caption">X · Accounts &nbsp; Y · Days overdue</p>
         <div className="f-ageing">
           {data.ageing.map((a) => (
-            <div className="f-age-row" key={a.label}>
+            <button type="button" className="f-age-row cursor-pointer" key={a.label}
+              aria-pressed={bucket === a.label}
+              onClick={() => selectBucket(bucket === a.label ? null : a.label)}>
               <span>{a.label}</span>
               <span className="f-age-bar">
                 <i
@@ -140,9 +152,20 @@ function CollectionsCharts({ data }: { data: Dealer }) {
                 />
               </span>
               <strong>{a.count}</strong>
-            </div>
+            </button>
           ))}
         </div>
+        {selected && <div className="f-table-scroll">
+          <p role="status">{selected.label} · {selected.count} overdue {selected.count === 1 ? "account" : "accounts"}</p>
+          {accounts.length > 0 && <table className="f-table">
+            <thead><tr><th>Vehicle</th><th>Days overdue</th><th>Overdue balance</th></tr></thead>
+            <tbody>{accounts.map(a => <tr key={a.asset_id}>
+              <td><Link className="f-link" href={`/finance/assets/${a.asset_id}?${query}`}>{a.vehicle}</Link></td>
+              <td>{a.days_past_due ?? "Not available"}</td>
+              <td>{amount(a.overdue_balance, a.currency)}</td>
+            </tr>)}</tbody>
+          </table>}
+        </div>}
       </section>
     </div>
   );
@@ -156,7 +179,7 @@ function PortfolioInsights({
   data: Dealer;
   operating?: boolean;
 }) {
-  const [view, setView] = useFinanceView("insights", {collections:"Collections",activity:"Activity",coverage:"Data coverage"}, operating ? "Activity" : "Collections");
+  const [view, setView] = useFinanceView("insights", {collections:"Collections",activity:"Activity",coverage:"Data coverage"}, operating || !data.has_statement ? "Activity" : "Collections");
   return (
     <section id="finance-insights" className="f-page">
       <div className="f-section-head">
@@ -179,7 +202,7 @@ function PortfolioInsights({
         </div>
       </div>
       {view === "Collections" ? (
-        <CollectionsCharts data={data} />
+        data.has_statement ? <CollectionsCharts data={data} /> : <p className="f-card">Collections unavailable. No repayment statement was supplied.</p>
       ) : view === "Activity" ? (
         <ActivityCharts history={history} />
       ) : (
@@ -361,17 +384,13 @@ function Payments({ account }: { account: Account }) {
 function AccountEvidence({ account }: { account: Account }) {
   return (
     <section className="f-card">
-      <h3>Payment calculation</h3>
+      <h3>Payment details</h3>
       <p className="f-caption">
         Total due balance:{" "}
         <strong>{amount(account.balance, account.currency)}</strong>
       </p>
       <Disclosure>
-        <ol>
-          {account.steps.map((step, i) => (
-            <li key={i}>{step}</li>
-          ))}
-        </ol>
+          <p>The balance reflects payments recorded so far.</p>
         <p className="f-source">
           {account.source_ref || "No statement recorded"} ·{" "}
           {day(account.source_as_of)}
@@ -454,24 +473,15 @@ function WorkRange({
           </div>
           <div className="f-detail-grid">
             <DataChart
-              title="Weekly work"
+              title="Weekly work" totalColumns={["value"]} xLabel="Week"
               unit="km"
               bar
               data={work.weekly.map((w) => ({ label: w.label, value: w.km }))}
             />
             <section className="f-card">
-              <h3>Work-plan calculation</h3>
+              <h3>Work outlook</h3>
               <Disclosure>
-                <p>
-                  {amount(account.balance, account.currency)} total due balance
-                  ÷ {amount(work.net_per_km, account.currency)} contribution per
-                  kilometre = {count(work.required_km)} km.
-                </p>
-                <p>
-                  Earnings before EMI = recorded payouts − work costs.
-                  Available work uses the recent seven-day average and remaining
-                  days.
-                </p>
+                <p>Estimated work depends on the balance due, recent earnings and remaining days.</p>
                 <p className="f-source">{work.method.basis}</p>
               </Disclosure>
               <dl className="f-facts" style={{ marginTop: 16 }}>
@@ -519,7 +529,7 @@ function WorkRange({
           </div>
           {selected && (
             <>
-              <SocEnergyPlanning assetId={account.asset_id} routeKm={Number(selected.km)} reserve={Number(work.reserve)} comparisonRoutes={work.routes} />
+              <SocEnergyPlanning assetId={account.asset_id} routeKm={Number(selected.km)} comparisonRoutes={work.routes} />
             </>
           )}
         </section>
@@ -545,7 +555,7 @@ function WorkDetails({ account }: { account: Account }) {
       </div>
       {view === "Daily earnings" ? (
         <>
-        {account.alignment && <section className="f-card"><h3>Distance behind this work plan</h3><p>{day(account.alignment.start)} – {day(account.alignment.end)} · Dataset {account.alignment.observed_days ? count(Number(account.alignment.observed_km))+" km" : "not available (no anchored km)"} + estimated gaps {count(Number(account.alignment.estimated_km))} km = {count(Number(account.alignment.total_km))} km.</p><p className="f-caption">The trips, fares and costs below use this same distance ledger. Trip boundaries and gap activity remain estimates.</p></section>}
+        {account.alignment && <section className="f-card"><h3>Distance behind this work plan</h3><p>{day(account.alignment.start)} – {day(account.alignment.end)} · Dataset {account.alignment.observed_days ? count(Number(account.alignment.observed_km))+" km" : "not available (no anchored km)"} · Estimated gaps {count(Number(account.alignment.estimated_km))} km · Total {count(Number(account.alignment.total_km))} km.</p><p className="f-caption">The trips, fares and costs below use this same distance ledger. Trip boundaries and gap activity remain estimates.</p></section>}
         <DailyEarnings account={account} />
         </>
       ) : view === "Range by route" ? (
@@ -559,19 +569,55 @@ function WorkDetails({ account }: { account: Account }) {
     </>
   );
 }
+// Public JSON map keyed by "oem/model" or "oem" (case-insensitive).
+// Only configure a manufacturer-wide value if it applies to every model.
+export function temperatureLimit(oem: string, model: string | null,
+  config = process.env.NEXT_PUBLIC_BATTERY_TEMP_LIMITS_C) {
+  if (!config || !oem?.trim()) return null;
+  try {
+    const limits = JSON.parse(config);
+    const lookup = (name: string) => Object.entries(limits).find(
+      ([key]) => key.trim().toLowerCase() === name.toLowerCase()
+    )?.[1];
+    const limit = (model?.trim() ? lookup(oem.trim() + "/" + model.trim()) : undefined)
+      ?? lookup(oem.trim());
+    return typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? limit : null;
+  } catch {
+    return null;
+  }
+}
+
+export function batteryReview(soh: number | null | undefined, temp: number | null | undefined, limit: number | null) {
+  const health = soh == null || !Number.isFinite(soh) || soh < 0 || soh > 100 ? "" :
+    soh < 70 ? "red" : soh < 80 ? "orange" : soh < 90 ? "yellow" : "green";
+  const heat = temp == null || !Number.isFinite(temp) || limit == null ? "" : temp > limit ? "red" : "green";
+  const messages = [];
+  if (health === "red") messages.push("Critical — battery health is below 70%. Contact a service station immediately.");
+  if (heat === "red") messages.push(`Critical — battery temperature exceeded the ${limit} °C limit. Request an immediate service review.`);
+  if (health === "orange") messages.push("Arrange an urgent battery check.");
+  if (health === "yellow") messages.push("Plan a battery check at the next service.");
+  return {health, heat, messages};
+}
+
 function Programmes({
   account,
   kind,
+  messages = [],
 }: {
+  messages?: string[];
   account: Account;
   kind: "battery" | "insurance" | "carbon";
 }) {
   const work = account.work;
   if (kind === "insurance")
     return account.insurance_estimate ? <InsuranceEstimate account={account} /> : <RecordedInsurance assetId={account.asset_id} />;
+  const review = messages.map(message => (
+    <p key={message} className={message.startsWith("Critical") ? "f-error" : "f-caption"}>{message}</p>
+  ));
   if (!work)
     return (
       <div className="f-card f-empty">
+        {messages.length > 0 && <><h3>Maintenance review</h3>{review}</>}
         No {kind === "battery" ? "service" : kind} records for this account
       </div>
     );
@@ -608,16 +654,12 @@ function Programmes({
         </section>
         <section className="f-card">
           <h3>Maintenance review</h3>
-          <p className="f-caption" style={{ marginTop: 12 }}>
+          {messages.length ? review : <p className="f-caption" style={{ marginTop: 12 }}>
             Service records and battery readings are reviewed separately.
-          </p>
+          </p>}
           <Disclosure title="Schedule basis">
             <p>
-              Last service {day(work.maintenance.last_service)} +{" "}
-              {work.maintenance.interval_days} days = next service{" "}
-              {day(work.maintenance.next_date)}. This is the assumed
-              service policy. Service records do not clear a driving safety
-              hold.
+              Next service is estimated for {day(work.maintenance.next_date)}. Check any safety holds separately.
             </p>
           </Disclosure>
         </section>
@@ -650,7 +692,7 @@ function Programmes({
       />
       <div className="f-detail-grid">
         <DataChart
-          title="Emissions comparison"
+          title="Emissions comparison" xLabel="Energy source"
           unit="kg CO₂"
           bar
           data={[
@@ -660,23 +702,9 @@ function Programmes({
           ]}
         />
         <section className="f-card">
-          <h3>Carbon calculation</h3>
+          <h3>Emissions estimate</h3>
           <Disclosure>
-            <p>
-              Fuel comparator: {count(work.distance_km)} km ×{" "}
-              {work.carbon.fuel_factor} kg/km = {count(work.carbon.fuel_kg)} kg
-              CO₂.
-            </p>
-            <p>
-              Electricity: {count(work.carbon.energy_kwh)} kWh ×{" "}
-              {work.carbon.grid_factor} kg/kWh = {count(work.carbon.grid_kg)} kg
-              CO₂.
-            </p>
-            <p>
-              Signed difference: {count(work.carbon.fuel_kg)} −{" "}
-              {count(work.carbon.grid_kg)} = {count(work.carbon.avoided_kg)} kg
-              CO₂.
-            </p>
+            <p>Estimated emissions compare electric driving with a fuel vehicle.</p>
             <p className="f-source">
               Assumed factors. Credit issuance and proceeds are not
               recorded.
@@ -687,30 +715,11 @@ function Programmes({
     </>
   );
 }
-function AssetRecord({
-  asset,
-  account,
-  history,
-}: {
-  asset: HistoryAsset;
-  account: Account;
-  history: HistoryPortfolio;
-}) {
-  const { query, partner } = useFinance();
-  const [tab, setTab] = useFinanceView("tab", {finance:"Finance",work:"Work & range",usage:"Usage",battery:"Battery & service",insurance:"Insurance & rewards",carbon:"Carbon",quality:"Data"}, "Finance");
-  const tabs = [
-    "Finance",
-    "Work & range",
-    "Usage",
-    "Battery & service",
-    "Insurance & rewards",
-    "Carbon",
-    "Data",
-  ];
+function historyChartData(asset: HistoryAsset, history: HistoryPortfolio) {
   const trace = (field: string) =>
     (asset.series[field] || []).map((p) => ({
       label: new Date(p.time).toLocaleString("en-IN", {
-        timeZone: partner?.timezone || "Asia/Kolkata",
+        timeZone: history.timezone || "Asia/Kolkata",
         day: "numeric",
         month: "short",
         hour: "2-digit",
@@ -727,6 +736,179 @@ function AssetRecord({
           Date.parse(history.window_end_at),
         ] as [number, number])
       : undefined;
+  return {trace, domain};
+}
+
+type VehicleHistory = { history: HistoryPortfolio; asset: HistoryAsset };
+
+export function VehicleData({history, asset}: VehicleHistory) {
+  const {partnerId, revision, asOf} = useFinance();
+  const [date, setDate] = useState("");
+  const [retry, setRetry] = useState(0);
+  const valid = !!date && date >= history.window_start && date <= history.window_end;
+  // Calendar dates are inclusive in the partner timezone. Ask for fresh daily
+  // aggregates because the full-period traces have already been downsampled.
+  const path = valid ? `/finance/assets/${encodeURIComponent(asset.id)}/history?${new URLSearchParams({
+    partner_id: partnerId, start: date, end: date,
+  })}` : null;
+  const {data, error} = useFinanceRead<HistoryPortfolio>(path, revision + retry, asOf);
+  const selected = date ? data : history;
+  const vehicle = date ? data?.assets.find(a => a.id === asset.id) : asset;
+  return <>
+    <section className="f-card f-section-head">
+      <div>
+        <h3>{date ? day(date) : "All dates"}</h3>
+        <small>{day(history.window_start)} – {day(history.window_end)} · {history.timezone}</small>
+      </div>
+      <div className="f-actions">
+        <label>Data date <input type="date" className="f-input" min={history.window_start}
+          max={history.window_end} value={date} onChange={e => setDate(e.target.value)} /></label>
+        <button type="button" className="f-button" disabled={!date} onClick={() => setDate("")}>All dates</button>
+      </div>
+    </section>
+    {date && !valid ? <p role="alert">Choose a date within the reporting period.</p>
+      : date && error ? <p role="alert">{error} <button className="f-button" type="button" onClick={() => setRetry(n => n + 1)}>Retry</button></p>
+      : !selected ? <p role="status">Loading data for {day(date)}…</p>
+      : date && (selected.window_start !== date || selected.window_end !== date) ?
+        <p role="alert">The returned period does not match the selected date.</p>
+      : !vehicle || (date && !vehicle.daily.some(d => d.date === date) && !vehicle.issues.length) ?
+        <p role="status" className="f-card">No records for {day(date)}.</p>
+      : <VehicleDataResults key={date} asset={vehicle} history={selected} />}
+  </>;
+}
+
+function VehicleDataResults({history, asset}: VehicleHistory) {
+  const {trace, domain} = historyChartData(asset, history);
+  return (
+    <>
+      <QualityCharts history={history} />
+      <div className="f-chart-grid">
+        <DataChart
+          title="Odometer consistency"
+          unit="km"
+          xDomain={domain}
+          data={trace("odometer_km")}
+        />
+        <DataChart
+          title="Independent movement evidence"
+          unit="km/h"
+          xDomain={domain}
+          data={trace("speed")}
+        />
+      </div>
+      <section className="f-card">
+        <div className="f-section-head">
+          <h3>Signal coverage</h3>
+          <small>{day(history.data_through)}</small>
+        </div>
+        <div className="f-table-scroll" tabIndex={0}>
+          <table className="f-table">
+            <thead>
+              <tr>
+                <th>Signal</th>
+                <th>Present readings</th>
+                <th>Eligible readings</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {Object.entries(asset.fields).map(([field, v]) => (
+                <tr key={field}>
+                  <td>{field.replaceAll("_", " ")}</td>
+                  <td>{count(v.present ?? v.observed)}</td>
+                  <td>{count(v.eligible ?? v.observed)}</td>
+                  <td>
+                    {v.states
+                      .map((s) => s.replaceAll("_", " "))
+                      .join(", ")}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+      <section className="f-card">
+        <h3>Items to review</h3>
+        <Disclosure title={`${asset.issues.length} data items`}>
+          <div className="f-scroll-list" tabIndex={0} aria-label="Data items">{asset.issues.map((i) => (
+              <p key={i.id}>
+                {i.message.replace(`${asset.external_asset_id}: `, "")} ·{" "}
+                {day(i.detected_at)}
+              </p>
+            ))}
+          </div>
+        </Disclosure>
+      </section>
+    </>
+  );
+}
+
+function RecordedMap({ asset }: { asset: HistoryAsset }) {
+  const positions = asset.gps_samples ?? [];
+  const [choice, choose] = useState("");
+  const [shared, share] = useState("");
+  const date = (time: string) => new Date(Date.parse(time) + 330 * 60000).toISOString().slice(0, 10);
+  const days = [...new Set(positions.map(p => date(p.time)))].sort().reverse();
+  const [selectedDay, selectDay] = useState("");
+  const activeDay = days.includes(selectedDay) ? selectedDay : days[0];
+  const samples = positions.filter(p => date(p.time) === activeDay);
+  const point = samples.find(p => p.time === choice) ?? samples.at(-1);
+  if (!point) return <p className="f-card">No qualified GPS readings in this period.</p>;
+  const coords = point.lat + "," + point.lng;
+  const maps = "https://www.google.com/maps";
+  return <section className="f-card f-page" aria-label="Recorded positions">
+    <div className="f-section-head"><h3>Recorded GPS · {asset.external_asset_id}</h3><span>Masked coordinates · IST</span></div>
+    <div className="f-toolbar">
+      <label>Recording date <select className="f-input" value={activeDay}
+        onChange={e => {selectDay(e.target.value); choose(""); share("");}}>
+        {days.map(d => <option key={d}>{d}</option>)}
+      </select></label>
+      <label>Sample time <select className="f-input" value={point.time}
+        onChange={e => {choose(e.target.value); share("");}}>
+        {samples.map(p => <option key={p.time} value={p.time}>{new Date(p.time).toLocaleTimeString("en-GB", {timeZone:"Asia/Kolkata"})}</option>)}
+      </select></label>
+    </div>
+    <div className="trip-map-frame">
+      {shared === coords ? <iframe title="Recorded position on Google Maps" src={maps+"?q="+coords+"&z=16&output=embed"} referrerPolicy="no-referrer" allowFullScreen /> :
+        <div className="trip-map-empty">
+          <strong>{coords}</strong>
+          <p>Opening the map shares this position with Google.</p>
+          <button type="button" className="f-button" onClick={() => share(coords)}>Show on Google Maps</button>
+        </div>}
+    </div>
+    <div className="f-section-head"><span>{point.proxy ? "Provider event time" : "GPS time"} · {point.clock} · Up to 24 samples per day</span>
+      <a className="f-link" target="_blank" rel="noreferrer" href={maps+"/search/?api=1&query="+coords}>Open Google Maps ↗</a>
+    </div>
+    <p className="f-caption">The export may mask locations. A recorded position alone cannot confirm a trip, parking or charging.</p>
+  </section>;
+}
+
+function AssetRecord({
+  asset,
+  account,
+  history,
+}: {
+  asset: HistoryAsset;
+  account: Account;
+  history: HistoryPortfolio;
+}) {
+  const { query, partnerId } = useFinance();
+  const telemetryOnly = partnerId === "company-telemetry";
+  const [tab, setTab] = useFinanceView("tab", {finance:"Finance",work:"Work & range",usage:"Usage",battery:"Battery & service",insurance:"Insurance & rewards",carbon:"Carbon",quality:"Data",map:"Map"}, telemetryOnly ? "Usage" : "Finance");
+  const tabs = [
+    "Finance",
+    "Work & range",
+    ...(telemetryOnly ? ["Map"] : []),
+    "Usage",
+    "Battery & service",
+    "Insurance & rewards",
+    "Carbon",
+    "Data",
+  ];
+  const limit = temperatureLimit(account.oem, account.model);
+  const {health, heat, messages} = batteryReview(asset.fields.soh?.mean, asset.fields.temp_max?.max, limit);
+  const {trace, domain} = historyChartData(asset, history);
   return (
     <div className="f-page">
       <div>
@@ -798,7 +980,14 @@ function AssetRecord({
         aria-labelledby={`account-tab-${tabs.indexOf(tab)}`}
         className="f-page"
       >
-        {tab === "Finance" && (
+        {telemetryOnly && tab === "Map" && <RecordedMap asset={asset} />}
+        {telemetryOnly && !["Map", "Usage", "Battery & service", "Data"].includes(tab) && (
+          <section className="f-card" role="status">
+            <h3>{tab} unavailable</h3>
+            <p>The company export contains vehicle readings only. Select Usage, Battery &amp; service or Data to review them.</p>
+          </section>
+        )}
+        {!telemetryOnly && tab === "Finance" && (
           <>
             <div className="f-metrics">
               <Metric
@@ -824,7 +1013,7 @@ function AssetRecord({
             <LoanEstimate account={account} />
           </>
         )}
-        {tab === "Work & range" && <WorkDetails account={account} />}
+        {!telemetryOnly && tab === "Work & range" && <WorkDetails account={account} />}
         {tab === "Usage" && (
           <>
             <div className="f-metrics">
@@ -845,7 +1034,7 @@ function AssetRecord({
             </div>
             <div className="f-chart-grid">
               <DataChart
-                title="Daily observed distance"
+                title="Daily observed distance" totalColumns={["value"]}
                 unit="km"
                 bar
                 data={asset.daily.map((d) => ({
@@ -885,7 +1074,7 @@ function AssetRecord({
                 data={trace("eligible_distance_km")}
               />
               <DataChart
-                title="Measured speed distribution"
+                title="Measured speed distribution" totalColumns={["value"]} xLabel="Speed (km/h)"
                 unit="De-duplicated observations"
                 bar
                 data={Object.entries(asset.speed_bins || {}).map(
@@ -924,6 +1113,8 @@ function AssetRecord({
             <div className="f-metrics">
               <Metric
                 label="Reported battery health"
+                tone={health && "battery-" + health}
+                note={health === "red" ? "Critical" : undefined}
                 value={
                   asset.fields.soh?.mean == null
                     ? "Not available"
@@ -932,6 +1123,8 @@ function AssetRecord({
               />
               <Metric
                 label="Highest reported temperature"
+                tone={heat && "battery-" + heat}
+                note={heat === "red" ? "Critical" : asset.fields.temp_max?.max != null && !limit ? "Manufacturer limit unavailable" : undefined}
                 value={
                   asset.fields.temp_max?.max == null
                     ? "Not available"
@@ -947,7 +1140,7 @@ function AssetRecord({
                 value={String(asset.issues.length)}
               />
             </div>
-            <Programmes account={account} kind="battery" />
+            {telemetryOnly ? <p className="f-caption">No service records supplied.</p> : <Programmes account={account} kind="battery" messages={messages} />}
             <div className="f-chart-grid">
               <DataChart
                 title="Battery temperature"
@@ -970,72 +1163,12 @@ function AssetRecord({
             />
           </>
         )}
-        {tab === "Insurance & rewards" && (
+        {!telemetryOnly && tab === "Insurance & rewards" && (
           <Programmes account={account} kind="insurance" />
         )}
-        {tab === "Carbon" && <Programmes account={account} kind="carbon" />}
+        {!telemetryOnly && tab === "Carbon" && <Programmes account={account} kind="carbon" />}
         {tab === "Data" && (
-          <>
-            <QualityCharts history={history} />
-            <div className="f-chart-grid">
-              <DataChart
-                title="Odometer consistency"
-                unit="km"
-                xDomain={domain}
-                data={trace("odometer_km")}
-              />
-              <DataChart
-                title="Independent movement evidence"
-                unit="km/h"
-                xDomain={domain}
-                data={trace("speed")}
-              />
-            </div>
-            <section className="f-card">
-              <div className="f-section-head">
-                <h3>Signal coverage</h3>
-                <small>{day(history.data_through)}</small>
-              </div>
-              <div className="f-table-scroll" tabIndex={0}>
-                <table className="f-table">
-                  <thead>
-                    <tr>
-                      <th>Signal</th>
-                      <th>Present readings</th>
-                      <th>Eligible readings</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(asset.fields).map(([field, v]) => (
-                      <tr key={field}>
-                        <td>{field.replaceAll("_", " ")}</td>
-                        <td>{count(v.present ?? v.observed)}</td>
-                        <td>{count(v.eligible ?? v.observed)}</td>
-                        <td>
-                          {v.states
-                            .map((s) => s.replaceAll("_", " "))
-                            .join(", ")}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-            <section className="f-card">
-              <h3>Items to review</h3>
-              <Disclosure title={`${asset.issues.length} data items`}>
-                <div className="f-scroll-list" tabIndex={0} aria-label="Data items">{asset.issues.map((i) => (
-                    <p key={i.id}>
-                      {i.message.replace(`${asset.external_asset_id}: `, "")} ·{" "}
-                      {day(i.detected_at)}
-                    </p>
-                  ))}
-                </div>
-              </Disclosure>
-            </section>
-          </>
+          <VehicleData key={query} history={history} asset={asset} />
         )}
       </div>
     </div>
@@ -1059,7 +1192,7 @@ export function DealerPage({
   if(data&&!assetId&&!oem&&!history)return <div className="f-page">
     <div className="f-page-head"><div><h1>Portfolio overview</h1><p>{data.accounts.length} vehicles · {partner?.id==='dealer-finance-demo'?'Trickee Finance':partner?.name}</p></div><div className="f-actions"><Link className="f-button" href={`/finance/reports?${query}`}>Reports & email</Link><ExportButton path={`/finance/reports/showcase.csv?${query}`}/></div></div>
     <FinancialCards data={data}/>
-    <UrgentAccounts data={data}/>
+    {data.partner_id !== "company-telemetry" && <UrgentAccounts data={data}/>}
     {failure?<div role="alert" className="f-error">Vehicle history: {failure}<button type="button" className="f-button" onClick={()=>window.dispatchEvent(new Event('trickee:finance-refresh'))}>Retry vehicle history</button></div>:<section className="f-card" role="status">Loading vehicle history and OEM charts… Financial accounts above are ready.</section>}
   </div>;
   if (error || failure)
@@ -1130,9 +1263,9 @@ export function DealerPage({
       <FinancialCards data={data} oem={oem} />
       {!oem ? (
         <>
-          <div className="f-home-grid">
+          <div className={data.partner_id === "company-telemetry" ? "f-page" : "f-home-grid"}>
             <OemCards history={history} data={data} />
-            <UrgentAccounts data={data} />
+            {data.partner_id !== "company-telemetry" && <UrgentAccounts data={data} />}
           </div>
           <PortfolioInsights history={history} data={data} />
         </>
@@ -1155,7 +1288,7 @@ export function DealerPage({
           <PortfolioInsights history={history} data={data} operating />
           <div className="f-chart-grid">
             <DataChart
-              title="Daily observed distance"
+              title="Daily observed distance" totalColumns={["value"]}
               unit="km"
               bar
               data={dailyDates.map((date) => {
@@ -1172,7 +1305,7 @@ export function DealerPage({
                 };
               })}
             />
-            <UrgentAccounts data={data} />
+            {data.partner_id !== "company-telemetry" && <UrgentAccounts data={data} />}
           </div>
         </>
       )}

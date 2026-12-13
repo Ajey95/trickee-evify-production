@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectablePlot } from "@/components/charts/SelectablePlot";
 import React from "react";
 import {
   Line,
@@ -7,7 +8,6 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  ResponsiveContainer,
   ReferenceDot,
   Area,
   AreaChart,
@@ -23,7 +23,7 @@ export const SocLineChart = ({ data }: SocLineChartProps) => {
 
   return (
     <div className="h-[300px] w-full mt-4">
-      <ResponsiveContainer width="100%" height="100%">
+      <SelectablePlot x="Time" y="Battery charge (%)" width="100%" height="100%">
         <AreaChart data={data}>
           <defs>
             <linearGradient id="colorSoc" x1="0" y1="0" x2="0" y2="1">
@@ -98,7 +98,7 @@ export const SocLineChart = ({ data }: SocLineChartProps) => {
             />
           )}
         </AreaChart>
-      </ResponsiveContainer>
+      </SelectablePlot>
     </div>
   );
 };

@@ -79,3 +79,17 @@ def test_model_timeout_uses_explicit_stock_without_writing_records(db_session,mo
  assert p['source']=='seeded_inventory' and p['status']=='available' and not p['decision_authorized']
  assert not db_session.new and not db_session.dirty and db_session.query(FinanceRideEarnings).count()==1
  assert any('unavailable' in reason.lower() for reason in p['reasons'])
+
+
+@pytest.mark.parametrize('start,expected,action', [
+    ('15.62', '11.11', 'enough_for_trip'),
+    ('17.57', '13.06', 'enough_for_trip'),
+    ('14.51', '10.00', 'enough_for_trip'),
+    ('14.50', '9.99', 'charge_before_trip'),
+])
+def test_no_wait_arrival_threshold(start, expected, action):
+    context = dict(CONTEXT, capacity_kwh='11.5', wh_per_km='100', baseline_soc=start)
+    plan = calculate_plan(context, {}, '4.51', 10, NOW)
+    assert plan['arrival_soc'] == expected
+    assert plan['charge']['action'] == action
+    assert (Decimal(plan['charge']['wall_kwh']) > 0) == (action == 'charge_before_trip')

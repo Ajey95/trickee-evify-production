@@ -9,18 +9,15 @@ import { InsuranceRenewalOutlook } from "./FinanceOutlook";
 import { amount, day, DataChart, Disclosure, Metric, type Account } from "./dealer";
 
 export function DrivingScoreCard({ score }: { score?: DrivingScore | null }) {
+  const details = useRef<HTMLDetailsElement>(null);
   return <section className="f-card">
     <div className="f-section-head"><h3>Driving score</h3><strong>{score?.value == null ? "Not scored yet" : `${score.value} / 100`}</strong></div>
-    {score?.value != null && <><p className="f-caption">{score.style} · {score.provenance === "declared_scenario" ? "Estimated driving profile; provider observations are separate" : "Qualified driving trips"}</p><progress className="f-driving-progress" max={100} value={score.value} aria-label={`Driving score ${score.value} out of 100`} /></>}
-    <Disclosure title="How is the driving score calculated?">
-      <p>{score?.reason || "Qualified braking, acceleration and moving exposure are needed. Vehicle energy-use labels do not establish a driving score."}</p>
-      {score && <>
-        <p>{score.eligible_trips} qualifying trips · {(score.moving_seconds / 60).toFixed(1)} moving minutes · {score.braking_events} braking events · {score.acceleration_events} acceleration events.</p>
-        <p>{score.method}</p>
-        {score.components.length > 0 && <div className="f-table-scroll" tabIndex={0}><table className="f-table"><thead><tr><th>Behaviour</th><th>Events / hour</th><th>Weight</th><th>Maximum deduction</th><th>Deduction</th></tr></thead><tbody>{score.components.map((c) => <tr key={c.label}><th scope="row">{c.label}</th><td>{c.per_hour}</td><td>{c.weight}</td><td>{c.cap}</td><td>{c.penalty}</td></tr>)}</tbody></table></div>}
-        <p>80–100 Smooth · 60–79.9 Normal · Below 60 Harsh. {score.limitations}</p>
-        <p>Keep a safe following distance and use gradual acceleration when conditions allow. Emergency braking can be necessary; always put safety first.</p>
-      </>}
+    {score?.value != null && <><p className="f-caption">{score.style} · {score.provenance === "declared_scenario" ? "Estimated driving profile; provider observations are separate" : "Qualified driving trips"}</p><button type="button" className="w-full cursor-pointer" aria-label="Toggle driving score details"
+      onClick={() => { if (details.current) details.current.open = !details.current.open; }}>
+      <progress className="f-driving-progress" max={100} value={score.value} aria-label={`Driving score ${score.value} out of 100`} /></button></>}
+    <Disclosure detailsRef={details} title="What affects the driving score?">
+      <p>The score considers how often the driver brakes sharply or accelerates quickly while driving.</p>
+      {score?.value == null && <p>More trip data is needed to show a score.</p>}
     </Disclosure>
   </section>;
 }
@@ -41,10 +38,9 @@ function exportQuote(result: InsuranceCalculation, seed: VehicleInsuranceEstimat
     ["Terms basis", edited ? "Unsaved what-if" : "Seeded assumptions"], ["Frequency", "Annual"], ["Currency", "INR"],
     ["Assumed model", seed.assumed_model], ["Assumed purchase city", seed.city],
     ["Driving score", result.driving_score.value ?? "Not scored"], ["Style", result.driving_score.style],
-    ["Score provenance", result.driving_score.provenance], ["Score method", result.driving_score.method],
+    ["Score provenance", result.driving_score.provenance], ["Score factors", "Braking and acceleration"],
     ["Score evidence", result.driving_score.reason], ["Moving seconds", result.driving_score.moving_seconds],
     ["Qualifying trips", result.qualifying_trips], ["Distinct days", result.distinct_days],
-    ...result.driving_score.components.map((c) => [c.label, `${c.events} events; ${c.per_hour}/hour; weight ${c.weight}; penalty ${c.penalty}`]),
     ...Object.entries(result.terms), ["Base own damage", result.base_own_damage],
     ["No-claim reduction", result.no_claim_reduction], ["Driving discount percent", result.score_discount_pct],
     ["Driving reduction", result.driving_reduction], ["Own damage after discounts", result.own_damage_after_driving],
@@ -92,7 +88,7 @@ function Estimate({ account, seed }: { account: Account; seed: VehicleInsuranceE
     <section className="f-card">
       <div className="f-section-head"><div><h3>Annual insurance estimate</h3><small>{seed.assumed_model} · {seed.city}</small></div><strong>{amount(seed.annual_premium, "INR")} / year</strong></div>
       <p className="f-caption">Vehicle-based assumptions · Insurer approval required</p>
-      <Disclosure title="View premium calculation & adjust assumptions">
+      <Disclosure title="Adjust premium assumptions">
         <form onSubmit={async (event) => {
           event.preventDefault();if (busy) return;
           const controller = new AbortController();request.current = controller;setBusy(true);setError("");
@@ -115,13 +111,9 @@ function Estimate({ account, seed }: { account: Account; seed: VehicleInsuranceE
         {dirty ? <p role="status">Calculate to update the breakdown.</p> : <>
           <p className="f-caption" role="status">{edited ? "Your what-if estimate · not saved to account" : "Assumed annual policy and driving inputs"}</p>
           <ol className="f-loan-steps">
-            <li>Own damage = insured value {amount(result.terms.insured_value, "INR")} × {result.terms.own_damage_rate}% = <strong>{amount(result.base_own_damage, "INR")}</strong>.</li>
-            <li>No-claim reduction = {result.terms.no_claim_discount}% of base own damage = {amount(result.no_claim_reduction, "INR")}. Remaining own damage = {amount(result.own_damage_after_ncb, "INR")}.</li>
-            <li>Driving score {result.driving_score.value ?? "not scored"} / 100 → {result.score_discount_pct}% reduction on remaining own damage = <strong>{amount(result.driving_reduction, "INR")}</strong>. {result.reason}</li>
-            <li>Subtotal = own damage {amount(result.own_damage_after_driving, "INR")} + third party {amount(result.terms.third_party, "INR")} + personal accident {amount(result.terms.personal_accident, "INR")} + add-ons {amount(result.terms.add_ons, "INR")} = {amount(result.subtotal, "INR")}.</li>
-            <li>Assumed tax = {result.terms.tax_rate}% × subtotal = {amount(result.tax, "INR")}. Annual estimate = <strong>{amount(result.annual_premium, "INR")}</strong>; estimated annual saving {amount(result.annual_saving, "INR")}.</li>
+            <li>The premium includes coverage, discounts and estimated tax.</li>
           </ol>
-          <DataChart title="Annual premium comparison" unit="INR" bar data={[{ label: "Without driving discount", value: Number(result.baseline_annual) }, { label: "With driving discount", value: Number(result.annual_premium) }]} />
+          <DataChart title="Annual premium comparison" xLabel="Coverage scenario" unit="INR" bar data={[{ label: "Without driving discount", value: Number(result.baseline_annual) }, { label: "With driving discount", value: Number(result.annual_premium) }]} />
           <p>{amount(result.monthly_equivalent, "INR")} / month is a budgeting equivalent of the annual estimate, not an insurer instalment. Assumed renewal {day(result.renewal_on)}.</p>
           <p>{result.cost_scope}</p>
           {account.loan_estimate && <p>Vehicle financing currently includes {amount(account.loan_estimate.terms.insurance, "INR")} as a purchase-time insurance allowance. This preview does not replace that financing assumption.</p>}

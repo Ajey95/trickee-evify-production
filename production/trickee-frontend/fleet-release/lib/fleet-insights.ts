@@ -12,7 +12,7 @@ export function makeSeedOrder(data:Row,vehicleId?:string){
 export function answerFromLedger(data:Row,vehicle:Row,question:string,kind='assistant'){
  const q=question.toLowerCase();const source=vehicle.dataset_quality;const days=source.days||[];const trips=days.flatMap((d:Row)=>d.trips||[]);const latest=latestSeedTrip(source);
  const soc=r(n(vehicle.latest?.soc));const range=r(n(vehicle.latest_dynamic_range_km));const period=`${data.start} to ${data.end}`;
- const battery=`${vehicle.vehicle_code} has an estimated ${soc}% closing charge and about ${range} km above the 15% reserve.`;
+ const battery=`${vehicle.vehicle_code} has an estimated ${soc}% closing charge and about ${range} km above the 10% reserve.`;
  let answer='';let follow_up='';let facts:Row[]=[];
  if(kind==='fleet'||(/which vehicles?|fleet|how many/.test(q)&&/charg|battery|risk/.test(q))){
   const low=data.vehicles.filter((v:Row)=>v.presentation?.estimated_soc!=null&&Number.isFinite(Number(v.presentation.estimated_soc))&&Number(v.presentation.estimated_soc)<25);answer=`${data.vehicles.length} vehicles are in this Finance period. ${low.length} have a closing battery estimate below 25%${low.length?`: ${low.map((v:Row)=>v.source_vehicle).join(', ')}`:'.'} Review their next trip distance before planning a top-up.`;

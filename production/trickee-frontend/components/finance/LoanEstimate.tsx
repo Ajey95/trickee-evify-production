@@ -31,7 +31,7 @@ function download(result: LoanCalculation, seed: VehicleLoanEstimate, vehicle: s
     ["Reference checked", seed.source_checked_on], ["Reference limitations", seed.source_note],
     ["Default assumptions", seed.assumptions], ["Identity conflicts", seed.identity_conflicts.join(", ")],
     ...Object.entries(result.terms), ["Interest method", "Annual nominal rate, monthly reducing balance"],
-    ["Formula", result.formula], ["Formula source", result.formula_source],
+    ["Source", result.formula_source],
     ["On-road estimate", result.on_road], ["Principal", result.principal], ["Monthly EMI", result.emi],
     ["Total interest", result.total_interest], ["Loan repayments", result.total_repaid],
     ["Upfront payment", result.upfront], ["Total outlay", result.total_outlay], [],
@@ -68,7 +68,7 @@ function Estimate({ account, seed }: { account: Account; seed: VehicleLoanEstima
         <strong>{amount(seed.emi, "INR")} / month</strong>
       </div>
       <p className="f-caption">{seed.terms.annual_rate}% annual reducing balance · {seed.terms.months} months · Assumed prices</p>
-      <Disclosure title="View calculation & adjust assumptions">
+      <Disclosure title="Adjust assumptions">
         <p className="f-alert-note">Purchase estimate only. Actual lender terms take precedence. Adjustments below do not change account dues or alerts.</p>
         {seed.identity_conflicts.length > 0 && <p className="f-caption">Vehicle records disagree on {seed.identity_conflicts.join(", ").replaceAll("_", " ")}. {seed.candidate_model} is the assumed match; confirm against the invoice.</p>}
         <form onSubmit={async (event) => {
@@ -111,14 +111,10 @@ function Estimate({ account, seed }: { account: Account; seed: VehicleLoanEstima
             <Metric label="Upfront payment" value={money(result.upfront)} />
           </div>
           <ol className="f-loan-steps">
-            <li>On-road estimate = base {money(result.terms.ex_showroom)} + insurance {money(result.terms.insurance)} + registration / other {money(result.terms.registration_other)} + accessories {money(result.terms.accessories)} = <strong>{money(result.on_road)}</strong>.</li>
-            <li>Loan principal = {money(result.on_road)} − down payment {money(result.terms.down_payment)} + financed fees {money(result.terms.financed_fees)} = <strong>{money(result.principal)}</strong>.</li>
-            <li>Monthly rate = {result.terms.annual_rate}% ÷ 12 = {Number(result.monthly_rate_percent).toFixed(6)}%. Tenure = {result.terms.months} monthly payments.</li>
-            <li>{result.formula}. P = {money(result.principal)}, r = {Number(result.monthly_rate_percent) / 100}, n = {result.terms.months}. EMI = <strong>{money(result.emi)}</strong>.</li>
-            <li>Loan repayments {money(result.total_repaid)} − principal {money(result.principal)} = <strong>{money(result.total_interest)} interest</strong>. Upfront = down payment + upfront fees {money(result.terms.upfront_fees)}. Overall outlay = repayments + upfront = <strong>{money(result.total_outlay)}</strong>.</li>
+            <li>Your payment depends on the amount borrowed, interest rate and loan term.</li>
           </ol>
           <p className="f-caption">Interest is charged on the opening principal each month. Amounts round to paise; the final payment clears the balance. This is a nominal interest rate, not a fee-inclusive APR.</p>
-          <DataChart title="Principal remaining" unit="INR" data={[{ label: "Start", value: Number(result.principal) }, ...result.schedule.map((r) => ({ label: `Month ${r.month}`, value: Number(r.closing) }))]} />
+          <DataChart title="Principal remaining" xLabel="Instalment" unit="INR" data={[{ label: "Start", value: Number(result.principal) }, ...result.schedule.map((r) => ({ label: `Month ${r.month}`, value: Number(r.closing) }))]} />
           <button className="f-button" onClick={() => download(result, seed, account.vehicle_ref, edited)}>Download estimate CSV</button>
           <Disclosure title="Monthly principal & interest breakdown">
             <div className="f-table-scroll" tabIndex={0} role="region" aria-label="Illustrative amortisation schedule">
@@ -133,7 +129,7 @@ function Estimate({ account, seed }: { account: Account; seed: VehicleLoanEstima
           <p><a className="f-link" href={seed.source_url} target="_blank" rel="noopener noreferrer">View price reference ↗</a> · Checked {day(seed.source_checked_on)}</p>
           <p>{seed.city_basis} · Assumptions dated {day(seed.assumed_on)}</p>
           <p>{seed.assumptions}</p>
-          <a className="f-link" href={seed.formula_source} target="_blank" rel="noopener noreferrer">EMI calculation reference ↗</a>
+          <a className="f-link" href={seed.formula_source} target="_blank" rel="noopener noreferrer">EMI reference ↗</a>
         </Disclosure>
       </Disclosure>
     </section>

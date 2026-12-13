@@ -134,13 +134,11 @@ export function RecordedVehicle({ account }: { account: Account }) {
                 </tbody>
               </table>
             </div>
-            <Disclosure title="Payment calculation">
+            <Disclosure title="Payment details">
               <p>
                 Total due balance: {amount(account.balance, account.currency)}
               </p>
-              {account.steps.map((s, i) => (
-                <p key={i}>{s}</p>
-              ))}
+          <p>The balance reflects payments recorded so far.</p>
             </Disclosure>
           </section>
           {data.earnings.totals.map((t) => (
@@ -150,7 +148,7 @@ export function RecordedVehicle({ account }: { account: Account }) {
                 {t.evidence_level.replaceAll("_", " ")} · {t.ride_count} rides
               </p>
               <DataChart
-                title="Daily recorded payout"
+                title="Daily recorded payout" totalColumns={["value"]}
                 unit={t.currency}
                 bar
                 data={data.earnings.daily
@@ -169,7 +167,7 @@ export function RecordedVehicle({ account }: { account: Account }) {
       {tab === "Usage" && (
         <>
           <DataChart
-            title="Daily observed distance"
+            title="Daily observed distance" totalColumns={["value"]}
             unit="km"
             bar
             data={data.analytics.daily.map((d) => ({

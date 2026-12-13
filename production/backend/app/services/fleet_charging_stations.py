@@ -66,3 +66,22 @@ def nearby_stations(vehicles: list[dict], start: date, end: date, radius_m: int,
     return {'stations': stations, 'radius_m': radius_m, 'searched_vehicles': centers, 'excluded_vehicles': excluded,
             'catalog': {k: v for k, v in catalog.items() if k != 'stations'}, 'catalog_station_count': len(catalog['stations']),
             'note': 'Published station listings around recorded coordinates. Vehicle coordinate geography is unconfirmed. Coverage is partial; current availability, connector compatibility and tariffs need checking.'}
+
+
+def sample_chargers(activity):
+    """Closest published listing per retained fix within 5 km, keyed by sample time."""
+    result = {}
+    for point in activity.get('coordinate_samples') or []:
+        lat, lng = point.get('lat'), point.get('lng')
+        if point.get('evidence_status') != 'provider_recorded' or not _coordinate(lat, lng):
+            continue
+        best = 5.0
+        for station in station_catalog()['stations']:
+            if not _coordinate(station.get('lat'), station.get('lng')) or abs(station['lat'] - lat) > .05:
+                continue
+            km = haversine_km(lat, lng, station['lat'], station['lng'])
+            if km <= best:
+                best = km
+                result[point['observed_at']] = dict(name=station['name'], distance_m=round(km * 1000),
+                                                    source_url=station['source_url'])
+    return result

@@ -56,7 +56,7 @@ class WeekTerms(BaseModel):
     history_start:date=date(2026,10,26)
     history_end:date=date(2026,12,6)
     opening_soc:D|None=Field(default=None,ge=0,le=100,decimal_places=2)
-    reserve_pct:D=Field(default=D(15),ge=5,le=50,decimal_places=2)
+    reserve_pct:D=Field(default=D(10),ge=5,le=50,decimal_places=2)
     charger_kw:D=Field(default=D('2.2'),ge=D('.2'),le=150,decimal_places=2)
     charging_enabled:bool=True
     mid_shift_charging:bool=True

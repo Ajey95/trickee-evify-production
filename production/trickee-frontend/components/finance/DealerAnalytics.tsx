@@ -48,8 +48,9 @@ export function ActivityHeatmap({ history }: { history: HistoryPortfolio }) {
     <section className="f-card">
       <div className="f-section-head">
         <h3>Vehicle activity by day</h3>
-        <small>Observed km · {history.assets.length} vehicles</small>
+        <small>Observed km · {history.assets.length} {history.assets.length === 1 ? "vehicle" : "vehicles"}</small>
       </div>
+      <p className="f-caption">X · Date　 Y · Vehicle　 Cells · Distance (km)</p>
       <div
         className="f-heatmap-scroll"
         tabIndex={0}
@@ -127,7 +128,7 @@ export function ActivityCharts({ history }: { history: HistoryPortfolio }) {
       <ActivityHeatmap history={history} />
       <div className="f-chart-grid">
         <DataChart
-          title="Daily-distance distribution"
+          title="Daily-distance distribution" totalColumns={["value"]} xLabel="Daily distance (km)"
           unit="Eligible vehicle-days"
           bar
           data={rows.length ? Array.from({ length: 6 }, (_, i) => ({
@@ -138,7 +139,7 @@ export function ActivityCharts({ history }: { history: HistoryPortfolio }) {
           })) : []}
         />
         <DataChart
-          title="Dataset distance by vehicle"
+          title="Dataset distance by vehicle" totalColumns={["value"]} xLabel="Vehicle"
           unit="km"
           bar
           data={history.assets.map((a) => ({
@@ -159,12 +160,14 @@ export function ActivityCharts({ history }: { history: HistoryPortfolio }) {
   );
 }
 export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
+  const [detail,setDetail]=useState("");
   return (
     <section className="f-card">
       <div className="f-section-head">
         <h3>Moving observation share by hour</h3>
         <small>Moving / observed samples</small>
       </div>
+      <p className="f-caption">X · Hour　 Y · Weekday　 Cells · Moving / observed samples</p>
       <div
         className="f-heatmap-scroll"
         tabIndex={0}
@@ -189,7 +192,7 @@ export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
                     asset.moving_hours?.[`${i}-${String(h).padStart(2, "0")}`];
                   return (
                     <td key={h}>
-                      <span
+                      <button type="button" onClick={()=>setDetail(d+" "+String(h).padStart(2,"0")+":00 · "+(r ? r.moving+" moving samples out of "+r.observed : "No observations"))}
                         className={r ? "f-heat-cell" : "f-heat-cell unknown"}
                         style={
                           r
@@ -200,7 +203,7 @@ export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
                         }
                       >
                         {r ? `${r.moving}/${r.observed}` : "—"}
-                      </span>
+                      </button>
                     </td>
                   );
                 })}
@@ -209,10 +212,10 @@ export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
           </tbody>
         </table>
       </div>
+      {detail&&<p role="status">{detail} <button type="button" onClick={()=>setDetail("")}>Clear</button></p>}
       <Disclosure title="Exposure basis">
         <p>
-          One vehicle, de-duplicated speed samples at or above 3 km/h divided by
-          observed samples, grouped by local weekday and hour. Sample share does
+          This shows how often the vehicle was moving by weekday and hour. Sample share does
           not establish hours worked or lost earnings.
         </p>
       </Disclosure>
@@ -220,6 +223,7 @@ export function HourHeatmap({ asset }: { asset: HistoryAsset }) {
   );
 }
 export function QualityCharts({ history }: { history: HistoryPortfolio }) {
+  const [detail,setDetail]=useState("");
   const fields = [
     "soc",
     "speed",
@@ -235,9 +239,10 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
       <section className="f-card">
         <div className="f-section-head">
           <h3>Signal availability & eligibility</h3>
-          <small>{history.assets.length} vehicles</small>
+          <small>{history.assets.length} {history.assets.length === 1 ? "vehicle" : "vehicles"}</small>
         </div>
-        <div
+        <p className="f-caption">X · Signal　 Y · Vehicle　 Cells · Eligible / present samples</p>
+      <div
           className="f-heatmap-scroll"
           tabIndex={0}
           role="region"
@@ -262,7 +267,7 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
                       present = v?.present ?? v?.observed ?? 0;
                     return (
                       <td key={f}>
-                        <span
+                        <button type="button" onClick={()=>setDetail(a.external_asset_id+" · "+f.replaceAll("_"," ")+" · "+eligible+" eligible, "+present+" present")}
                           className={`f-heat-cell ${!present ? "unknown" : eligible < present ? "review" : ""}`}
                           title={v?.states.join(", ").replaceAll("_", " ")}
                         >
@@ -271,7 +276,7 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
                             {v?.states.join(", ").replaceAll("_", " ") ||
                               "Absent"}
                           </small>
-                        </span>
+                        </button>
                       </td>
                     );
                   })}
@@ -289,10 +294,11 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
           </p>
         </Disclosure>
       </section>
+      {detail&&<p role="status">{detail} <button type="button" onClick={()=>setDetail("")}>Clear</button></p>}
       {history.assets.length === 1 && (
         <div className="f-chart-grid">
           <DataChart
-            title="Largest within-day signal gap"
+            title="Largest within-day signal gap" xLabel="Signal"
             unit="minutes"
             bar
             data={Object.entries(history.assets[0].cadence || {}).map(
@@ -304,7 +310,7 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
             )}
           />
           <DataChart
-            title="Gaps over ten minutes"
+            title="Gaps over ten minutes" xLabel="Signal"
             unit="Within-day gaps"
             bar
             data={Object.entries(history.assets[0].cadence || {}).map(
@@ -346,7 +352,7 @@ function SignalGapDistribution({asset}:{asset:HistoryAsset}) {
   const entries=Object.entries(asset.cadence || {});
   const [field,setField]=useState(entries.some(([name]) => name === "speed") ? "speed" : entries[0]?.[0] || "");
   const cadence=asset.cadence?.[field];
-  return <section className="f-card f-page"><div className="f-section-head"><h3>Signal-gap distribution</h3><label>Signal<select className="f-input" value={field} onChange={e => setField(e.target.value)}>{entries.map(([name]) => <option key={name} value={name}>{name.replaceAll("_"," ")}</option>)}</select></label></div>{cadence?.gap_bins ? <><DataChart title="Consecutive original signal intervals" unit="interval count" bar data={Object.entries(cadence.gap_bins).map(([label,value]) => ({label,value}))} /><p className="f-caption">{cadence.interval_count} intervals across {cadence.distribution_days}/{cadence.reporting_days} reporting days with a distribution. {cadence.distribution_basis}.</p></> : <p className="f-caption">No interval distribution is available for this signal in the selected period. Other charts remain usable; missing interval counts are not zero.</p>}</section>;
+  return <section className="f-card f-page"><div className="f-section-head"><h3>Signal-gap distribution</h3><label>Signal<select className="f-input" value={field} onChange={e => setField(e.target.value)}>{entries.map(([name]) => <option key={name} value={name}>{name.replaceAll("_"," ")}</option>)}</select></label></div>{cadence?.gap_bins ? <><DataChart key={field} title="Consecutive original signal intervals" totalColumns={["value"]} xLabel="Time gap" unit="interval count" bar data={Object.entries(cadence.gap_bins).map(([label,value]) => ({label,value}))} /><p className="f-caption">{cadence.interval_count} intervals across {cadence.distribution_days}/{cadence.reporting_days} reporting days with a distribution. {cadence.distribution_basis}.</p></> : <p className="f-caption">No interval distribution is available for this signal in the selected period. Other charts remain usable; missing interval counts are not zero.</p>}</section>;
 }
 export function FinancialGraphs({ account }: { account: Account }) {
   const {partnerId}=useFinance();
@@ -355,7 +361,7 @@ export function FinancialGraphs({ account }: { account: Account }) {
   if (account.emi_outlook) return <>
     <EmiFundingOutlook account={account} />
     <div className="f-chart-grid">
-      <DataChart title="Observed daily work distance" unit="km · declared work records" data={observedDays.map((d) => ({ label: day(d.date), value: Number(d.km) }))} />
+      <DataChart title="Observed daily work distance" totalColumns={["value"]} unit="km · declared work records" data={observedDays.map((d) => ({ label: day(d.date), value: Number(d.km) }))} />
       <DataChart title="Observed cash contribution" unit="INR · after charging purchases and work costs" data={observedDays.map((d) => ({ label: day(d.date), value: d.summary?.work_cash_surplus == null ? null : Number(d.summary.work_cash_surplus) }))} />
     </div>
   </>;
@@ -387,7 +393,7 @@ export function FinancialGraphs({ account }: { account: Account }) {
     <>
       <div className="f-chart-grid">
         <DataChart
-          title="Payout allocation"
+          title="Payout allocation" xLabel="Payout component"
           unit={account.currency}
           bar
           waterfall
@@ -418,7 +424,7 @@ export function FinancialGraphs({ account }: { account: Account }) {
       </div>
       <div className="f-chart-grid">
         <DataChart
-          title="Required work vs available work"
+          title="Required work vs available work" xLabel="Work category"
           unit="km before due date"
           bar
           data={[
@@ -427,7 +433,7 @@ export function FinancialGraphs({ account }: { account: Account }) {
           ]}
         />
         <DataChart
-          title="Contribution sensitivity"
+          title="Contribution sensitivity" xLabel="Scenario"
           unit="Required km"
           bar
           data={w.charts.scenarios.map((s) => ({
@@ -441,12 +447,9 @@ export function FinancialGraphs({ account }: { account: Account }) {
           ]}
         />
       </div>
-      <Disclosure title="Financial graph calculations">
+      <Disclosure title="About these charts">
         <p>
-          Payout allocation: {amount(w.payout, account.currency)} −{" "}
-          {amount(w.costs, account.currency)} ={" "}
-          {amount(w.net, account.currency)}. Work costs are aggregated; no
-          duplicate charging deduction is applied.
+          Work costs include charging once.
         </p>
         <p>
           Required work uses {amount(account.balance, account.currency)} total
@@ -469,7 +472,7 @@ export function FinancialGraphs({ account }: { account: Account }) {
         <div className="f-section-head"><h3>Cash to EMI due dates</h3><span className="f-seed-label">Declared cash scenario</span></div>
         <DataChart title="Projected closing cash" unit={account.currency} data={w.cash_scenario.rows.map(r => ({label:day(r.date),value:r.closing == null ? null : Number(r.closing)}))} />
         <p>{w.cash_scenario.state === "needs_review" ? "A repayment amount needs review. Closing cash after that date is unresolved." : w.cash_scenario.state === "shortfall" ? `This scenario falls short by ${amount(Math.abs(Number(w.cash_scenario.minimum_balance)),account.currency)} at its lowest point.` : "This scenario remains above zero; confirm actual available funds before repayment."}</p>
-        <Disclosure title="Cash assumptions & daily calculation">
+        <Disclosure title="Daily cash assumptions">
           <p>Opening cash {amount(w.cash_scenario.opening_cash,account.currency)}. Settlement delay {w.cash_scenario.settlement_delay_days} days. Daily payout {amount(w.cash_scenario.daily_payout,account.currency)}, charging purchases {amount(w.cash_scenario.daily_charging_purchases,account.currency)} and other work costs {amount(w.cash_scenario.daily_other_cost,account.currency)}.</p>
           <p>{w.cash_scenario.method}</p><p>{w.cash_scenario.source_note}</p>
           {w.cash_scenario.prior_obligations.map((o,i) => <p key={i}>{day(o.date)} · {o.label} · {amount(o.amount,account.currency)}</p>)}

@@ -1,5 +1,6 @@
 "use client";
 
+import { SelectablePlot } from "@/components/charts/SelectablePlot";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Area,
@@ -11,7 +12,6 @@ import {
   ComposedChart,
   Legend,
   Line,
-  ResponsiveContainer,
   Scatter,
   ScatterChart,
   Tooltip,
@@ -171,7 +171,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : telemetrySeries.length ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <SelectablePlot x="Time" y="Charge (%) · Power (kW)" width="100%" height="100%">
                   <ComposedChart data={telemetrySeries}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} />
@@ -182,7 +182,7 @@ export default function ReportsPage() {
                     <Area yAxisId="left" type="monotone" dataKey="avg_soc" name="Average SOC %" stroke={teal} fill={teal} fillOpacity={0.16} strokeWidth={2.5} />
                     <Line yAxisId="right" type="monotone" dataKey="energy_kw" name="Energy kW" stroke={amber} dot={false} strokeWidth={2} />
                   </ComposedChart>
-                </ResponsiveContainer>
+                </SelectablePlot>
               ) : <EmptyChart label="No telemetry series for this window." />}
             </CardContent>
           </Card>
@@ -196,7 +196,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : rangeAccuracy.length ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <SelectablePlot x="Time" y="Battery charge (%)" width="100%" height="100%">
                   <AreaChart data={rangeAccuracy}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="time" stroke={muted} tick={{ fontSize: 11 }} minTickGap={24} />
@@ -207,7 +207,7 @@ export default function ReportsPage() {
                     <Area type="monotone" dataKey="predicted_soc" name="Predicted SOC" stroke={teal} fill={teal} fillOpacity={0.15} strokeWidth={2.5} />
                     <Line type="monotone" dataKey="true_next_soc" name="Observed Next SOC" stroke={green} dot={false} strokeWidth={2} />
                   </AreaChart>
-                </ResponsiveContainer>
+                </SelectablePlot>
               ) : <EmptyChart label="No prediction records for this window." />}
             </CardContent>
           </Card>
@@ -221,7 +221,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : speedEnergy.length ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <SelectablePlot x="Speed (km/h)" y="Power (kW)" width="100%" height="100%">
                   <ScatterChart>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" />
                     <XAxis dataKey="speed" type="number" name="Speed" unit=" km/h" stroke={muted} tick={{ fontSize: 11 }} />
@@ -233,7 +233,7 @@ export default function ReportsPage() {
                       ))}
                     </Scatter>
                   </ScatterChart>
-                </ResponsiveContainer>
+                </SelectablePlot>
               ) : <EmptyChart label="No speed-energy records for this window." />}
             </CardContent>
           </Card>
@@ -247,7 +247,7 @@ export default function ReportsPage() {
             </CardHeader>
             <CardContent className="h-[300px]">
               {isLoading ? <ChartSkeleton /> : waitCounts.length || chargingDecisions.length ? (
-                <ResponsiveContainer width="100%" height="100%">
+                <SelectablePlot x="Event type" y="Events (count)" width="100%" height="100%">
                   <BarChart data={[...waitCounts, ...chargingDecisions.map((row: any) => ({ ...row, name: `Charge: ${row.name}` }))]}>
                     <CartesianGrid stroke={chartStroke} strokeDasharray="3 3" vertical={false} />
                     <XAxis dataKey="name" stroke={muted} tick={{ fontSize: 10 }} interval={0} angle={-14} textAnchor="end" height={72} />
@@ -259,7 +259,7 @@ export default function ReportsPage() {
                       ))}
                     </Bar>
                   </BarChart>
-                </ResponsiveContainer>
+                </SelectablePlot>
               ) : <EmptyChart label="No wait or charging outcomes for this window." />}
             </CardContent>
           </Card>

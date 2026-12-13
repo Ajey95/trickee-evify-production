@@ -35,7 +35,7 @@ export function CalculationInfo({children}:{children:ReactNode}) {
     <div id={id} ref={panel} popover="auto" role="dialog" aria-labelledby={`${id}-title`} className="f-emi-info-popover" style={position}
       onToggle={()=>{const visible=panel.current?.matches(':popover-open')||false;setOpen(visible);if(visible)setActivated(true);else{dismissed.current=true;pinned.current=false;}}}
       onPointerEnter={cancelClose} onPointerLeave={leave} onFocusCapture={cancelClose}>
-      <div className="f-emi-info-heading"><h2 id={`${id}-title`}>Daily cash towards the target EMI</h2><button type="button" className="f-button" aria-label="Close EMI calculation explanation" onClick={()=>close(true)}>Close ×</button></div>
+      <div className="f-emi-info-heading"><h2 id={`${id}-title`}>Daily cash towards the target EMI</h2><button type="button" className="f-button" aria-label="Close EMI details" onClick={()=>close(true)}>Close ×</button></div>
       {activated&&children}
     </div>
   </span>;
@@ -44,14 +44,14 @@ export function CalculationInfo({children}:{children:ReactNode}) {
 export const cashAmount=(value:string|number|null|undefined,currency='INR')=>value==null?'Unavailable':new Intl.NumberFormat('en-IN',{style:'currency',currency,minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(value));
 const source=(label:string)=><span className="f-emi-source">{label}</span>;
 export function EmiCashTable({result}:{result:EmiOutlook}) {
-  const e=result.cash_explanation;if(!e)return <p role="status">Calculation explanation unavailable for this response.</p>;
+  const e=result.cash_explanation;if(!e)return <p role="status">Details unavailable.</p>;
   const amount=(value:string|number|null|undefined)=>cashAmount(value,e.currency);
   return <div className="f-emi-cash-explanation">
-    <p><strong>{e.vehicle}</strong> · Target due {e.due_date||'Unavailable'} · {e.currency} · Calculation as of {e.as_of}</p>
+    <p><strong>{e.vehicle}</strong> · Target due {e.due_date||'Unavailable'} · {e.currency} · Updated {e.as_of}</p>
     {e.reference_day&&<p>Selected day: <strong>{e.reference_day.date}</strong>. The funding table uses the forecast baseline, rather than treating this day as representative.</p>}
     <p className="f-caption">{e.average_basis}. Date-level estimates below reconcile to the forecast total.</p>
     {result.state==='needs_data'&&<p className="f-emi-info-warning" role="status">More data needed. {result.reasons.join(' ')} Available figures remain provisional planning inputs.</p>}
-    <div className="f-table-scroll" tabIndex={0} role="region" aria-label="Cash contribution calculation"><table className="f-emi-cash-table"><caption>Cash contribution and target EMI reconciliation</caption><thead><tr><th scope="col">Calculation</th><th scope="col">Value</th></tr></thead><tbody>
+    <div className="f-table-scroll" tabIndex={0} role="region" aria-label="Cash contribution details"><table className="f-emi-cash-table"><caption>Cash contribution and target EMI reconciliation</caption><thead><tr><th scope="col">Details</th><th scope="col">Value</th></tr></thead><tbody>
       {e.rows.map((r,index)=><tr key={r.key} data-cash-row={r.key}><th scope="row"><span>{index+1}. {r.label}</span>{source(r.provenance)}{r.percentage_provenance&&<small>Percentage: {r.percentage_provenance}</small>}</th><td>{r.percentage!=null&&<span>{r.percentage}% · </span>}{r.kind==='count'?(r.value??'Unavailable'):amount(r.value)}{r.key==='emi_allocation'&&r.value!=null&&<small>/workday</small>}{r.key==='shortfall_surplus'&&r.value!=null&&<small>{r.position}</small>}</td></tr>)}
     </tbody></table></div>
     <p className="f-caption"><strong>Late charges: {amount(e.late_charges.value)}</strong> {e.late_charges.value!=null&&e.late_charges.provenance&&source(e.late_charges.provenance)}<br/>{e.late_charges.detail}</p>

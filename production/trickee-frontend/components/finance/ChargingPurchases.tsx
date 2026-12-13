@@ -46,7 +46,7 @@ export function ChargingPurchases({
       )}
       {chart.length ? (
         <>
-          <DataChart title="Daily charging purchases" unit={currency} data={chargingChartPoints(chart).map(row => ({label:row.date,charging_cash_paid:row.charging_cash_paid,charging_estimated_cost:row.charging_estimated_cost,charging_cost_total:row.charging_cost_total}))} keys={[{key:"charging_cash_paid",name:"Cash paid"},{key:"charging_estimated_cost",name:"Known estimates"},{key:"charging_cost_total",name:"Purchase total"}]} />
+          <DataChart title="Daily charging purchases" totalColumns={["charging_cash_paid", "charging_estimated_cost", "charging_cost_total"]} unit={currency} data={chargingChartPoints(chart).map(row => ({label:row.date,charging_cash_paid:row.charging_cash_paid,charging_estimated_cost:row.charging_estimated_cost,charging_cost_total:row.charging_cost_total}))} keys={[{key:"charging_cash_paid",name:"Cash paid"},{key:"charging_estimated_cost",name:"Known estimates"},{key:"charging_cost_total",name:"Purchase total"}]} />
           <p className="text-xs text-text-dim">Gaps indicate unavailable totals. Daily values are listed in the breakdown below.</p>
         </>
       ) : (

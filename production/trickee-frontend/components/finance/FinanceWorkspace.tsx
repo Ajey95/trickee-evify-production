@@ -29,10 +29,32 @@ const Context = createContext<Workspace>({
   query: "",
 });
 export const useFinance = () => useContext(Context);
+const periodFormat = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+});
+
+function periodLabel(start: string, end: string) {
+  const dates = [start, end].map(value => new Date(value.slice(0, 10) + "T00:00:00Z"));
+  if (dates.some(date => !Number.isFinite(date.getTime())) || dates[0] > dates[1]) {
+    return "Vehicle period";
+  }
+  return periodFormat.formatRange(dates[0], dates[1]);
+}
+
 export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const reauthorizing = false;
   const pathname = usePathname();
+  const navigation = React.useRef<HTMLElement>(null);
+  useEffect(() => {
+    const nav = navigation.current;
+    const current = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !current || nav.scrollWidth <= nav.clientWidth) return;
+    const offset = current.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+    if (offset < 0 || offset + current.offsetWidth > nav.clientWidth) {
+      nav.scrollLeft += offset - (nav.clientWidth - current.offsetWidth) / 2;
+    }
+  }, [pathname]);
   const [partners, setPartners] = useState<FinancePartner[]>([]),
     [selection, select] = useState<Selection>({
       partnerId: "",
@@ -72,11 +94,16 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
       .partners(c.signal)
       .then((list) => {
         if (c.signal.aborted) return;
+        // Never fall back to the scenario portfolio for a company import.
+        if (list.some(p => p.is_active && p.id === "company-telemetry")) {
+          list = list.filter(p => p.id !== "dealer-finance-demo");
+        }
         setPartners(list);
         setError("");
         const params = new URLSearchParams(window.location.search);
         const chosen =
           list.find((p) => p.id === params.get("partner_id") && p.is_active) ||
+          list.find((p) => p.id === "company-telemetry" && p.is_active) ||
           list.find((p) => p.id === "dealer-finance-demo" && p.is_active) ||
           list.find((p) => p.is_active && p.history) ||
           list.find((p) => p.is_active);
@@ -98,6 +125,7 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
         partners.find(
           (p) => p.id === params.get("partner_id") && p.is_active,
         ) ||
+        partners.find((p) => p.id === "company-telemetry" && p.is_active) ||
         partners.find((p) => p.id === "dealer-finance-demo") ||
         partners.find((p) => p.is_active && p.history) ||
         partners.find((p) => p.is_active);
@@ -142,7 +170,7 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
       }}
     >
       <div className="finance-product">
-          <nav className="f-nav" aria-label="Finance navigation">
+          <nav ref={navigation} className="f-nav" aria-label="Finance navigation">
             {nav.map(([path, label]) => (
               <Link
                 key={path}
@@ -191,9 +219,10 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
             )}
             <div className="f-scope-right">
               <details className="f-range">
-                <summary>
-                  <CalendarDays size={15} />
-                  Vehicle period
+                <summary title="Vehicle period">
+                  <CalendarDays size={15} aria-hidden="true" />
+                  <span className="sr-only">Choose vehicle period </span>
+                  {periodLabel(start, end)}
                 </summary>
                 <div className="f-range-popup">
                   <label>
@@ -263,6 +292,9 @@ export function FinanceWorkspace({ children }: { children: React.ReactNode }) {
           ) : (
             <React.Fragment key={`${user?.id}:${partnerId}`}>
               {partnerId === "dealer-finance-demo" && <details className="f-card f-caption" aria-label="Data sources"><summary className="cursor-pointer">Sources and assumptions</summary><p>Provider observations, inferred movement and estimated paid work are separate. Financial history, customer identities and receipts in this portfolio include assumed records. Original price, EMI and insurance references remain available in account explanations; forecasts do not verify income or payment.</p></details>}
+              {partnerId === "company-telemetry" && (
+                <p className="f-card f-caption">Masked company telemetry · Distances use eligible odometer readings. No financial statements, paid trips or charging receipts were supplied.</p>
+              )}
               {children}
             </React.Fragment>
           )}

@@ -233,7 +233,7 @@ export function DealerEarnings() {
       </div>
       <section className="f-card">
         <div className="f-section-head">
-          <div className="f-calculation-heading"><h3>Open a day’s calculation</h3><DailyEmiInfo accounts={data.accounts} selectedDay={selectedDay||days.at(-1)||''}/></div>
+          <div className="f-calculation-heading"><h3>Open a day’s details</h3><DailyEmiInfo accounts={data.accounts} selectedDay={selectedDay||days.at(-1)||''}/></div>
           <small>Trips, charging and other expenses</small>
         </div>
         <div className="f-table-scroll" tabIndex={0}>
@@ -312,7 +312,7 @@ export function DealerEarnings() {
                     <th>Charging purchases</th>
                     <th>Other costs</th>
                     <th>Earnings before EMI</th>
-                    <th>Calculation</th>
+                    <th>Details</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -354,7 +354,7 @@ export function DealerEarnings() {
         )}
       </section>
       <DataChart
-        title="Daily payouts and operating net"
+        title="Daily payouts and operating net" totalColumns={["payout"]}
         unit={data.currency}
         bar
         data={values}
@@ -404,9 +404,9 @@ export function DealerEarnings() {
             </tbody>
           </table>
         </div>
-        <Disclosure title="Earnings before EMI calculation">
+        <Disclosure title="About earnings before EMI">
           <p>
-            Recorded payouts minus work costs. Loan payments, household
+            Earnings after work costs. Loan payments, household
             commitments and savings are not subtracted from operating net.
           </p>
         </Disclosure>

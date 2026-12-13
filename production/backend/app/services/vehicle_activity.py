@@ -55,12 +55,18 @@ def qualify_vehicle(rows,*,file_hash,vehicle,oem,cutoff):
         if age>300:quality['stale_locations']+=1;continue
         if age < -5 or location>cutoff:quality['future_location_rows']+=1;continue
         gps[location].append(dict(lat=lat,lng=lon,observed_at=location.isoformat(),recorded_at=recorded.isoformat(),source_reference=reference,evidence_status='provider_recorded',clock_basis=raw.get('location_clock_basis','provider_location_timestamp'),geographic_meaning='unconfirmed'))
+        # A CAN reading on a different clock cannot label a cached GPS position.
+        if raw.get('signal') and instant(raw.get('speed_at')) == location:
+            gps[location][-1]['signal'] = raw['signal']
     points=[];by_clock={}
     for at,values in sorted(gps.items()):
         coordinates={(round(v['lat'],7),round(v['lng'],7)) for v in values}
         if len(coordinates)>1:quality['conflicting_fix_instants']+=1;quality['conflicting_fix_rows']+=len(values);continue
         quality['duplicate_fixes']+=len(values)-1
         point=values[0]
+        signals = {v['signal'] for v in values if v.get('signal')}
+        if signals:
+            point['signal'] = next(iter(signals)) if len(signals) == 1 else 'conflict'
         if points:
             before=points[-1];seconds=(at-instant(before['observed_at'])).total_seconds()
             # Reject gross jumps; this screening distance is not a historical-distance claim.

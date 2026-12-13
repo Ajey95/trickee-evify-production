@@ -83,7 +83,7 @@ export function EmiFundingOutlook({ account }: { account: Account }) {
       <Metric label="Projected funding gap" value={amount(seed.gap)} tone={seed.state === "projected_gap" ? "danger" : ""} />
     </div>
     <p className="f-caption">{account.alignment ? "Dataset-anchored work with explicit gap, fare and savings estimates." : "Estimated earnings and assumed savings; provider observations remain separate."} {seed.state === "needs_data" ? seed.reasons[0] : seed.suggestion}</p>
-    <Disclosure title="View EMI forecast, calculations & adjust plan"><EmiEditor key={`${partnerId}:${account.asset_id}:${asOf}`} account={account} seed={seed} /></Disclosure>
+    <Disclosure title="View EMI forecast & adjust plan"><EmiEditor key={`${partnerId}:${account.asset_id}:${asOf}`} account={account} seed={seed} /></Disclosure>
   </section>;
 }
 
@@ -101,7 +101,7 @@ export function EmiEditor({ account, seed,compact=false,selectedDay='' }: { acco
   const change = (value: Partial<EmiForecastTerms>) => {generation.current++; setTerms((old) => ({ ...old, ...value }));setDirty(true); };
   useEffect(()=>{if(previousScope.current!==requestScope&&preview){generation.current++;setDirty(true);}previousScope.current=requestScope;},[requestScope,preview]);
   useEffect(()=>{if(!compact||!dirty)return;const changeId=generation.current;const timer=setTimeout(async()=>{if(!formRef.current?.checkValidity())return;if(await calculate(path,terms)&&generation.current===changeId)setDirty(false);},400);return()=>clearTimeout(timer);},[compact,dirty,path,terms,calculate]);
-  if (readError) return <div className="f-error" role="alert">{readError}<button className="f-button" type="button" onClick={()=>window.dispatchEvent(new Event('trickee:finance-refresh'))}>Retry calculation</button></div>;
+  if (readError) return <div className="f-error" role="alert">{readError}<button className="f-button" type="button" onClick={()=>window.dispatchEvent(new Event('trickee:finance-refresh'))}>Retry</button></div>;
   const form=<form ref={formRef} onSubmit={async (e) => { e.preventDefault();const changeId=generation.current;if (await calculate(path, terms)&&generation.current===changeId) setDirty(false); }}>
       <fieldset className="f-loan-fields" disabled={busy}><legend>EMI plan assumptions · INR</legend>
         <label htmlFor={`${id}-target`}>Upcoming instalment<select aria-label="Upcoming instalment" id={`${id}-target`} className="f-input" value={terms.target_ref || ""} required onChange={(e) => change({ target_ref: e.target.value })}>{seed.options.map((o) => <option key={o.ref} value={o.ref}>{day(o.due_date)} · {cashAmount(o.scheduled,seed.currency)}</option>)}</select></label>
@@ -127,13 +127,9 @@ export function EmiEditor({ account, seed,compact=false,selectedDay='' }: { acco
       <div className="f-metrics"><Metric label="Base funding position" value={amount(result.funds_base)} /><Metric label="Projected gap" value={amount(result.gap)} /><Metric label="Workdays settling in time" value={`${result.settling_workdays ?? "—"} / ${result.planned_workdays ?? "—"}`} /><Metric label="Additional trips within capacity" value={result.extra_trips == null ? "Review plan" : count(result.extra_trips)} note={result.extra_km ? `${result.extra_km} extra km across the plan` : "No work target is guaranteed"} /></div>
       <p>{result.suggestion}</p>
       <DataChart title="EMI funding position to due date" unit="INR · planning scenarios" data={result.rows.map((r) => ({ label: day(r.date), low: r.low == null ? null : Number(r.low), base: r.base == null ? null : Number(r.base), high: r.high == null ? null : Number(r.high), target: Number(r.target) }))} keys={[{ key: "low", name: "Lower" }, { key: "base", name: "Base" }, { key: "high", name: "Higher" }, { key: "target", name: "EMI target" }]} />
-      <Disclosure title="Follow the money, step by step">
+      <Disclosure title="About this forecast">
         <ol className="f-loan-steps">
-          <li>{result.observations} {account.alignment ? "aligned workdays (fares and gaps estimated)" : "estimated workdays"}, from {day(result.lookback_start)}; latest {day(result.last_observation)}. Daily average: payout {amount(result.daily_payout)} − charging purchases {amount(result.daily_charging)} − other work costs {amount(result.daily_other)} = <strong>{amount(result.daily_net)}</strong>. Platform fees are already removed from payout.</li>
-          <li>The calendar includes {result.planned_workdays ?? 0} planned working days. {result.settling_workdays ?? 0} settle strictly before {day(result.due_date)}, with a {result.assumptions.settlement_delay_days}-day payout delay. Same-day settlement on the due date is excluded.</li>
-          <li>For each eligible workday use the weekday cash-contribution percentiles when at least 3 observations exist, otherwise the pooled observations. Lower / base / higher = 25th / 50th / 75th percentile × {result.assumptions.allocation_pct}% allocated to EMI. These are scenarios, not confidence intervals. Total base allocation = <strong>{amount(result.projected_allocation)}</strong>.</li>
-          <li>Funding position = reserve {amount(result.assumptions.reserved_funds)} + base allocation {amount(result.projected_allocation)} − earlier instalments {amount(result.earlier_instalments)} − other commitments {amount(result.assumptions.other_commitments)} = <strong>{amount(result.funds_base)}</strong>. A negative value means earlier obligations also need funding.</li>
-          <li>Gap = max(0, target {amount(result.target_amount)} − funding position {amount(result.funds_base)}) = <strong>{amount(result.gap)}</strong>. {result.extra_trips != null && `Additional trips use the estimated median contribution per trip, allocated at ${result.assumptions.allocation_pct}%, rounded up and checked against the ${result.assumptions.daily_capacity_km} km daily limit.`}</li>
+          <li>The forecast uses recent earnings, planned workdays and upcoming payments.</li>
         </ol>
         {!!result.prior_payments?.length && <div className="f-table-scroll" tabIndex={0}><table className="f-table"><caption>Earlier instalments reserved before this EMI</caption><thead><tr><th>Instalment</th><th>Due</th><th>Reserved balance</th><th>Verification</th></tr></thead><tbody>{result.prior_payments.map((p) => <tr key={p.ref}><td>{p.ref}</td><td>{day(p.due_date)}</td><td>{amount(p.reserved_amount)}</td><td>{p.verification}</td></tr>)}</tbody></table></div>}
         <p className="f-caption">Statement {result.source_ref || "not supplied"} · As of {day(result.source_as_of)}. {result.limitations}</p>
@@ -165,7 +161,7 @@ export function InsuranceRenewalOutlook({ account }: { account: Account }) {
   return <section className="f-card f-outlook">
     <div className="f-section-head"><div><h3>Insurance renewal outlook</h3><small>Assumed renewal {day(seed.renewal_on)} · Estimated driving exposure</small></div><strong>{smoother ? `${amount(smoother.annual)} / year` : "More data needed"}</strong></div>
     <p className="f-caption">{smoother ? `With smoother driving: ${smoother.score} / 100 after 30 days · ${amount(seed.improvement_saving)} lower than keeping the current pattern, using the same assumed renewal value.` : seed.reason}</p>
-    <Disclosure title="Compare driving scenarios, renewal costs & calculations"><RenewalEditor key={`${partnerId}:${account.asset_id}:${asOf}`} account={account} seed={seed} /></Disclosure>
+    <Disclosure title="Compare driving scenarios, and renewal costs"><RenewalEditor key={`${partnerId}:${account.asset_id}:${asOf}`} account={account} seed={seed} /></Disclosure>
   </section>;
 }
 
@@ -192,11 +188,10 @@ function RenewalEditor({ account, seed }: { account: Account; seed: RenewalResul
       {result.state === "needs_data" ? <p role="status">{result.reason}</p> : <>
         <div className="f-metrics">{result.scenarios.map((s) => <Metric key={s.key} label={s.label} value={amount(s.annual)} note={`${s.score ?? "Unscored"} / 100 · ${s.discount_pct}% OD discount · annual`} />)}<Metric label="Smoother vs current pattern" value={amount(result.improvement_saving)} note="Illustrative annual saving" /></div>
         <DataChart title="30-day driving score scenarios" unit="Score / 100 · projected" data={result.curve.map((r) => ({ label: day(r.date), steady: r.steady, improved: r.improved, worse: r.worse }))} keys={[{ key: "steady", name: "Current pattern" }, { key: "improved", name: "Smoother" }, { key: "worse", name: "More abrupt" }]} />
-        <DataChart title="Conditional annual renewal premium" unit="INR · same insured value and cover" bar data={result.scenarios.map((s) => ({ label: s.label, value: Number(s.annual) }))} />
+        <DataChart title="Conditional annual renewal premium" xLabel="Scenario" unit="INR · same insured value and cover" bar data={result.scenarios.map((s) => ({ label: s.label, value: Number(s.annual) }))} />
         <Disclosure title="How driving translates into this renewal estimate">
-          <p>{result.method}</p><p>The 30-day work plan assumes {result.future_workdays} workdays, {result.daily_trips} trips per workday and {result.moving_minutes_per_trip} moving minutes per trip. The event-rate change reaches ±{result.assumptions.event_change_pct}% by day 30. Expected event counts may be fractional; the score uses the assumed rates directly so rounding these counts cannot change a discount tier.</p>
-          <p>Insured value {amount(result.insured_value_now)} × (1 − {result.assumptions.depreciation_pct}%) = {amount(result.insured_value_at_renewal)} at the assumed renewal. Rates, no-claim discount and non-driving cover amounts are held constant across the scenarios. No future claim-free discount is invented.</p>
-          {result.scenarios.map((s) => <div key={s.key}><h4>{s.label}</h4><p>{s.trips} assumed trips · {s.moving_minutes.toFixed(0)} moving minutes · {s.braking_events} braking events · {s.acceleration_events} acceleration events → score {s.score ?? "unscored"} / 100. {s.reason}</p><p>Base own damage {amount(s.calculation.base_own_damage)} − no-claim reduction {amount(s.calculation.no_claim_reduction)} − {s.discount_pct}% driving reduction {amount(s.calculation.driving_reduction)} = {amount(s.own_damage)}. Add third party {amount(s.calculation.terms.third_party)}, personal accident {amount(s.calculation.terms.personal_accident)} and add-ons {amount(s.calculation.terms.add_ons)}; add assumed {s.calculation.terms.tax_rate}% tax {amount(s.tax)} → <strong>{amount(s.annual)} / year</strong>.</p></div>)}
+          <p>The estimate assumes {result.future_workdays} workdays in the next 30 days.</p>
+          <p>Renewal estimates reflect vehicle age, driving history and selected cover.</p>
           <p>{result.reason} {result.limitations}</p>
           <p>The 30-day score is a scenario, not a prediction maintained until {day(result.renewal_on)}. Compare driving effects at the same assumed insured value; today’s premium also differs because insured value and qualifying exposure can change. This illustration does not alter third-party cover or infer an accident probability.</p>
         </Disclosure>

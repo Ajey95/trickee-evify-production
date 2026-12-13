@@ -1,5 +1,6 @@
+import { SelectablePlot } from "@/components/charts/SelectablePlot";
 import React from "react";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,  Cell } from "recharts";
 
 interface EnergyBarChartProps {
   data: { route_id: string; ev_kwh_used: number; rank: number }[];
@@ -7,7 +8,7 @@ interface EnergyBarChartProps {
 
 export const EnergyBarChart = ({ data }: EnergyBarChartProps) => {
   return (
-    <ResponsiveContainer width="100%" height="100%">
+    <SelectablePlot x="Energy (kWh)" y="Route" width="100%" height="100%">
       <BarChart data={data} layout="vertical" margin={{ left: 20, right: 30, top: 20, bottom: 20 }}>
         <CartesianGrid strokeDasharray="3 3" stroke="#30363d" horizontal={false} />
         <XAxis type="number" hide />
@@ -22,6 +23,6 @@ export const EnergyBarChart = ({ data }: EnergyBarChartProps) => {
           ))}
         </Bar>
       </BarChart>
-    </ResponsiveContainer>
+    </SelectablePlot>
   );
 };
