@@ -22,13 +22,18 @@ export function WorkdayCharts({data}:{data:DayDetail}) {
   });
   const minutes = stops.reduce((sum, stop) => sum + stop.value, 0);
   points.sort((a,b) => a.time-b.time);
+  const charge = points.map(({time, label, value}) => {
+    const local = new Date(time + 330 * 60000).toISOString();
+    const clock = local.slice(11, 16) + (local.slice(0, 10) === data.date ? "" : " next day");
+    return {time, label: clock + " · " + label, value};
+  });
   return <section className="f-page"><div className="f-section-head"><h3>Energy & charging · {day(data.date)}</h3><span className="f-seed-label">Declared trip scenario</span></div>
-    <div className="f-chart-grid"><DataChart title="Discharge-window efficiency" xLabel="Discharge window" unit="Wh/km · modelled" bar data={windows} keys={[{key:"battery",name:"Net battery use"},{key:"wall",name:"Wall energy equivalent"}]} /><DataChart title="Battery through trips & charging" unit="% · IST · declared scenario" data={points} /></div>
+    <div className="f-chart-grid"><DataChart title="Discharge-window efficiency" xLabel="Discharge window" unit="Wh/km · modelled" bar displayDecimals={2} data={windows} keys={[{key:"battery",name:"Net battery use"},{key:"wall",name:"Wall energy equivalent"}]} /><DataChart title="Battery through trips & charging" xLabel="Event time (IST)" unit="% · IST · declared scenario" displayDecimals={2} data={charge} /></div>
     <div className="f-section-head">
       <h3>{stops.length} charging {stops.length === 1 ? "stop" : "stops"} · {minutes} min total</h3>
       {stops.length > 0 && <span>Stop times (IST) · {stops.map(s => s.label).join(" • ")}</span>}
     </div>
-    <DataChart title="Charging duration by stop" totalColumns={["value"]} xLabel="Stop time (IST) and mode" unit="minutes · driver-reported time" bar data={stops} />
+    <DataChart title="Charging duration by stop" totalColumns={["value"]} xLabel="Stop time (IST) and mode" unit="minutes · estimated stop time" bar data={stops} />
     <Disclosure title="Window, mode & duration explanation"><p>{windows.length} of {data.trips.length} declared trips covered at least 5 km and used at least 5 battery percentage points. Efficiency shows energy used per kilometre. These are modelled examples, not measured OEM efficiency or verified charging modes.</p><div className="f-table-scroll"><table className="f-table"><caption>Declared qualifying discharge windows</caption><thead><tr><th>Window</th><th>Distance · km</th><th>SOC decrease · points</th><th>Battery · Wh/km</th></tr></thead><tbody>{windows.map(w => <tr key={w.label}><th scope="row">{w.label}</th><td>{w.km.toFixed(2)}</td><td>{w.soc_drop.toFixed(2)}</td><td>{w.battery.toFixed(2)}</td></tr>)}</tbody></table></div><p>Battery percentage uses {capacity} kWh usable capacity. Stop times and modes are driver-reported. End times are estimated from the reported duration.</p></Disclosure>
   </section>;
 }

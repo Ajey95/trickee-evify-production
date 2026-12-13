@@ -357,7 +357,7 @@ type ChartRow = {
   evidence?: Record<string, unknown>;
   [key: string]: string | number | null | undefined | Record<string, unknown>;
 };
-const formatReading = (value: number) => value.toLocaleString("en-IN", {
+const formatRawReading = (value: number) => value.toLocaleString("en-IN", {
   maximumSignificantDigits: 12, useGrouping: false,
 });
 
@@ -369,6 +369,7 @@ export function DataChart({
   unit = "",
   xLabel,
   totalColumns = [],
+  displayDecimals,
   xDomain,
   waterfall = false,
   pointsOnly = false,
@@ -381,12 +382,16 @@ export function DataChart({
   unit?: string;
   xLabel?: string;
   totalColumns?: string[];
+  displayDecimals?: 2 | 3;
   xDomain?: [number, number];
   waterfall?: boolean;
   pointsOnly?: boolean;
   yDomain?: [number, number];
 }) {
   const { partner } = useFinance();
+  const formatReading = (value: number) => displayDecimals == null
+    ? formatRawReading(value)
+    : value.toLocaleString("en-IN", {maximumFractionDigits: displayDecimals, useGrouping: false});
   const [window, changeWindow] = useState<ChartWindow>(null);
   const [selection, select] = useState<number | null>(null);
   const pointer = useRef<{x: number; y: number} | null>(null);

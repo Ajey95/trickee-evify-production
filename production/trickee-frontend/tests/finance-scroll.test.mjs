@@ -211,6 +211,11 @@ test('workday totals include overnight stops and stay visible through a refresh'
  const detail={date:times[1],battery_ledger:{usable_kwh:10},trips:[],charging:[stop('08:58',39),stop('23:50',20)]};
  await act(async()=>resolve(detail));
  const title=ui.getByText('2 charging stops · 59 min total');
+ const battery=ui.getByText('Battery through trips & charging').closest('section').querySelector('details');
+ await act(async()=>{battery.open=true;fireEvent(battery,new dom.window.Event('toggle'));});
+ assert.match(ui.container.textContent,/00:10 next day · Charging end/);
+ assert.match(ui.container.textContent,/minutes · estimated stop time/);
+ assert.doesNotMatch(ui.container.textContent,/driver-reported time/);
  assert.match(ui.container.textContent,/08:58–09:37 · DC • 23:50–00:10 next day · DC/);
  h.setScope({revision:1});
  ui.rerender(view());

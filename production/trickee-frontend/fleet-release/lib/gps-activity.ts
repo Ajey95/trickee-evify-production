@@ -47,3 +47,24 @@ export function classify(p: Fix, intervals: Interval[], readings: Battery[]) {
   if (state === 'waiting') return {label:'Idle',reason:'Inferred from a stationary interval with ignition on.'};
   return unknown(stopped?'Stationary without decisive power or charging evidence.':'No matched movement or power evidence.');
 }
+
+// A mapped amenity is only geographic context. Never feed it into classify().
+type Amenity = {
+  type: string; id: number; tags?: {amenity?: string; name?: string; access?: string};
+};
+export function nearbyPlaces(payload: {elements?: Amenity[]; remark?: string}) {
+  if (payload?.remark || !Array.isArray(payload?.elements)) throw new Error("Incomplete place search");
+  return (["parking", "charging_station"] as const).map(kind => {
+    const matches = payload.elements!.filter(p => p?.tags?.amenity === kind &&
+      ["node","way","relation"].includes(p.type) && Number.isSafeInteger(p.id) && p.id > 0);
+    return {
+      label: kind === "parking" ? "Parking" : "EV charging",
+      count: matches.length,
+      listings: matches.slice(0, 3).map(p => ({
+        name: p.tags?.name || "Unnamed site",
+        access: p.tags?.access,
+        url: "https://www.openstreetmap.org/" + p.type + "/" + p.id,
+      })),
+    };
+  });
+}
