@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request, Response, Query, HTTPException
@@ -156,7 +156,8 @@ def fleet_impact(report_date: date,response: Response,vehicle_id:str|None=Query(
 def fleet_charts(start:date,end:date,response:Response,days:int=Query(7,ge=1,le=366),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator')),vehicle_id:str|None=Query(None,max_length=64),fleet_id:str|None=Query(None,max_length=64)):
     from app.services.fleet_dataset import dataset_view
     from app.services.activity_ledger_views import chart_projection
-    data=dataset_view(db,current_user,start,end,include_charging=True,include_history=True,vehicle_id=vehicle_id,fleet_id=fleet_id);response.headers['Cache-Control']='no-store'
+    first=max(start,end-timedelta(days=days-1))
+    data=dataset_view(db,current_user,start,end,include_charging=True,include_history=True,include_wait_signals=True,wait_signal_start=first,vehicle_id=vehicle_id,fleet_id=fleet_id);response.headers['Cache-Control']='no-store'
     return ok(chart_projection(data['vehicles'],start,end,days,db))
 
 
@@ -173,7 +174,7 @@ def fleet_charging_activity(start:date,end:date,response:Response,vehicle_id:str
 def fleet_decision_history(start:date,end:date,response:Response,vehicle_id:str|None=Query(None,max_length=64),fleet_id:str|None=Query(None,max_length=64),group:str|None=Query(None,max_length=40),offset:int=Query(0,ge=0,le=100000),limit:int=Query(10,ge=1,le=50),db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
     from app.services.fleet_dataset import dataset_view
     from app.services.decision_history import decision_history
-    data=dataset_view(db,current_user,start,end,vehicle_id=vehicle_id,fleet_id=fleet_id,include_charging=True,include_history=True)
+    data=dataset_view(db,current_user,start,end,vehicle_id=vehicle_id,fleet_id=fleet_id,include_charging=True,include_history=True,include_movements=bool(vehicle_id),include_wait_signals=True)
     response.headers['Cache-Control']='no-store'
     return ok(decision_history(db,data['vehicles'],start,end,group=group,offset=offset,limit=limit))
 

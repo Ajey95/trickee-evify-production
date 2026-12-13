@@ -1,0 +1,388 @@
+{
+  "date": "2026-12-13",
+  "timezone": "Asia/Kolkata",
+  "branch": "codex/waiting-categories-1213",
+  "base": "a8b2d7c",
+  "published": false,
+  "projection": "waiting-categories-v1",
+  "history_version": "decision-history-evidence-v2",
+  "source_database_unchanged": true,
+  "period": {
+    "start": "2026-11-30",
+    "end": "2026-12-06"
+  },
+  "total_spans": 1385,
+  "total_minutes": "42750.64",
+  "categories": [
+    {
+      "category": "parked",
+      "label": "Parked · ignition off",
+      "count": 234,
+      "minutes": "15486.59",
+      "evidence_type": "inferred"
+    },
+    {
+      "category": "ignition_on",
+      "label": "Stationary · ignition on",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "inferred"
+    },
+    {
+      "category": "unknown",
+      "label": "Stationary · reason unspecified",
+      "count": 1151,
+      "minutes": "27264.05",
+      "evidence_type": "inferred"
+    },
+    {
+      "category": "charging",
+      "label": "Stationary during observed charging",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "inferred"
+    },
+    {
+      "category": "reported_unknown",
+      "label": "Reported wait · reason unspecified",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "recorded"
+    },
+    {
+      "category": "reported_conflict",
+      "label": "Reported wait · conflicting reasons",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "recorded"
+    },
+    {
+      "category": "traffic",
+      "label": "Traffic wait · driver reported",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "recorded"
+    },
+    {
+      "category": "pickup",
+      "label": "Pickup wait · driver reported",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "recorded"
+    },
+    {
+      "category": "customer",
+      "label": "Customer wait · driver reported",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "recorded"
+    },
+    {
+      "category": "loading",
+      "label": "Loading / unloading · driver reported",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "recorded"
+    },
+    {
+      "category": "queue",
+      "label": "Queue wait · driver reported",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "recorded"
+    },
+    {
+      "category": "break",
+      "label": "Break · driver reported",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "recorded"
+    },
+    {
+      "category": "reported_charging",
+      "label": "Charging wait · driver reported",
+      "count": 0,
+      "minutes": "0.00",
+      "evidence_type": "recorded"
+    }
+  ],
+  "api_checks": [
+    "All 20 vehicle history category counts/minutes reconcile with the fleet report; source windows and durations match; example prompts have no invented event time",
+    "Mahindra without GPS, Piaggio and Montra chart/history filters remain isolated and missing source evidence is not replaced"
+  ],
+  "rendered_checks": [
+    "reports: real categorized waiting, distinct source times, movement history, category/duration toggles and both parsed CSVs reconcile; example prompts have no fake send time",
+    "reports: 390px view fits, category selector works without hover, and activity tables scroll within the page",
+    "decisions: real categorized waiting, distinct source times, movement history, category/duration toggles and both parsed CSVs reconcile; example prompts have no fake send time",
+    "decisions: 390px view fits, category selector works without hover, and activity tables scroll within the page",
+    "GPS-missing Mahindra remains selectable and displays source-supported movement/stop windows with evidence labels"
+  ],
+  "page_errors": [],
+  "console_errors": [],
+  "unexpected_writes": [],
+  "api_mocks": false,
+  "tests": {
+    "backend_full_passed": 498,
+    "backend_skipped": 1,
+    "final_backend_subset_passed": 45,
+    "subset_overlaps_full": true,
+    "fleet_passed": 80,
+    "general_passed": 79,
+    "typescript": "passed",
+    "targeted_lint": "passed",
+    "production_build": "passed"
+  },
+  "production_before_11_ist": {
+    "branch": "codex/finance-all-scroll-1213",
+    "commit": "f85bdf8b715da3fa6551aaa1d14b55ec90e03ccd",
+    "deployment": "dpl_EaKHDR5U9UwvgwGR76JfVwzKBqXW",
+    "ready_at": "2026-12-13T01:21:48+05:30",
+    "verified_read_only": true
+  },
+  "per_vehicle": [
+    {
+      "vehicle": "ckiv000000405",
+      "count": 160,
+      "minutes": "6129.78",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "unknown",
+          "label": "Stationary · reason unspecified",
+          "count": 160,
+          "minutes": "6129.78",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000000518",
+      "count": 82,
+      "minutes": "6176.97",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "parked",
+          "label": "Parked · ignition off",
+          "count": 82,
+          "minutes": "6176.97",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000000725",
+      "count": 40,
+      "minutes": "2389.41",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "parked",
+          "label": "Parked · ignition off",
+          "count": 40,
+          "minutes": "2389.41",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000001287",
+      "count": 11,
+      "minutes": "90.28",
+      "source_days": 3,
+      "categories": [
+        {
+          "category": "unknown",
+          "label": "Stationary · reason unspecified",
+          "count": 11,
+          "minutes": "90.28",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000001346",
+      "count": 23,
+      "minutes": "1252.50",
+      "source_days": 6,
+      "categories": [
+        {
+          "category": "parked",
+          "label": "Parked · ignition off",
+          "count": 23,
+          "minutes": "1252.50",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000001374",
+      "count": 180,
+      "minutes": "5582.59",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "unknown",
+          "label": "Stationary · reason unspecified",
+          "count": 180,
+          "minutes": "5582.59",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000001432",
+      "count": 0,
+      "minutes": "0.00",
+      "source_days": 7,
+      "categories": []
+    },
+    {
+      "vehicle": "ckiv000001493",
+      "count": 0,
+      "minutes": "0.00",
+      "source_days": 7,
+      "categories": []
+    },
+    {
+      "vehicle": "ckiv000001691",
+      "count": 45,
+      "minutes": "248.45",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "unknown",
+          "label": "Stationary · reason unspecified",
+          "count": 45,
+          "minutes": "248.45",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000001710",
+      "count": 89,
+      "minutes": "5667.71",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "parked",
+          "label": "Parked · ignition off",
+          "count": 89,
+          "minutes": "5667.71",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000001804",
+      "count": 0,
+      "minutes": "0.00",
+      "source_days": 2,
+      "categories": []
+    },
+    {
+      "vehicle": "ckiv000001968",
+      "count": 239,
+      "minutes": "5586.36",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "unknown",
+          "label": "Stationary · reason unspecified",
+          "count": 239,
+          "minutes": "5586.36",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000002198",
+      "count": 0,
+      "minutes": "0.00",
+      "source_days": 4,
+      "categories": []
+    },
+    {
+      "vehicle": "ckiv000002217",
+      "count": 0,
+      "minutes": "0.00",
+      "source_days": 7,
+      "categories": []
+    },
+    {
+      "vehicle": "ckiv000002466",
+      "count": 11,
+      "minutes": "25.77",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "unknown",
+          "label": "Stationary · reason unspecified",
+          "count": 11,
+          "minutes": "25.77",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000002742",
+      "count": 0,
+      "minutes": "0.00",
+      "source_days": 6,
+      "categories": []
+    },
+    {
+      "vehicle": "ckiv000003175",
+      "count": 0,
+      "minutes": "0.00",
+      "source_days": 7,
+      "categories": []
+    },
+    {
+      "vehicle": "ckiv000003338",
+      "count": 187,
+      "minutes": "4859.94",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "unknown",
+          "label": "Stationary · reason unspecified",
+          "count": 187,
+          "minutes": "4859.94",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000003668",
+      "count": 160,
+      "minutes": "1902.92",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "unknown",
+          "label": "Stationary · reason unspecified",
+          "count": 160,
+          "minutes": "1902.92",
+          "evidence_type": "inferred"
+        }
+      ]
+    },
+    {
+      "vehicle": "ckiv000003677",
+      "count": 158,
+      "minutes": "2837.96",
+      "source_days": 7,
+      "categories": [
+        {
+          "category": "unknown",
+          "label": "Stationary · reason unspecified",
+          "count": 158,
+          "minutes": "2837.96",
+          "evidence_type": "inferred"
+        }
+      ]
+    }
+  ]
+}

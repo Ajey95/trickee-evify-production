@@ -31,6 +31,7 @@ import {readAuthSessionVersion} from "@/lib/auth-storage";
 import { api } from "@/lib/api";
 import { useVisibilityPolling } from "@/fleet-release/hooks/useVisibilityPolling";
 import {ChargingActivityChart} from '@/fleet-release/components/intelligence/ChargingActivityChart';
+import {DecisionEvidenceHistory} from '@/fleet-release/components/intelligence/DecisionEvidenceHistory';
 import {WaitingTimeChart} from '@/fleet-release/components/intelligence/WaitingTimeChart';
 
 const timeWindows = [
@@ -269,7 +270,7 @@ export default function ReportsPage() {
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
                 <Clock3 className="h-4 w-4 text-accent-teal" />
-                Daily Trips And Estimated Charging Sessions
+                {dailyActivity.length?"Daily work allocations and estimated charging sessions":"Saved stationary classifications by type"}
               </CardTitle>
             </CardHeader>
             <CardContent className="h-[300px]">
@@ -281,7 +282,7 @@ export default function ReportsPage() {
                     <YAxis stroke={muted} tick={{ fontSize: 11 }} allowDecimals={false} />
                     <Tooltip contentStyle={{ background: "var(--bg-card)", color: "var(--text-primary)", border: "1px solid var(--bg-border)", borderRadius: 10 }} />
                     <Legend wrapperStyle={{fontSize:11,paddingTop:8}} />
-                    <Bar dataKey={dailyActivity.length?"trips":"value"} name={workspace?"Estimated work allocations":"Saved completed trips"} fill={teal} radius={[4,4,0,0]} maxBarSize={32}/>
+                    <Bar dataKey={dailyActivity.length?"trips":"value"} name={dailyActivity.length?(workspace?"Estimated work allocations":"Saved completed trips"):"Activity / classification spans"} fill={teal} radius={[4,4,0,0]} maxBarSize={32}/>
                     {dailyActivity.length>0&&<Bar dataKey="charging_sessions" name="Estimated charging sessions" fill={amber} radius={[4,4,0,0]} maxBarSize={32}/>}
                   </BarChart>
                 </ResponsiveContainer>
@@ -293,7 +294,8 @@ export default function ReportsPage() {
 
         <details className="rounded-xl border border-bg-border p-4"><summary className="cursor-pointer">Charging, stationary and waiting evidence</summary><div className="mt-4">{isLoading?<p role="status">Loading activity evidence…</p>:<ActivityMetrics metrics={reportData?.metric_evidence} title="Report activity evidence"/>}</div></details>
         <ChargingActivityChart report={reportData} loading={isLoading}/>
-        <WaitingTimeChart data={reportData?.waiting_time} period={reportData?.period} loading={isLoading}/>
+        <WaitingTimeChart key={accountScope} data={reportData?.waiting_time} period={reportData?.period} loading={isLoading}/>
+        {workspace&&reportData?.period&&<DecisionEvidenceHistory vehicleId={selectedVehicle} period={reportData?.period}/>}
         <p className="text-xs text-text-dim">
           {lastSync ? `Last refreshed ${lastSync.toLocaleTimeString()}` : "Waiting for first refresh"}
         </p>

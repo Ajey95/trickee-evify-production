@@ -60,7 +60,7 @@ def review_priority(plan, source_flags):
     return result
 
 
-def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False, fleet_id=None, include_charging=False, include_history=False):
+def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=False, fleet_id=None, include_charging=False, include_history=False,include_movements=False,include_wait_signals=False,wait_signal_start=None):
     if user.role not in {'fleet_operator', 'trickee_admin'} or (user.role == 'fleet_operator' and not user.fleet_id):
         raise HTTPException(403, 'Fleet access required')
     if end < start or (end-start).days > 365:
@@ -178,8 +178,10 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             output[-1].update(activity_revision=active.get('manifest'),activity_version=active.get('version'),reporting_at=active.get('recorded_at'),source_quality=active.get('source_quality'),provider_period=active.get('source_period'),geographic_note=active.get('geographic_note'))
             if include_history:
                 from app.services.activity_metrics import recorded_stationary
-                stationary=recorded_stationary(asset,start,end)
+                stationary=recorded_stationary(asset,start,end,include_movements=include_movements,include_ignition=include_wait_signals,ignition_start=wait_signal_start)
                 if stationary is not None:output[-1]['stationary_evidence']=stationary.get('days');output[-1]['stationary_source']=stationary
+                if include_movements:output[-1]['movement_evidence']=(stationary or {}).get('movements')
+                if include_wait_signals:output[-1]['ignition_evidence']=(stationary or {}).get('ignition_spans',[])
             if include_charging:
                 from app.services.charging_activity import recorded_for_asset
                 output[-1]['recorded_charging'] = recorded_for_asset(asset, start, end)

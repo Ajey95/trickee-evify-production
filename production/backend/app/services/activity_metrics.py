@@ -194,7 +194,7 @@ def application_intervals(db, vehicle_ids, start, end, *, as_of=None):
                 known_at=utc(known),source=model.__tablename__,source_status='driver_reported',
                 status='cancelled' if context.get('cancelled_at') else 'superseded' if context.get('superseded_by') else 'completed' if row.ended_at else 'incomplete',
                 invalid_reason='Scenario-tagged application record' if context.get('demo_only') or context.get('provenance') in ('declared_scenario','demo_scenario') else 'Vehicle unspecified at session start' if context.get('start_vehicle_unspecified') else None,
-                documented_duration_seconds=row.duration_seconds))
+                documented_duration_seconds=row.duration_seconds,wait_type=getattr(row,'wait_type',None)))
     return result
 
 
@@ -269,7 +269,7 @@ def _stationary_catalogue(path,size,modified):
     return json.loads(gzip.decompress(Path(path).read_bytes()))
 
 
-def recorded_stationary(asset,start,end,include_pace=False,include_closing=False):
+def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None):
     """Reuse the existing v3 stationary index, bound to its immutable source archive."""
     activation=(asset.mapping or {}).get('recorded_activity') or {}
     if not activation:return None
@@ -316,7 +316,21 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
                 at=instant(sample.get('at'));value=finite(sample.get('value'))
                 if at and at<=instant(meta['evidence_cutoff']) and at.astimezone(TZ).date().isoformat()==key and value is not None and 0<=value<=100 and sample.get('reason') is None:
                     closing[key]={**sample,'value':round(value,2),'classification':'provider_recorded'}
-        return dict(days=days,pace_summary=pace,closing_observations=closing,source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
+        movements=[]
+        if include_movements:
+            for day,descriptor in catalogue.get('kinds',{}).get('journeys',{}).items():
+                if day>str(end) or str(descriptor.get('last_end') or day)<str(start):continue
+                if descriptor.get('file')!=f'journeys-{day}.json.gz':raise ValueError('Movement path needs verification')
+                path=root/'index'/code/descriptor['file'];info=path.stat()
+                movements.extend(_movement_summary(str(path),info.st_size,info.st_mtime_ns,descriptor['sha256']))
+        ignition=[]
+        if include_ignition:
+            for day,descriptor in catalogue.get('kinds',{}).get('observations',{}).items():
+                if not str(ignition_start or start)<=day<=str(end):continue
+                if descriptor.get('file')!=f'observations-{day}.json.gz':raise ValueError('Ignition observation path needs verification')
+                path=root/'index'/code/descriptor['file'];info=path.stat()
+                ignition.extend(_ignition_summary(str(path),info.st_size,info.st_mtime_ns,descriptor['sha256'],meta['continuity_seconds']))
+        return dict(days=days,pace_summary=pace,closing_observations=closing,movements=movements,ignition_spans=ignition,source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
             max_gap_seconds=meta['continuity_seconds'],incomplete_days=sum(not d.get('complete_day') for key,d in meta['days'].items() if str(start)<=key<=str(end)),reason=None)
 
     except (ValueError,KeyError,TypeError,OSError,EOFError) as error:
@@ -341,6 +355,48 @@ def _pace_summary(path,size,modified,expected,continuity):
         if not 0<span<=continuity or a.astimezone(TZ).date()!=b.astimezone(TZ).date():continue
         distance+=km;seconds+=span;count+=1
     return dict(km=distance,moving_seconds=seconds,intervals=count)
+
+
+@lru_cache(maxsize=128)
+def _movement_summary(path,size,modified,expected):
+    if size>4_000_000:raise ValueError('Movement history index is too large')
+    encoded=Path(path).read_bytes()
+    if sha256(encoded).hexdigest()!=expected:raise ValueError('Movement history checksum mismatch')
+    with gzip.GzipFile(fileobj=io.BytesIO(encoded)) as source:body=source.read(16_000_001)
+    if len(body)>16_000_000:raise ValueError('Movement history exceeds the bounded reader')
+    rows=json.loads(body)
+    if not isinstance(rows,list) or len(rows)>50000:raise ValueError('Movement history rows need verification')
+    return [{k:r.get(k) for k in ('id','start','end','distance_km','evidence_type','method','source','boundaries_confirmed')} for r in rows if isinstance(r,dict)]
+
+
+@lru_cache(maxsize=256)
+def _ignition_summary(path,size,modified,expected,continuity):
+    """Only matching Boolean observations across short, source-qualified time intervals."""
+    if size>4_000_000:raise ValueError('Ignition index is too large')
+    encoded=Path(path).read_bytes()
+    if sha256(encoded).hexdigest()!=expected:raise ValueError('Ignition index checksum mismatch')
+    with gzip.GzipFile(fileobj=io.BytesIO(encoded)) as source:body=source.read(32_000_001)
+    if len(body)>32_000_000:raise ValueError('Ignition index exceeds bounded reader')
+    rows=json.loads(body)
+    if not isinstance(rows,list) or len(rows)>50000:raise ValueError('Ignition index rows need verification')
+    groups=defaultdict(list)
+    for row in rows:
+        if not isinstance(row,dict):raise ValueError('Ignition observation needs verification')
+        at=instant(row.get('at'))
+        if at:groups[at].append(row)
+    points=[]
+    for at,items in sorted(groups.items()):
+        values={r.get('ignition') for r in items if isinstance(r.get('ignition'),bool)}
+        valid=len(values)==1 and all(isinstance(r.get('ignition'),bool) and r.get('id') and not r.get('reason') for r in items)
+        points.append((at,next(iter(values)) if valid else None,str(items[0].get('id'))))
+    spans=[]
+    for left,right in zip(points,points[1:]):
+        a,signal,first=left;b,other,last=right
+        if signal is None or signal!=other or not 0<(b-a).total_seconds()<=continuity:continue
+        if a.astimezone(TZ).date()!=b.astimezone(TZ).date():continue
+        if spans and spans[-1]['ignition']==signal and spans[-1]['end']==a.isoformat():spans[-1].update(end=b.isoformat(),last_observation=last)
+        else:spans.append(dict(start=a.isoformat(),end=b.isoformat(),ignition=signal,first_observation=first,last_observation=last))
+    return [dict(**r,id='ignition:'+r['first_observation']+':'+r['last_observation'],source='qualified Boolean OEM ignition observations') for r in spans]
 
 
 def legacy_values(evidence):

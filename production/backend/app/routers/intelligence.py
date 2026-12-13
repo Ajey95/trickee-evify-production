@@ -297,6 +297,9 @@ async def report_charts(
     metric_evidence=duration_metrics(first_day,report_day,charging=intervals['charging'],waiting=intervals['waiting'],selected=len(evidence_ids))
     from app.services.closing_battery import application_records,projection as closing_projection
     closing=closing_projection(application_records(db,evidence_ids,first_day,report_day,driver_ids),first_day,report_day,len(evidence_ids))
+    from app.services.waiting_categories import categorized_waiting,chart_view
+    activity_vehicles=[dict(vehicle_id=v.id,source_vehicle=v.vehicle_code,oem=v.make,days=[]) for v in db.query(Vehicle).filter(Vehicle.id.in_(evidence_ids),Vehicle.deleted_at.is_(None))]
+    waiting_activity=chart_view(categorized_waiting(activity_vehicles,first_day,report_day,db,application=intervals))
 
     telemetry_query = db.query(Telemetry).filter(Telemetry.recorded_at >= since, Telemetry.recorded_at < until)
     if driver_ids is not None:
@@ -378,7 +381,7 @@ async def report_charts(
         {
             "generated_at": datetime.utcnow().isoformat(),
             "period": {"days": days, "since": since.isoformat(), "since_timezone":"UTC", "start":str(first_day),"end":str(report_day),"timezone":"Asia/Kolkata"},
-            "closing_battery":closing,"metric_evidence":metric_evidence,"compatibility":COMPATIBILITY,
+            "waiting_time":{"activity":waiting_activity},"closing_battery":closing,"metric_evidence":metric_evidence,"compatibility":COMPATIBILITY,
             "summary": {
                 "telemetry_rows": len(telemetry_rows),
                 "prediction_rows": len(prediction_rows),

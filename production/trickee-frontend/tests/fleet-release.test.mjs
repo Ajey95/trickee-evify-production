@@ -404,7 +404,7 @@ function historyFixture(){
 
 test('decision history shows explicit evidence, actual example messages and unknown message states',async()=>{
  const h=harness('/decisions');const Component=h.load('fleet-release/components/intelligence/DecisionEvidenceHistory.tsx').DecisionEvidenceHistory;let ui;
- try{await act(async()=>{ui=render(React.createElement(Component,{vehicleId:'fixture-v'}));});const history=ui.getByRole('region',{name:'Activity and Decision History'});assert.ok(!history.textContent.includes('Outcome History'));assert.match(history.textContent,/Review battery before the next work allocation/);assert.match(history.textContent,/Trigger: Charging plan review/);assert.match(history.textContent,/Span \/ allowance: 0 min/);assert.equal(within(history).getAllByText('No event record').length,5);assert.match(history.textContent,/Source data unavailable/);assert.ok(!history.textContent.includes('acknowledged=false'));assert.match(history.textContent,/No matching application assignment evaluations records/);
+ try{await act(async()=>{ui=render(React.createElement(Component,{vehicleId:'fixture-v'}));});const history=ui.getByRole('region',{name:'Activity and Decision History'});assert.ok(!history.textContent.includes('Outcome History'));assert.match(history.textContent,/Review battery before the next work allocation/);assert.match(history.textContent,/Trigger: Charging plan review/);assert.match(history.textContent,/Duration \/ allowance: 0 min/);assert.equal(within(history).getAllByText('No event record').length,5);assert.match(history.textContent,/Source data unavailable/);assert.ok(!history.textContent.includes('acknowledged=false'));assert.match(history.textContent,/No matching application assignment evaluations records/);
  }finally{cleanup();h.remove();}
 });
 
@@ -476,6 +476,38 @@ function closingFixture(){
  const day={date:'2026-12-06',low:1,medium:0,high:0,unknown:0,closing_kwh:0,opening_kwh:2,known_inventory_vehicles:1,known_opening_vehicles:1,selected_vehicles:1};
  return {period:{start:'2026-12-05',end:'2026-12-06',timezone:'Asia/Kolkata'},rules:'Low <25%; medium 25–<60%; high ≥60%.',closing:day,daily:[{...day,date:'2026-12-05'},day],attribution_note:'Closing SOC does not establish driver fault.'};
 }
+
+function categorizedFixture(){
+ const categories=[{category:'charging',label:'Stationary during observed charging',count:1,minutes:'30.00',evidence_type:'inferred'},{category:'unknown',label:'Stationary · reason unspecified',count:1,minutes:'20.00',evidence_type:'inferred'},{category:'traffic',label:'Traffic wait · driver reported',count:1,minutes:'10.00',evidence_type:'recorded'}];
+ return {count:3,total_minutes:'60.00',average_minutes:'20.00',method:'Exclusive source windows, no waiting purpose inferred from GPS',record_count:3,preview_limited:false,bins:[{band:'<5 min',count:0,minutes:'0.00'},{band:'5–<15 min',count:1,minutes:'10.00'},{band:'15–<30 min',count:1,minutes:'20.00'},{band:'30–<60 min',count:1,minutes:'30.00'},{band:'60+ min',count:0,minutes:'0.00'}],categories,
+ records:categories.map((row,index)=>({id:'span-'+index,vehicle:'fixture-source',category:row.category,label:row.label,start:`2026-12-06T0${index+4}:35:00Z`,end:['2026-12-06T05:05:00Z','2026-12-06T05:55:00Z','2026-12-06T06:45:00Z'][index],duration_minutes:row.minutes,source_status:index===2?'driver_reported':'inferred',source_reference:'source-'+index,note:'Original source window; not a recorded business outcome'}))};
+}
+
+test('waiting chart groups activity types, shows distinct source windows and exports matching category totals',async()=>{
+ const h=harness('/reports');let exported;h.override('@/lib/finance-estimate-csv',{downloadEstimateCsv:(rows,name)=>{exported={rows,name};}});const Chart=h.load('fleet-release/components/intelligence/WaitingTimeChart.tsx').WaitingTimeChart;const data={...waitingFixture,activity:categorizedFixture()};let ui;
+ try{await act(async()=>{ui=render(React.createElement(Chart,{data,period:{start:'2026-12-06',end:'2026-12-06'}}));});assert.match(ui.container.textContent,/Classified activity spans3/);assert.equal(ui.getByRole('button',{name:'Total stationary minutes'}).getAttribute('aria-pressed'),'true');assert.deepEqual(JSON.parse(ui.container.querySelector('[data-chart]').dataset.chart).map(r=>r.category),['charging','unknown','traffic']);
+ const records=ui.getByRole('region',{name:'Waiting activity records'});assert.equal(records.querySelectorAll('tbody tr').length,3);assert.match(records.textContent,/10:05:00/);assert.match(records.textContent,/12:05:00/);
+ await act(async()=>fireEvent.change(ui.getByLabelText('Waiting activity category'),{target:{value:'traffic'}}));assert.equal(records.querySelectorAll('tbody tr').length,1);assert.match(records.textContent,/Traffic wait.*driver reported/);
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Activity spans',exact:true})));assert.equal(ui.getByRole('button',{name:'Activity spans',exact:true}).getAttribute('aria-pressed'),'true');
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Duration bands'})));assert.equal(JSON.parse(ui.container.querySelector('[data-chart]').dataset.chart).length,5);
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Download waiting CSV'})));assert.equal(exported.rows.find(r=>r[0]==='Categorized minutes')[1],'60.00');assert.equal(exported.rows.find(r=>r[0]==='Traffic wait · driver reported')[3],'recorded');assert.ok(exported.rows.some(r=>r.includes('2026-12-06T04:35:00Z')));
+ await act(async()=>ui.rerender(React.createElement(Chart,{data:{...data,activity:{...data.activity,categories:data.activity.categories.filter(r=>r.category!=='traffic'),records:data.activity.records.filter(r=>r.category!=='traffic')}}})));assert.equal(ui.getByLabelText('Waiting activity category').value,'');assert.equal(records.querySelectorAll('tbody tr').length,2);
+ }finally{cleanup();h.remove();}
+});
+
+for(const page of ['reports','decisions'])test(`${page} renders the shared categorized waiting activity`,async()=>{
+ const h=harness('/'+page);const read=h.api.intelligence.reportCharts;h.api.intelligence.reportCharts=async(...args)=>{const r=await read(...args);return {...r,data:{...r.data,waiting_time:{...waitingFixture,activity:categorizedFixture()}}};};const Page=h.load(`fleet-release/app/(dashboard)/${page}/page.tsx`).default;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Page));});const chart=ui.getByRole('region',{name:'Waiting time and frequency'});assert.match(chart.textContent,/Stationary during observed charging/);assert.match(chart.textContent,/Traffic wait.*driver reported/);assert.equal(within(chart).getByRole('region',{name:'Waiting activity records'}).querySelectorAll('tbody tr').length,3);
+ }finally{cleanup();h.remove();}
+});
+
+test('history uses movement evidence and period scope while examples have no invented event time',async()=>{
+ const h=harness('/reports');let saved;const requests=[];const history=historyFixture();const example=history.groups.find(g=>g.id==='examples').rows[0];example.timestamp=null;example.timestamp_evidence='unavailable';example.planning_date='2026-12-06';history.groups.push({id:'movements',table:'orders',label:'Vehicle movements · not confirmed customer orders',evidence_type:'inferred',available:true,total:1,offset:0,has_more:false,rows:[{id:'movement',label:'Vehicle movement segment',vehicle:'fixture-source',oem:'mahindra',evidence_type:'inferred',timestamp:'2026-12-06T04:35:00Z',end:'2026-12-06T04:58:00Z',duration_minutes:23,distance_km:4.5,source_field:'odometer',note:'Not a confirmed customer order'}]});
+ h.override('@/lib/api',{fetcher:async url=>{requests.push(String(url));return {success:true,data:history};}});h.override('@/lib/finance-estimate-csv',{downloadEstimateCsv:(rows,name)=>{saved={rows,name};}});const Component=h.load('fleet-release/components/intelligence/DecisionEvidenceHistory.tsx').DecisionEvidenceHistory;let ui;
+ try{await act(async()=>{ui=render(React.createElement(Component,{vehicleId:'fixture-v',period:{start:'2026-12-06',end:'2026-12-06'}}));});assert.match(requests[0],/start=2026-12-06&end=2026-12-06/);assert.match(ui.container.textContent,/Vehicle movement segment/);const exampleRow=ui.getByRole('article',{name:'Example recommendation fixture-source',hidden:true});assert.match(exampleRow.textContent,/No application event time recorded.*2026-12-06/);assert.doesNotMatch(exampleRow.textContent,/18:00|6:00/);
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Download visible activity CSV'})));assert.equal(saved.rows.find(r=>r[3]==='Vehicle movement segment')[5],'2026-12-06T04:35:00Z');assert.equal(saved.rows.find(r=>r[3]==='Example recommendation')[5],'');
+ }finally{cleanup();h.remove();}
+});
 function closingRow(){return {date:'2026-12-06',vehicle_id:'fixture-v',vehicle:'fixture-source',oem:'Montra',closing_soc:0,band:'low',closing_kwh:0,opening_kwh:2,classification:'provider_recorded',inventory_classification:'estimated',as_of:'2026-12-06T18:29:00Z',source:'Qualified SOC',reason:'Latest available observation; inventory estimated',driver_id:null,driver_name:null,driver_status:'No attributable driver record',activity_revision:'revision'};}
 
 test('a closing-only report remains chartable when work-ledger or prediction charts are absent',async()=>{

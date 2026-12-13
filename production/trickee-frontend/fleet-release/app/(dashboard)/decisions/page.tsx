@@ -291,7 +291,7 @@ export default function DecisionsPage() {
         </section>} />}
 
         <PeriodActivityMetrics requireVehicle start={period?.start} end={period?.end} vehicleId={selectedVehicleId}/>
-        <DecisionEvidenceHistory key={"history/"+accountScope} vehicleId={selectedVehicleId} refreshToken={historyVersion}/>
+        <DecisionEvidenceHistory key={"history/"+accountScope} vehicleId={selectedVehicleId} refreshToken={historyVersion} days={reportDays}/>
       </div>
     </RoleGuard>
   );

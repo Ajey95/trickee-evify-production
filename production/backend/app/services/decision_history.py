@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException
 from sqlalchemy import or_
-from app.models import Vehicle, NudgeEvent, OrderAssignmentDecision, ChargingDecisionRecord, WaitEvent
+from app.models import Vehicle, Driver, Trip, NudgeEvent, OrderAssignmentDecision, ChargingDecisionRecord, WaitEvent
 from app.services.charging_activity import charging_projection
 from app.services.vehicle_activity import instant
 
@@ -17,6 +17,7 @@ GROUPS={
  'gaps':('waits','Recording gaps','unknown'),
  'wait_actions':('waits','Saved stationary classifications','inferred'),
  'allocations':('orders','Estimated work allocation','estimated'),
+ 'movements':('orders','Vehicle movements · not confirmed customer orders','inferred'),
  'order_actions':('orders','Application assignment evaluations','application_action'),
  'charging_recorded':('charging','OEM-observed charging periods','provider_recorded'),
  'charging_estimated':('charging','Estimated charging sessions','estimated'),
@@ -127,11 +128,27 @@ def decision_history(db,vehicles,start,end,*,group=None,offset=0,limit=10):
     from app.services.activity_metrics import application_intervals,qualify
     application=application_intervals(db,[v['vehicle_id'] for v in vehicles],start,end)
     owned={v['vehicle_id']:v for v in vehicles}
-    for kind,key,label in [('charging','charging_sessions','Application charging session'),('waiting','waiting_recorded','Recorded waiting interval')]:
+    charging=charging_projection(vehicles,start,end)
+    from app.services.waiting_categories import categorized_waiting
+    activity=categorized_waiting(vehicles,start,end,db,application=application,charging=charging)
+    for event in activity['records']:
+        vehicle=owned[event['vehicle_id']]
+        rows[event['history_group']].append({**event,'activity_revision':vehicle.get('activity_revision'),'source_period':vehicle.get('provider_period') or (vehicle.get('stationary_source') or {}).get('source_period')})
+    for kind,key,label in [('charging','charging_sessions','Application charging session')]:
         accepted,_=qualify(application[kind],start,end)
         for event in accepted:
             rows[key].append(row(owned[event['vehicle_id']],key+':'+event['id'],label,'recorded',event['source'],event['start'],end=event['end'],source_reference=event['id'],source_status='driver_reported',note='Driver-reported application interval, not independently verified. Charging does not establish electricity purchased, payment or compliance. Waiting purpose is not independently established.'))
     for v in vehicles:
+        for movement in v.get('movement_evidence') or []:
+            a,b=instant(movement.get('start')),instant(movement.get('end'));begin,finish=instant(f'{start}T00:00:00+05:30'),instant(f'{end}T00:00:00+05:30')+timedelta(days=1)
+            if not a or not b or b<=a or b<=begin or a>=finish:continue
+            if (distance:=finite(movement.get('distance_km'))) is None or distance<=0:continue
+            # Do not invent partial distance by allocating it in proportion to time.
+            left,right=max(a,begin),min(b,finish)
+            rows['movements'].append(row(v,'movement:'+str(movement['id']),'Vehicle movement segment','inferred',movement.get('source') or 'qualified movement index',left.isoformat(),
+                end=right.isoformat(),duration_minutes=round((right-left).total_seconds()/60,2),distance_km=distance if left==a and right==b else None,
+                original_start=a.isoformat(),original_end=b.isoformat(),source_reference=movement['id'],session_boundaries_confirmed=False,
+                note=(movement.get('method') or 'Movement inferred from qualified observations; not a confirmed customer order.')+(' Original full-segment distance is outside this clipped date window.' if left!=a or right!=b else '')))
         for day in v['days']+[dict(date=key,trips=[]) for key in (v.get('stationary_evidence') or {}) if key not in {d['date'] for d in v['days']}]:
             for index,trip in enumerate(day['trips']):
                 at=trip.get('started_at') or planned(day['date'],trip.get('time'))
@@ -153,6 +170,7 @@ def decision_history(db,vehicles,start,end,*,group=None,offset=0,limit=10):
                 a,b=instant(block.get('start')),instant(block.get('end'))
                 if not a or not b or b<a:continue
                 gap=state=='unobserved';key='gaps' if gap else 'stationary'
+                if not gap:continue
                 identity=block.get('id') or sha256(f"{v['vehicle_id']}:{day['date']}:{index}:{a}:{b}".encode()).hexdigest()[:24]
                 rows[key].append(row(v,identity,'Recording gap' if gap else 'Stationary activity','unknown' if gap else 'inferred','qualified_stationary_index' if v.get('stationary_source') else 'activity.states',a.isoformat(),
                     end=b.isoformat(),duration_minutes=round((b-a).total_seconds()/60,2),source_value=state,source_reference=f"{day['date']}:{index}",session_boundaries_confirmed=False,
@@ -162,11 +180,19 @@ def decision_history(db,vehicles,start,end,*,group=None,offset=0,limit=10):
             soc=(v.get('presentation') or {}).get('estimated_soc');issues=v.get('issues') or []
             trigger='low_soc_parked' if soc is not None and soc<25 else 'driver_risk' if issues else 'charging_opportunity'
             message=f"{v['source_vehicle']}: "+('source-data review: '+', '.join(issue.replace('_',' ') for issue in issues) if issues else f"battery planning inventory {soc:.2f}%; review the next charging allowance" if soc is not None else 'battery evidence needs verification before planning work')
-            rows['examples'].append(row(v,'example:'+v['vehicle_id'],'Example recommendation','estimated','workspace.example_recommendation',planned(latest['date'],'18:00'),
-                message=message,trigger=trigger,nudge_type=trigger,timestamp_evidence='assumed',
+            rows['examples'].append(row(v,'example:'+v['vehicle_id'],'Example recommendation','estimated','workspace.example_recommendation',None,
+                message=message,trigger=trigger,nudge_type=trigger,timestamp_evidence='unavailable',planning_date=latest['date'],
                 lifecycle={name:None for name in ('generated','sent','delivered','acknowledged','acted_on')},
-                note='Example prompt from dated planning inventory/source flags. Timestamp is an assumed workday marker, not a generation/send event. Driver acknowledgement and action are unavailable.'))
-    charging=charging_projection(vehicles,start,end)
+                note='Planning example based on dated battery inventory/source flags. No generated/sent time or driver response is recorded.'))
+    begin=datetime.combine(start,time.min,TZ).astimezone(timezone.utc).replace(tzinfo=None);finish=datetime.combine(end+timedelta(days=1),time.min,TZ).astimezone(timezone.utc).replace(tzinfo=None)
+    trip_query=db.query(Trip).join(Vehicle,Vehicle.id==Trip.vehicle_id).join(Driver,Driver.id==Trip.driver_id).filter(Trip.vehicle_id.in_(owned),Driver.fleet_id==Vehicle.fleet_id,Trip.started_at<finish,or_(Trip.ended_at>=begin,Trip.ended_at.is_(None)))
+    for index,trip in enumerate(trip_query.order_by(Trip.started_at.desc()).limit(5001)):
+        if index>=5000:raise HTTPException(422,'Narrow the saved-trip history period')
+        left=max(trip.started_at,begin);right=min(trip.ended_at,finish) if trip.ended_at else None
+        complete=left==trip.started_at and right==trip.ended_at
+        rows['movements'].append(row(owned[trip.vehicle_id],'trip:'+trip.id,'Saved application trip','recorded','trips',utc(left),end=utc(right),source_reference=trip.id,original_start=utc(trip.started_at),original_end=utc(trip.ended_at),
+            distance_km=trip.distance_km if complete else None,duration_minutes=round((right-left).total_seconds()/60,2) if right and right>=left else None,
+            note='Application trip record; not proof of a customer order, fare or independently measured road trace.'))
     for period in charging['recorded_periods']:
         rows['charging_recorded'].append({**period,'label':'OEM-observed charging period','timestamp':period['first_observation'],
             'note':'Observed provider statuses, not a complete physical session, purchase, payment or followed recommendation.'})
@@ -178,11 +204,11 @@ def decision_history(db,vehicles,start,end,*,group=None,offset=0,limit=10):
     groups=[]
     for key,(table,label,evidence) in GROUPS.items():
         records=sorted(rows[key],key=lambda r:(instant(r.get('timestamp')) or datetime.min.replace(tzinfo=timezone.utc),r['id']),reverse=True)
-        available=ledger_days>0 if key in ('allocations','turnarounds','examples','charging_estimated') else stationary_days>0 if key=='stationary' else ledger_days>missing_intervals if key=='gaps' else charging['totals']['recorded_periods'] is not None if key=='charging_recorded' else True
+        available=(bool(records) or any(v.get('movement_evidence') is not None for v in vehicles)) if key=='movements' else ledger_days>0 if key in ('allocations','turnarounds','examples','charging_estimated') else activity['source_days']>0 if key=='stationary' else ledger_days>missing_intervals if key=='gaps' else charging['totals']['recorded_periods'] is not None if key=='charging_recorded' else True
         skip=offset if key==group else 0
         groups.append(dict(id=key,table=table,label=label,evidence_type=evidence,available=available,total=len(records) if available else None,
             offset=skip,rows=records[skip:skip+limit],has_more=skip+limit<len(records)))
-    return dict(version='decision-history-evidence-v1',timezone='Asia/Kolkata',period=dict(start=str(start),end=str(end)),
+    return dict(version='decision-history-evidence-v2',timezone='Asia/Kolkata',period=dict(start=str(start),end=str(end)),waiting_activity={k:v for k,v in activity.items() if k!='records'},
         vehicle_ids=[v['vehicle_id'] for v in vehicles],groups=groups,missing_interval_days=missing_intervals,
         charging_coverage=charging['vehicles'],charging_counts=charging['totals'],charging_count_convention=charging['count_convention'],
         limits='Rows are newest first; each evidence group is paged independently. Unattributed application records are excluded; current driver assignments are not historical vehicle evidence.',

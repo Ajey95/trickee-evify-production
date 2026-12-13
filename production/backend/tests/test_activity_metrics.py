@@ -149,7 +149,9 @@ def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,m
     manifest=dict(version='recorded-distance-v3',vehicles={code:meta});manifest['revision']=sha256(json.dumps(manifest,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()).hexdigest()
     (tmp_path/'manifest.json.gz').write_bytes(gzip.compress(json.dumps(manifest).encode()))
     folder=tmp_path/'index'/code;folder.mkdir(parents=True)
-    catalog=dict(revision=manifest['revision'],archive_sha256=meta['sha256'],stationary_by_day={'2026-12-05':[dict(id='stationary-1',start='2026-12-05T23:50:00+05:30',end='2026-12-06T00:20:00+05:30')]})
+    move=gzip.compress(json.dumps([dict(id='carry',start='2026-12-05T23:50:00+05:30',end='2026-12-06T00:20:00+05:30',distance_km=2)]).encode())
+    (folder/'journeys-2026-12-05.json.gz').write_bytes(move)
+    catalog=dict(revision=manifest['revision'],archive_sha256=meta['sha256'],stationary_by_day={'2026-12-05':[dict(id='stationary-1',start='2026-12-05T23:50:00+05:30',end='2026-12-06T00:20:00+05:30')]},kinds={'journeys':{'2026-12-05':dict(file='journeys-2026-12-05.json.gz',sha256=sha256(move).hexdigest(),last_end=DAY)}})
     (folder/'catalog.json.gz').write_bytes(gzip.compress(json.dumps(catalog).encode()))
     activation=dict(revision=manifest['revision'],vehicle=code,source_sha256='source',evidence_cutoff=meta['evidence_cutoff'],published_at='2026-12-12T00:00:00+00:00')
     asset=SimpleNamespace(external_asset_id=code,mapping={'recorded_activity':activation})
@@ -159,6 +161,7 @@ def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,m
     assert len(result['days'][DAY])==1 and result['incomplete_days']==1
     assert result['days'][DAY][0]['state']=='stationary'
     assert 'location' not in result['days'][DAY][0]
+    assert recorded_stationary(asset,DAY,DAY,include_movements=True)['movements'][0]['id']=='carry'
     activation['source_sha256']='another source'
     assert recorded_stationary(asset,DAY,DAY)['days'] is None
     activation['source_sha256']='source';(tmp_path/'vehicle.json.gz').write_bytes(b'corrupt')
