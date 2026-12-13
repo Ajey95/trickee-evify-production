@@ -151,13 +151,23 @@ export interface Alert {
   driver_id?: string;
   vehicle_code: string;
   driver_name?: string;
-  alert_type: 'low_soc_parked' | 'charging_opportunity' | 'reroute' | 'driver_risk';
+  alert_type: string;
   message: string;
-  soc_at_alert: number;
+  soc_at_alert: number | null;
   nearest_charger?: string;
   charger_distance_m?: number;
   is_resolved: boolean;
-  created_at: string;
+  created_at: string | null;
+  title?: string; oem?: string; reason?: string; suggested_action?: string;
+  evidence_type?: string; time_basis?: string; source_time?: string | null;
+  first_observation?: string | null; last_observation?: string | null;
+  planning_date?: string | null; evidence_cutoff?: string | null; known_at?: string | null;
+  source_field?: string | null; source_value?: unknown; source_clock?: string;
+  source_period?: {start?: string; end?: string}; selection_period?: {start: string; end: string};
+  severity?: string; resolution_kind?: string; notification_status?: string;
+  metrics?: Record<string, unknown>; limitations?: string[]; rule?: string;
+  activity_revision?: string; calculation_examples?: {start?: string; end?: string; values: Record<string, unknown>; units?: string}[];
+
 }
 
 export interface ModelMetrics {

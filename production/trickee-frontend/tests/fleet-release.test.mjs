@@ -582,3 +582,45 @@ test('Route Intel sends changed endpoints and arrival inputs to real road endpoi
   assert.match(ui.container.textContent,/Road option 1/);assert.match(ui.container.textContent,/OSRM/);assert.doesNotMatch(ui.container.textContent,/Scenario start|Estimated work allocations/);
  }finally{cleanup();h.remove();}
 });
+
+
+function alertSeed(){
+ const input=structuredClone(seed);input.alerts=[
+  {id:'source-low',vehicle_id:'fixture-v',vehicle_code:'fixture-source',oem:'montra',title:'Low battery in latest available observation',alert_type:'low_soc',message:'Battery percentage is 0.00%, below 25.00%.',source_time:'2026-12-06T08:07:49Z',known_at:'2026-12-12T11:39:19Z',time_basis:'source_observation',evidence_type:'provider_recorded',severity:'high',is_resolved:false,created_at:null,resolution_kind:'session_dismissal',metrics:{soc_pct:0,review_below_pct:25},suggested_action:'Obtain a fresh reading before allocating work.',reason:'Latest qualified SOC is below the review threshold.'},
+  {id:'source-check',vehicle_id:'other-v',vehicle_code:'other-source',oem:'piaggio',title:'Distance counter reversal',alert_type:'source_quality',message:'Counter reversal excluded from distance.',source_time:'2026-12-06T05:13:21Z',last_observation:'2026-12-06T06:13:21Z',evidence_type:'calculated',severity:'review',is_resolved:false,created_at:null,resolution_kind:'session_dismissal',metrics:{flagged_checks:2},suggested_action:'Review provider counter resets.'},
+  {id:'plan',vehicle_id:'fixture-v',vehicle_code:'fixture-source',title:'Estimated closing battery needs a charging plan',alert_type:'battery_plan',message:'Estimated inventory is below the planning threshold.',time_basis:'planning_day',planning_date:'2026-12-06',evidence_type:'estimated',is_resolved:false,created_at:null,resolution_kind:'session_dismissal',metrics:{estimated_soc_pct:12.5}},
+  {id:'missing',vehicle_id:'fixture-v',vehicle_code:'fixture-source',title:'Source evidence needs verification',alert_type:'source_coverage',message:'Source data unavailable.',time_basis:'source_period',evidence_type:'unavailable',is_resolved:false,created_at:null,resolution_kind:'session_dismissal',selection_period:{start:'2026-12-05',end:'2026-12-06'},metrics:{}}
+ ];return input;
+}
+
+test('alerts use source details and distinct IST times; unknown and daily estimates do not become six pm incidents',async()=>{
+ const h=harness('/alerts',alertSeed());try{const Page=h.load('fleet-release/app/(dashboard)/alerts/page.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});
+ assert.match(ui.container.textContent,/13:37:49 IST/);assert.match(ui.container.textContent,/10:43:21 IST/);assert.match(ui.container.textContent,/Planning date: 2026-12-06 · no event time recorded/);assert.ok(!ui.container.textContent.includes('18:00:00'));
+ assert.ok(ui.getByText('Obtain a fresh reading before allocating work.'));const details=within(ui.getByRole('article',{name:'fixture-source Low battery in latest available observation'}));assert.equal(details.getByText('0').textContent,'0');assert.match(details.getByText(/Evidence processed:/).textContent,/not a new vehicle observation/);
+ await act(async()=>fireEvent.change(ui.getByLabelText('Alert vehicle'),{target:{value:'fixture-v'}}));assert.equal(ui.queryByRole('article',{name:/other-source/}),null);
+ await act(async()=>fireEvent.change(ui.getByLabelText('Alert evidence'),{target:{value:'estimated'}}));assert.equal(ui.getAllByRole('article').length,1);assert.match(ui.getByRole('article').textContent,/Planning date/);
+ await act(async()=>fireEvent.change(ui.getByLabelText('Alert evidence'),{target:{value:'unavailable'}}));assert.match(ui.getByRole('article').textContent,/event time unavailable/);
+ }finally{h.remove();}
+});
+
+test('dataset alert dismissal stays in session and cannot claim a physical fault resolved',async()=>{
+ const h=harness('/alerts',alertSeed());try{const Page=h.load('fleet-release/app/(dashboard)/alerts/page.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});await act(async()=>fireEvent.click(ui.getAllByRole('button',{name:'Dismiss review for this session'})[0]));assert.equal(ui.getAllByRole('article').length,3);
+ await act(async()=>fireEvent.click(ui.getByLabelText('Include dismissed / resolved')));assert.equal(ui.getAllByRole('article').length,4);assert.ok(ui.getByText('Dismissed for this session'));
+ const r=await h.api.alerts.list();assert.ok(r.data.find(row=>row.id==='source-low').is_resolved);h.changeSession();assert.equal((await h.api.alerts.list()).status,403);
+ }finally{h.remove();}
+});
+
+test('missing source alert projection never falls back to one invented warning per vehicle',async()=>{
+ const input=structuredClone(seed);delete input.alerts;const h=harness('/alerts',input);try{const reply=await h.api.alerts.list();assert.deepEqual(reply.data,[]);}finally{h.remove();}
+});
+
+
+test('persisted alert controls show failures, prevent duplicate resolution and preserve the actual application status',async()=>{
+ const input=alertSeed();input.alerts=[{...input.alerts[0],alert_type:'driver_risk',created_at:'2026-12-06T08:11:01Z'}];delete input.alerts[0].resolution_kind;delete input.alerts[0].source_time;delete input.alerts[0].evidence_type;delete input.alerts[0].severity;
+ const h=harness('/alerts',input);try{let count=0,finish;h.api.alerts.resolve=()=>{count++;return count===1?Promise.resolve({success:false,error:'Review update failed'}):new Promise(resolve=>{finish=resolve;});};const Page=h.load('fleet-release/app/(dashboard)/alerts/page.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});
+ assert.match(ui.getByRole('article').textContent,/Application alert created:/);assert.ok(ui.getByText('High — application alert'));
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Mark as Resolved'})));assert.match(ui.getByRole('alert').textContent,/Review update failed/);
+ await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Mark as Resolved'})));const pending=ui.getByRole('button',{name:'Mark as Resolved'});assert.ok(pending.disabled);await act(async()=>fireEvent.click(pending));assert.equal(count,2);
+ await act(async()=>finish({success:true,data:{}}));assert.equal(ui.queryByRole('article'),null);await act(async()=>fireEvent.click(ui.getByLabelText('Include dismissed / resolved')));assert.ok(ui.getByText('Resolved',{exact:true}));
+ }finally{h.remove();}
+});

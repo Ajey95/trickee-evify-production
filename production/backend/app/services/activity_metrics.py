@@ -269,7 +269,7 @@ def _stationary_catalogue(path,size,modified):
     return json.loads(gzip.decompress(Path(path).read_bytes()))
 
 
-def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None):
+def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None,include_alerts=False):
     """Reuse the existing v3 stationary index, bound to its immutable source archive."""
     activation=(asset.mapping or {}).get('recorded_activity') or {}
     if not activation:return None
@@ -330,7 +330,14 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
                 if descriptor.get('file')!=f'observations-{day}.json.gz':raise ValueError('Ignition observation path needs verification')
                 path=root/'index'/code/descriptor['file'];info=path.stat()
                 ignition.extend(_ignition_summary(str(path),info.st_size,info.st_mtime_ns,descriptor['sha256'],meta['continuity_seconds']))
-        return dict(days=days,pace_summary=pace,closing_observations=closing,movements=movements,ignition_spans=ignition,source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
+        alert_days={}
+        if include_alerts:
+            for key,day in meta['days'].items():
+                if str(start)<=key<=str(end):
+                    alert_days[key]={**{k:day.get(k) for k in ('covered_seconds','sample_count','complete_day')},
+                        'has_qualified_location':bool(day.get('latest_location')),
+                        'issues':[{k:issue.get(k) for k in ('id','rule','message','start','end','count','field','severity','guidance','calculation','affected_metrics','detected_at','known_at','units')} for issue in day.get('issues',[])]}
+        return dict(days=days,pace_summary=pace,closing_observations=closing,movements=movements,ignition_spans=ignition,**(dict(alert_days=alert_days) if include_alerts else {}),source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
             max_gap_seconds=meta['continuity_seconds'],incomplete_days=sum(not d.get('complete_day') for key,d in meta['days'].items() if str(start)<=key<=str(end)),reason=None)
 
     except (ValueError,KeyError,TypeError,OSError,EOFError) as error:

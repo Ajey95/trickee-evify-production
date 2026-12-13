@@ -36,7 +36,13 @@ export function NotificationBell({ partnerId }: { partnerId?: string }) {
           if (!r.success) throw new Error(r.error || "Alerts unavailable");
           return r.data
             .filter((a) => !a.is_resolved)
-            .map((a) => ({ id: a.id, message: a.message, href: "/alerts" }));
+            .map((a) => ({
+              id: a.id,
+              title: [a.vehicle_code, a.title].filter(Boolean).join(" · "),
+              message: a.message,
+              detail: a.suggested_action ? `Next: ${a.suggested_action}` : undefined,
+              href: "/alerts",
+            }));
         });
     read
       .then((r) => {

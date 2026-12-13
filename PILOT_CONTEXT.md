@@ -1,5 +1,11 @@
 # Workspace context
 
+## 13 December 2026 — Source-backed Fleet Alerts, local review
+
+Branch `codex/alerts-evidence-1213` extends unpublished 5c9105f. Replaced one generic 18:00 warning/assumed charger per vehicle with a deterministic read-only source projection: qualified latest low SOC, grouped original quality checks, recording coverage, missing GPS and separate estimated inventory planning. Vehicle/evidence/priority filters, original IST times/windows, detailed values/reasons/actions, expandable provenance, missing/zero distinction and session-only review dismissal are implemented. Stored app alerts keep resolve/retry protection; bell titles/actions use the same rows. No financial calculation, source/revision or database mutation.
+
+All 20 vehicles reconcile: 172 reviews, 67 distinct source times (3 Provider recorded / 167 Calculated / 1 Estimated / 1 Needs verification). Full vehicle/day/financial payload equality and unchanged DB checksum passed. Backend full 507 passed/1 existing PG skip before final cases; final affected 59 passed and final alert-only 11 passed (overlap). Fleet 83 passed plus an additional action-failure regression; general 79 passed. Types/lint/optimized build and real read-only backend desktop/390px, all vehicle filters, source details, keyboard/tap, filter-preserving refresh and no-write dismissal passed. No push/deploy, notifications, reseed, training, APK or hosted-load test. Detail/limits: `docs/fleet-alerts-2026-12-13.md`; results: `docs/qualification/2026-12-13/fleet-alerts.json`.
+
 ## 13 December 2026 - Source activity history and waiting categories (local review)
 
 Branch `codex/waiting-categories-1213` extends a8b2d7c. Decisions/Reports share source-backed waiting categories, precise start/end/duration previews and reconciled CSVs. Qualified Boolean ignition distinguishes parking/on-stationary; OEM charging overlap and driver-reported purposes require their own evidence. Unknown reasons remain unspecified; gaps and estimated turnarounds remain separate. History includes qualified movement segments and saved application trips, keeps estimated plans accessible/collapsed, and removes fixed 18:00 times from example prompts. Original source windows and date clipping remain explicit; partial movement distance is not invented.

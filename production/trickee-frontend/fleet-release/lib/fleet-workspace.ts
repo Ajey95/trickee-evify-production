@@ -2,7 +2,7 @@ import {buildMapStops} from './map-stops';
 import {answerFromLedger,summarizeReportMarks} from './fleet-insights';
 import type {FleetDataset} from '@/fleet-release/types/fleet-dataset';
 
-// These projections are isolated demonstrations over the Finance ledger, never live telemetry.
+// Shared Finance activity and source-qualified evidence; these reads grant no operational authority.
 type Row = Record<string, any>;
 type Reply = {success: boolean; data: any; status?: number; error?: string};
 const num=(x: unknown)=>Number(x??0);
@@ -20,7 +20,7 @@ export function createFleetWorkspace(dataset: FleetDataset, fingerprint: string)
   const resolved=new Set<string>();
   const allDays:Row[]=[];const trips:Row[]=[];const traces=new Map<string,Row>();
   const history:Record<string,Row[]>={waits:[],orders:[],charging:[],nudges:[],behavior:[]};
-  const vehicles:Row[]=[];const drivers:Row[]=[];const alerts:Row[]=[];
+  const vehicles:Row[]=[];const drivers:Row[]=[];const alerts:Row[]=data.alerts||[];
   const ok=(value:any):Reply=>{if(value&&typeof value==='object')owned.add(value);return {success:true,data:value};};
   const demo=(value:Row):Row=>({...value,demo_only:true,workspace_fingerprint:fingerprint,decision_authorized:false,provenance:'declared_scenario'});
   const backendRead=(endpoint:string,options:RequestInit={})=>import('@/lib/api').then(({fetcher})=>fetcher<Row>(endpoint,{...options,cacheTtlMs:0,cache:'no-store'})).then(reply=>reply.success?ok(demo(reply.data)):reply);
@@ -55,8 +55,7 @@ export function createFleetWorkspace(dataset: FleetDataset, fingerprint: string)
     const profile=demo({id:v.vehicle_id,driver_id:v.vehicle_id,fleet_id:'dataset-fleet-demo',driver_code:v.source_vehicle,full_name:`${String(v.oem).toUpperCase()} · ${v.source_vehicle}`,style_label:presentation.style,personal_factor:presentation.personal_factor_evidence?.value??null,personal_factor_evidence:presentation.personal_factor_evidence,avg_regen_ratio:mean(days.flatMap(d=>(d.trips||[]).map((t:Row)=>num(t.energy?.inputs?.regen_fraction)||.1))),avg_throttle_variance:presentation.style==='Smooth'?.12:presentation.style==='Harsh'?.4:.25,avg_current_30m:latest?.current||0,avg_speed_30m:latest?.speed||0,current_vehicle:v.vehicle_id,trips_this_week:days.reduce((n,d)=>n+num(d.trip_count),0),kwh_used_this_week:sum(days.map(d=>d.battery_ledger||{}),'net_consumed_kwh'),trickee_points:num(presentation.driving_score?.value),efficiency_rank:drivers.length+1,range:{estimated_range_km:reserveRange},driving_score:presentation.driving_score,archetype:{label:presentation.style,display_name:`${presentation.style}`},latest_soc:latest?.soc,latest_seen_at:latest?.recorded_at,risk_level:presentation.review_priority?.level||'unknown',review_priority:presentation.review_priority,vehicle_id:v.vehicle_id});
     drivers.push(profile);
     vehicles.push(demo({id:v.vehicle_id,fleet_id:'dataset-fleet-demo',vehicle_code:v.source_vehicle,make:v.oem,model:presentation.vehicle_name_reference?.name||'',vehicle_name_reference:presentation.vehicle_name_reference,battery_capacity_kwh:capacity,max_range_km:capacity/Math.max(.001,energyPerKm),latest_dynamic_range_km:reserveRange,is_active:true,latest,latest_telemetry:latest,latest_driver:profile,dataset_quality:v,telemetry:rows}));
-    const notice=demo({id:`seed-notice-${v.vehicle_id}`,vehicle_id:v.vehicle_id,driver_id:v.vehicle_id,vehicle_code:v.source_vehicle,driver_name:profile.full_name,alert_type:latest?.soc<25?'low_soc_parked':v.issues.length?'driver_risk':'charging_opportunity',message:`${v.source_vehicle}: ${v.issues.length?v.issues.join(', '):`battery inventory ${round(latest?.soc||0)}%; review the next charging allowance and ${presentation.maintenance?.status||'scheduled maintenance'}`}`,soc_at_alert:latest?.soc||0,is_resolved:false,created_at:latest?.recorded_at||stamp(data.end),nearest_charger:'Assumed charging area',charger_distance_m:0});alerts.push(notice);
-    history.behavior.push(profile);history.nudges.push(demo({id:`nudge-${v.vehicle_id}`,driver_id:v.vehicle_id,vehicle_id:v.vehicle_id,created_at:latest?.recorded_at,message:notice.message,nudge_type:notice.alert_type,alert_type:notice.alert_type,evidence_type:"estimated",recommendation_kind:"example",acknowledgement_evidence:"unavailable",acknowledged:false}));
+    history.behavior.push(profile);history.nudges.push(demo({id:`nudge-${v.vehicle_id}`,driver_id:v.vehicle_id,vehicle_id:v.vehicle_id,created_at:null,planning_date:last?.date||null,message:`Review ${v.source_vehicle}'s dated energy and source-quality details before allocating work.`,nudge_type:"planning_review",alert_type:"planning_review",evidence_type:"estimated",recommendation_kind:"example",acknowledgement_evidence:"unavailable",acknowledged:false}));
   }
   const placeMap=new Map<string,{label:string;lat:number;lng:number;vehicle_id:string}>();
   for(const trip of trips)for(const p of traces.get(trip.id)?.path||[])if(Number.isFinite(p.lat)&&Number.isFinite(p.lng)){
@@ -96,7 +95,7 @@ export function createFleetWorkspace(dataset: FleetDataset, fingerprint: string)
     if(path==='/intelligence/reports/daily-impact')return backendRead(`/fleet/dataset/impact?report_date=${url.searchParams.get('report_date')||data.end}${url.searchParams.get('vehicle_id')?'&vehicle_id='+encodeURIComponent(url.searchParams.get('vehicle_id')!):''}`,options);
     if(path==='/intelligence/reports/weekly')return ok(demo({report:{narrative:`Shared activity ledger: ${vehicles.length} vehicles, ${data.start}–${data.end}. Payout INR ${data.totals.payout}; operating earnings INR ${data.totals.operating_net}; charging cash INR ${data.totals.charging_cash}. Distances and money reconcile with Finance; no live performance claim.`},summary:charts(7).summary,coverage:{vehicles:vehicles.length},vehicle_ids:vehicles.map(v=>v.id)}));
     if(path==='/alerts')return ok(alerts.map(a=>({...a,is_resolved:resolved.has(a.id)})).filter(a=>url.searchParams.get('unresolved_only')!=='true'||!a.is_resolved));
-    const am=path.match(/^\/alerts\/([^/]+)\/resolve$/);if(am&&method==='POST'){if(!alerts.some(a=>a.id===am[1]))return fail('Alert is outside the dataset');resolved.add(am[1]);return ok(demo({status:'demo_resolved',message:'Alert dismissed for this session'}));}
+    const am=path.match(/^\/alerts\/([^/]+)\/resolve$/);if(am&&method==='POST'){if(!alerts.some(a=>a.id===am[1]))return fail('Alert is outside the dataset');resolved.add(am[1]);return ok(demo({status:'session_dismissed',message:'Review dismissed for this session; source evidence is unchanged'}));}
     if(path.match(/^\/predictions\/[^/]+\/status$/))return ok(demo({vehicle_id:path.split('/')[2],mode:'unavailable',source:null,can_authorize:false,range_lower_km:null,estimated_soc_pct:null,reason_codes:['demo_workspace_no_operational_authority']}));
     if(path==='/routes/explain')return Promise.resolve(route(body)).then(plan=>plan.success?ok({...plan.data,answer:plan.data.message,explanation:plan.data.nudge?.message}):plan);
     if(path==='/routes/score'||path==='/routes/reroute')return route(body);

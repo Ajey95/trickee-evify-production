@@ -17,6 +17,7 @@ export interface FleetDatasetVehicle {
   days: FleetDay[]; totals: FleetTotals;
 }
 export interface FleetDataset {
+  alerts?: import("@/fleet-release/types").Alert[];
   projection?:string;planning_today?:string;history_window?:{start:string;end:string};
   provider_period?:import('@/types/activity').SourcePeriod;start: string; end: string; currency: string; vehicles: FleetDatasetVehicle[];
   totals: FleetTotals; eligible_vehicles: number; evidence: string;

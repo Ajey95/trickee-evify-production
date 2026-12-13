@@ -156,8 +156,10 @@ def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,m
     activation=dict(revision=manifest['revision'],vehicle=code,source_sha256='source',evidence_cutoff=meta['evidence_cutoff'],published_at='2026-12-12T00:00:00+00:00')
     asset=SimpleNamespace(external_asset_id=code,mapping={'recorded_activity':activation})
     monkeypatch.setenv('DATASET_EVIDENCE_DIR',str(tmp_path))
-    result=recorded_stationary(asset,DAY,DAY,include_closing=True)
+    result=recorded_stationary(asset,DAY,DAY,include_closing=True,include_alerts=True)
     assert result['closing_observations'][DAY]['value']==0
+    assert result['alert_days'][DAY]['covered_seconds']==60
+    assert result['alert_days'][DAY]['issues']==[]
     assert len(result['days'][DAY])==1 and result['incomplete_days']==1
     assert result['days'][DAY][0]['state']=='stationary'
     assert 'location' not in result['days'][DAY][0]

@@ -101,7 +101,7 @@ def fleet_dataset(request: Request, response: Response, start: date, end: date, 
     import gzip
     response.headers['Cache-Control'] = 'no-store'
     response.headers['Vary'] = 'Accept-Encoding'
-    data = ok(dataset_view(db, current_user, start, end))
+    data = ok(dataset_view(db, current_user, start, end, include_alerts=True))
     # Fleet includes the complete shared work ledger; compress only this new read.
     for item in request.headers.get('accept-encoding', '').split(','):
         parts = [part.strip().lower() for part in item.split(';')]

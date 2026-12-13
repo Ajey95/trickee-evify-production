@@ -1,0 +1,64 @@
+{
+  "checks": [
+    "Entire vehicle/day/financial payload unchanged when alert projection enabled; four read-only service passes",
+    "All 20 vehicles: every quality rule, deduplicated source-check count, original first/last time and evidence cutoff reconcile with immutable provider metadata",
+    "Mahindra without GPS and a post-cutoff period remain isolated and explicitly lack source records; no location manufactured"
+  ],
+  "vehicle_count": 20,
+  "alerts": 172,
+  "types": {
+    "low_soc": 3,
+    "source_quality": 149,
+    "source_coverage": 19,
+    "battery_plan": 1
+  },
+  "evidence": {
+    "provider_recorded": 3,
+    "calculated": 167,
+    "estimated": 1,
+    "unavailable": 1
+  },
+  "distinct_source_times": 67,
+  "timings": [
+    {
+      "alerts": false,
+      "seconds": 7.249
+    },
+    {
+      "alerts": true,
+      "seconds": 3.624
+    },
+    {
+      "alerts": false,
+      "seconds": 3.55
+    },
+    {
+      "alerts": true,
+      "seconds": 3.673
+    }
+  ],
+  "rendered": {
+    "checks": [
+      "Rendered real source-backed feed count reconciles with API; first 50 bounded cards rendered",
+      "Every vehicle filter matches source feed counts and account scope",
+      "Provider value, actual IST source time, cutoff and notification limits expand by keyboard",
+      "Refresh preserves selected filters; dismissal remains local with no server write",
+      "390px layout fits; estimated date, source details and controls work without hover"
+    ],
+    "page_errors": [],
+    "console_errors": [],
+    "writes": []
+  },
+  "snapshot_unchanged": true,
+  "checks_summary": {
+    "backend_full": "507 passed / 1 existing PostgreSQL fixture skipped before final two alert regression cases",
+    "backend_final_affected": "59 passed (includes 11 alert cases); final alert-only rerun 11 passed",
+    "fleet_frontend": "83 passed; additional persisted-action failure regression passed; final alert subset 5 passed (overlap)",
+    "general_frontend": "79 passed",
+    "typescript": "passed",
+    "targeted_lint": "passed without warnings",
+    "next_16_3_3_webpack_build": "passed"
+  },
+  "published": false,
+  "review": "Self-review: source scope/integrity, unknown/zero handling, event vs processing times, cross-offset ordering, no financial writes, app-action vs session dismissal, escaped rendering, stale responses, bounded cards and legacy high-priority styling checked. No unresolved high-severity findings."
+}
