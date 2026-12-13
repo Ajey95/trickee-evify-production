@@ -1,5 +1,11 @@
 # Trickee Implementation Status And Remaining Work
 
+## 13 December 2026 — Charging issue mock and per-vehicle charger candidates
+
+User explicitly authorized a mock. Added a red, clearly labelled charging-issue example that follows the selected vehicle, is separate from source review counts and has no DB/notification side effect. Alerts reuse the published station catalogue with each vehicle's own qualified historical position and distance; fixed the recorded-distance-v3 GPS handoff without changing the original vehicle/day/financial payload. Coordinates/clocks/flags are screened; geography, compatibility and current availability remain unconfirmed. No GPS or no nearby catalogue match yields no invented station.
+
+Real API/render checks: all 20 accounts; 12 candidate vehicles / 8 distinct stations; 7 no station within 25 km / 1 no GPS. Original 172 source reviews and financial payload unchanged; source period changes lookup positions for 19 vehicles. DB checksum unchanged. 72 backend / 85 Fleet tests, focused alert subset 6 (overlap), types/lint/optimized build and actual desktop/390px checks passed. No API writes, notifications, push/deploy, reseed, source rewrite, training or hosted-load test. Detail: `docs/fleet-alerts-2026-12-13.md`; results: `docs/qualification/2026-12-13/alerts-charging.json`.
+
 ## 13 December 2026 — Source-backed Fleet Alerts, local review
 
 Branch `codex/alerts-evidence-1213` extends unpublished 5c9105f. Replaced one generic 18:00 warning/assumed charger per vehicle with a deterministic read-only source projection: qualified latest low SOC, grouped original quality checks, recording coverage, missing GPS and separate estimated inventory planning. Vehicle/evidence/priority filters, original IST times/windows, detailed values/reasons/actions, expandable provenance, missing/zero distinction and session-only review dismissal are implemented. Stored app alerts keep resolve/retry protection; bell titles/actions use the same rows. No financial calculation, source/revision or database mutation.

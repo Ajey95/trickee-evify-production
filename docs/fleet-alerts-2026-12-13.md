@@ -1,5 +1,22 @@
 # Fleet Alerts â€” 13 December 2026, local review
 
+## Follow-up — charging issue example and vehicle-specific charger candidates
+
+The user explicitly requested **“mock it”** after clarification that no confirmed charging-fault signal was found. Alerts now has a red **“Charging issue — please check the vehicle immediately”** example, visibly labelled **“Example scenario · not a reported fault”**. One example follows the selected vehicle (or the first vehicle for All vehicles). Dismissing it is local to that vehicle/workspace. It has no invented fault timestamp, is excluded from recorded alert counts, does not create an Alert or message row and sends no notification. Actual charging-issue/fault alert types also retain red priority presentation if supplied by a real application record.
+
+The nearest charger is no longer an assumed fixed area. The existing Open Charge Map catalogue/search service is reused. Every alert receives a per-vehicle context; the example and battery-related cards display the candidate station, that vehicle's straight-line distance, historical position time, geographic uncertainty, provider link and expandable access/connector/source details. Vehicles at the same location may correctly share a candidate. Changing a position or loaded source period recomputes ranking; labels are not randomized.
+
+The real-data check exposed missing GPS propagation in the `recorded-distance-v3` revision's compact Fleet projection. `recorded_stationary(..., include_alerts=True)` now exposes a separate latest qualified lookup position from the already source-bound immutable daily metadata. It requires numeric/in-range/nonzero-pair coordinates, coordinates_valid, no invalid-location flag or location_reason, an aware location/packet time, location age ≤300s or at most 5s ahead of packet time, selection bounds and the original evidence cutoff. Missing/conflicting/stale/future/out-of-range fixes are rejected. This is a position lookup screen, not proof of physical accuracy or geographic meaning. The original vehicle/day/financial presentation is unchanged; only the separate alert lookup context is added.
+
+Stations are ranked by **each vehicle's own distance**, with stable station-ID tie handling, within a 25 km radius. This avoids accidentally reusing the fleet-global nearest station/distance. Catalogue I/O/validation failures degrade only charger context, leaving financial data available. No estimate is substituted for missing GPS. A catalogue candidate is not a confirmed compatible/available charger or a driving recommendation; source geography remains unconfirmed.
+
+For the 26 Oct–6 Dec snapshot: **172 actual source reviews remain unchanged**, and **zero mock fault rows** are present in the API/database. Twelve vehicles have candidates covering eight distinct station IDs; seven others have no listed station within 25 km and Mahindra `ckiv000001691` has no qualified position. All candidate IDs/distances reconcile against the 1,812-entry catalogue. Selecting 26 Oct alone changes lookup positions for 19 vehicles. The entire original 20-vehicle/day/financial payload compares equal, and the database checksum is unchanged.
+
+Validation: 72 affected backend tests; 85 Fleet frontend tests; final alert subset 6 passed (overlap); types, targeted lint and Next 16.3.3 webpack optimized build passed. Actual rendered desktop/390px checks passed for all 20 vehicle contexts, red colour, mock/count separation, real changed station names, source links, missing GPS, tap details and no-write dismissal. No page/console errors or API writes. Tests cover source binding, location clocks/flags/conflicts, invalid coordinates, each vehicle's own ranking, known-zero distance, moving positions, no match and catalogue failure. Self-review found no unresolved high-severity defect. Results: `docs/qualification/2026-12-13/alerts-charging.json`; private local QA: `C:/Users/AJEYA/.codex/qa/alerts-charging-1213`.
+
+Changes remain local on `codex/alerts-evidence-1213`. No deployment, data migration/reseed, source rewrite, model training, notification or hosted-load test. Coverage, geographic meaning, connector suitability and current station availability remain external evidence limits. The production runtime was not launched; real rendering used development mode and a separate optimized build passed.
+
+
 Branch: `codex/alerts-evidence-1213`, based on unpublished `5c9105f`. No push, publication, database migration/reseed, model training, notification or APK release.
 
 ## Behaviour and data flow

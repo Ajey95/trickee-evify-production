@@ -1,0 +1,34 @@
+{
+  "api": {
+    "vehicles": 20,
+    "actual_alert_rows": 172,
+    "mock_rows_in_api": 0,
+    "candidate_vehicles": 12,
+    "different_station_ids": 8,
+    "position_changes_with_date": 19,
+    "all_candidates_reconcile_with_catalogue": true,
+    "full_vehicle_day_financial_payload_unchanged": true
+  },
+  "rendered": {
+    "checks": [
+      "All 20 vehicle examples and charger states reconcile with real API; missing GPS has no assigned station; original alert counts exclude the mock",
+      "Changing between two actual vehicle positions changes the named charger candidate; source link, historical position and geographic uncertainty are visible",
+      "Red scenario fits 390px, sources open by tap, and dismissing the example leaves actual reviews and server records untouched"
+    ],
+    "page_errors": [],
+    "console_errors": [],
+    "writes": [],
+    "candidate_vehicles": 12,
+    "distinct_stations": 8,
+    "border_color": "rgb(255, 112, 102)"
+  },
+  "snapshot_checksum_unchanged": true,
+  "backend_focused": "72 passed",
+  "frontend_fleet": "85 passed",
+  "frontend_alert_subset": "6 passed (overlap)",
+  "typescript": "passed",
+  "targeted_lint": "passed without warnings",
+  "next_16_3_3_webpack_build": "passed",
+  "review": "Self-review: mock separation/no write path, authorization inheritance, per-vehicle distance ranking, qualified source clocks/flags, missing GPS, catalog failure isolation, safe source URLs, keyboard/tap and known-zero distances checked. No unresolved high-severity findings.",
+  "published": false
+}

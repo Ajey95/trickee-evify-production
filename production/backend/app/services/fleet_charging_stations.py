@@ -66,3 +66,32 @@ def nearby_stations(vehicles: list[dict], start: date, end: date, radius_m: int,
     return {'stations': stations, 'radius_m': radius_m, 'searched_vehicles': centers, 'excluded_vehicles': excluded,
             'catalog': {k: v for k, v in catalog.items() if k != 'stations'}, 'catalog_station_count': len(catalog['stations']),
             'note': 'Published station listings around recorded coordinates. Vehicle coordinate geography is unconfirmed. Coverage is partial; current availability, connector compatibility and tariffs need checking.'}
+
+
+def nearest_station_context(vehicles, start, end, *, catalog=None):
+    """Rank against each vehicle's own position, never the fleet's nearest station."""
+    if not vehicles:
+        return {}
+    radius=25000
+    try:
+        search=nearby_stations(vehicles,start,end,radius,catalog=catalog)
+        centers={row['vehicle_id']:row for row in search['searched_vehicles']}
+        excluded={row['vehicle_id']:row['reason'] for row in search['excluded_vehicles']}
+        result={}
+        for vehicle in vehicles:
+            vid=vehicle['vehicle_id'];center=centers.get(vid)
+            candidates=[(match['distance_m'],station['id'],station) for station in search['stations']
+                        for match in station['nearby_vehicles'] if match['vehicle_id']==vid]
+            nearest=min(candidates,key=lambda item:(item[0],item[1])) if candidates else None
+            result[vid]=dict(status='candidate' if nearest else 'needs_verification',radius_m=radius,
+                position=center,catalog=search['catalog'],
+                station={k:nearest[2].get(k) for k in ('id','name','address','operator','access','connections','published_status','source','source_url','source_updated_at')} if nearest else None,
+                distance_m=nearest[0] if nearest else None,
+                reason='Closest published station to this vehicle’s selected-period position; physical proximity needs verification.' if nearest else
+                    'No listed station within 25 km of this recorded position. Catalogue coverage is partial.' if center else excluded.get(vid,'No qualified position available.'),
+                note='Latest available position in the selected period, not an alert-time or current location. Straight-line distance is not a road route. Confirm geographic meaning, access, connector compatibility and availability before travel.')
+        return result
+    except (OSError,ValueError,TypeError,KeyError):
+        # Station lookup must not take the shared financial dataset offline.
+        return {v['vehicle_id']:dict(status='needs_verification',station=None,position=None,distance_m=None,radius_m=radius,
+            reason='Station catalogue could not be read. Retry later or check with the station operator.') for v in vehicles}

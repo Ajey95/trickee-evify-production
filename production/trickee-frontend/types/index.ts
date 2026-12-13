@@ -167,6 +167,13 @@ export interface Alert {
   metrics?: Record<string, unknown>; limitations?: string[]; rule?: string;
   activity_revision?: string; calculation_examples?: {start?: string; end?: string; values: Record<string, unknown>; units?: string}[];
 
+  nearest_charger_context?: {
+    status: string; radius_m: number; distance_m: number | null; reason: string; note?: string;
+    position?: {vehicle_id: string; observed_at: string; geographic_meaning?: string} | null;
+    station?: {id: string; name: string | null; address?: string; operator?: string; access?: string; published_status?: string; source?: string; source_url?: string; source_updated_at?: string; connections?: {type: string; power_kw: number | null}[]} | null;
+    catalog?: {source?: string; source_revision?: string; published_at?: string; checked_on?: string};
+  };
+
 }
 
 export interface ModelMetrics {

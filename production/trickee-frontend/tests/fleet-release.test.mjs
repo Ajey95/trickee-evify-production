@@ -624,3 +624,16 @@ test('persisted alert controls show failures, prevent duplicate resolution and p
  await act(async()=>finish({success:true,data:{}}));assert.equal(ui.queryByRole('article'),null);await act(async()=>fireEvent.click(ui.getByLabelText('Include dismissed / resolved')));assert.ok(ui.getByText('Resolved',{exact:true}));
  }finally{h.remove();}
 });
+
+
+test('charging issue mock is red, explicitly separate from faults, follows the vehicle and uses its own nearest station',async()=>{
+ const input=alertSeed();input.vehicles.push({...structuredClone(input.vehicles[0]),vehicle_id:'other-v',source_vehicle:'other-source',vehicle_code:'other-source',oem:'piaggio'});
+ const context=(vehicle,name,distance)=>({status:'candidate',radius_m:25000,distance_m:distance,reason:'Closest listed candidate',position:{vehicle_id:vehicle,observed_at:'2026-12-06T08:21:03Z',geographic_meaning:'unconfirmed'},station:{id:name,name,source_url:'https://openchargemap.org/site/poi/details/123',connections:[]},catalog:{source:'Test catalogue',checked_on:'2026-12-12'}});
+ input.alerts[0].nearest_charger_context=context('fixture-v','West listed station',0);input.alerts[1].nearest_charger_context=context('other-v','East listed station',1725);
+ const h=harness('/alerts',input);try{const Page=h.load('fleet-release/app/(dashboard)/alerts/page.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});
+ let mock=ui.getByRole('complementary',{name:'Charging issue example'});assert.match(mock.className,/border-accent-red/);assert.match(mock.textContent,/not a reported fault/);assert.match(mock.textContent,/Charging issue — please check the vehicle immediately/);assert.match(mock.textContent,/West listed station/);assert.match(mock.textContent,/0.00 km/);assert.equal(ui.getAllByRole('article').length,4);assert.ok(ui.getByText(/4 matching alerts/));
+ await act(async()=>fireEvent.change(ui.getByLabelText('Alert vehicle'),{target:{value:'other-v'}}));mock=ui.getByRole('complementary',{name:'Charging issue example'});assert.match(mock.textContent,/other-source/);assert.match(mock.textContent,/East listed station/);assert.match(mock.textContent,/1.73 km/);assert.ok(!mock.textContent.includes('West listed station'));
+ await act(async()=>fireEvent.click(within(mock).getByRole('button',{name:'Dismiss example'})));assert.equal(ui.queryByRole('complementary',{name:'Charging issue example'}),null);assert.equal(ui.getAllByRole('article').length,1);
+ const rows=await h.api.alerts.list();assert.equal(rows.data.length,4);assert.ok(rows.data.every(row=>!row.is_resolved));
+ }finally{h.remove();}
+});

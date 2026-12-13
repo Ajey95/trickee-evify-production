@@ -85,7 +85,7 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
     groups = defaultdict(list)
     for asset, vehicle in chosen.values():
         groups[asset.partner_id].append((asset, vehicle))
-    output = []; alerts = []
+    output = []; alerts = []; alert_search = []
     for partner_id, pairs in groups.items():
         ids = [a.id for a, _ in pairs]
         partner = db.get(FinancePartner, partner_id)
@@ -179,6 +179,7 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             if include_alerts:
                 from app.services.fleet_alerts import project
                 alerts.extend(project(output[-1],closing_source,start,end))
+                alert_search.append({**output[-1],'presentation':{**presentation,'location':closing_source.get('alert_location') or presentation.get('location')}})
             if include_history:
                 from app.services.activity_metrics import recorded_stationary
                 stationary=recorded_stationary(asset,start,end,include_movements=include_movements,include_ignition=include_wait_signals,ignition_start=wait_signal_start)
@@ -191,6 +192,10 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
     all_days = [d for v in output for d in v['days']]
     valid = [Decimal(v['observed_km']) for v in output if v['observed_km'] is not None]
     periods=[v.get('provider_period') or {} for v in output]
+    if include_alerts and alerts:
+        from app.services.fleet_charging_stations import nearest_station_context
+        charger_context=nearest_station_context(alert_search,start,end)
+        alerts=[{**row,'nearest_charger_context':charger_context.get(row['vehicle_id'])} for row in alerts]
     from app.services.fleet_alerts import ordered
     return dict(start=str(start), end=str(end), currency='INR', vehicles=output, **(dict(alerts=ordered(alerts)) if include_alerts else {}), totals=dict(**totals(all_days), observed_km=money(sum(valid)) if valid else None), eligible_vehicles=len(valid), provider_period=dict(start=min((p['start'] for p in periods if p.get('start')),default=None),end=max((p['end'] for p in periods if p.get('end')),default=None)), evidence='Provider history is dated and partial. Movement is inferred; paid work, fares, charging and expenses are estimated. Geographic meaning remains unconfirmed.')
 

@@ -138,14 +138,22 @@ def test_daily_projection_missing_inputs_do_not_crash_or_become_zero():
     assert partial['partial_totals']['operating_contribution_inr']['selected_vehicles']==2
 
 
-def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,monkeypatch):
+@pytest.mark.parametrize('location_kind',['valid','stale','future','invalid','conflict','missing','out_of_range'])
+def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,monkeypatch,location_kind):
     import gzip,json
     from hashlib import sha256
     from types import SimpleNamespace
     from app.services.activity_metrics import recorded_stationary
     code='vehicle';archive=gzip.compress(b'{}');(tmp_path/'vehicle.json.gz').write_bytes(archive)
+    fix=dict(latitude=28.32,longitude=77.32,coordinates_valid=True,invalid_location=False,location_reason=None,location_at=DAY+'T18:28:00Z',at=DAY+'T18:29:00Z')
+    if location_kind=='stale':fix['location_at']=DAY+'T17:00:00Z'
+    if location_kind=='future':fix['location_at']=DAY+'T18:29:10Z'
+    if location_kind=='invalid':fix['invalid_location']=True
+    if location_kind=='conflict':fix['location_reason']='same_time_conflict'
+    if location_kind=='missing':fix['location_at']=None
+    if location_kind=='out_of_range':fix['latitude']=91
     meta=dict(file='vehicle.json.gz',sha256=sha256(archive).hexdigest(),source_sha256='source',evidence_cutoff='2026-12-06T18:30:00+00:00',
-        continuity_seconds=180,days={DAY:dict(covered_seconds=60,complete_day=False,latest_samples={'soc':{'value':0,'at':DAY+'T18:29:00+00:00','reason':None,'source_field':'soc'}})})
+        continuity_seconds=180,days={DAY:dict(covered_seconds=60,complete_day=False,latest_location=fix,latest_samples={'soc':{'value':0,'at':DAY+'T18:29:00+00:00','reason':None,'source_field':'soc'}})})
     manifest=dict(version='recorded-distance-v3',vehicles={code:meta});manifest['revision']=sha256(json.dumps(manifest,sort_keys=True,separators=(',',':'),ensure_ascii=False,allow_nan=False).encode()).hexdigest()
     (tmp_path/'manifest.json.gz').write_bytes(gzip.compress(json.dumps(manifest).encode()))
     folder=tmp_path/'index'/code;folder.mkdir(parents=True)
@@ -160,6 +168,10 @@ def test_revision_stationary_index_is_bound_clipped_and_never_guessed(tmp_path,m
     assert result['closing_observations'][DAY]['value']==0
     assert result['alert_days'][DAY]['covered_seconds']==60
     assert result['alert_days'][DAY]['issues']==[]
+    assert result['alert_days'][DAY]['has_qualified_location']==(location_kind=='valid')
+    if location_kind=='valid':
+        assert result['alert_location']['latitude']==28.32 and result['alert_location']['observed_at']==DAY+'T18:28:00+00:00'
+    else:assert result['alert_location'] is None
     assert len(result['days'][DAY])==1 and result['incomplete_days']==1
     assert result['days'][DAY][0]['state']=='stationary'
     assert 'location' not in result['days'][DAY][0]

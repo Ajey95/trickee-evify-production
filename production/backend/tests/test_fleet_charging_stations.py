@@ -5,7 +5,7 @@ import pytest
 from fastapi import HTTPException
 
 from app.models import User
-from app.services.fleet_charging_stations import nearby_stations, station_catalog
+from app.services.fleet_charging_stations import nearby_stations, station_catalog, nearest_station_context
 
 
 def vehicle(id='one', lat=28.32, lng=77.32, status='provider_recorded', at='2026-12-06T12:00:00Z'):
@@ -26,6 +26,32 @@ def test_station_union_distances_scope_no_duplicates_and_no_input_mutation():
     scoped = nearby_stations(vehicles[:1], day, day, 1000, catalog=catalog)
     assert {p['vehicle_id'] for p in scoped['stations'][0]['nearby_vehicles']} == {'one'}
     assert (vehicles, catalog) == before
+
+
+def test_alert_nearest_station_uses_each_vehicle_distance_and_changes_with_position():
+    catalog={'source':'Published catalogue','stations':[{'id':'a','name':'West station','lat':28.32,'lng':77.32},
+        {'id':'b','name':'East station','lat':28.32,'lng':77.42}]}
+    vehicles=[vehicle(),vehicle('two',lng=77.42)];before=copy.deepcopy(vehicles);day=date(2026,12,6)
+    result=nearest_station_context(vehicles,day,day,catalog=catalog)
+    assert result['one']['station']['id']=='a' and result['two']['station']['id']=='b'
+    assert result['two']['distance_m']==0 and result['one']['distance_m']==0
+    assert result['two']['position']['vehicle_id']=='two' and result['two']['status']=='candidate'
+    assert 'not an alert-time or current location' in result['two']['note']
+    assert vehicles==before
+    vehicles[0]['presentation']['location']['longitude']=77.42
+    assert nearest_station_context(vehicles[:1],day,day,catalog=catalog)['one']['station']['id']=='b'
+
+
+def test_alert_nearest_station_unknown_location_no_match_and_catalogue_failure(monkeypatch):
+    from app.services import fleet_charging_stations as service
+    day=date(2026,12,6);catalog={'stations':[{'id':'a','lat':28.32,'lng':77.32}]}
+    missing=nearest_station_context([vehicle(status='estimated')],day,day,catalog=catalog)['one']
+    assert missing['position'] is None and missing['station'] is None and missing['distance_m'] is None
+    far=nearest_station_context([vehicle(lat=30)],day,day,catalog=catalog)['one']
+    assert far['position'] and far['station'] is None and 'partial' in far['reason']
+    monkeypatch.setattr(service,'station_catalog',lambda:(_ for _ in ()).throw(OSError('private path')))
+    unavailable=nearest_station_context([vehicle()],day,day)['one']
+    assert unavailable['status']=='needs_verification' and 'private path' not in unavailable['reason']
 
 
 @pytest.mark.parametrize('row', [vehicle(status='estimated'), vehicle(at=None), vehicle(at='2026-12-05T00:00:00Z'), vehicle(at='2026-12-06T12:00:00'), vehicle(lat=float('nan')), vehicle(lat=91), vehicle(lat=True), vehicle(lat=0, lng=0)])
