@@ -48,7 +48,7 @@ export function ActivityHeatmap({ history }: { history: HistoryPortfolio }) {
     <section className="f-card">
       <div className="f-section-head">
         <h3>Vehicle activity by day</h3>
-        <small>Observed km · {history.assets.length} vehicles</small>
+        <small>Observed km · {history.assets.length} {history.assets.length === 1 ? "vehicle" : "vehicles"}</small>
       </div>
       <div
         className="f-heatmap-scroll"
@@ -235,7 +235,7 @@ export function QualityCharts({ history }: { history: HistoryPortfolio }) {
       <section className="f-card">
         <div className="f-section-head">
           <h3>Signal availability & eligibility</h3>
-          <small>{history.assets.length} vehicles</small>
+          <small>{history.assets.length} {history.assets.length === 1 ? "vehicle" : "vehicles"}</small>
         </div>
         <div
           className="f-heatmap-scroll"

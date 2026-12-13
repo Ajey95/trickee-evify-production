@@ -112,3 +112,35 @@ test('dense finance lines retain click targets and isolate a series on both dots
  assert.equal(ui.container.querySelectorAll('tbody td').length,2);
  assert.match(ui.container.querySelector('thead').textContent,/Actual/);
 });
+
+test('Data starts with full coverage, scopes all results by day and clears previous selections',async()=>{
+ const h=harness();
+ const pending=[];
+ h.mods['@/lib/finance-api']={financeRead:(path,signal)=>new Promise(resolve=>pending.push({path,signal,resolve}))};
+ h.mods['@/hooks/useFinanceRead']=h.load('hooks/useFinanceRead.ts');
+ h.mods['./DealerAnalytics'].QualityCharts=({history})=>React.createElement('span',null,'Window '+history.window_start+' to '+history.window_end);
+ const View=h.load('components/finance/DealerPage.tsx').VehicleData;
+ const asset={id:'vehicle',daily:[],issues:[],series:{},fields:{soc:{observed:120,states:['observed']}}};
+ const history={assets:[asset],window_start:times[0],window_end:times.at(-1),timezone:'Asia/Kolkata'};
+ const ui=render(React.createElement(View,{history,asset}));
+ const pick=value=>fireEvent.change(ui.getByLabelText('Data date'),{target:{value}});
+ assert.equal(pending.length,0);
+ assert.equal(ui.getAllByText('120').length,2);
+ pick(times[1]);
+ assert.equal(ui.queryByText('120'),null);
+ assert.equal(pending[0].path,'/finance/assets/vehicle/history?partner_id=mine&start='+times[1]+'&end='+times[1]);
+ pick(times[2]);
+ assert.ok(pending[0].signal.aborted);
+ const daily={...asset,daily:[{date:times[2]}],fields:{soc:{observed:7,states:['observed']}}};
+ await act(async()=>pending[1].resolve({...history,window_start:times[2],window_end:times[2],assets:[daily]}));
+ await act(async()=>pending[0].resolve(history));
+ assert.equal(ui.getAllByText('7').length,2);
+ assert.ok(ui.getByText('Window '+times[2]+' to '+times[2]));
+ pick(times[3]);
+ await act(async()=>pending[2].resolve({...history,window_start:times[3],window_end:times[3]}));
+ assert.ok(ui.getByText(/No records for/));
+ assert.equal(ui.queryByText('7'),null);
+ fireEvent.click(ui.getByRole('button',{name:'All dates'}));
+ assert.equal(ui.getAllByText('120').length,2);
+ assert.equal(pending.length,3);
+});
