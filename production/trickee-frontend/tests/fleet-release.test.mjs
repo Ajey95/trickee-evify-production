@@ -426,7 +426,7 @@ test('SOC forecast date filter keeps original targets and exposes an empty selec
  const h=harness('/decisions');const Component=h.load('components/finance/SocForecast.tsx').SocForecastCard;const previous=globalThis.fetch;
  const forecast={forecast_id:'dated',mode:'archived_replay',issued_at:'2026-12-06T05:00:00Z',target_at:'2026-12-06T05:05:00Z',observed_start_soc:1,start_event_time:'2026-12-06T05:00:00Z',lead:{status:'ok',predicted_soc:0},profile:{}};
  globalThis.fetch=async url=>String(url).includes('/soc5/vehicles/')?Response.json({success:true,data:{forecasts:[forecast],measurements:[{event_time:forecast.issued_at,soc:1}]}}):previous(url);let ui;
- try{await act(async()=>{ui=render(React.createElement(Component,{vehicleId:'fixture-v',period:{start:'2026-12-05',end:'2026-12-05'}}));});assert.match(ui.container.textContent,/No model result in the selected period/);assert.equal(ui.container.querySelectorAll('[data-chart]').length,0);
+ try{await act(async()=>{ui=render(React.createElement(Component,{vehicleId:'fixture-v',period:{start:'2026-12-05',end:'2026-12-05'}}));});assert.match(ui.container.textContent,/compatible SOC readings/);assert.doesNotMatch(ui.container.textContent,/ensemble.*(?:unavailable|not available)/i);assert.equal(ui.container.querySelectorAll('[data-chart]').length,0);
   await act(async()=>ui.rerender(React.createElement(Component,{vehicleId:'fixture-v',period:{start:'2026-12-06',end:'2026-12-06'}})));assert.match(ui.container.textContent,/0.00%/);const rows=JSON.parse(ui.container.querySelector('[data-chart]').dataset.chart);assert.ok(rows.some(row=>row.time===Date.parse(forecast.target_at)&&row.ensemble===0));
  }finally{cleanup();h.remove();globalThis.fetch=previous;}
 });

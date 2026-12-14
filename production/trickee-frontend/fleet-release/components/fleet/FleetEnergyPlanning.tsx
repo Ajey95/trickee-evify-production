@@ -5,6 +5,7 @@ import {useFleetWorkspace} from './FleetWorkspaceBoundary';
 import {SocEnergyPlanning} from '@/components/finance/SocEnergyPlanning';
 import {SocForecastCard} from '@/components/finance/SocForecast';
 import {useAuth} from '@/fleet-release/components/FleetAuthBridge';
+import {NextDayForecast} from '../vehicle/NextDayForecast';
 
 export function FleetEnergyPlanning(){
  const workspace=useFleetWorkspace();const path=usePathname();const router=useRouter();const {user}=useAuth();
@@ -25,6 +26,7 @@ export function FleetEnergyPlanning(){
    <label>Trip distance (km) <input className="f-input" type="number" min={0} max={500} value={km} onChange={e=>route(Number(e.target.value))}/></label>
   </div>
   {vehiclePage&&<><SocForecastCard key={id} vehicleId={id} showAnalysis={user?.role==='trickee_admin'}/><p className="f-caption">The five-minute model outlook uses recorded battery observations at the displayed time. The trip budget below uses dated estimated inventory; it has a separate starting battery level.</p></>}
+  {vehiclePage&&<NextDayForecast key={id} vehicleId={id} start={workspace.data.start} end={workspace.data.end}/>}
   <SocEnergyPlanning vehicleId={id} routeKm={km} end={workspace.data.end}/>
  </div>;
 }

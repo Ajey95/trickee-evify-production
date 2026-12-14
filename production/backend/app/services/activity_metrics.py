@@ -269,7 +269,7 @@ def _stationary_catalogue(path,size,modified):
     return json.loads(gzip.decompress(Path(path).read_bytes()))
 
 
-def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None,include_alerts=False,include_signals=False):
+def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None,include_alerts=False,include_signals=False,include_soc=False,include_distance=False):
     """Reuse the existing v3 stationary index, bound to its immutable source archive."""
     activation=(asset.mapping or {}).get('recorded_activity') or {}
     try:
@@ -353,6 +353,21 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
                         'issues':[{k:issue.get(k) for k in ('id','rule','message','start','end','count','field','severity','guidance','calculation','affected_metrics','detected_at','known_at','units')} for issue in day.get('issues',[])]}
         location=max(alert_locations,key=lambda p:instant(p['observed_at']),default=None)
         quality={}
+        if include_distance:
+            quality['work_history']=[dict(date=key,km=str(day['distance_km']),partial_coverage=not day.get('complete_day'),basis=day.get('distance_basis'))
+                for key,day in meta['days'].items() if str(start)<=key<=str(end) and finite(day.get('distance_km')) is not None
+                and 0<=float(day['distance_km'])<=500 and (float(day['distance_km'])>0 or day.get('qualified_zero_day') or day.get('complete_day'))]
+        if include_soc:
+            samples=[]
+            for key,descriptor in catalogue.get('soc_series',{}).items():
+                if not str(start)<=key<=str(end):continue
+                if descriptor.get('file')!=f'soc-{key}.json.gz':raise ValueError('SOC source path needs verification')
+                path=root/'index'/code/descriptor['file'];info=path.stat()
+                samples.extend(_soc_samples(str(path),info.st_size,info.st_mtime_ns,descriptor['sha256']))
+            quality['soc_samples']=samples
+            quality['soc_source']=dict(vehicle=code,oem=meta['oem'],source_sha256=meta['source_sha256'],
+                revision=digest,evidence_cutoff=meta['evidence_cutoff'],continuity_seconds=meta['continuity_seconds'],
+                sampling='Retained provider SOC trace; not every original packet')
         if include_signals:
             from app.services.provider_signal_quality import projection
             quality['signal_quality']=projection(meta,start,end,location,activation.get('published_at'),catalogue.get('odometer_by_day'))
@@ -362,6 +377,18 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
 
     except (ValueError,KeyError,TypeError,OSError,EOFError) as error:
         return dict(days=None,reason=str(error))
+
+
+@lru_cache(maxsize=128)
+def _soc_samples(path,size,modified,expected):
+    if size>4_000_000:raise ValueError('SOC source index exceeds bounded read')
+    encoded=Path(path).read_bytes()
+    if sha256(encoded).hexdigest()!=expected:raise ValueError('SOC source index checksum mismatch')
+    with gzip.GzipFile(fileobj=io.BytesIO(encoded)) as source:body=source.read(32_000_001)
+    if len(body)>32_000_000:raise ValueError('SOC source index exceeds bounded expansion')
+    rows=json.loads(body)
+    if not isinstance(rows,list) or len(rows)>50000 or any(not isinstance(r,dict) for r in rows):raise ValueError('SOC source rows need verification')
+    return rows
 
 
 @lru_cache(maxsize=512)

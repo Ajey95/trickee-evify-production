@@ -20,6 +20,15 @@ router = APIRouter(prefix="/fleet", tags=["fleet"])
 from app.services.fleet_week_plan import WeekTerms, TZ
 from app.services import fleet_week_data
 from datetime import timezone
+from app.services.day_soc_forecast import DayForecastInput
+
+
+@router.get('/planning/day/preview')
+def day_soc_preview(response: Response,payload: DayForecastInput=Depends(),db: Session=Depends(get_db),user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
+    from app.services.day_soc_forecast import forecast
+    response.headers['Cache-Control']='no-store'
+    try:return ok(forecast(db,user,payload))
+    except ValueError as error:raise HTTPException(422,str(error)) from error
 
 
 @router.get('/planning/week/catalog')
@@ -139,9 +148,11 @@ def fleet_activity(vehicle_id: str, report_date: date, response: Response, trip_
         recorded=trip.get('recorded_path') or []
         assumed=[dict(lat=p['latitude'],lng=p['longitude'],evidence_status=p.get('evidence_status','estimated')) for p in [trip.get('origin') or {},trip.get('destination') or {}] if p.get('latitude') is not None and p.get('longitude') is not None]
         return ok(dict(trip=trip,path=recorded or assumed,source='provider_coordinate_samples' if recorded else 'estimated_locations',activity_version=day.get('activity_version'),source_quality=vehicle.get('source_quality'),source_period=day.get('source_period'),geographic_note=vehicle.get('geographic_note'),coordinate_count=len(recorded),activity=day.get('activity'),distance_km=trip['km']))
-    from app.services.hourly_battery import hourly_battery,vehicle_provider_soc
-    battery=hourly_battery(day,vehicle_provider_soc(db,current_user,vehicle_id,report_date))
-    return ok(dict(vehicle_id=vehicle_id,vehicle_label=vehicle['source_vehicle'],day=day,hourly_battery=battery,source_quality=vehicle.get('source_quality'),provider_period=vehicle.get('provider_period'),activity_revision=vehicle.get('activity_revision'),reporting_at=vehicle.get('reporting_at'),geographic_note=vehicle.get('geographic_note')))
+    from app.services.hourly_battery import hourly_battery,vehicle_provider_context
+    from app.services.soc_history import history_for_day
+    provider=vehicle_provider_context(db,current_user,vehicle_id,report_date)
+    battery=hourly_battery(day,provider['points'])
+    return ok(dict(vehicle_id=vehicle_id,vehicle_label=vehicle['source_vehicle'],day=day,hourly_battery=battery,soc_history=history_for_day(report_date,provider),source_quality=vehicle.get('source_quality'),provider_period=vehicle.get('provider_period'),activity_revision=vehicle.get('activity_revision'),reporting_at=vehicle.get('reporting_at'),geographic_note=vehicle.get('geographic_note')))
 
 
 @router.get('/dataset/impact')

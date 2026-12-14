@@ -23,6 +23,45 @@ def test_known_zero_work_is_flat_and_missing_inventory_remains_unknown():
  source['battery_ledger']['opening_kwh']=None
  assert all(h['estimated_soc'] is None for h in hourly_battery(source,[])['hours'])
 
+
+def test_short_charge_and_drive_are_visible_even_when_hourly_net_is_zero():
+ source=day();source['battery_ledger']['closing_kwh']='5'
+ source['charges']=[{'reference':'charge-1','time':'06:10','duration_minutes':10,'starting_battery_kwh':'5','ending_battery_kwh':'6'}]
+ source['trips']=[{'reference':'work-1','started_at':'2026-12-01T06:30:00+05:30','ended_at':'2026-12-01T06:40:00+05:30','starting_battery_kwh':'6','ending_battery_kwh':'5'}]
+ before=copy.deepcopy(source);r=hourly_battery(source,[])
+ assert r['status']=='estimated' and source==before
+ assert r['hours'][6]['estimated_soc']==r['hours'][7]['estimated_soc']==50
+ assert r['hours'][7]['change_pp']==0
+ assert r['hours'][7]['added_change_pp']==10 and r['hours'][7]['used_change_pp']==-10
+ peak=next(p for p in r['timeline'] if p['at'].endswith('06:20:00+05:30'))
+ assert peak['estimated_soc']==60 and len(r['timeline'])==29
+ assert [i['kind'] for i in r['intervals']]==['unallocated','charging','unallocated','driving','unallocated']
+ assert r['intervals'][1]['references']==['charge-1']
+ assert sum(i['duration_minutes'] for i in r['intervals'])==1440
+ assert sum(D(str(i['added_kwh'])) for i in r['intervals'])==D('1')
+ assert sum(D(str(i['used_kwh'])) for i in r['intervals'])==D('1')
+ assert r['closing_difference_kwh']==0
+
+
+def test_gaps_are_not_claimed_as_parking_and_overlaps_are_not_silently_retimed():
+ source=day();source['charges'][0]['time']='07:00'
+ r=hourly_battery(source,[])
+ assert r['status']=='estimated' and r['timing_note']
+ assert any(i['kind']=='overlap' for i in r['intervals'])
+ assert all(i['evidence_status']=='unknown' for i in r['intervals'] if i['kind']=='unallocated')
+ assert r['hours'][24]['estimated_soc']==60
+ assert source['charges'][0]['time']=='07:00'
+
+
+def test_midnight_and_zero_work_keep_complete_day_and_do_not_add_charges():
+ source=day();source.update(trips=[],charges=[]);source['battery_ledger']['closing_kwh']='5'
+ r=hourly_battery(source,[])
+ assert len(r['timeline'])==25 and len(r['intervals'])==1
+ assert r['intervals'][0]['duration_minutes']==1440 and r['intervals'][0]['evidence_status']=='unknown'
+ assert r['timeline'][-1]['at']=='2026-12-02T00:00:00+05:30'
+ assert all(p['estimated_soc']==50 for p in r['timeline'])
+ assert all(h['added_change_pp']==0 for h in r['hours'][1:])
+
 def test_provider_samples_keep_original_clock_and_conflicts_and_gaps_are_not_filled():
  points=[{'time':'2026-12-01T01:00:00Z','value':70},{'time':'2026-12-01T01:00:00Z','value':70},{'time':'2026-12-01T02:00:00Z','value':60},{'time':'2026-12-01T02:00:00Z','value':65},{'time':'2026-12-01T04:00:00Z','value':0},{'time':'2026-12-01T05:00:00Z','value':None},{'time':'2026-12-02T01:00:00Z','value':99}]
  r=hourly_battery(day(),points)

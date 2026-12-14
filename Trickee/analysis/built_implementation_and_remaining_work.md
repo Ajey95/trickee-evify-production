@@ -1748,3 +1748,13 @@ The repayment CSV download event started, but the browser could not save the fil
 ## Fleet production rollout in progress — 13 December 2026
 
 User explicitly authorized deployment of all pending Fleet features and production routing without further questions. Branch codex/fleet-production-1213 preserves the existing Finance changes/data. Private owned OSRM routing and immutable read-only provider bindings are being built; production Finance revisions remain unchanged. Before fingerprints and source-file proofs are in the private QA folder. See docs/fleet-production-release-2026-12-13.md for checks, rollback targets and pending live gates.
+
+
+## 14 December 2026 — Battery line review; forecast design clarification
+
+Local codex/fleet-hourly-activity-1214 retains every estimated trip/charge boundary, removes chart bars and exposes interval evidence without changing financial amounts or source timings. 35 backend / 94 Fleet frontend checks and component type/lint pass. All 20 vehicles / 840 saved days reconcile unchanged. No push/deployment. App rendering and full-project checks remain unqualified: local dependency-path problems and stale generated QA-route imports; automatic review blocked temporary cache cleanup/restart, with no bypass. Temporary helper stopped and QA route removed. User now asks for the Forecasts graph design: recommend upcoming planned-day SOC/reserve/charging requirements using the shared planner, keeping the existing five-minute model and past-day history separate. That redesign is not implemented. See docs/fleet-hourly-line-2026-12-14.md.
+
+
+## 14 December 2026 — Source SOC history and rolling forecast implemented locally
+
+Recorded SOC history now uses bound provider shards with original values/clocks, separate OEM/inferred charging markers and dashed connections. The new read-only 24-hour endpoint reuses the shared planner with source-preferred work history, source-dated opening SOC, editable planning inputs, bounded energy/charging and no decorative demand noise. Existing inventory/model/comparison/CSV controls remain. No financial mutation, source rewrite, model training, email or APK work. 560 backend passed/1 existing fixture skipped; 99 Fleet + 85 general frontend passed; application-source typecheck and lint pass. All 20 / 840 source windows qualify (29,722 eligible retained SOC points; four Piaggio without SOC); all 20 forward curves conserve energy and default seven-day outputs match base source exactly. Actual React SVG/PNG, exact marker counts, hover, zoom and 390px tests pass. Full browser/locked build remains unqualified after the documented review rejection of QA cleanup/start; no bypass. Not pushed/deployed. Detail: docs/fleet-hourly-line-2026-12-14.md; private QA soc-curves-1214.

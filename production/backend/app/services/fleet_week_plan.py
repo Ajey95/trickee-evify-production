@@ -116,7 +116,8 @@ def activity_samples(events,day_open,capacity,when,at_minutes):
     return samples
 
 
-def build_week(context,terms,now):
+def build_week(context,terms,now,*,start_minute=0,day_count=7,history_variation=True):
+    if not 0<=start_minute<1440 or not 1<=day_count<=7:raise ValueError('Invalid planning window')
     today=now.astimezone(TZ).date()
     if not today<=terms.start_date<=today+timedelta(days=90):raise ValueError('Planning starts today or within the next 90 days in Asia/Kolkata')
     baseline=context['inventory']
@@ -141,14 +142,14 @@ def build_week(context,terms,now):
     destination=terms.destination.model_dump() if terms.destination else (places[1] if len(places)>1 else origin)
     position=origin
     overrides={d.date:d for d in terms.days};days=[]
-    for index in range(7):
+    for index in range(day_count):
         when=terms.start_date+timedelta(days=index)
         settings=overrides.get(when) or DayTerms(date=when,working=when.weekday()!=6)
         group=[r for r in positive if date.fromisoformat(r['date']).weekday()==when.weekday()]
         pool=group if len(group)>=3 else positive
         daily=median([number(r['km']) for r in pool])
         # Stable vehicle/day demand variation is an explicit estimate, not new provider work.
-        variation=D(92+int(sha256((terms.vehicle_id+str(when)).encode()).hexdigest()[:6],16)%17)/100
+        variation=D(92+int(sha256((terms.vehicle_id+str(when)).encode()).hexdigest()[:6],16)%17)/100 if history_variation else D(1)
         wanted=(daily*variation).quantize(D('.01')) if settings.working else D(0)
         day_origin=position
         dest=places[index%len(places)] if terms.rotate_destinations and places else destination
@@ -166,7 +167,11 @@ def build_week(context,terms,now):
         if settings.distance_km is not None:wanted=settings.distance_km if settings.working else D(0)
         leg=max(D('.1'),leg,wanted/48 if wanted else D('.1')).quantize(D('.01'),rounding=ROUND_CEILING)
         begin,finish=minute(settings.start),minute(settings.end)
-        day_open=stock;events=[];reasons=[];done=D(0);cursor=0;travel=0;wall_total=D(0);delivered=D(0);used=D(0)
+        window_start=start_minute if index==0 else 0
+        if window_start>=finish:wanted=D(0)
+        elif window_start>begin and settings.distance_km is None:
+            wanted=(wanted*D(finish-window_start)/D(finish-begin)).quantize(D('.01'))
+        day_open=stock;events=[];reasons=[];done=D(0);cursor=window_start;travel=0;wall_total=D(0);delivered=D(0);used=D(0)
         def event(kind,end,energy=None,added=D(0),km=D(0),a=None,b=None,note=''):
             nonlocal cursor,stock,used,delivered,position
             if end<=cursor:return
@@ -256,15 +261,16 @@ def build_week(context,terms,now):
         if index<6 and next_terms.working and terms.charging_enabled:
             next_group=[r for r in positive if date.fromisoformat(r['date']).weekday()==tomorrow.weekday()]
             next_daily=median([number(r['km']) for r in (next_group if len(next_group)>=3 else positive)])
-            next_variation=D(92+int(sha256((terms.vehicle_id+str(tomorrow)).encode()).hexdigest()[:6],16)%17)/100
+            next_variation=D(92+int(sha256((terms.vehicle_id+str(tomorrow)).encode()).hexdigest()[:6],16)%17)/100 if history_variation else D(1)
             next_km=next_terms.distance_km if next_terms.distance_km is not None else (next_daily*next_variation).quantize(D('.01'))
             target=min(capacity*D('.85'),reserve+next_km*rate+D('.15')) if next_km>0 else D(0)
             if target-stock>=minimum_topup:
                 event('parked',min(1440,max(cursor,1080 if wanted==0 else cursor)+stable(terms.vehicle_id,when,'evening-rest',35,75)),note='Assumed evening parking before plugging in for the next workday.')
                 if not charge(target-stock,1440):reasons.append('The planned overnight top-up does not fit before midnight; tomorrow must allow charging or less work.')
         event('parked',1440,note='Planned powered-off parking/rest with assumed 3 W standby; no recorded activity is implied.')
-        hours=activity_samples(events,day_open,capacity,when,range(0,1441,60))
-        timeline=activity_samples(events,day_open,capacity,when,set(range(0,1441,60))|{e['start_minute'] for e in events}|{e['end_minute'] for e in events})
+        hour_marks={window_start}|{m for m in range(0,1441,60) if m>=window_start}
+        hours=activity_samples(events,day_open,capacity,when,hour_marks)
+        timeline=activity_samples(events,day_open,capacity,when,hour_marks|{e['start_minute'] for e in events}|{e['end_minute'] for e in events})
         activity_minutes={kind:sum(e['end_minute']-e['start_minute'] for e in events if e['kind']==kind) for kind in ('driving','waiting','work_stop','charging','parked','break','inspection')}
         charge_count=sum(e['kind']=='charging' and (i==0 or events[i-1]['kind']!='charging') for i,e in enumerate(events))
         minimum=min([day_open,stock]+[number(e['closing_kwh']) for e in events])
