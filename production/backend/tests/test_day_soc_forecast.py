@@ -51,6 +51,49 @@ def test_forecast_uses_own_weekday_work_pattern_and_preserves_zero_work():
  assert not any(a['kind']=='charging' for a in quiet['activities'])
 
 
+def test_optional_work_breaks_create_energy_backed_dips_and_rises_without_extra_time():
+ c=source()
+ for day in c['history']:day['km']='45'
+ before=deepcopy(c);now=datetime(2026,12,15,2,tzinfo=timezone.utc)
+ r=forecast_from_context(c,terms(opening_soc='80'),now)
+ assert c==before and r['charging_breaks']['enabled']
+ charges=[a for a in r['activities'] if a['kind']=='charging' and a['note'].startswith('Planned charging break')]
+ assert len(charges)==2
+ durations=[int((datetime.fromisoformat(a['end'])-datetime.fromisoformat(a['start'])).total_seconds()/60) for a in charges]
+ assert durations==[30,20]
+ assert all(D(0)<D(a['added_kwh'])<=D('2.2')*D(minutes)/60*D('.9') for a,minutes in zip(charges,durations))
+ for a in charges:
+  first=next(p for p in r['points'] if p['time']==int(datetime.fromisoformat(a['start']).timestamp()*1000))
+  last=next(p for p in r['points'] if p['time']==int(datetime.fromisoformat(a['end']).timestamp()*1000))
+  assert last['soc']>first['soc'] and last['soc']<=80
+  assert abs(D(str(last['soc']-first['soc']))-D(a['added_kwh'])/D('8.4')*100)<D('.011')
+  assert any(e['kind']=='driving' and e['start']>=a['end'] for e in r['activities'])
+ assert all(a['end']==b['start'] for a,b in zip(r['activities'],r['activities'][1:]))
+ assert sum((datetime.fromisoformat(a['end'])-datetime.fromisoformat(a['start'])).total_seconds() for a in r['activities'])==86400
+ closing=D('8.4')*D('.8')+sum((D(a['added_kwh'])-D(a['used_kwh']) for a in r['activities']),D(0))
+ assert abs(closing/D('8.4')*100-D(str(r['closing_soc'])))<D('.011')
+ old=forecast_from_context(c,terms(opening_soc='80',charge_during_breaks=False),now)
+ assert old['points']!=r['points'] and not old['charging_breaks']['enabled']
+ assert not any(a['note'].startswith('Planned charging break') for a in old['activities'])
+
+
+def test_break_charging_respects_power_headroom_zero_work_and_disabled_access():
+ c=source();now=datetime(2026,12,15,2,tzinfo=timezone.utc)
+ for day in c['history']:day['km']='45'
+ low=forecast_from_context(c,terms(opening_soc='80',charger_kw='.2'),now)
+ high=forecast_from_context(c,terms(opening_soc='80',charger_kw='150'),now)
+ low_charges=[a for a in low['activities'] if a['note'].startswith('Planned charging break')]
+ high_charges=[a for a in high['activities'] if a['note'].startswith('Planned charging break')]
+ assert sum(D(a['added_kwh']) for a in low_charges)<sum(D(a['added_kwh']) for a in high_charges)
+ assert all(0<=p['soc']<=100 for p in low['points']+high['points'])
+ disabled=forecast_from_context(c,terms(opening_soc='80',charging_enabled=False),now)
+ assert not disabled['charging_breaks']['enabled'] and not any(a['kind']=='charging' for a in disabled['activities'])
+ for day in c['history']:day['km']='5'
+ full=forecast_from_context(c,terms(opening_soc='100'),now)
+ assert not any(a['kind']=='charging' for a in full['activities'])
+ assert all(b['soc']<=a['soc'] for a,b in zip(full['points'],full['points'][1:]))
+
+
 def test_read_only_scope_and_financial_rows_are_preserved(db_session):
  import json
  import pytest

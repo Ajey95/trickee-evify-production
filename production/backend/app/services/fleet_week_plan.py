@@ -116,7 +116,7 @@ def activity_samples(events,day_open,capacity,when,at_minutes):
     return samples
 
 
-def build_week(context,terms,now,*,start_minute=0,day_count=7,history_variation=True):
+def build_week(context,terms,now,*,start_minute=0,day_count=7,history_variation=True,charging_breaks=False):
     if not 0<=start_minute<1440 or not 1<=day_count<=7:raise ValueError('Invalid planning window')
     today=now.astimezone(TZ).date()
     if not today<=terms.start_date<=today+timedelta(days=90):raise ValueError('Planning starts today or within the next 90 days in Asia/Kolkata')
@@ -188,13 +188,18 @@ def build_week(context,terms,now,*,start_minute=0,day_count=7,history_variation=
             wall=added/efficiency if kind=='charging' else D(0)
             events.append(dict(kind=kind,rest_overlap_minutes=0,start_minute=cursor,end_minute=end,start=f'{cursor//60:02d}:{cursor%60:02d}',end='24:00' if end==1440 else f'{end//60:02d}:{end%60:02d}',used_kwh=decimal_text(energy),added_kwh=decimal_text(added),wall_kwh=decimal_text(wall),wall_kw=decimal_text(wall*60/D(end-cursor),3) if kind=='charging' else None,distance_km=decimal_text(km,2),opening_kwh=decimal_text(before),closing_kwh=decimal_text(stock),start_soc=decimal_text(before/capacity*100,2),end_soc=decimal_text(stock/capacity*100,2),origin=a if a is not None else position,destination=b,evidence_status='estimated',note=note))
             cursor=end
-        def charge(amount,end_limit,rest_minutes=0):
+        def charge(amount,end_limit,rest_minutes=0,partial=False,opportunity=False):
             nonlocal wall_total
             steps=charging_steps(stock,amount,capacity,terms.charger_kw,efficiency)
-            if not steps or cursor+sum(s[1] for s in steps)>end_limit:return False
+            if not steps or cursor>=end_limit or (not partial and cursor+sum(s[1] for s in steps)>end_limit):return False
             for gain,duration,power in steps:
+                if cursor>=end_limit:break
+                available=min(duration,end_limit-cursor)
+                if available<duration:gain=gain*D(available)/D(duration)
+                duration=available
                 wall_total+=gain/efficiency
-                event('charging',cursor+duration,added=gain,a=position,note=f'Planned top-up at the current assumed endpoint; wall power at most {power} kW. Assumed 0.5C cap and half power above 80%; not an OEM charging curve. No visit, payment or followed recommendation is established.')
+                note='Planned charging break, conditional on plugging in and charger access; not a recorded visit. ' if opportunity else ''
+                event('charging',cursor+duration,added=gain,a=position,note=note+f'Planned top-up at the current assumed endpoint; wall power at most {power} kW. Assumed 0.5C cap and half power above 80%; not an OEM charging curve. No visit, payment or followed recommendation is established.')
                 events[-1]['rest_overlap_minutes']=min(rest_minutes,duration)
                 rest_minutes=max(0,rest_minutes-duration)
             return True
@@ -208,15 +213,22 @@ def build_week(context,terms,now,*,start_minute=0,day_count=7,history_variation=
             event('parked',begin,note='Planned rest before shift; not an observed stationary period.')
             check=stable(terms.vehicle_id,when,'inspection',12,18)
             event('inspection',min(begin+check,finish),note='Planned pre-shift checks; assumed 60 W active auxiliaries.')
-            lunch=False;count=0
+            lunch=False;afternoon_topup=False;count=0
             planned_legs=max(1,min(48,int((wanted/leg).to_integral_value(rounding=ROUND_CEILING))))
             meal_at=begin+int((finish-begin)*.45)+stable(terms.vehicle_id,when,'meal-start',-15,15)
             meal_minutes=stable(terms.vehicle_id,when,'meal-length',35,55)
             while done<wanted and cursor<finish and count<48:
                 if not lunch and cursor>=meal_at:
-                    # Charge during an existing break only when the remaining work needs it.
+                    # Share break time with optional top-ups or the existing reserve-based plan.
                     need=min(capacity*D('.85'),reserve+(wanted-done)*rate+D('.12'))-stock
-                    if terms.charging_enabled and terms.mid_shift_charging and need>=minimum_topup:
+                    if charging_breaks and terms.charging_enabled and terms.mid_shift_charging:
+                        # Optional operator plan: use planned break time and battery headroom.
+                        before_charge=cursor
+                        headroom=max(D(0),capacity*D('.80')-stock)
+                        if headroom>=minimum_topup:
+                            charge(headroom,min(finish,cursor+min(30,meal_minutes)),meal_minutes,partial=True,opportunity=True)
+                        if cursor-before_charge<meal_minutes:event('break',min(finish,before_charge+meal_minutes),note='Planned meal/rest period; charging uses this same break time once.')
+                    elif terms.charging_enabled and terms.mid_shift_charging and need>=minimum_topup:
                         before_charge=cursor
                         charge(need,finish,meal_minutes)
                         if cursor-before_charge<meal_minutes:event('break',min(finish,before_charge+meal_minutes),note='Powered-off rest after a planned top-up; assumed 3 W standby.')
@@ -227,6 +239,11 @@ def build_week(context,terms,now,*,start_minute=0,day_count=7,history_variation=
                 slot=min(finish,slot+stable(terms.vehicle_id,when,f'departure-{count}',-8,8))
                 gap=max(0,slot-cursor)
                 if gap:
+                    gap_end=cursor+gap
+                    headroom=max(D(0),capacity*D('.80')-stock)
+                    if charging_breaks and terms.charging_enabled and terms.mid_shift_charging and not afternoon_topup and cursor>=begin+int((finish-begin)*.7) and gap>=10 and headroom>=minimum_topup:
+                        afternoon_topup=charge(headroom,min(gap_end,cursor+20),min(gap,20),partial=True,opportunity=True)
+                        gap=gap_end-cursor
                     idle=min(gap,stable(terms.vehicle_id,when,f'waiting-{count}',8,26))
                     event('parked',cursor+gap-idle,note='Assumed powered-off parking between work opportunities; purpose unconfirmed.')
                     event('waiting',cursor+idle,note='Planned powered-on waiting for a work opportunity; assumed 60 W load. No actual order or waiting reason is established.')

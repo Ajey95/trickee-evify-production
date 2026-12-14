@@ -22,6 +22,7 @@ class DayForecastInput(BaseModel):
     charger_kw:D=Field(default=D('2.2'),ge=D('.2'),le=150,decimal_places=2)
     reserve_pct:D=Field(default=D('15'),ge=5,le=50,decimal_places=2)
     charging_enabled:bool=True
+    charge_during_breaks:bool=True
 
 
 def forecast_from_context(context,terms,now,opening_basis=None):
@@ -36,7 +37,7 @@ def forecast_from_context(context,terms,now,opening_basis=None):
     inputs=WeekTerms(vehicle_id=terms.vehicle_id,start_date=issued.date(),history_start=terms.history_start,history_end=terms.history_end,
         opening_soc=terms.opening_soc,charger_kw=terms.charger_kw,reserve_pct=terms.reserve_pct,charging_enabled=terms.charging_enabled,days=schedule)
     start_minute=issued.hour*60+issued.minute
-    plan=build_week(context,inputs,issued,start_minute=start_minute,day_count=2,history_variation=False)
+    plan=build_week(context,inputs,issued,start_minute=start_minute,day_count=2,history_variation=False,charging_breaks=terms.charge_during_breaks)
     capacity=number(plan['assumptions']['capacity_kwh']);series={};activities=[]
     for day in plan['days']:
         midnight=datetime.fromisoformat(day['date']).replace(tzinfo=TZ)
@@ -52,12 +53,14 @@ def forecast_from_context(context,terms,now,opening_basis=None):
             activities.append(dict(kind=event['kind'],start=(midnight+timedelta(minutes=a)).isoformat(),end=(midnight+timedelta(minutes=b)).isoformat(),
                 used_kwh=str(number(event['used_kwh'])*portion),added_kwh=str(number(event['added_kwh'])*portion),evidence_status='calculated',note=event['note']))
     points=[series[k] for k in sorted(series)]
-    return dict(version='day-soc-forecast-v1',issued_at=issued.isoformat(),target_at=finish.isoformat(),timezone='Asia/Kolkata',
+    break_policy=dict(enabled=terms.charging_enabled and terms.charge_during_breaks,meal_max_minutes=30,later_gap_max_minutes=20,target_soc=80,
+        basis='Planned charging during work breaks, conditional on charger access; timings are planning assumptions, not observed future activity.')
+    return dict(version='day-soc-forecast-v2',issued_at=issued.isoformat(),target_at=finish.isoformat(),timezone='Asia/Kolkata',
         vehicle=context['vehicle'],points=points,activities=activities,reserve_pct=float(terms.reserve_pct),
         opening_basis=opening_basis or dict(type='planning_input' if terms.opening_soc is not None else 'dated_inventory',observed_at=context['inventory'].get('baseline_at')),
-        source=context['source'],assumptions=plan['assumptions'],minimum_soc=min(p['soc'] for p in points),closing_soc=points[-1]['soc'],
+        source=context['source'],assumptions=plan['assumptions'],charging_breaks=break_policy,minimum_soc=min(p['soc'] for p in points),closing_soc=points[-1]['soc'],
         reasons=list(dict.fromkeys(reason for day in plan['days'] for reason in day['reasons'])),
-        method='Forward activity and battery forecast using the shared own-history work planner, bounded driving, powered-on waiting, parked standby, need-based charging and taper above 80%. Source history is dated; no current observation, dispatch or payment is manufactured. Net energy already includes regen and charging losses are applied once. This is not a 24-hour ML accuracy claim.',decision_authorized=False)
+        method='Forward activity and battery forecast using the shared own-history work planner, bounded driving, powered-on waiting, parked standby, need-based charging and taper above 80%. Optional charging breaks use up to 30 meal-break minutes and up to 20 minutes of one later existing gap, with an 80% target; no charge is forced on a zero-work day or full battery. These are planning assumptions conditional on charger access, not recorded future visits. Source history is dated; no current observation, dispatch or payment is manufactured. Net energy already includes regen and charging losses are applied once. This is not a 24-hour ML accuracy claim.',decision_authorized=False)
 
 
 def forecast(db,user,terms,now=None):

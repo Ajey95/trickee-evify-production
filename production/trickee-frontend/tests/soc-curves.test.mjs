@@ -43,10 +43,17 @@ test('next-day controls scope requests, cancel old vehicles and retain dated-sou
  const requests=[];const Forecast=load('fleet-release/components/vehicle/NextDayForecast.tsx',{'@/lib/api':{fetcher:(path,options)=>new Promise(resolve=>requests.push({path,options,resolve}))},'./BatteryCurve':{BatteryCurve:()=>React.createElement('p',null,'Forecast curve'),batteryTime:String}}).NextDayForecast;
  const props={vehicleId:'v1',start:'2026-10-26',end:'2026-12-06'};const view=render(React.createElement(Forecast,props));
  assert.match(requests[0].path,/vehicle_id=v1/);view.rerender(React.createElement(Forecast,{...props,vehicleId:'v2'}));assert.ok(requests[0].options.signal.aborted);
- const response={issued_at:new Date(start).toISOString(),target_at:new Date(start+86400000).toISOString(),points:[point],reserve_pct:15,minimum_soc:0,closing_soc:0,opening_basis:{type:'provider_recorded',observed_at:'2026-12-06',needs_current_reading:true},reasons:[],method:'Shared planner',activities:[],source:{}};
+ assert.match(requests[0].path,/charge_during_breaks=true/);
+ const response={issued_at:new Date(start).toISOString(),target_at:new Date(start+86400000).toISOString(),points:[point],reserve_pct:15,minimum_soc:0,closing_soc:0,opening_basis:{type:'provider_recorded',observed_at:'2026-12-06',needs_current_reading:true},reasons:[],method:'Shared planner',activities:[],source:{},charging_breaks:{enabled:true,meal_max_minutes:30,later_gap_max_minutes:20,target_soc:80}};
  await act(async()=>requests[1].resolve({success:true,data:response}));assert.ok(view.getByText('Forecast curve'));assert.match(view.container.textContent,/dated history/);
+ assert.match(view.container.textContent,/Charging breaks planned: up to 30 min/);
  fireEvent.change(view.getByLabelText('Forecast starting SOC'),{target:{value:'55'}});await act(async()=>fireEvent.click(view.getByRole('button',{name:'Update forecast'})));
  assert.match(requests[2].path,/opening_soc=55/);assert.match(requests[2].path,/vehicle_id=v2/);
+ fireEvent.click(view.getByRole('checkbox',{name:'Charge during work breaks'}));
+ await act(async()=>fireEvent.click(view.getByRole('button',{name:'Update forecast'})));
+ assert.match(requests[3].path,/charge_during_breaks=false/);assert.ok(requests[2].options.signal.aborted);
+ await act(async()=>requests[3].resolve({success:true,data:{...response,charging_breaks:{...response.charging_breaks,enabled:false}}}));
+ assert.doesNotMatch(view.container.textContent,/Charging breaks planned/);assert.ok(view.getByText('Forecast curve'));
  await act(async()=>requests[0].resolve({success:true,data:{...response,closing_soc:99}}));assert.equal(view.queryByText('99.0%'),null);
 });
 

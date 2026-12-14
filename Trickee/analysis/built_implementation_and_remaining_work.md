@@ -1,5 +1,9 @@
 # Trickee Implementation Status And Remaining Work
 
+## 15 December 2026 — Local 24-hour work-break charging
+
+Added optional, time/power/headroom-bounded meal and late-work-gap charging to the rolling forecast. Default-on UI checkbox, visible conditional charging plan and existing calculation timeline explain future rises; no historical charging claim or decorative SOC waves. Existing seven-day default outputs, financial snapshot, source records and features remain unchanged. 562 backend passed / one existing skip; 99 Fleet frontend checks plus final five affected checks; source TypeScript/lint passed. All 20 source-context forecasts conserve stock and cover exactly 24 hours; desktop/mobile React curve hover/zoom rendered. Local review only, no push/deploy. Signed-in browser/locked-build gate remains open. Rules and evidence: `docs/fleet-hourly-line-2026-12-14.md`, private QA `soc-breaks-1215`.
+
 ## 14 December 2026 — Battery forecast consolidated in Fleet
 
 Removed Finance's duplicate navigation/page and redirected old links to Fleet. Retained forecast, evidence, CSV, hourly activity and authorized administrator comparison/evaluation; added canonical read-only Fleet evaluation route and permission-withdrawal/missing-evidence handling. No financial/energy/model calculations, stored financial records or original data changed. Nine Finance fingerprints and all six original files match. Requested external account provisioned as an audited view-only fleet operator; owner must complete normal Google sign-in.
