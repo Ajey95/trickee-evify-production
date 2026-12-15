@@ -22,6 +22,11 @@ test('hover contains only time and SOC, including zero, without technical series
  assert.doesNotMatch(view.container.textContent,/estimate|ensemble|real SOC|recorded SOC/i);
 });
 
+test('a history gap connector never presents its interpolated level as a recorded SOC reading',()=>{
+ const {BatteryTooltip}=curveModule({});const view=render(React.createElement(BatteryTooltip,{active:true,label:start,payload:[{payload:{...point,soc:50,evidence_status:'interpolated'}}]}));
+ assert.ok(view.getByText('No recorded SOC at this time'));assert.doesNotMatch(view.container.textContent,/50\.00%/);
+});
+
 test('history keeps solid and dashed curves, recorded/inferred markers and zoom, without bars',()=>{
  const seen={lines:[],bars:0,scatters:[]};let axis;
  const charts=new Proxy({},{get:(_,name)=>name==='Line'?p=>{seen.lines.push(p);return null;}:name==='Bar'?()=>{seen.bars++;return null;}:name==='Scatter'?p=>{seen.scatters.push(p);return null;}:name==='XAxis'?p=>{axis=p;return null;}:({children})=>React.createElement('div',null,children)});
@@ -154,4 +159,15 @@ test('comparison is lazy, preserves primary curve and downloads the API rows as 
 test('presentation aliases do not mutate raw score or financial values',()=>{
  const {archetypeLabel}=load('lib/archetype-label.ts');const score={style:'Normal',value:71.2,premium:'1240.50'};const before=JSON.stringify(score);
  assert.equal(archetypeLabel(score.style),'Mixed');assert.equal(archetypeLabel('Harsh'),'Harsh');assert.equal(JSON.stringify(score),before);
+});
+
+test('history reuses the activity-aware chart without converting gaps or inferences into recorded SOC',async()=>{
+ const history=JSON.parse(readFileSync(new URL('./fixtures/trip-activity-history.json',import.meta.url),'utf8'));
+ const charts=createRequire(import.meta.url)('recharts');const {BatteryCurve}=curveModule(charts);
+ let view;await act(async()=>{view=render(React.createElement(BatteryCurve,{points:history.curve,readings:history.points,activities:history.intervals,start:history.start_time,end:history.end_time}));});
+ assert.equal(view.container.querySelectorAll('.recharts-line-curve').length,2,'Recorded curve and dashed gap links remain separate');
+ assert.equal(view.container.querySelectorAll('.recharts-symbols').length,history.points.length);
+ assert.ok(view.getByLabelText('Historical activity legend'));assert.ok(view.container.querySelector('linearGradient'));
+ assert.equal(view.container.querySelectorAll('.recharts-bar').length,0);
+ assert.ok(view.getByText('Activity unobserved / conflicting'));
 });

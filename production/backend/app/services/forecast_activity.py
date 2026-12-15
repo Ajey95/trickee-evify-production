@@ -12,10 +12,18 @@ def epoch(value):return int(datetime.fromisoformat(value).timestamp()*1000)
 
 def summarize(result, inventory, reserve, now):
     points={p['time']:p['soc'] for p in result['points']}
+    ranges={}
+    for point in result['points']:
+        value=point['soc']
+        if value not in ranges:
+            plan=calculate_plan(dict(inventory,baseline_soc=str(value),baseline_at=now.isoformat()),{},0,reserve,now)
+            ranges[value]=float(plan['range_km'])
+        point['range_km']=ranges[value]
     for activity in result['activities']:
         activity.update(category=CATEGORIES.get(activity['kind'],'unknown'),
             minutes=(epoch(activity['end'])-epoch(activity['start']))/60000,
-            start_soc=points[epoch(activity['start'])],end_soc=points[epoch(activity['end'])])
+            start_soc=points[epoch(activity['start'])],end_soc=points[epoch(activity['end'])],
+            range_after_km=ranges[points[epoch(activity['end'])]])
     drives=[a for a in result['activities'] if a['kind']=='driving']
     work_at=drives[-1]['end'] if drives else result['issued_at']
     work_soc=points[epoch(work_at)]
@@ -24,6 +32,8 @@ def summarize(result, inventory, reserve, now):
     result['work_end']=dict(at=work_at,soc=work_soc,has_driving=bool(drives),range_km=float(plan['range_km']))
     charges=[a for a in result['activities'] if a['kind']=='charging']
     result['next_charge']=charges[0] if charges else None
+    result['trip_outlook']=[dict(start=a['start'],end=a['end'],distance_km=a['distance_km'],minutes=a['minutes'],
+        arrival_soc=a['end_soc'],remaining_range_km=a['range_after_km'],evidence_status='estimated') for a in drives]
     result['activity_totals']={key:sum(a['minutes'] for a in result['activities'] if a['category']==key) for key in ('driving','charging','waiting','parking','unknown')}
     result['energy_totals']={key:str(sum((D(a.get(key) or '0') for a in result['activities']),D(0))) for key in ('used_kwh','added_kwh','wall_kwh','distance_km')}
     return result

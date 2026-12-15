@@ -1,0 +1,377 @@
+{
+  "source": {
+    "vehicles": 20,
+    "date": "2026-12-06",
+    "soc_covered_vehicles": 14,
+    "retained_soc_samples": 655,
+    "history_values_unchanged": true,
+    "exclusive_minutes_reconcile": true,
+    "financial_writes": 0,
+    "rows": [
+      {
+        "vehicle": "ckiv000000405",
+        "soc_samples": 58,
+        "minutes": {
+          "driving": 0,
+          "charging": 0,
+          "waiting": 623.7,
+          "parked": 0,
+          "unknown": 816.3
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 31
+      },
+      {
+        "vehicle": "ckiv000000518",
+        "soc_samples": 0,
+        "minutes": {
+          "driving": 191.05,
+          "charging": 0,
+          "waiting": 0,
+          "parked": 1213.8333333333335,
+          "unknown": 35.11666666666667
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 23
+      },
+      {
+        "vehicle": "ckiv000000725",
+        "soc_samples": 0,
+        "minutes": {
+          "driving": 195.66666666666669,
+          "charging": 0,
+          "waiting": 0,
+          "parked": 331.6,
+          "unknown": 912.7333333333333
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 13
+      },
+      {
+        "vehicle": "ckiv000001287",
+        "soc_samples": 0,
+        "minutes": {
+          "driving": 0,
+          "charging": 0,
+          "waiting": 0,
+          "parked": 0,
+          "unknown": 1440.0
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 1
+      },
+      {
+        "vehicle": "ckiv000001346",
+        "soc_samples": 0,
+        "minutes": {
+          "driving": 0,
+          "charging": 0,
+          "waiting": 0,
+          "parked": 0,
+          "unknown": 1440.0
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 1
+      },
+      {
+        "vehicle": "ckiv000001374",
+        "soc_samples": 51,
+        "minutes": {
+          "driving": 116.9,
+          "charging": 0,
+          "waiting": 1028.3333333333333,
+          "parked": 0,
+          "unknown": 294.7666666666667
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 41
+      },
+      {
+        "vehicle": "ckiv000001432",
+        "soc_samples": 15,
+        "minutes": {
+          "driving": 48.386666666666656,
+          "charging": 0,
+          "waiting": 0,
+          "parked": 0,
+          "unknown": 1391.6133333333335
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 47
+      },
+      {
+        "vehicle": "ckiv000001493",
+        "soc_samples": 53,
+        "minutes": {
+          "driving": 228.93333333333325,
+          "charging": 261.0833333333333,
+          "waiting": 0,
+          "parked": 0,
+          "unknown": 949.9833333333338
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 93
+      },
+      {
+        "vehicle": "ckiv000001691",
+        "soc_samples": 59,
+        "minutes": {
+          "driving": 106.53333333333332,
+          "charging": 443.2833333333333,
+          "waiting": 0,
+          "parked": 0,
+          "unknown": 890.1833333333334
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 100
+      },
+      {
+        "vehicle": "ckiv000001710",
+        "soc_samples": 0,
+        "minutes": {
+          "driving": 292.78333333333336,
+          "charging": 0,
+          "waiting": 0,
+          "parked": 669.4833333333333,
+          "unknown": 477.7333333333334
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 20
+      },
+      {
+        "vehicle": "ckiv000001804",
+        "soc_samples": 2,
+        "minutes": {
+          "driving": 0,
+          "charging": 0,
+          "waiting": 0,
+          "parked": 0,
+          "unknown": 1440.0
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 1
+      },
+      {
+        "vehicle": "ckiv000001968",
+        "soc_samples": 60,
+        "minutes": {
+          "driving": 571.5,
+          "charging": 0,
+          "waiting": 751.5666666666666,
+          "parked": 0,
+          "unknown": 116.93333333333335
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 102
+      },
+      {
+        "vehicle": "ckiv000002198",
+        "soc_samples": 55,
+        "minutes": {
+          "driving": 264.74999999999994,
+          "charging": 94.68333333333334,
+          "waiting": 0,
+          "parked": 0,
+          "unknown": 1080.566666666667
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 85
+      },
+      {
+        "vehicle": "ckiv000002217",
+        "soc_samples": 44,
+        "minutes": {
+          "driving": 70.08666666666667,
+          "charging": 0,
+          "waiting": 0,
+          "parked": 0,
+          "unknown": 1369.9133333333334
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 95
+      },
+      {
+        "vehicle": "ckiv000002466",
+        "soc_samples": 57,
+        "minutes": {
+          "driving": 14.583333333333332,
+          "charging": 339.15000000000003,
+          "waiting": 1.75,
+          "parked": 0,
+          "unknown": 1084.5166666666667
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 36
+      },
+      {
+        "vehicle": "ckiv000002742",
+        "soc_samples": 0,
+        "minutes": {
+          "driving": 0,
+          "charging": 0,
+          "waiting": 0,
+          "parked": 0,
+          "unknown": 1440.0
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 1
+      },
+      {
+        "vehicle": "ckiv000003175",
+        "soc_samples": 69,
+        "minutes": {
+          "driving": 353.23333333333335,
+          "charging": 649.6333333333332,
+          "waiting": 0,
+          "parked": 0,
+          "unknown": 437.1333333333332
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 132
+      },
+      {
+        "vehicle": "ckiv000003338",
+        "soc_samples": 68,
+        "minutes": {
+          "driving": 96.51666666666667,
+          "charging": 0,
+          "waiting": 842.1166666666666,
+          "parked": 0,
+          "unknown": 501.3666666666666
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 50
+      },
+      {
+        "vehicle": "ckiv000003668",
+        "soc_samples": 29,
+        "minutes": {
+          "driving": 251.29999999999998,
+          "charging": 0,
+          "waiting": 134.75,
+          "parked": 0,
+          "unknown": 1053.95
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 61
+      },
+      {
+        "vehicle": "ckiv000003677",
+        "soc_samples": 35,
+        "minutes": {
+          "driving": 246.28333333333333,
+          "charging": 0,
+          "waiting": 237.28333333333336,
+          "parked": 0,
+          "unknown": 956.4333333333333
+        },
+        "source_revision": "2dfe1441bc765cab1fca0e1911a7c68629a6a734fe25af2db751b7b4e20bf010",
+        "intervals": 69
+      }
+    ]
+  },
+  "financial": {
+    "financial_tables": 22,
+    "rows": 16026,
+    "all_financial_rows_unchanged": true,
+    "original_snapshot_unchanged": true,
+    "tables": {
+      "finance_assessments": {
+        "rows": 7,
+        "sha256": "7ff5b57e5c4c874884a0d0fab9c920f63968bd191ccf66e1fde7234afbfe55bc"
+      },
+      "finance_assets": {
+        "rows": 43,
+        "sha256": "3cffce2aae1577491e47f71241fdab55c8c9a986b68120b9a8d3e09d8e61071e"
+      },
+      "finance_charging_costs": {
+        "rows": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "finance_charging_tariffs": {
+        "rows": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "finance_daily_metrics": {
+        "rows": 8570,
+        "sha256": "19a06bdbb5e164115a168c1852842cd1ad8c6ccc68f3845a6a53bbc66d1225eb"
+      },
+      "finance_day_coverage": {
+        "rows": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "finance_earnings_outbox": {
+        "rows": 3,
+        "sha256": "f78e37777650b7b444f95982a7fada5bda34effd145687e5dd3df953de4c9899"
+      },
+      "finance_expenses": {
+        "rows": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "finance_ingest_batches": {
+        "rows": 65,
+        "sha256": "097e30ecb818eb6a9f18cb7519f8968b331d2587243872068dd5a79ef984f73c"
+      },
+      "finance_insurance_decisions": {
+        "rows": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "finance_insurance_plans": {
+        "rows": 1,
+        "sha256": "352efa5a94e1fdf11c5a5a230f205917f96533c364630b8ba13b9ac30a32df3c"
+      },
+      "finance_partner_memberships": {
+        "rows": 8,
+        "sha256": "e01227480164dfb2d037ff685cbbc58bea4b6df6d06e1802b0bd80989491198c"
+      },
+      "finance_partners": {
+        "rows": 3,
+        "sha256": "5dfa0925c406b9d030a6ba3eabe7e5a52751f181c669e7d3099dd05c867893cf"
+      },
+      "finance_planner_assignment_epochs": {
+        "rows": 22,
+        "sha256": "6754cbd2d90ba667da9045ca2467dd6b8aafcd1e7d5b277880e57280eb304ded"
+      },
+      "finance_planner_ride_links": {
+        "rows": 6,
+        "sha256": "c308991a2e6dccf57098623acee32879721a775f932c25e2cf6a8c9fbe9376ad"
+      },
+      "finance_planning_revisions": {
+        "rows": 31,
+        "sha256": "88f1b678adec8e468d0fb6f2d91b77fb52b972cf37e8bcd1bd011c201646d35f"
+      },
+      "finance_rate_cards": {
+        "rows": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "finance_report_deliveries": {
+        "rows": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "finance_report_subscriptions": {
+        "rows": 1,
+        "sha256": "6048df8f9f9f7de2fa6369701a9f476ee10f5f161979ad882f716de5fb5782f2"
+      },
+      "finance_ride_earnings": {
+        "rows": 7263,
+        "sha256": "8c8b98f2d282f5ee84f0922ed50f0dbfce2d62af2c40922dea5abcb5f0b63e20"
+      },
+      "finance_telemetry_events": {
+        "rows": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "finance_trip_statements": {
+        "rows": 3,
+        "sha256": "4c264e36e58e3544de1dd51901bc1a84c688ba0b96c6edc3993b61c7da2fd459"
+      }
+    }
+  },
+  "downloads": {
+    "actual_history_csv_readings": 53,
+    "actual_history_csv_activity_spans": 93,
+    "history_minutes": 1440,
+    "history_evidence_preserved": true,
+    "actual_forecast_csv_points": 127,
+    "forecast_range_present": true
+  }
+}

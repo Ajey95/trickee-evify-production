@@ -6,6 +6,7 @@ import { Badge } from "@/fleet-release/components/ui/Badge";
 import { Check, Expand, Loader2, MapPin, X } from "lucide-react";
 import {TripRouteMap} from "@/fleet-release/components/map/TripRouteMap";
 import { api } from "@/lib/api";
+import {TripActivityHistory} from '../vehicle/TripActivityHistory';
 
 interface TripHistoryTableProps {
   trips: any[];
@@ -74,7 +75,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
   ];
   const futureOrderCards = [
     ["Orders linked", selectedTrip?.demo_only ? "Estimated work-trip order" : "Pending order feed"],
-    ["Pickup wait window", selectedTrip?.demo_only ? "3-minute seeded turnaround" : "Pending order timestamps"],
+    ["Pickup wait window", selectedTrip?.demo_only ? (selectedTrip.turnaround_minutes!=null?`${selectedTrip.turnaround_minutes} min · Estimated turnaround; reason unconfirmed`:'No supported pickup-wait record') : "Pending order timestamps"],
     ["Charge during pickup", selectedTrip?.demo_only ? "See the same daily Finance charging ledger" : "Pending charger session link"],
   ];
 
@@ -168,6 +169,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
         </Table>
       </div>
 
+      {selectedTrip?.demo_only&&<TripActivityHistory vehicleId={selectedTrip.vehicle_id} tripId={selectedTrip.id} day={selectedTrip.date||''}/>}
       <div className="rounded-xl border border-bg-border bg-bg-primary/40 p-4">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>

@@ -4,12 +4,13 @@ import {ResponsiveContainer,ComposedChart,Line,Scatter,XAxis,YAxis,CartesianGrid
 import {chartBounds,zoomChart,type ChartWindow} from '@/lib/chart-window';
 import {activityBands,activityStops,ACTIVITY_STYLES,type BatteryActivity} from '@/lib/battery-activity';
 
-export type BatteryPoint={time:number;soc:number|null;recorded_line?:number|null;connection_line?:number|null};
+export type BatteryPoint={time:number;soc:number|null;recorded_line?:number|null;connection_line?:number|null;evidence_status?:string};
 export type SocReading=BatteryPoint&{observed_at:string;charging?:string|null;source_field?:string|null;source_clock?:string|null;source_row?:number|null};
 export const batteryTime=(at:number|string)=>new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',hour12:false});
 export function BatteryTooltip({active,label,payload}:{active?:boolean;label?:number|string;payload?:readonly {payload?:BatteryPoint}[]}){
  const point=payload?.find(p=>p.payload?.soc!=null)?.payload;
  if(!active||!point||point.soc==null)return null;
+ if(point.evidence_status==='interpolated')return <div className="rounded-lg border border-bg-border bg-bg-card p-3 text-sm text-text-primary"><p>{batteryTime(Number(label??point.time))} IST</p><p>No recorded SOC at this time</p></div>;
  return <div className="rounded-lg border border-bg-border bg-bg-card p-3 text-sm text-text-primary"><p>{batteryTime(Number(label??point.time))} IST</p><p className="font-semibold">SOC {point.soc.toFixed(2)}%</p></div>;
 }
 
@@ -21,7 +22,7 @@ export function BatteryCurve({points,readings=[],start,end,forecast=false,reserv
  const [width,setWidth]=useState(0);const gradientId='battery-activity-'+useId().replace(/[^a-zA-Z0-9_-]/g,'');
  const first=window?points[bounds.start]?.time:start,last=window?points[bounds.end]?.time:end;
  const marks=points.map(p=>p.time).filter(at=>at>=first&&at<=last);
- const bands=useMemo(()=>forecast&&activities.length?activityBands(activities,first,last):[],[forecast,activities,first,last]);
+ const bands=useMemo(()=>activities.length?activityBands(activities,first,last):[],[activities,first,last]);
  const stops=activityStops(bands,first,last,width);
  // Recharts needs direct graphical children; an empty Scatter can reuse parent data.
  const ordinary=readings.filter(p=>!p.charging),recorded=readings.filter(p=>p.charging==='recorded'),inferred=readings.filter(p=>p.charging==='inferred');
@@ -39,6 +40,6 @@ export function BatteryCurve({points,readings=[],start,end,forecast=false,reserv
   {!forecast&&inferred.length>0&&<Scatter yAxisId="soc" dataKey="soc" data={inferred} name="Inferred charging" fill="#60a5fa" stroke="var(--text-primary)" strokeWidth={.6} isAnimationActive={false}/>}
   <Brush dataKey="time" tickFormatter={clock} height={24} travellerWidth={8} stroke="var(--accent-teal)" fill="var(--bg-card)" startIndex={bounds.start} endIndex={bounds.end} onChange={({startIndex,endIndex})=>{if(startIndex!=null&&endIndex!=null)setWindow(startIndex===0&&endIndex===points.length-1?null:{start:startIndex,end:endIndex});}}/>
  </ComposedChart></ResponsiveContainer></div>
- {bands.length>0&&<><div style={{marginLeft:50,marginRight:18}} role="img" aria-label="Activity timeline aligned with the SOC chart; exact intervals are in the activity table"><svg width="100%" height="34" aria-hidden="true">{bands.map((b,i)=>{const left=(b.start-first)/(last-first)*100,span=(b.end-b.start)/(last-first)*100;const role=ACTIVITY_STYLES[b.category];return <g key={i}><title>{role.label}: {batteryTime(b.start)}–{batteryTime(b.end)} IST</title><rect data-activity={b.category} x={`${left}%`} y="3" width={`${span}%`} height="25" fill={role.color} stroke="var(--bg-card)" strokeWidth="1"/>{span*(width?width-68:320)/100>32&&<text x={`${left+span/2}%`} y="20" fill="#08121d" textAnchor="middle" fontSize="10" fontWeight="600">{role.short}</text>}</g>;})}</svg></div><div className="f-chart-legend flex flex-wrap gap-3" aria-label="Forecast activity legend">{Object.entries(ACTIVITY_STYLES).filter(([key])=>key!=='unknown'||bands.some(b=>b.category==='unknown')).map(([key,role])=><span key={key}><i style={{background:role.color}}/>{role.label}</span>)}</div></>}
+ {bands.length>0&&<><div style={{marginLeft:50,marginRight:18}} role="img" aria-label="Activity timeline aligned with the SOC chart; exact intervals are in the activity table"><svg width="100%" height="34" aria-hidden="true">{bands.map((b,i)=>{const left=(b.start-first)/(last-first)*100,span=(b.end-b.start)/(last-first)*100;const role=ACTIVITY_STYLES[b.category];return <g key={i}><title>{!forecast&&b.category==='unknown'?'Activity unobserved':!forecast&&b.category==='parking'?'Parking · inferred':!forecast&&b.category==='waiting'?'Stationary / waiting':role.label}: {batteryTime(b.start)}–{batteryTime(b.end)} IST</title><rect data-activity={b.category} x={`${left}%`} y="3" width={`${span}%`} height="25" fill={role.color} stroke="var(--bg-card)" strokeWidth="1"/>{span*(width?width-68:320)/100>32&&<text x={`${left+span/2}%`} y="20" fill="#08121d" textAnchor="middle" fontSize="10" fontWeight="600">{role.short}</text>}</g>;})}</svg></div><div className="f-chart-legend flex flex-wrap gap-3" aria-label={forecast?'Forecast activity legend':'Historical activity legend'}>{Object.entries(ACTIVITY_STYLES).filter(([key])=>key!=='unknown'||bands.some(b=>b.category==='unknown')).map(([key,role])=><span key={key}><i style={{background:role.color}}/>{!forecast&&key==='unknown'?'Activity unobserved / conflicting':!forecast&&key==='parking'?'Parking · inferred':!forecast&&key==='waiting'?'Stationary / waiting':!forecast&&key==='charging'?'Charging evidence':role.label}</span>)}</div></>}
  </>;
 }

@@ -22,6 +22,13 @@ def test_coloured_activity_boundaries_cover_exactly_24_hours_and_reconcile_energ
  assert abs(stock/D('8.4')*100-D(str(result['closing_soc'])))<D('.011')
  assert result['work_end']['has_driving'] and result['next_charge']['kind']=='charging'
  assert result['work_end']['soc'] in [p['soc'] for p in result['points']]
+ assert result['trip_outlook'] and result['trip_outlook'][0]['evidence_status']=='estimated'
+ from app.services.soc_energy_planning import calculate_plan
+ for point in result['points']:
+  expected=calculate_plan(dict(c['inventory'],baseline_soc=str(point['soc']),baseline_at=NOW.isoformat()),{},0,15,NOW)
+  assert point['range_km']==float(expected['range_km'])
+ for trip,activity in zip(result['trip_outlook'],[a for a in result['activities'] if a['kind']=='driving']):
+  assert trip['arrival_soc']==activity['end_soc'] and trip['remaining_range_km']==activity['range_after_km']
 
 
 def test_comparisons_share_activity_windows_and_change_only_net_driving_consumption():

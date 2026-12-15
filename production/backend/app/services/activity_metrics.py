@@ -269,7 +269,7 @@ def _stationary_catalogue(path,size,modified):
     return json.loads(gzip.decompress(Path(path).read_bytes()))
 
 
-def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None,include_alerts=False,include_signals=False,include_soc=False,include_distance=False):
+def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None,include_alerts=False,include_signals=False,include_soc=False,include_distance=False,include_movement_intervals=False):
     """Reuse the existing v3 stationary index, bound to its immutable source archive."""
     activation=(asset.mapping or {}).get('recorded_activity') or {}
     try:
@@ -306,13 +306,14 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
                 for day in days:
                     left,right=bounds(day,day)
                     if a<right and b>left:days[day].append({**{k:block.get(k) for k in ('id','start','end','first_observation','last_observation','sample_intervals')},'state':'stationary'})
-        pace=[]
-        if include_pace:
+        pace=[];movement_intervals=[]
+        if include_pace or include_movement_intervals:
             for day,descriptor in catalogue.get('kinds',{}).get('intervals',{}).items():
                 if not str(start)<=day<=str(end):continue
                 if descriptor.get('file')!=f'intervals-{day}.json.gz':raise ValueError('Movement interval path needs verification')
                 path=root/'index'/code/descriptor['file'];info=path.stat()
-                pace.append(_pace_summary(str(path),info.st_size,info.st_mtime_ns,descriptor['sha256'],meta['continuity_seconds']))
+                if include_pace:pace.append(_pace_summary(str(path),info.st_size,info.st_mtime_ns,descriptor['sha256'],meta['continuity_seconds']))
+                if include_movement_intervals:movement_intervals.extend(_qualified_movement_intervals(str(path),info.st_size,info.st_mtime_ns,descriptor['sha256'],meta['continuity_seconds']))
         closing={}
         if include_closing:
             for key,day in meta['days'].items():
@@ -372,7 +373,7 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
             from app.services.provider_signal_quality import projection
             quality['signal_quality']=projection(meta,start,end,location,activation.get('published_at'),catalogue.get('odometer_by_day'))
             quality['signal_quality'].update(source_revision=digest,source_sha256=meta['source_sha256'])
-        return dict(days=days,pace_summary=pace,closing_observations=closing,movements=movements,ignition_spans=ignition,**(dict(alert_days=alert_days,alert_location=location) if include_alerts else {}),**quality,source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
+        return dict(days=days,pace_summary=pace,closing_observations=closing,movements=movements,ignition_spans=ignition,**(dict(movement_intervals=movement_intervals) if include_movement_intervals else {}),**(dict(alert_days=alert_days,alert_location=location) if include_alerts else {}),**quality,source_period=dict(end=meta['evidence_cutoff']),known_at=activation.get('published_at'),revision=digest,
             max_gap_seconds=meta['continuity_seconds'],incomplete_days=sum(not d.get('complete_day') for key,d in meta['days'].items() if str(start)<=key<=str(end)),reason=None,binding_mode=binding_mode)
 
     except (ValueError,KeyError,TypeError,OSError,EOFError) as error:
@@ -392,7 +393,7 @@ def _soc_samples(path,size,modified,expected):
 
 
 @lru_cache(maxsize=512)
-def _pace_summary(path,size,modified,expected,continuity):
+def _qualified_movement_intervals(path,size,modified,expected,continuity):
     if size>4_000_000:raise ValueError('Movement index exceeds the bounded scorecard window')
     encoded=Path(path).read_bytes()
     if sha256(encoded).hexdigest()!=expected:raise ValueError('Movement index checksum mismatch')
@@ -400,15 +401,27 @@ def _pace_summary(path,size,modified,expected,continuity):
     if len(body)>32_000_000:raise ValueError('Movement index is too large')
     rows=json.loads(body)
     if not isinstance(rows,list) or len(rows)>50000:raise ValueError('Movement index rows need verification')
-    distance=seconds=0.;count=0
+    qualified=[]
     for row in rows:
         if not isinstance(row,dict):raise ValueError('Movement index row needs verification')
         a,b=instant(row.get('start')),instant(row.get('end'));km=finite(row.get('distance_km'))
         if row.get('status')!='accepted' or row.get('timing_confidence')!='inferred' or row.get('daily_allocation')!='same_business_day' or not a or not b or km is None or km<=0:continue
         span=(b-a).total_seconds()
         if not 0<span<=continuity or a.astimezone(TZ).date()!=b.astimezone(TZ).date():continue
-        distance+=km;seconds+=span;count+=1
-    return dict(km=distance,moving_seconds=seconds,intervals=count)
+        qualified.append(dict(id=row.get('id'),start=a.isoformat(),end=b.isoformat(),distance_km=km,source=row.get('source'),first_observation=row.get('first_observation'),last_observation=row.get('last_observation')))
+    return qualified
+
+
+@lru_cache(maxsize=512)
+def _pace_summary(path,size,modified,expected,continuity):
+    rows=_qualified_movement_intervals(path,size,modified,expected,continuity)
+    # Retain the original accumulation order; Python's float sum can round
+    # differently from repeated addition used by the existing money pipeline.
+    distance=seconds=0.
+    for row in rows:
+        distance+=row['distance_km']
+        seconds+=(instant(row['end'])-instant(row['start'])).total_seconds()
+    return dict(km=distance,moving_seconds=seconds,intervals=len(rows))
 
 
 @lru_cache(maxsize=128)

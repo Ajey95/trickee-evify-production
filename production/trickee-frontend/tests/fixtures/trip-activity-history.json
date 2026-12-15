@@ -1,0 +1,322 @@
+{
+  "version": "trip-activity-history-v1",
+  "date": "2026-12-06",
+  "timezone": "Asia/Kolkata",
+  "scope": "day",
+  "start_time": 1796495400000,
+  "end_time": 1796581800000,
+  "trip_window": null,
+  "points": [
+    {
+      "time": 1796533200000,
+      "observed_at": "2026-12-06T05:00:00+00:00",
+      "soc": 40.0,
+      "source_field": "soc",
+      "source_clock": "measurement_at",
+      "source_row": null,
+      "evidence_status": "provider_recorded",
+      "charging": "inferred"
+    },
+    {
+      "time": 1796533380000,
+      "observed_at": "2026-12-06T05:03:00+00:00",
+      "soc": 41.0,
+      "source_field": "soc",
+      "source_clock": "measurement_at",
+      "source_row": null,
+      "evidence_status": "provider_recorded",
+      "charging": "inferred"
+    },
+    {
+      "time": 1796533560000,
+      "observed_at": "2026-12-06T05:06:00+00:00",
+      "soc": 43.0,
+      "source_field": "soc",
+      "source_clock": "measurement_at",
+      "source_row": null,
+      "evidence_status": "provider_recorded",
+      "charging": "inferred"
+    },
+    {
+      "time": 1796533920000,
+      "observed_at": "2026-12-06T05:12:00+00:00",
+      "soc": 42.0,
+      "source_field": "soc",
+      "source_clock": "measurement_at",
+      "source_row": null,
+      "evidence_status": "provider_recorded",
+      "charging": null
+    },
+    {
+      "time": 1796536800000,
+      "observed_at": "2026-12-06T06:00:00+00:00",
+      "soc": 20.0,
+      "source_field": "soc",
+      "source_clock": "measurement_at",
+      "source_row": null,
+      "evidence_status": "provider_recorded",
+      "charging": null
+    }
+  ],
+  "curve": [
+    {
+      "time": 1796533200000,
+      "soc": 40.0,
+      "recorded_line": 40.0,
+      "connection_line": 40.0,
+      "evidence_status": "provider_recorded"
+    },
+    {
+      "time": 1796533290000.0,
+      "soc": 40.5,
+      "recorded_line": 40.5,
+      "connection_line": null,
+      "evidence_status": "interpolated"
+    },
+    {
+      "time": 1796533380000,
+      "soc": 41.0,
+      "recorded_line": 41.0,
+      "connection_line": 41.0,
+      "evidence_status": "provider_recorded"
+    },
+    {
+      "time": 1796533470000.0,
+      "soc": 42.0,
+      "recorded_line": 42.0,
+      "connection_line": null,
+      "evidence_status": "interpolated"
+    },
+    {
+      "time": 1796533560000,
+      "soc": 43.0,
+      "recorded_line": 43.0,
+      "connection_line": 43.0,
+      "evidence_status": "provider_recorded"
+    },
+    {
+      "time": 1796533740000.0,
+      "soc": 42.5,
+      "recorded_line": 42.5,
+      "connection_line": null,
+      "evidence_status": "interpolated"
+    },
+    {
+      "time": 1796533920000,
+      "soc": 42.0,
+      "recorded_line": 42.0,
+      "connection_line": 42.0,
+      "evidence_status": "provider_recorded"
+    },
+    {
+      "time": 1796535360000.0,
+      "soc": 31.0,
+      "recorded_line": null,
+      "connection_line": 31.0,
+      "evidence_status": "interpolated"
+    },
+    {
+      "time": 1796536800000,
+      "soc": 20.0,
+      "recorded_line": 20.0,
+      "connection_line": 20.0,
+      "evidence_status": "provider_recorded"
+    }
+  ],
+  "intervals": [
+    {
+      "start": "2026-12-06T00:00:00+05:30",
+      "end": "2026-12-06T05:00:00+00:00",
+      "kind": "unknown",
+      "label": "Activity unobserved",
+      "evidence_status": "unknown",
+      "boundaries_confirmed": false,
+      "sources": [],
+      "source_count": 0,
+      "source_references": [],
+      "duration_minutes": 630.0
+    },
+    {
+      "start": "2026-12-06T05:00:00+00:00",
+      "end": "2026-12-06T05:06:00+00:00",
+      "kind": "charging",
+      "label": "Charging possible \u00b7 SOC rise",
+      "evidence_status": "inferred",
+      "boundaries_confirmed": false,
+      "sources": [
+        {
+          "source": "soc_rise",
+          "source_field": null,
+          "source_values": [],
+          "reference": "soc-rise:1796533200000:1796533560000",
+          "original_start": "2026-12-06T05:00:00+00:00",
+          "original_end": "2026-12-06T05:06:00+00:00"
+        }
+      ],
+      "source_count": 1,
+      "source_references": [
+        "soc-rise:1796533200000:1796533560000"
+      ],
+      "duration_minutes": 6.0
+    },
+    {
+      "start": "2026-12-06T05:06:00+00:00",
+      "end": "2026-12-06T05:09:00+00:00",
+      "kind": "unknown",
+      "label": "Activity unobserved",
+      "evidence_status": "unknown",
+      "boundaries_confirmed": false,
+      "sources": [],
+      "source_count": 0,
+      "source_references": [],
+      "duration_minutes": 3.0
+    },
+    {
+      "start": "2026-12-06T05:09:00+00:00",
+      "end": "2026-12-06T05:15:00+00:00",
+      "kind": "driving",
+      "label": "Driving \u00b7 inferred movement",
+      "evidence_status": "inferred",
+      "boundaries_confirmed": false,
+      "sources": [
+        {
+          "source": "qualified_movement_intervals",
+          "source_field": "odometer",
+          "source_values": [],
+          "reference": "drive",
+          "original_start": "2026-12-06T05:09:00+00:00",
+          "original_end": "2026-12-06T05:15:00+00:00"
+        }
+      ],
+      "source_count": 1,
+      "source_references": [
+        "drive"
+      ],
+      "duration_minutes": 6.0
+    },
+    {
+      "start": "2026-12-06T05:15:00+00:00",
+      "end": "2026-12-06T05:25:00+00:00",
+      "kind": "parked",
+      "label": "Parking \u00b7 stationary with ignition off",
+      "evidence_status": "inferred",
+      "boundaries_confirmed": false,
+      "sources": [
+        {
+          "source": "qualified_stationary_index",
+          "source_field": null,
+          "source_values": [],
+          "reference": "stop",
+          "original_start": "2026-12-06T05:15:00+00:00",
+          "original_end": "2026-12-06T05:30:00+00:00"
+        },
+        {
+          "source": "provider_recorded",
+          "source_field": null,
+          "source_values": [],
+          "reference": "off",
+          "original_start": "2026-12-06T05:15:00+00:00",
+          "original_end": "2026-12-06T05:25:00+00:00"
+        }
+      ],
+      "source_count": 2,
+      "source_references": [
+        "off",
+        "stop"
+      ],
+      "duration_minutes": 10.0
+    },
+    {
+      "start": "2026-12-06T05:25:00+00:00",
+      "end": "2026-12-06T05:30:00+00:00",
+      "kind": "waiting",
+      "label": "Stationary \u00b7 ignition on",
+      "evidence_status": "inferred",
+      "boundaries_confirmed": false,
+      "sources": [
+        {
+          "source": "qualified_stationary_index",
+          "source_field": null,
+          "source_values": [],
+          "reference": "stop",
+          "original_start": "2026-12-06T05:15:00+00:00",
+          "original_end": "2026-12-06T05:30:00+00:00"
+        },
+        {
+          "source": "provider_recorded",
+          "source_field": null,
+          "source_values": [],
+          "reference": "on",
+          "original_start": "2026-12-06T05:25:00+00:00",
+          "original_end": "2026-12-06T05:30:00+00:00"
+        }
+      ],
+      "source_count": 2,
+      "source_references": [
+        "on",
+        "stop"
+      ],
+      "duration_minutes": 5.0
+    },
+    {
+      "start": "2026-12-06T05:30:00+00:00",
+      "end": "2026-12-07T00:00:00+05:30",
+      "kind": "unknown",
+      "label": "Activity unobserved",
+      "evidence_status": "unknown",
+      "boundaries_confirmed": false,
+      "sources": [],
+      "source_count": 0,
+      "source_references": [],
+      "duration_minutes": 780.0
+    }
+  ],
+  "duration_minutes": 1440.0,
+  "activity_minutes": {
+    "driving": 6.0,
+    "charging": 6.0,
+    "waiting": 5.0,
+    "parked": 10.0,
+    "unknown": 1413.0
+  },
+  "first_soc": 40.0,
+  "last_soc": 20.0,
+  "soc_change_pp": -20.0,
+  "source": {
+    "evidence_cutoff": "2026-12-06T18:30:00Z",
+    "continuity_seconds": 600
+  },
+  "exclusions": {
+    "duplicate_samples": 0
+  },
+  "application_exclusions": {},
+  "charging_supported": true,
+  "recorded_charging": [],
+  "inferred_charging": [
+    {
+      "id": "soc-rise:1796533200000:1796533560000",
+      "first_observation": "2026-12-06T05:00:00+00:00",
+      "last_observation": "2026-12-06T05:06:00+00:00",
+      "label": "Inferred charging",
+      "evidence_status": "inferred",
+      "soc_gain_pp": 3.0,
+      "sample_count": 3,
+      "boundary_status": "incomplete",
+      "reason": "Sustained SOC rise across at least three nearby readings; charging is a possible cause, not a confirmed physical session."
+    }
+  ],
+  "soc_gaps": [
+    {
+      "start": "2026-12-06T05:12:00+00:00",
+      "end": "2026-12-06T06:00:00+00:00",
+      "duration_minutes": 48.0,
+      "reason": "Missing or rejected readings",
+      "evidence_status": "interpolated"
+    }
+  ],
+  "method": "Original qualified SOC values and timestamps; no inventory or forecast values fill history. Movement uses accepted positive-distance intervals within the OEM cadence gap limit. Stationary periods use the qualified index; parking requires matching ignition-off observations. OEM charging reuses validated observed-period grouping; sustained SOC rises indicate a possible charging cause only. Driver reports remain separately labelled. Conflicts and unobserved activity stay unknown. Dashed SOC links do not establish intervening activity or a measured road path. All durations are exclusive clipped spans; source bounds remain incomplete. Charging does not establish cost, energy delivered, payment or recommendation compliance.",
+  "vehicle_id": "v1",
+  "vehicle": "ckiv000000405",
+  "oem": "euler",
+  "trip_id": "trip-1"
+}

@@ -174,6 +174,27 @@ def fleet_activity(vehicle_id: str, report_date: date, response: Response, trip_
     return ok(dict(vehicle_id=vehicle_id,vehicle_label=vehicle['source_vehicle'],day=day,hourly_battery=battery,soc_history=history_for_day(report_date,provider),source_quality=vehicle.get('source_quality'),provider_period=vehicle.get('provider_period'),activity_revision=vehicle.get('activity_revision'),reporting_at=vehicle.get('reporting_at'),geographic_note=vehicle.get('geographic_note')))
 
 
+@router.get('/dataset/history/{vehicle_id}')
+def trip_activity_history(vehicle_id: str, report_date: date, response: Response,
+        trip_id: str | None = Query(None,min_length=1,max_length=256), scope: Literal['trip','day']='trip',
+        db: Session=Depends(get_db), current_user: User=Depends(require_roles('trickee_admin','fleet_operator'))):
+    from app.services.fleet_dataset import dataset_view
+    from app.services.hourly_battery import vehicle_provider_context
+    from app.services.activity_metrics import application_intervals
+    from app.services.trip_activity_history import timeline
+    data=dataset_view(db,current_user,report_date,report_date,vehicle_id=vehicle_id)
+    vehicle=data['vehicles'][0]
+    day=next(iter(vehicle['days']),{})
+    trip=next((t for t in day.get('trips',[]) if t['reference']==trip_id),None)
+    if trip_id and not trip:raise HTTPException(404,'Trip is outside the selected vehicle and day')
+    if scope=='trip' and not trip_id:raise HTTPException(422,'Select a trip allocation or open Full day.')
+    provider=vehicle_provider_context(db,current_user,vehicle_id,report_date,include_activity=True)
+    result=timeline(report_date,provider,trip=trip,scope=scope,
+        application=application_intervals(db,[vehicle_id],report_date,report_date))
+    response.headers['Cache-Control']='no-store'
+    return ok(dict(**result,vehicle_id=vehicle_id,vehicle=vehicle['source_vehicle'],oem=vehicle['oem'],trip_id=trip_id))
+
+
 @router.get('/dataset/impact')
 def fleet_impact(report_date: date,response: Response,vehicle_id:str|None=Query(None,max_length=64),fleet_id:str|None=Query(None,max_length=64),comparison_kmh: float = Query(18,ge=1,le=60),db: Session = Depends(get_db),current_user: User = Depends(require_roles('trickee_admin','fleet_operator'))):
     from app.services.fleet_dataset import dataset_view

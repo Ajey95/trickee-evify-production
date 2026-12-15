@@ -83,7 +83,7 @@ def hourly_battery(day,provider_points):
         hours.append(dict(time=int(at.timestamp()*1000),at=at.isoformat(),hour='24:00' if index==24 else f'{index:02d}:00',estimated_soc=rounded(balance(at)/capacity*100) if valid else None,change_pp=rounded((added-used)/capacity*100) if valid and index else None,used_change_pp=rounded(-used/capacity*100) if valid and index else None,added_change_pp=rounded(added/capacity*100) if valid and index else None,used_kwh=rounded(used) if valid else None,added_kwh=rounded(added) if valid else None,recorded_samples=sum(left.timestamp()*1000<=p['time']<at.timestamp()*1000 for p in recorded) if index else 0))
     return dict(date=day['date'],timezone='Asia/Kolkata',status='needs_verification' if issues else 'estimated',hours=hours,timeline=timeline,intervals=intervals,timing_note=timing_note,recorded=recorded,conflicting_sample_times=conflicts,closing_difference_kwh=rounded(difference),issues=list(dict.fromkeys(issues)),method='Estimated battery change is allocated uniformly within each existing timed work/charging interval; the curve retains every start and end, including changes within an hour. Charging gains and driving drops are shown separately so they cannot cancel out visually. Net trip energy already includes regen; battery energy added already excludes charging losses. Neither is deducted twice. Flat sections mean no timed energy entry, not proof of parking or zero real consumption. No activity, charging purchase or battery loss is invented between intervals. These estimated timings can concentrate work into part of a day; the source activity view remains separate. Provider dots retain original screened sample timestamps without interpolation across gaps.')
 
-def vehicle_provider_context(db,user,vehicle_id,report_date):
+def vehicle_provider_context(db,user,vehicle_id,report_date,include_activity=False):
     from fastapi import HTTPException
     from app.models import Vehicle
     from app.models.finance import FinanceAsset,FinancePartner
@@ -97,10 +97,10 @@ def vehicle_provider_context(db,user,vehicle_id,report_date):
     asset=assets[0]
     from app.services.activity_metrics import recorded_stationary
     from app.services.charging_activity import recorded_for_asset
-    source=recorded_stationary(asset,report_date,report_date,include_soc=True)
+    source=recorded_stationary(asset,report_date,report_date,include_soc=True,include_movement_intervals=include_activity,include_ignition=include_activity)
     charging=recorded_for_asset(asset,report_date,report_date)
     if source and 'soc_samples' in source:
-        return dict(points=source['soc_samples'],history_points=source['soc_samples'],source=source['soc_source'],charging=charging)
+        return dict(points=source['soc_samples'],history_points=source['soc_samples'],source=source['soc_source'],charging=charging,**({'activity':source} if include_activity else {}))
     if source and source.get('reason'):
         return dict(points=[],source=dict(vehicle=asset.external_asset_id,reason=source['reason']),charging=charging)
     history=portfolio_history(db,FinanceScope(user.id,asset.partner_id),report_date,report_date,asset_id=asset.id,allowed_asset_ids=[asset.id],include_series=True,point_limit=96)

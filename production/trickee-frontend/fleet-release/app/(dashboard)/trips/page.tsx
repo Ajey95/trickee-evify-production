@@ -7,17 +7,22 @@ import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
 import { Card, CardContent } from "@/fleet-release/components/ui/Card";
 import { api } from "@/lib/api";
 import { useAuth } from "@/fleet-release/components/FleetAuthBridge";
+import {TripActivityHistory} from '@/fleet-release/components/vehicle/TripActivityHistory';
+import {useFleetWorkspace} from '@/fleet-release/components/fleet/FleetWorkspaceBoundary';
 import { Driver } from "@/fleet-release/types";
 
 export default function PastTripsPage() {
   const { user } = useAuth();
+  const workspace=useFleetWorkspace();const [historyDate,setHistoryDate]=useState('');const activityDate=historyDate||workspace?.data.end||'';
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [trips, setTrips] = useState<any[]>([]);
+  const [tripsOwner,setTripsOwner]=useState('');const visibleTrips=tripsOwner===selectedDriverId?trips:[];
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let active=true;
     async function loadDrivers() {
       setIsLoading(true);
       const result =
@@ -28,6 +33,7 @@ export default function PastTripsPage() {
             }))
           : await api.drivers.list();
 
+      if(!active)return;
       if (result.success) {
         setDrivers(result.data);
         setSelectedDriverId(result.data[0]?.id || "");
@@ -39,9 +45,11 @@ export default function PastTripsPage() {
     }
 
     if (user) loadDrivers();
+    return()=>{active=false;};
   }, [user]);
 
   useEffect(() => {
+    let active=true;
     async function loadTrips() {
       if (!selectedDriverId) {
         setTrips([]);
@@ -49,6 +57,8 @@ export default function PastTripsPage() {
       }
       setIsLoading(true);
       const result = await api.drivers.trips(selectedDriverId, 50);
+      if(!active)return;
+      setTripsOwner(selectedDriverId);
       if (result.success) {
         setTrips(result.data);
         setError("");
@@ -60,6 +70,7 @@ export default function PastTripsPage() {
     }
 
     loadTrips();
+    return()=>{active=false;};
   }, [selectedDriverId]);
 
   const selectedDriver = useMemo(
@@ -77,13 +88,14 @@ export default function PastTripsPage() {
           </div>
           {user?.role !== "driver" && (
             <select
+              aria-label="Trip vehicle or driver"
               value={selectedDriverId}
               onChange={(event) => setSelectedDriverId(event.target.value)}
               className="h-10 w-full rounded-lg border border-bg-border bg-bg-card px-3 text-sm text-text-primary outline-none focus:border-accent-teal sm:min-w-[260px] lg:w-auto"
             >
               {drivers.map((driver) => (
                 <option key={driver.id} value={driver.id}>
-                  {driver.driver_code} - {driver.full_name}
+                  {workspace?`${workspace.data.vehicles.find(v=>v.vehicle_id===driver.id)?.presentation?.vehicle_name_reference?.name||driver.full_name} · ${driver.driver_code}`:`${driver.driver_code} - ${driver.full_name}`}
                 </option>
               ))}
             </select>
@@ -97,16 +109,16 @@ export default function PastTripsPage() {
         )}
 
         <Card>
-          <CardContent className="grid grid-cols-1 gap-3 p-4 md:grid-cols-4">
+          <CardContent className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 xl:grid-cols-4">
             {[
-              ["Driver", selectedDriver?.full_name || "No driver selected"],
-              ["Driver code", selectedDriver?.driver_code || "-"],
-              ["Trips loaded", String(trips.length)],
-              ["Detail", "Click any trip"],
+              [workspace?"Vehicle":"Driver", selectedDriver?.full_name || "No driver selected"],
+              [workspace?"Vehicle code":"Driver code", selectedDriver?.driver_code || "-"],
+              ["Trips loaded", String(visibleTrips.length)],
+              ["Detail", visibleTrips.length?"Click any trip":"Day history below"],
             ].map(([label, value]) => (
               <div key={label} className="rounded-lg border border-bg-border bg-bg-primary/40 p-3">
                 <p className="text-[10px] uppercase tracking-wider text-text-dim">{label}</p>
-                <p className="mt-1 text-sm font-semibold text-text-primary">{value}</p>
+                <p className="mt-1 break-words text-sm font-semibold text-text-primary">{value}</p>
               </div>
             ))}
           </CardContent>
@@ -125,7 +137,7 @@ export default function PastTripsPage() {
               </div>
             </Card>
           ) : (
-            <TripHistoryTable trips={trips} />
+            <>{!visibleTrips.length&&workspace&&selectedDriverId&&<div className="space-y-3 mb-4"><p className="text-sm text-text-dim">No trip allocations in the loaded records. Full-day history still shows the available vehicle observations.</p><label className="text-sm">History date<input aria-label="Past activity date" type="date" className="ml-3 rounded border border-bg-border bg-bg-card p-2" value={activityDate} min={workspace.data.start} max={workspace.data.end} onChange={event=>setHistoryDate(event.target.value)}/></label><TripActivityHistory key={selectedDriverId} vehicleId={selectedDriverId} day={activityDate}/></div>}<TripHistoryTable trips={visibleTrips} /></>
           )}
         </section>
       </div>
