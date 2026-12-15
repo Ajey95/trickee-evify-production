@@ -10,6 +10,12 @@ const backendUrl = isDevelopment
 const nextConfig = {
   // Keep builds reliable on shared developer machines and small CI runners.
   experimental: { cpus: 2 },
+  webpack(config, { dev }) {
+    // Windows worktrees may junction dependencies on another drive. Keep React
+    // resolution inside this checkout instead of loading a second Next runtime.
+    if (dev) config.resolve.symlinks = false;
+    return config;
+  },
   env: {
     NEXT_PUBLIC_WS_URL:
       process.env.NEXT_PUBLIC_WS_URL ||
