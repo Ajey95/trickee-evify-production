@@ -269,7 +269,7 @@ def _stationary_catalogue(path,size,modified):
     return json.loads(gzip.decompress(Path(path).read_bytes()))
 
 
-def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None,include_alerts=False,include_signals=False,include_soc=False,include_distance=False,include_movement_intervals=False):
+def recorded_stationary(asset,start,end,include_pace=False,include_closing=False,include_movements=False,include_ignition=False,ignition_start=None,include_alerts=False,include_signals=False,include_soc=False,include_distance=False,include_movement_intervals=False,include_routes=False):
     """Reuse the existing v3 stationary index, bound to its immutable source archive."""
     activation=(asset.mapping or {}).get('recorded_activity') or {}
     try:
@@ -354,6 +354,19 @@ def recorded_stationary(asset,start,end,include_pace=False,include_closing=False
                         'issues':[{k:issue.get(k) for k in ('id','rule','message','start','end','count','field','severity','guidance','calculation','affected_metrics','detected_at','known_at','units')} for issue in day.get('issues',[])]}
         location=max(alert_locations,key=lambda p:instant(p['observed_at']),default=None)
         quality={}
+        if include_routes:
+            # Use the same source-bound, checksummed daily index as distance/activity.
+            # Route coordinates never come from planning locations or peer vehicles.
+            quality['route_observations']=[];quality['route_journeys']=[]
+            for kind,target in [('observations','route_observations'),('journeys','route_journeys')]:
+                for key,descriptor in catalogue.get('kinds',{}).get(kind,{}).items():
+                    if not str(start)<=key<=str(end):continue
+                    if descriptor.get('file')!=f'{kind}-{key}.json.gz':raise ValueError('Route index path needs verification')
+                    path=root/'index'/code/descriptor['file'];info=path.stat()
+                    rows=_soc_samples(str(path),info.st_size,info.st_mtime_ns,descriptor['sha256'])
+                    fields=('id','at','latitude','longitude','location_at','packet_at','coordinates_valid','invalid_location','location_reason','reason','speed','ignition','source_row','source_sha256','source_field') if kind=='observations' else ('id','start','end','distance_km','source','method','boundaries_confirmed','interval_ids')
+                    quality[target].extend({k:r.get(k) for k in fields} for r in rows)
+            quality['route_source']=dict(vehicle=code,oem=meta['oem'],source_sha256=meta['source_sha256'],revision=digest,evidence_cutoff=meta['evidence_cutoff'],continuity_seconds=meta['continuity_seconds'],geographic_meaning='unconfirmed')
         if include_distance:
             quality['work_history']=[dict(date=key,km=str(day['distance_km']),partial_coverage=not day.get('complete_day'),basis=day.get('distance_basis'))
                 for key,day in meta['days'].items() if str(start)<=key<=str(end) and finite(day.get('distance_km')) is not None

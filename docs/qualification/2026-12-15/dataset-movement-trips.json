@@ -1,0 +1,355 @@
+{
+  "date": "2026-12-15",
+  "scope": "Local disposable preview only; no production deployment",
+  "report_date": "2026-12-06",
+  "evidence_cutoff": "2026-12-06T18:30:00+00:00",
+  "version": "dataset-movement-trips-v1",
+  "vehicles": [
+    {
+      "vehicle": "ckiv000000405",
+      "revision": "887ea174-4cfc-53ba-94ee-d017885925a4",
+      "trips": 0,
+      "points": 642,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 0,
+      "daily_distance": null,
+      "seconds": 2.828
+    },
+    {
+      "vehicle": "ckiv000000518",
+      "revision": "fbcbecc7-8a2d-5ee0-a29d-b65211e33e50",
+      "trips": 9,
+      "points": 233,
+      "unmapped": 1,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 46.400000000001455,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "47.3",
+        "partial_coverage": true,
+        "basis": "Odometer-derived; km unit assumed, pending provider confirmation."
+      },
+      "seconds": 0.235
+    },
+    {
+      "vehicle": "ckiv000000725",
+      "revision": "21ec19c3-7a35-57f8-a130-c83ea3c4d89b",
+      "trips": 4,
+      "points": 97,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 55.60000000000582,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "59.2",
+        "partial_coverage": true,
+        "basis": "Odometer-derived; km unit assumed, pending provider confirmation."
+      },
+      "seconds": 0.172
+    },
+    {
+      "vehicle": "ckiv000001287",
+      "revision": "fd57e589-b135-509d-9aa6-d27a40173110",
+      "trips": 0,
+      "points": 0,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 0,
+      "daily_distance": null,
+      "seconds": 0.14
+    },
+    {
+      "vehicle": "ckiv000001346",
+      "revision": "7e285b98-5d02-54fa-b0c8-ac445f54212f",
+      "trips": 0,
+      "points": 1,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 0,
+      "daily_distance": null,
+      "seconds": 0.11
+    },
+    {
+      "vehicle": "ckiv000001374",
+      "revision": "8e03c67b-00c9-5d9b-83fc-f6297aedb261",
+      "trips": 9,
+      "points": 1157,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 33.77000000000044,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "33.87",
+        "partial_coverage": true,
+        "basis": "Odometer-derived intervals; adapter unit interpretation and coverage retained."
+      },
+      "seconds": 0.39
+    },
+    {
+      "vehicle": "ckiv000001432",
+      "revision": "dee887eb-bb72-5ac1-ad0a-4e35f28d0e22",
+      "trips": 23,
+      "points": 96,
+      "unmapped": 14,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 34.0,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "38.0",
+        "partial_coverage": true,
+        "basis": "Odometer-derived intervals; adapter unit interpretation and coverage retained."
+      },
+      "seconds": 0.172
+    },
+    {
+      "vehicle": "ckiv000001493",
+      "revision": "451cbb8b-6fe3-569e-a9dc-31fcf82b1c49",
+      "trips": 44,
+      "points": 712,
+      "unmapped": 0,
+      "charging": 2,
+      "charging_pins": 2,
+      "distance_km": 76.198894217504,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "76.198894218",
+        "partial_coverage": true,
+        "basis": "GPS-derived partial distance estimate; coordinate distance-preservation unverified."
+      },
+      "seconds": 0.406
+    },
+    {
+      "vehicle": "ckiv000001691",
+      "revision": "6fba2220-ec1f-5541-bc39-ed6fef8a2d35",
+      "trips": 46,
+      "points": 0,
+      "unmapped": 46,
+      "charging": 4,
+      "charging_pins": 0,
+      "distance_km": 74.0,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "77.0",
+        "partial_coverage": true,
+        "basis": "Odometer-derived intervals; adapter unit interpretation and coverage retained."
+      },
+      "seconds": 0.235
+    },
+    {
+      "vehicle": "ckiv000001710",
+      "revision": "4e7016fd-104d-5f9f-9542-3659d47f9fed",
+      "trips": 6,
+      "points": 165,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 44.400000000001455,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "44.4",
+        "partial_coverage": true,
+        "basis": "Odometer-derived; km unit assumed, pending provider confirmation."
+      },
+      "seconds": 0.219
+    },
+    {
+      "vehicle": "ckiv000001804",
+      "revision": "34a196e1-3084-5a5f-8826-09f737d21cd3",
+      "trips": 0,
+      "points": 0,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 0,
+      "daily_distance": null,
+      "seconds": 0.109
+    },
+    {
+      "vehicle": "ckiv000001968",
+      "revision": "b8501282-b38c-5c4a-814b-a1147b9fefac",
+      "trips": 21,
+      "points": 1341,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 127.39999999999418,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "127.4",
+        "partial_coverage": true,
+        "basis": "Odometer-derived intervals; adapter unit interpretation and coverage retained."
+      },
+      "seconds": 0.641
+    },
+    {
+      "vehicle": "ckiv000002198",
+      "revision": "b75631f9-3890-571b-8bb9-2b07975b4f54",
+      "trips": 41,
+      "points": 560,
+      "unmapped": 0,
+      "charging": 1,
+      "charging_pins": 1,
+      "distance_km": 71.65387009680228,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "71.653870097",
+        "partial_coverage": true,
+        "basis": "GPS-derived partial distance estimate; coordinate distance-preservation unverified."
+      },
+      "seconds": 0.328
+    },
+    {
+      "vehicle": "ckiv000002217",
+      "revision": "d3385d0a-1eb9-5221-a0f8-f102a5ad0219",
+      "trips": 47,
+      "points": 258,
+      "unmapped": 34,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 56.0,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "57.0",
+        "partial_coverage": true,
+        "basis": "Odometer-derived intervals; adapter unit interpretation and coverage retained."
+      },
+      "seconds": 0.265
+    },
+    {
+      "vehicle": "ckiv000002466",
+      "revision": "50255fc4-02ce-5a14-afd3-82f0076e99b2",
+      "trips": 8,
+      "points": 478,
+      "unmapped": 0,
+      "charging": 9,
+      "charging_pins": 9,
+      "distance_km": 9.0,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "11.0",
+        "partial_coverage": true,
+        "basis": "Odometer-derived intervals; adapter unit interpretation and coverage retained."
+      },
+      "seconds": 0.313
+    },
+    {
+      "vehicle": "ckiv000002742",
+      "revision": "6f44561c-8fb2-5e63-83a7-bb7492c1ff35",
+      "trips": 0,
+      "points": 0,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 0,
+      "daily_distance": null,
+      "seconds": 0.125
+    },
+    {
+      "vehicle": "ckiv000003175",
+      "revision": "95864b79-335d-599f-91e7-91baa2241618",
+      "trips": 51,
+      "points": 962,
+      "unmapped": 0,
+      "charging": 15,
+      "charging_pins": 14,
+      "distance_km": 117.90000000000873,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "154.5",
+        "partial_coverage": true,
+        "basis": "Odometer-derived intervals; adapter unit interpretation and coverage retained."
+      },
+      "seconds": 0.656
+    },
+    {
+      "vehicle": "ckiv000003338",
+      "revision": "4ccccfed-b558-519a-94be-9f2edbdec5f1",
+      "trips": 11,
+      "points": 959,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 22.99999999999818,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "23.05",
+        "partial_coverage": true,
+        "basis": "Odometer-derived intervals; adapter unit interpretation and coverage retained."
+      },
+      "seconds": 0.375
+    },
+    {
+      "vehicle": "ckiv000003668",
+      "revision": "a5e7a8c9-ca45-5d4f-ad9c-2b3f906fb22b",
+      "trips": 18,
+      "points": 403,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 128.3000000000029,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "129.4",
+        "partial_coverage": true,
+        "basis": "Odometer-derived intervals; adapter unit interpretation and coverage retained."
+      },
+      "seconds": 0.547
+    },
+    {
+      "vehicle": "ckiv000003677",
+      "revision": "91e6fa35-1232-5601-8dbc-b00ad5f8ea11",
+      "trips": 20,
+      "points": 513,
+      "unmapped": 0,
+      "charging": 0,
+      "charging_pins": 0,
+      "distance_km": 124.0,
+      "daily_distance": {
+        "date": "2026-12-06",
+        "km": "126.5",
+        "partial_coverage": true,
+        "basis": "Odometer-derived intervals; adapter unit interpretation and coverage retained."
+      },
+      "seconds": 0.344
+    }
+  ],
+  "idempotency": "20 identical revisions, no duplicates",
+  "finance": {
+    "tables": 22,
+    "rows": 16026,
+    "unchanged": true,
+    "source_database_unchanged": true
+  },
+  "export": {
+    "download": "E:\\C-Drive-Relocated\\Downloads\\trickee-dataset-trips-ckiv000001493-2026-12-06.csv",
+    "vehicle": "ckiv000001493",
+    "date": "2026-12-06",
+    "trips": 44,
+    "distance_km": 76.198894217504,
+    "charging_periods": 2,
+    "charging_minutes": 261.0833333333333,
+    "api_ui_csv_match": true
+  },
+  "checks": {
+    "backend": "65 passed focused suite",
+    "fleet_frontend": "118 passed",
+    "source_types": "passed",
+    "target_lint": "passed",
+    "rendered": "Signed-in local browser; Montra, Mahindra without GPS, keyboard trip selection, date switching, source switching, zoom, large view, charging popup/details, actual CSV download and parse, desktop 856x732 and mobile 390x844; no application console warnings/errors"
+  },
+  "limitations": [
+    "Movement trips are inferred, not confirmed passenger trips or paid orders.",
+    "Continuous route connections do not establish historical road paths.",
+    "Coordinate geography is unconfirmed; nearby public listings do not establish charger visits.",
+    "No GPS coordinates are invented for missing fixes.",
+    "Daily distance outside candidate trip windows remains unallocated and visible."
+  ]
+}

@@ -10,6 +10,8 @@ import {TripActivityHistory} from '../vehicle/TripActivityHistory';
 
 interface TripHistoryTableProps {
   trips: any[];
+  traceByTrip?: Record<string,any>;
+  onSelectedTrip?: (trip:any)=>void;
 }
 
 function projectPath(points: any[]) {
@@ -30,7 +32,7 @@ function projectPath(points: any[]) {
   }));
 }
 
-export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
+export const TripHistoryTable = ({ trips, traceByTrip, onSelectedTrip }: TripHistoryTableProps) => {
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const traceRequest = useRef(0);
   const [trace, setTrace] = useState<any | null>(null);
@@ -45,8 +47,8 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
   const path = useMemo(() => projectPath(trace?.path || []), [trace]);
 
   const rawPath = trace?.path || [];
-  const socValues = rawPath.map((point: any) => Number(point.soc)).filter((value: number) => Number.isFinite(value));
-  const speedValues = rawPath.map((point: any) => Number(point.speed)).filter((value: number) => Number.isFinite(value));
+  const socValues = rawPath.filter((point:any)=>point.soc!=null).map((point: any) => Number(point.soc)).filter((value: number) => Number.isFinite(value));
+  const speedValues = rawPath.filter((point:any)=>point.speed!=null).map((point: any) => Number(point.speed)).filter((value: number) => Number.isFinite(value));
   const socDrop =
     typeof selectedTrip?.soc_start === "number" && typeof selectedTrip?.soc_end === "number"
       ? selectedTrip.soc_start - selectedTrip.soc_end
@@ -57,12 +59,12 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
     ? Number(selectedTrip.distance_km) / Number(selectedTrip.moving_minutes) * 60
     : speedValues.length ? speedValues.reduce((sum: number, value: number) => sum + value, 0) / speedValues.length : null;
   const distanceKm = Number(selectedTrip?.distance_km);
-  const energyKwh = Number(selectedTrip?.kwh_used);
+  const energyKwh = selectedTrip?.kwh_used == null ? NaN : Number(selectedTrip.kwh_used);
   const hasDistance = Number.isFinite(distanceKm) && distanceKm > 0;
   const hasEnergy = Number.isFinite(energyKwh) && energyKwh >= 0;
   const tariffPerKwhInr = 8;
   const fuelBenchmarkPerKmInr = 3.5;
-  const estimatedEnergyCost = selectedTrip?.demo_only ? Number(selectedTrip.energy_cost) : hasEnergy ? energyKwh * tariffPerKwhInr : null;
+  const estimatedEnergyCost = selectedTrip?.dataset_movement ? null : selectedTrip?.demo_only ? Number(selectedTrip.energy_cost) : hasEnergy ? energyKwh * tariffPerKwhInr : null;
   const estimatedCostPerKm = hasDistance && estimatedEnergyCost !== null ? estimatedEnergyCost / distanceKm : null;
   const estimatedBenchmarkCost = hasDistance ? distanceKm * fuelBenchmarkPerKmInr : null;
   const estimatedTripSaving = estimatedBenchmarkCost !== null && estimatedEnergyCost !== null ? Math.max(estimatedBenchmarkCost - estimatedEnergyCost, 0) : null;
@@ -85,7 +87,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
     setTraceLoading(true);
     setTrace(null);
     setTraceError("");
-    const result = await api.drivers.tripTrace(trip.driver_id, trip.id);
+    const result = traceByTrip?.[trip.id] ? {success:true,data:traceByTrip[trip.id],error:undefined} : await api.drivers.tripTrace(trip.driver_id, trip.id);
     if (request !== traceRequest.current) return;
     if (result.success) {
       setTrace(result.data);
@@ -94,7 +96,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
       setTraceError(result.error || "Unable to load trip route.");
     }
     setTraceLoading(false);
-  }, []);
+  }, [traceByTrip]);
 
   async function selectTrip(trip: any) {
     setSelectedTripId(trip.id);
@@ -109,6 +111,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
   }, [loadTrace, trips, selectedTripId]);
 
   useEffect(()=>()=>{traceRequest.current++;},[]);
+  useEffect(()=>{if(selectedTrip)onSelectedTrip?.(selectedTrip);},[selectedTrip,onSelectedTrip]);
 
   if (!trips.length) {
     return (
@@ -120,7 +123,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
 
   return (
     <div className="space-y-4">
-      <div className="border border-bg-border rounded-xl overflow-hidden">
+      <div className="border border-bg-border rounded-xl overflow-auto max-h-[360px] [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-bg-card">
         <Table>
           <TableHeader>
             <TableRow>
@@ -139,10 +142,12 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
               <TableRow
                 key={trip.id}
                 onClick={() => selectTrip(trip)}
+                tabIndex={0} aria-label={`Open trip ${trip.started_at}`}
+                onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();selectTrip(trip);}}}
                 className={`cursor-pointer transition hover:bg-accent-teal/5 ${selectedTrip?.id === trip.id ? "bg-accent-teal/10" : ""}`}
               >
                 <TableCell className="font-mono text-xs">
-                  {trip.started_at ? new Date(trip.started_at).toLocaleString() : "Unknown"}
+                  {trip.started_at ? new Date(trip.started_at).toLocaleString("en-IN",{timeZone:"Asia/Kolkata"}) : "Unknown"}
                 </TableCell>
                 <TableCell className="font-medium">{trip.origin_label || "GPS inferred"}</TableCell>
                 <TableCell>{trip.dest_label || "GPS inferred"}</TableCell>
@@ -169,7 +174,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
         </Table>
       </div>
 
-      {selectedTrip?.demo_only&&<TripActivityHistory vehicleId={selectedTrip.vehicle_id} tripId={selectedTrip.id} day={selectedTrip.date||''}/>}
+      {selectedTrip?.demo_only&&!selectedTrip?.dataset_movement&&<TripActivityHistory vehicleId={selectedTrip.vehicle_id} tripId={selectedTrip.id} day={selectedTrip.date||''}/>}
       <div className="rounded-xl border border-bg-border bg-bg-primary/40 p-4">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
@@ -198,7 +203,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
         {trace && (
           <div className="mt-4 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
             <div>
-              <p className="font-semibold text-text-primary">{trace.source === "telemetry" ? "Telemetry trace" : "Trip endpoints"}</p>
+              <p className="font-semibold text-text-primary">{trace.dataset_movement ? "Dataset coordinates" : trace.source === "telemetry" ? "Telemetry trace" : "Trip endpoints"}</p>
               <p className="text-text-dim">Source</p>
             </div>
             <div>
@@ -285,7 +290,7 @@ export const TripHistoryTable = ({ trips }: TripHistoryTableProps) => {
                 <div className="rounded-lg border border-accent-green/25 bg-accent-green/5 p-3">
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-accent-green">Savings model</p>
                   <p className="mt-1 text-xs leading-5 text-text-dim">
-                    {selectedTrip?.demo_only ? "Consumed battery acquisition cost from the Finance seed ledger; the fuel benchmark is illustrative." : `Estimated with Rs ${tariffPerKwhInr}/kWh and Rs ${fuelBenchmarkPerKmInr.toFixed(1)}/km benchmark.`}
+                    {selectedTrip?.dataset_movement ? "No trip-level purchase or payment is established by movement. Existing financial calculations remain on the account ledger." : selectedTrip?.demo_only ? "Consumed battery acquisition cost from the Finance seed ledger; the fuel benchmark is illustrative." : `Estimated with Rs ${tariffPerKwhInr}/kWh and Rs ${fuelBenchmarkPerKmInr.toFixed(1)}/km benchmark.`}
                   </p>
                 </div>
                 {savingsCards.map(([label, value]) => (

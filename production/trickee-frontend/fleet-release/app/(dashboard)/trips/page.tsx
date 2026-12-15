@@ -7,6 +7,7 @@ import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
 import { Card, CardContent } from "@/fleet-release/components/ui/Card";
 import { api } from "@/lib/api";
 import { useAuth } from "@/fleet-release/components/FleetAuthBridge";
+import {DatasetTripHistory} from '@/fleet-release/components/vehicle/DatasetTripHistory';
 import {TripActivityHistory} from '@/fleet-release/components/vehicle/TripActivityHistory';
 import {useFleetWorkspace} from '@/fleet-release/components/fleet/FleetWorkspaceBoundary';
 import { Driver } from "@/fleet-release/types";
@@ -14,6 +15,7 @@ import { Driver } from "@/fleet-release/types";
 export default function PastTripsPage() {
   const { user } = useAuth();
   const workspace=useFleetWorkspace();const [historyDate,setHistoryDate]=useState('');const activityDate=historyDate||workspace?.data.end||'';
+  const [view,setView]=useState<'dataset'|'ledger'>('dataset');
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [selectedDriverId, setSelectedDriverId] = useState("");
   const [trips, setTrips] = useState<any[]>([]);
@@ -84,7 +86,7 @@ export default function PastTripsPage() {
         <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h1 className="page-title mb-1">Past Trips</h1>
-            <p className="text-text-dim">Trip route replay, SOC movement, energy, cost, savings, and nudge outcome.</p>
+            <p className="text-text-dim">Trip routes, charging activity, SOC movement, energy, cost, savings, and nudge outcome.</p>
           </div>
           {user?.role !== "driver" && (
             <select
@@ -113,8 +115,8 @@ export default function PastTripsPage() {
             {[
               [workspace?"Vehicle":"Driver", selectedDriver?.full_name || "No driver selected"],
               [workspace?"Vehicle code":"Driver code", selectedDriver?.driver_code || "-"],
-              ["Trips loaded", String(visibleTrips.length)],
-              ["Detail", visibleTrips.length?"Click any trip":"Day history below"],
+              ["Existing work allocations", String(visibleTrips.length)],
+              ["Detail", workspace?"Dataset trips and routes":visibleTrips.length?"Click any trip":"Day history below"],
             ].map(([label, value]) => (
               <div key={label} className="rounded-lg border border-bg-border bg-bg-primary/40 p-3">
                 <p className="text-[10px] uppercase tracking-wider text-text-dim">{label}</p>
@@ -137,7 +139,7 @@ export default function PastTripsPage() {
               </div>
             </Card>
           ) : (
-            <>{!visibleTrips.length&&workspace&&selectedDriverId&&<div className="space-y-3 mb-4"><p className="text-sm text-text-dim">No trip allocations in the loaded records. Full-day history still shows the available vehicle observations.</p><label className="text-sm">History date<input aria-label="Past activity date" type="date" className="ml-3 rounded border border-bg-border bg-bg-card p-2" value={activityDate} min={workspace.data.start} max={workspace.data.end} onChange={event=>setHistoryDate(event.target.value)}/></label><TripActivityHistory key={selectedDriverId} vehicleId={selectedDriverId} day={activityDate}/></div>}<TripHistoryTable trips={visibleTrips} /></>
+            <>{workspace&&selectedDriverId?<div className="space-y-4"><div className="flex flex-wrap gap-3 items-center"><label className="text-sm">Activity date<input aria-label="Past activity date" type="date" className="ml-3 rounded border border-bg-border bg-bg-card p-2" value={activityDate} min={workspace.data.start} max={workspace.data.end} onChange={event=>setHistoryDate(event.target.value)}/></label><button className="f-button" aria-pressed={view==='dataset'} onClick={()=>setView('dataset')}>Dataset trips</button><button className="f-button" aria-pressed={view==='ledger'} onClick={()=>setView('ledger')}>Existing work allocations</button></div>{view==='dataset'?<DatasetTripHistory key={selectedDriverId} vehicleId={selectedDriverId} day={activityDate}/>:<>{!visibleTrips.length&&<TripActivityHistory key={selectedDriverId} vehicleId={selectedDriverId} day={activityDate}/>}<TripHistoryTable trips={visibleTrips}/></>}</div>:<TripHistoryTable trips={visibleTrips}/>}</>
           )}
         </section>
       </div>

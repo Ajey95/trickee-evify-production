@@ -195,6 +195,20 @@ def trip_activity_history(vehicle_id: str, report_date: date, response: Response
     return ok(dict(**result,vehicle_id=vehicle_id,vehicle=vehicle['source_vehicle'],oem=vehicle['oem'],trip_id=trip_id))
 
 
+@router.get('/dataset/trip-replay/{vehicle_id}')
+def inferred_replay(vehicle_id:str,report_date:date,response:Response,db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
+    from app.services.inferred_trip_replay import preview
+    response.headers['Cache-Control']='no-store'
+    return ok(preview(db,current_user,vehicle_id,report_date))
+
+
+@router.post('/dataset/trip-replay/{vehicle_id}')
+def ingest_inferred_replay(vehicle_id:str,report_date:date,response:Response,db:Session=Depends(get_db),current_user:User=Depends(require_roles('trickee_admin','fleet_operator'))):
+    from app.services.inferred_trip_replay import ingest
+    response.headers['Cache-Control']='no-store'
+    return ok(ingest(db,current_user,vehicle_id,report_date))
+
+
 @router.get('/dataset/impact')
 def fleet_impact(report_date: date,response: Response,vehicle_id:str|None=Query(None,max_length=64),fleet_id:str|None=Query(None,max_length=64),comparison_kmh: float = Query(18,ge=1,le=60),db: Session = Depends(get_db),current_user: User = Depends(require_roles('trickee_admin','fleet_operator'))):
     from app.services.fleet_dataset import dataset_view

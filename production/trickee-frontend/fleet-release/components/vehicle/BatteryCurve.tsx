@@ -14,7 +14,7 @@ export function BatteryTooltip({active,label,payload}:{active?:boolean;label?:nu
  return <div className="rounded-lg border border-bg-border bg-bg-card p-3 text-sm text-text-primary"><p>{batteryTime(Number(label??point.time))} IST</p><p className="font-semibold">SOC {point.soc.toFixed(2)}%</p></div>;
 }
 
-export function BatteryCurve({points,readings=[],start,end,forecast=false,reserve,label,activities=[],storageKey}:{points:BatteryPoint[];readings?:SocReading[];start:number;end:number;forecast?:boolean;reserve?:number;label?:string;activities?:BatteryActivity[];storageKey?:string}){
+export function BatteryCurve({points,readings=[],start,end,forecast=false,connectReadings=false,reserve,label,activities=[],storageKey}:{points:BatteryPoint[];readings?:SocReading[];start:number;end:number;forecast?:boolean;connectReadings?:boolean;reserve?:number;label?:string;activities?:BatteryActivity[];storageKey?:string}){
  const [window,setWindow]=useState<ChartWindow>(null);const bounds=chartBounds(points.length,window);
  const [restoredKey,setRestoredKey]=useState<string|null>(null);
  useEffect(()=>{if(!storageKey)return;try{const saved=JSON.parse(globalThis.sessionStorage.getItem(storageKey)||'null');if(Number.isFinite(saved?.start)&&Number.isFinite(saved?.end)&&saved.start>=0&&saved.end>saved.start){if(saved.kind==='indices')setWindow({start:saved.start,end:saved.end});else if(saved.end<=24){const first=points[0]?.time||start;const a=Math.max(0,points.findIndex(p=>p.time>=first+saved.start*3600000));const b=points.reduce((last,p,i)=>p.time<=first+saved.end*3600000?i:last,a);setWindow({start:a,end:b});}}}catch{}setRestoredKey(storageKey);},[storageKey,points,start]);
@@ -33,8 +33,8 @@ export function BatteryCurve({points,readings=[],start,end,forecast=false,reserv
   <CartesianGrid stroke="var(--bg-border)" strokeDasharray="3 3"/><XAxis dataKey="time" type="number" scale="time" domain={[first,last]} ticks={marks} allowDuplicatedCategory={false} allowDataOverflow tickFormatter={clock} minTickGap={28} stroke="var(--text-dim)"/><YAxis yAxisId="soc" domain={[0,100]} unit="%" width={50} stroke="var(--text-dim)"/>
   <Tooltip content={<BatteryTooltip/>}/>
   {reserve!=null&&<ReferenceLine yAxisId="soc" y={reserve} stroke="var(--accent-amber)" strokeDasharray="5 4" label={{value:`Reserve ${reserve}%`,position:'insideTopRight',fill:'var(--accent-amber)'}}/>}
-  {!forecast&&<Line yAxisId="soc" data={points} dataKey="connection_line" name="Connected readings" stroke="var(--text-dim)" strokeWidth={1.5} strokeDasharray="5 5" dot={false} connectNulls={false} isAnimationActive={false}/>}
-  <Line yAxisId="soc" data={points} dataKey={forecast?'soc':'recorded_line'} name="SOC" stroke={bands.length?`url(#${gradientId})`:'var(--accent-teal)'} strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false}/>
+  {!forecast&&!connectReadings&&<Line yAxisId="soc" data={points} dataKey="connection_line" name="Connected readings" stroke="var(--text-dim)" strokeWidth={1.5} strokeDasharray="5 5" dot={false} connectNulls={false} isAnimationActive={false}/>}
+  <Line yAxisId="soc" data={points} dataKey={forecast||connectReadings?'soc':'recorded_line'} name="SOC" stroke={bands.length?`url(#${gradientId})`:'var(--accent-teal)'} strokeWidth={2.5} dot={false} connectNulls={false} isAnimationActive={false}/>
   {!forecast&&ordinary.length>0&&<Scatter yAxisId="soc" dataKey="soc" data={ordinary} name="SOC reading" fill="var(--accent-teal)" stroke="var(--text-primary)" strokeWidth={.6} isAnimationActive={false}/>}
   {!forecast&&recorded.length>0&&<Scatter yAxisId="soc" dataKey="soc" data={recorded} name="Recorded charging" fill="#4ade80" stroke="var(--text-primary)" strokeWidth={.6} isAnimationActive={false}/>}
   {!forecast&&inferred.length>0&&<Scatter yAxisId="soc" dataKey="soc" data={inferred} name="Inferred charging" fill="#60a5fa" stroke="var(--text-primary)" strokeWidth={.6} isAnimationActive={false}/>}

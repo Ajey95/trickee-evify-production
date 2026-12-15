@@ -1,3 +1,7 @@
+## Dataset-backed trips and charging maps — 15 December 2026
+
+Past Trips now projects the existing source movement groups with own-vehicle dataset coordinates, continuous route/SOC connections, inferred boundaries in expandable source details, charging-period pins/time/duration and separate nearby station listings. No planning-city/peer locations or confirmed station visits are invented. Existing allocation/history/map/detail features remain. Twenty immutable projections ingested twice into the disposable local preview without duplicates; all 22 Finance tables/16,026 rows and original snapshot checksum unchanged. 65 focused backend + 118 Fleet frontend checks passed, final affected chart checks/types/lint passed; signed-in desktop/mobile, date/vehicle/keyboard/zoom/large-view/charging detail and actual CSV reconciliation completed. Source-only gaps/unknown GPS and daily/segment distance residuals remain honest. Review only, no push/deploy or production changes. Detail: `docs/dataset-movement-trips-2026-12-15.md`; receipt: `docs/qualification/2026-12-15/dataset-movement-trips.json`.
+
 # Trickee Daily Logger
 
 ## 14 December 2026 — Forecast consolidation and fleet viewer access
