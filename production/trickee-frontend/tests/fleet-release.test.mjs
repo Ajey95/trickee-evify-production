@@ -677,3 +677,20 @@ test('Data Quality odometer coverage labels indexed dates/samples and keeps stuc
  await act(async()=>fireEvent.click(ui.getByRole('button',{name:'Open source readings for fixture-source'})));const details=ui.getByRole('article',{name:'Odometer coverage source details'});assert.match(details.textContent,/0–0/);assert.match(details.textContent,/not travel distance/);assert.match(details.textContent,/Counter unchanged during movement/);assert.match(details.textContent,/GPS-derived distance is not odometer evidence/);
  }finally{h.remove();}
 });
+
+
+test('shared Fleet temperatures use dated provider values without filling other days or replacing a recorded zero',async()=>{
+ const input=structuredClone(seed);const vehicle=input.vehicles[0];vehicle.source_signals=providerQualityFixture(24.8);
+ vehicle.days=[{...structuredClone(vehicle.days.at(-1)),date:'2026-12-05'},{...structuredClone(vehicle.days.at(-1)),date:'2026-12-06'}];
+ const before=structuredClone(input);const h=harness('/data-quality',input);
+ try{
+  const result=await h.workspace.read('/vehicles/fixture-v');assert.equal(result.data.latest_telemetry.temp_max,24.8);assert.equal(result.data.latest_telemetry.temperature_observed_at,'2026-12-06T18:20:01Z');assert.equal(result.data.latest_telemetry.temperature_evidence,'provider_recorded');
+  const history=await h.workspace.read('/vehicles/fixture-v/telemetry');assert.equal(history.data.find(r=>r.recorded_at.startsWith('2026-12-05')).temp_max,null);assert.equal(history.data.find(r=>r.recorded_at.startsWith('2026-12-06')).temp_max,24.8);assert.deepEqual(input,before);
+ }finally{h.remove();}
+ for(const value of [0,null]){const next=structuredClone(input);next.vehicles[0].source_signals=providerQualityFixture(value);const scoped=harness('/data-quality',next);try{const r=await scoped.workspace.read('/vehicles/fixture-v');assert.equal(r.data.latest_telemetry.temp_max,value);}finally{scoped.remove();}}
+});
+
+test('Data Quality exposes changing source temperature ranges without modifying current readings',async()=>{
+ const input=structuredClone(seed);input.vehicles[0].source_signals=providerQualityFixture(24.8);input.vehicles[0].source_signals.signals.temp_max.period_min=21.2;input.vehicles[0].source_signals.signals.temp_max.period_max=36.7;
+ const h=harness('/data-quality',input);try{const Page=h.load('fleet-release/app/(dashboard)/data-quality/page.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});assert.match(ui.container.textContent,/24.8 °C/);assert.match(ui.container.textContent,/Selected-period range: 21.2–36.7 °C/);assert.match(ui.container.textContent,/23:50:01 IST/);}finally{h.remove();}
+});

@@ -29,6 +29,10 @@ export function createFleetWorkspace(dataset: FleetDataset, fingerprint: string)
     const days=v.days as Row[];const last=days.at(-1);const presentation=v.presentation||{};
     const capacity=num(last?.battery_ledger?.usable_kwh)||8.4;
     const rows:Row[]=[];
+    const temperature=v.source_signals?.signals?.temp_max;
+    const temperatureTime=temperature?.observed_at;
+    const temperatureValid=temperature?.status==='provider_recorded'&&typeof temperature.value==='number'&&Number.isFinite(temperature.value)&&temperatureTime&&Number.isFinite(Date.parse(temperatureTime));
+    const temperatureDay=temperatureValid?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(temperatureTime)):null;
     for(const d of days){
       allDays.push({...d,vehicle_id:v.vehicle_id});
       const ledger=d.battery_ledger||{};
@@ -37,8 +41,9 @@ export function createFleetWorkspace(dataset: FleetDataset, fingerprint: string)
       const energy=num(ledger.net_consumed_kwh);
       const speed=d.calculated?.average_speed_kmh??(moving?num(d.aligned_km)/moving*60:0);
       const power=d.calculated?.modelled_power_kw??(moving?energy/(moving/60):0);
-      // Declared 72 V / 30 C / 95% SOH illustration inputs are not provider measurements.
-      rows.push(demo({id:`seed-${v.vehicle_id}-${d.date}`,vehicle_id:v.vehicle_id,driver_id:v.vehicle_id,recorded_at:stamp(d.date),soc:round(soc),battery_voltage:72,current:round(power*1000/72),speed:round(speed),temp_max:30,soh:95,charge_plug:false,ignition_on:false,regen_status:false,throttle_status:false,temp_rise_rate:0,power_density:round(power/capacity),r_internal_mohm:80,...point(presentation.location),location_evidence:presentation.location?.evidence_status,location_observed_at:presentation.location_observed_at,location_estimated_for:presentation.location_date,status_tag:'Calculated inventory; hardware inputs are assumed where evidence is missing'}));
+      // Temperature retains its own provider clock; no planning constant fills missing history.
+      // The retained voltage/SOH planning assumptions are separate from source-quality readings.
+      rows.push(demo({id:`seed-${v.vehicle_id}-${d.date}`,vehicle_id:v.vehicle_id,driver_id:v.vehicle_id,recorded_at:stamp(d.date),soc:round(soc),battery_voltage:72,current:round(power*1000/72),speed:round(speed),temp_max:temperatureValid&&temperatureDay===d.date?temperature.value:null,temperature_observed_at:temperatureValid&&temperatureDay===d.date?temperatureTime:null,temperature_evidence:temperatureValid&&temperatureDay===d.date?'provider_recorded':'needs_verification',soh:95,charge_plug:false,ignition_on:false,regen_status:false,throttle_status:false,temp_rise_rate:0,power_density:round(power/capacity),r_internal_mohm:80,...point(presentation.location),location_evidence:presentation.location?.evidence_status,location_observed_at:presentation.location_observed_at,location_estimated_for:presentation.location_date,status_tag:'Calculated inventory; hardware inputs are assumed where evidence is missing'}));
       for(const t of d.trips||[]){
         const start=num(t.starting_battery_kwh)/capacity*100;const end=num(t.ending_battery_kwh)/capacity*100;
         const trip=demo({...t,date:d.date,ended_at:t.ended_at||new Date(Date.parse(stamp(d.date,t.time))+num(t.moving_minutes)*60000).toISOString(),id:t.reference,driver_id:v.vehicle_id,vehicle_id:v.vehicle_id,started_at:t.started_at||stamp(d.date,t.time),completed_at:t.ended_at||new Date(Date.parse(stamp(d.date,t.time))+num(t.moving_minutes)*60000).toISOString(),origin: t.origin?.name||t.route,destination:t.destination?.name||t.route,origin_label:t.origin?.name,dest_label:t.destination?.name,route_taken:t.route,recommended_route:t.route,nudge_followed:evidenceActivity?null:true,followed_nudge:evidenceActivity?null:true,distance_km:num(t.km),kwh_used:round(Math.max(0,num(t.starting_battery_kwh)-num(t.ending_battery_kwh))),soc_start:round(start),soc_end:round(end),energy_cost:num(t.energy_cost),payout:num(t.payout),operating_net:num(t.operating_net),route_name:t.route});
@@ -49,7 +54,8 @@ export function createFleetWorkspace(dataset: FleetDataset, fingerprint: string)
       }
       for(const c of d.charges||[]){history.charging.push(demo({...c,id:c.reference||`${v.vehicle_id}-${d.date}-${c.time}`,driver_id:v.vehicle_id,vehicle_id:v.vehicle_id,created_at:stamp(d.date,c.time),action:null,planning_action:'modelled_charge',decision:'illustrated_charge',recommendation:c.source,charge_minutes:c.duration_minutes==null?null:num(c.duration_minutes),expected_energy_kwh:num(c.kwh),estimated_cost_inr:num(c.cost),cost:num(c.cost),location:point(c.location)}));}
     }
-    const latest=rows.at(-1);
+    const lastRow=rows.at(-1);
+    const latest:Row|undefined=lastRow?{...lastRow,temp_max:temperatureValid?temperature.value:null,temperature_observed_at:temperatureValid?temperatureTime:null,temperature_evidence:temperatureValid?'provider_recorded':'needs_verification'}:undefined;
     const workKm=days.reduce((n,d)=>n+num(d.aligned_km),0);
     const energyPerKm=workKm?sum(days.map(d=>d.battery_ledger||{}),'net_consumed_kwh')/workKm:.06;
     const reserveRange=presentation.energy_plan?.range_km!=null?Number(presentation.energy_plan.range_km):round(capacity*Math.max(0,num(latest?.soc)-15)/100/Math.max(.001,energyPerKm));

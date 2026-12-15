@@ -1,0 +1,204 @@
+{
+  "vehicles": [
+    {
+      "vehicle": "ckiv000000405",
+      "oem": "euler",
+      "value": 24.8,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T18:29:37+00:00",
+      "period_min": 18.9,
+      "period_max": 35.8
+    },
+    {
+      "vehicle": "ckiv000000518",
+      "oem": "piaggio",
+      "value": null,
+      "status": "needs_verification",
+      "observed_at": "2026-12-06T18:26:47+00:00",
+      "period_min": null,
+      "period_max": null
+    },
+    {
+      "vehicle": "ckiv000000725",
+      "oem": "piaggio",
+      "value": null,
+      "status": "needs_verification",
+      "observed_at": "2026-12-06T16:41:11+00:00",
+      "period_min": null,
+      "period_max": null
+    },
+    {
+      "vehicle": "ckiv000001287",
+      "oem": "mahindra",
+      "value": 20.5,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-03T23:59:21+00:00",
+      "period_min": 15.0,
+      "period_max": 36.75
+    },
+    {
+      "vehicle": "ckiv000001346",
+      "oem": "piaggio",
+      "value": null,
+      "status": "needs_verification",
+      "observed_at": "2026-12-06T05:15:14+00:00",
+      "period_min": null,
+      "period_max": null
+    },
+    {
+      "vehicle": "ckiv000001374",
+      "oem": "euler",
+      "value": 23.0,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T18:19:13+00:00",
+      "period_min": 17.0,
+      "period_max": 34.0
+    },
+    {
+      "vehicle": "ckiv000001432",
+      "oem": "bajaj",
+      "value": 25.0,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T11:20:54.069000+00:00",
+      "period_min": 15.0,
+      "period_max": 33.0
+    },
+    {
+      "vehicle": "ckiv000001493",
+      "oem": "montra",
+      "value": 28.0,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T17:33:44+00:00",
+      "period_min": 15.0,
+      "period_max": 34.0
+    },
+    {
+      "vehicle": "ckiv000001691",
+      "oem": "mahindra",
+      "value": 24.5,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T18:29:58+00:00",
+      "period_min": 18.0,
+      "period_max": 33.5
+    },
+    {
+      "vehicle": "ckiv000001710",
+      "oem": "piaggio",
+      "value": null,
+      "status": "needs_verification",
+      "observed_at": "2026-12-06T18:27:58+00:00",
+      "period_min": null,
+      "period_max": null
+    },
+    {
+      "vehicle": "ckiv000001804",
+      "oem": "bajaj",
+      "value": 25.0,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T13:52:16.387000+00:00",
+      "period_min": 17.0,
+      "period_max": 33.0
+    },
+    {
+      "vehicle": "ckiv000001968",
+      "oem": "euler",
+      "value": 25.0,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T18:09:15+00:00",
+      "period_min": 19.0,
+      "period_max": 35.0
+    },
+    {
+      "vehicle": "ckiv000002198",
+      "oem": "montra",
+      "value": 25.0,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T18:26:30+00:00",
+      "period_min": 15.0,
+      "period_max": 36.0
+    },
+    {
+      "vehicle": "ckiv000002217",
+      "oem": "bajaj",
+      "value": 33.0,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T16:20:45.737000+00:00",
+      "period_min": 19.0,
+      "period_max": 38.0
+    },
+    {
+      "vehicle": "ckiv000002466",
+      "oem": "mahindra",
+      "value": 20.75,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T18:29:11+00:00",
+      "period_min": 17.25,
+      "period_max": 35.75
+    },
+    {
+      "vehicle": "ckiv000002742",
+      "oem": "bajaj",
+      "value": 26.0,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-05T16:45:03.053000+00:00",
+      "period_min": 18.0,
+      "period_max": 35.0
+    },
+    {
+      "vehicle": "ckiv000003175",
+      "oem": "mahindra",
+      "value": 29.5,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T18:29:35+00:00",
+      "period_min": -50.0,
+      "period_max": 38.75
+    },
+    {
+      "vehicle": "ckiv000003338",
+      "oem": "euler",
+      "value": 24.4,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T18:29:53+00:00",
+      "period_min": 17.2,
+      "period_max": 43.4
+    },
+    {
+      "vehicle": "ckiv000003668",
+      "oem": "jsa",
+      "value": 29.0,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T12:51:58+00:00",
+      "period_min": 16.0,
+      "period_max": 39.0
+    },
+    {
+      "vehicle": "ckiv000003677",
+      "oem": "jsa",
+      "value": 32.0,
+      "status": "provider_recorded",
+      "observed_at": "2026-12-06T14:35:23+00:00",
+      "period_min": 19.0,
+      "period_max": 42.0
+    }
+  ],
+  "qualified": 16,
+  "distinct": 13,
+  "missing": 4,
+  "min": 20.5,
+  "max": 33.0,
+  "date": "2026-12-15",
+  "scope": "Local preview source evidence; repository push authorized, production deployment not performed",
+  "period": {
+    "start": "2026-10-26",
+    "end": "2026-12-06"
+  },
+  "checks": {
+    "fleet_frontend": "120 passed",
+    "backend": "23 provider/finance dataset tests passed",
+    "typescript": "passed",
+    "target_lint": "passed",
+    "rendered": "Normal Google sign-in; all 20 table temperatures match API; source details and close/focus control; no console errors/warnings"
+  },
+  "financial_calculations": "unchanged",
+  "original_dataset": "unchanged"
+}
