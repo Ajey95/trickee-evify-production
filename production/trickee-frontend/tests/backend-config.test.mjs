@@ -38,3 +38,12 @@ test("production browser requests stay same-origin when Vercel has a stale backe
     "http://127.0.0.1:8000",
   );
 });
+
+
+test("production config omits the development webpack hook and retains the supported Node major", async () => {
+ const {execFileSync}=await import('node:child_process');
+ const configUrl=new URL('../next.config.mjs',import.meta.url).href;
+ const inspect=mode=>JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',`process.env.NODE_ENV=${JSON.stringify(mode)};const {default:c}=await import(${JSON.stringify(configUrl)});const result={hook:typeof c.webpack};if(c.webpack)result.symlinks=c.webpack({resolve:{}}).resolve.symlinks;console.log(JSON.stringify(result));`],{encoding:'utf8'}));
+ assert.equal(inspect('production').hook,'undefined');assert.deepEqual(inspect('development'),{hook:'function',symlinks:false});
+ assert.equal(JSON.parse(read('package.json')).engines.node,'24.x');assert.equal(JSON.parse(read('package-lock.json')).packages[''].engines.node,'24.x');
+});
