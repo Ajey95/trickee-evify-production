@@ -1,5 +1,11 @@
 # Trickee Implementation Status And Remaining Work
 
+## Fleet updates deployed and external Google Fleet access — 15 December 2026
+
+All current forecast/archetype, dataset-backed trips/maps/charging and source-temperature updates are live on both production domains. Application `ea1715f`, Vercel `dpl_2s9r7p5HgYpTVmGsXa22rL7qNmnz` READY; backend `trickee-backend-fleet1215c` / digest `fcf998439bb0a5d32f5329c38999fc2b4843573ab01e628178a03d9352110925` at 100%. Runtime settings/60 env entries and 195 existing paths retained. The separately supplied account has active audited view-only Fleet access across the 20 dataset vehicles; owner completes normal Google sign-in. No notification, password/token manufacture or financial membership addition.
+
+597 backend passed / one existing skip; 120 Fleet + 85 general frontend and 3 build-config checks, hosted production builds, pinned-image import, live auth/health/critical browser journeys, mobile layout and actual trip/forecast CSV reconciliation passed. All 19 production Finance tables/9,992 rows, six original file hashes/sizes/timestamps and Finance screen amounts match before/after. Production-compatible query validation and development-only webpack scoping fixed staged release failures before traffic switched. Forecast uncertainty, source geography/physical charger visits, initial archival latency and first owner Google sign-in remain bounded as documented. No migration/reseed, training, load test, email or APK. Full evidence/rollback: `docs/fleet-production-release-2026-12-15.md`; structured receipt under `docs/qualification/2026-12-15/production-release.json`. Earlier local-only checkpoints below are superseded by this release.
+
 ## 15 December 2026 — Remove constant Fleet temperature, ready for repository push
 
 Removed the 30°C placeholder from the shared Fleet adapter. Latest temperature now uses the qualified provider value and its separate observation clock; historical rows use it only on the matching IST date, with unknown values retained elsewhere. The latest object is separate from the day rows, so an older observation is not copied into a newer day. Data Quality also exposes source-period min/max beside each temperature. No artificial variation, financial calculation change, database/source rewrite or production deployment.

@@ -1,0 +1,152 @@
+{
+  "date": "2026-12-15",
+  "status": "deployed_and_verified",
+  "branch": "codex/fleet-hourly-activity-1214",
+  "application_commit": "ea1715f2b774c8419fb5129121efd07e6a7a01cc",
+  "frontend": {
+    "deployment": "dpl_2s9r7p5HgYpTVmGsXa22rL7qNmnz",
+    "state": "READY",
+    "target": "production",
+    "domains": [
+      "trickee.co.in",
+      "www.trickee.co.in"
+    ]
+  },
+  "backend": {
+    "revision": "trickee-backend-fleet1215c",
+    "traffic_pct": 100,
+    "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/activity-api@sha256:fcf998439bb0a5d32f5329c38999fc2b4843573ab01e628178a03d9352110925",
+    "env_preserved": 60,
+    "existing_paths_retained": 195,
+    "total_paths": 200
+  },
+  "external_access": {
+    "role": "fleet_operator",
+    "access_mode": "read_only",
+    "active": true,
+    "dataset_vehicles": 20,
+    "idempotent": true,
+    "owner_google_signin_performed": false,
+    "no_password_or_token_manufactured": true,
+    "notifications_sent": false
+  },
+  "preservation": {
+    "finance_tables": 19,
+    "finance_rows": 9992,
+    "all_finance_fingerprints_match": true,
+    "original_files": [
+      {
+        "file": "bajaj.parquet",
+        "sha256": "58e2196860bb1f28f5cff1eaaef19fef4406ce6e7c7be7389207d2b0a42b8343",
+        "bytes": 6996424,
+        "modified_ns": 1796814827610788100
+      },
+      {
+        "file": "euler.parquet",
+        "sha256": "d1dc81ce4c2b517131675c47c4ab1b3ba145724067f4a5ed5cfb1ac961f7a2c1",
+        "bytes": 8035086,
+        "modified_ns": 1796814827750982300
+      },
+      {
+        "file": "jsa.parquet",
+        "sha256": "58dc96d0ba46660487534b4d4ef306729c776e918b8368768f6173e74ae1cd09",
+        "bytes": 3127589,
+        "modified_ns": 1796814827803155000
+      },
+      {
+        "file": "mahindra.parquet",
+        "sha256": "2dbcedb9eccb96f12fdc980f76e65a0c3a78a2e7dc3c0db602cc039ff00a7cc0",
+        "bytes": 5265171,
+        "modified_ns": 1796814827890307000
+      },
+      {
+        "file": "montra.parquet",
+        "sha256": "2b8d675289aa982f9a20e138b45e4d181a821252e77ca36e54fc6dfc970e889f",
+        "bytes": 2097815,
+        "modified_ns": 1796814827926466000
+      },
+      {
+        "file": "piaggio.parquet",
+        "sha256": "34f45d0ca8b94790ea8731c67a2d4c7b21810f62791bd4dfae56b2ceadc45fa0",
+        "bytes": 1551185,
+        "modified_ns": 1796814827951466300
+      }
+    ],
+    "finance_ui_amounts_unchanged": true
+  },
+  "tests": {
+    "backend_passed": 597,
+    "backend_existing_skips": 1,
+    "fleet_frontend_passed": 120,
+    "general_frontend_passed": 85,
+    "production_config_tests_passed": 3,
+    "pinned_image_import": "passed",
+    "live_candidate_checks": {
+      "runtime_spec_preserved": true,
+      "env_entries": 60,
+      "results": [
+        {
+          "path": "/health",
+          "status": 200,
+          "seconds": 0.203,
+          "model_ready": true,
+          "finance_enabled": true
+        },
+        {
+          "path": "/openapi.json",
+          "status": 200,
+          "seconds": 0.391,
+          "paths": 200,
+          "original_paths": 195
+        },
+        {
+          "path": "/api/v1/fleet/dataset/trip-replay/df-ckiv000001493?report_date=2026-12-06",
+          "status": 401,
+          "seconds": 0.437
+        },
+        {
+          "path": "/api/v1/fleet/planning/day/preview?vehicle_id=df-ckiv000001493&history_start=2026-10-26&history_end=2026-12-06",
+          "status": 401,
+          "seconds": 0.438
+        }
+      ]
+    },
+    "live_csv": {
+      "trip_csv": "E:\\C-Drive-Relocated\\Downloads\\trickee-dataset-trips-ckiv000001493-2026-12-06 (1).csv",
+      "trips": 44,
+      "distance_km": 76.198894217504,
+      "charging_periods": 2,
+      "charging_minutes": 261.0833333333333,
+      "trip_evidence_preserved": true,
+      "forecast_csv": "E:\\C-Drive-Relocated\\Downloads\\trickee-activity-forecast-df-ckiv000000405.csv",
+      "forecast_rows": 193,
+      "forecast_points": 135,
+      "forecast_activities": 45,
+      "forecast_minutes": 1440.0,
+      "forecast_soc_close": 61.84,
+      "forecast_contiguous": true,
+      "forecast_up_and_down": true
+    }
+  },
+  "rendered": {
+    "normal_google_signin": true,
+    "finance": "20 vehicles/six OEMs; all displayed INR values match before release",
+    "data_quality": "20 rows; 16 qualified temperatures/13 distinct latest values; four Piaggio unknown; source ranges and original times",
+    "trips": "Montra 44 movements, route plotted, 2 charging details; missing-GPS Mahindra retains activity without invented map; actual CSV parsed",
+    "forecast": "24-hour activity/arrival SOC/range plan, archetype, SOC line and activity rail; actual 135-point/45-activity CSV spans 1440 minutes with rises and falls; route journey 9.33 km/8.73 min/93.38% arrival SOC, two real road options",
+    "responsive": "856x732 desktop and 390x844 mobile; no document overflow",
+    "console": "no errors/warnings"
+  },
+  "limitations": [
+    "Owner must complete first Google sign-in with the approved email.",
+    "Coordinates/geography and physical station visits remain unconfirmed where source evidence does not establish them.",
+    "Forecast schedules are estimated, conditional plans rather than exact future activity.",
+    "Full archival data can take noticeable time on an initial load; no hosted load qualification performed.",
+    "Optional legacy frontend backend-contract command has a pre-existing Fleet mock mismatch; it is not claimed passing."
+  ],
+  "rollback": {
+    "frontend": "dpl_7hSraj9X2t8sZdoE5EwCuehZS9fv",
+    "backend": "trickee-backend-forecast1214",
+    "financial_restore_or_reseed": false
+  }
+}
