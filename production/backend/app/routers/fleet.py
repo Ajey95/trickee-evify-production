@@ -4,7 +4,8 @@ from datetime import date, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request, Response, Query, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from fastapi.exceptions import RequestValidationError
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
@@ -32,8 +33,20 @@ def journey_context(vehicle_id: str,start: date,end: date,response: Response,db:
     except ValueError as error:raise HTTPException(422,str(error)) from error
 
 
-@router.get('/planning/journey/preview')
-async def journey_preview(request: Request,response: Response,payload: JourneyInput=Query(),db: Session=Depends(get_db),user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
+def journey_query(request: Request):
+    # FastAPI 0.110 in the retained production image predates query-model support.
+    # Validate with the canonical model while keeping its fields in OpenAPI.
+    try:return JourneyInput.model_validate(dict(request.query_params))
+    except ValidationError as error:
+        raise RequestValidationError([{**e,'loc':('query',*e['loc'])} for e in error.errors()]) from error
+
+
+_journey_schema=JourneyInput.model_json_schema()
+_journey_parameters=[dict(name=name,**{'in':'query'},required=name in _journey_schema.get('required',[]),schema=value) for name,value in _journey_schema['properties'].items()]
+
+
+@router.get('/planning/journey/preview',openapi_extra={'parameters':_journey_parameters})
+async def journey_preview(request: Request,response: Response,payload: JourneyInput=Depends(journey_query),db: Session=Depends(get_db),user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
     from app.services.journey_forecast import preview
     from starlette.concurrency import run_in_threadpool
     response.headers['Cache-Control']='no-store'

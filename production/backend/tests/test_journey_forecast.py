@@ -163,3 +163,18 @@ def test_scope_read_only_financial_isolation_and_query_contract(db_session,monke
  finally:app.dependency_overrides.clear()
  assert before==[json.dumps(row.raw_payload,sort_keys=True) for row in db_session.query(FinanceRideEarnings).order_by(FinanceRideEarnings.id)]
  assert not db_session.new and not db_session.dirty and db_session.query(ToolCallLog).count()==0
+
+
+def test_journey_query_keeps_pinned_fastapi_compatibility_and_validation():
+ from starlette.requests import Request
+ from fastapi.exceptions import RequestValidationError
+ from app.routers.fleet import journey_query,_journey_parameters
+ from urllib.parse import urlencode
+ values=dict(vehicle_id='v',history_start='2026-12-01',history_end='2026-12-06',origin_lat=21.17,origin_lng=72.83,destination_lat=21.18,destination_lng=72.84)
+ def request(data):return Request(dict(type='http',query_string=urlencode(data).encode(),headers=[]))
+ result=journey_query(request(values));assert result.vehicle_id=='v'
+ assert {p['name'] for p in _journey_parameters}==set(JourneyInput.model_fields)
+ assert all(p['in']=='query' for p in _journey_parameters)
+ for invalid in [dict(values,history_start='2027-01-01'),dict(values,opening_soc=101),dict(values,unknown='x'),dict(values,destination_lat=21.17,destination_lng=72.83)]:
+  with pytest.raises(RequestValidationError) as error:journey_query(request(invalid))
+  assert all(e['loc'][0]=='query' for e in error.value.errors())
