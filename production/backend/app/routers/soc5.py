@@ -14,12 +14,12 @@ router=APIRouter(prefix='/soc5',tags=['experimental-soc'])
 finance_router=APIRouter(prefix='/finance/soc5',tags=['experimental-soc'])
 
 
-def internal(path,params,body=None):
+def internal(path,params,body=None,*,timeout=25):
     settings=get_settings()
     if not settings.soc5_enabled or not settings.soc5_service_url or not settings.soc5_internal_key:
         return dict(status='disabled',reason='Experimental battery forecasting is off',forecasts=[],measurements=[])
     try:
-        with httpx.Client(timeout=25) as client:
+        with httpx.Client(timeout=timeout) as client:
             response=client.request('POST' if body is not None else 'GET',settings.soc5_service_url.rstrip('/')+path,params=params,json=body,headers={'Authorization':'Bearer '+settings.soc5_internal_key})
         if response.status_code in (409,422,429):raise HTTPException(response.status_code,str(response.json().get('reason') or response.json().get('detail') or 'Forecast input or capacity needs review')[:300])
         if response.status_code!=200:raise HTTPException(503,'Battery forecast is temporarily unavailable')

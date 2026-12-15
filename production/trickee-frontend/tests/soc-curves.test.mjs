@@ -57,6 +57,16 @@ test('next-day controls scope requests, cancel old vehicles and retain dated-sou
  await act(async()=>requests[0].resolve({success:true,data:{...response,closing_soc:99}}));assert.equal(view.queryByText('99.0%'),null);
 });
 
+test('shared SOC edits retain charger and reserve inputs across forecast views',async()=>{
+ const requests=[];const Forecast=load('fleet-release/components/vehicle/NextDayForecast.tsx',{'@/lib/api':{fetcher:(path,options)=>new Promise(resolve=>requests.push({path,options,resolve}))},'./BatteryCurve':{BatteryCurve:()=>null,batteryTime:String}}).NextDayForecast;
+ function Shared(){const [soc,setSoc]=React.useState('60');return React.createElement(React.Fragment,null,React.createElement('p',null,'Shared SOC '+soc),React.createElement(Forecast,{vehicleId:'v1',start:'2026-11-01',end:'2026-12-06',sharedOpening:soc,onOpeningChange:setSoc}));}
+ const view=render(React.createElement(Shared));
+ fireEvent.change(view.getByLabelText('Forecast charger power'),{target:{value:'4.2'}});fireEvent.change(view.getByLabelText('Forecast reserve'),{target:{value:'18'}});fireEvent.change(view.getByLabelText('Forecast starting SOC'),{target:{value:'45'}});
+ assert.ok(view.getByText('Shared SOC 45'));assert.equal(view.getByLabelText('Forecast charger power').value,'4.2');assert.equal(view.getByLabelText('Forecast reserve').value,'18');
+ await act(async()=>fireEvent.click(view.getByRole('button',{name:'Update forecast'})));
+ assert.match(requests.at(-1).path,/opening_soc=45/);assert.match(requests.at(-1).path,/charger_kw=4.2/);assert.match(requests.at(-1).path,/reserve_pct=18/);
+});
+
 test('actual Recharts SVG contains exactly the source markers, working hover and no bars',async()=>{
  const width=900;
  dom.window.HTMLElement.prototype.getBoundingClientRect=function(){return {x:0,y:0,width:this.tagName==='SPAN'?(this.textContent||'').length*7:width,height:this.tagName==='SPAN'?16:350,top:0,left:0,right:width,bottom:350,toJSON(){}};};

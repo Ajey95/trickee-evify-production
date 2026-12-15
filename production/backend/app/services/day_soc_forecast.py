@@ -4,6 +4,7 @@ from decimal import Decimal as D
 from statistics import median
 from pydantic import BaseModel,ConfigDict,Field
 from fastapi import HTTPException
+from typing import Literal
 
 from app.services import fleet_week_data
 from app.services.activity_metrics import recorded_stationary
@@ -23,6 +24,7 @@ class DayForecastInput(BaseModel):
     reserve_pct:D=Field(default=D('15'),ge=5,le=50,decimal_places=2)
     charging_enabled:bool=True
     charge_during_breaks:bool=True
+    style:Literal['history','smooth','mixed','harsh']='history'
 
 
 def forecast_from_context(context,terms,now,opening_basis=None):
@@ -69,12 +71,18 @@ def forecast(db,user,terms,now=None):
     context=fleet_week_data.context(db,user,inputs)
     asset,_=fleet_week_data.linked(db,user,terms.vehicle_id)[0]
     source=recorded_stationary(asset,terms.history_start,terms.history_end,include_closing=True,include_distance=True) or {}
+    from app.services.journey_forecast import prepare,STYLE
+    context=prepare(context,(asset.mapping or {}).get('dealer_profile') or {},asset.external_asset_id,source)
+    if terms.style!='history':
+        ratio=STYLE[terms.style]/STYLE[context['behaviour']['style']]
+        context['inventory']['wh_per_km']=str(number(context['inventory']['wh_per_km'])*ratio)
+        context['source']['style_override']=dict(style=terms.style,relative_energy_factor=str(ratio),evidence='user_entered')
     if source.get('work_history'):
         context['history']=source['work_history']
         context['source']={**context['source'],'forecast_distance_basis':'Provider distance history',
             'partial_history_days':sum(bool(r.get('partial_coverage')) for r in context['history']),
             'work_days':len(context['history']),'distance_bases':list(dict.fromkeys(r.get('basis') for r in context['history']))}
-    else:context['source']={**context['source'],'forecast_distance_basis':'Existing work-ledger profile; provider distance coverage needs verification'}
+    else:context['source']={**context['source'],'forecast_distance_basis':context['source'].get('forecast_distance_basis') or 'Existing work-ledger profile; provider distance coverage needs verification'}
     basis=dict(type='user_entered',observed_at=None)
     if terms.opening_soc is None:
         closes=[r for r in (source.get('closing_observations') or {}).values() if reading_reason(stamp(r.get('at')),finite(r.get('value')),r) is None]

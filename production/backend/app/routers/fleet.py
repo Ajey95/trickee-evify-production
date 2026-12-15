@@ -21,6 +21,25 @@ from app.services.fleet_week_plan import WeekTerms, TZ
 from app.services import fleet_week_data
 from datetime import timezone
 from app.services.day_soc_forecast import DayForecastInput
+from app.services.journey_forecast import JourneyInput
+
+
+@router.get('/planning/journey/context')
+def journey_context(vehicle_id: str,start: date,end: date,response: Response,db: Session=Depends(get_db),user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
+    from app.services.journey_forecast import context
+    response.headers['Cache-Control']='no-store'
+    try:return ok(context(db,user,vehicle_id,start,end))
+    except ValueError as error:raise HTTPException(422,str(error)) from error
+
+
+@router.get('/planning/journey/preview')
+async def journey_preview(request: Request,response: Response,payload: JourneyInput=Query(),db: Session=Depends(get_db),user: User=Depends(require_roles('fleet_operator','trickee_admin'))):
+    from app.services.journey_forecast import preview
+    from starlette.concurrency import run_in_threadpool
+    response.headers['Cache-Control']='no-store'
+    await check_rate_limit(request=request,namespace='journey-preview',limit=60,window_seconds=3600,subject='user:'+user.id)
+    try:return ok(await run_in_threadpool(preview,db,user,payload))
+    except ValueError as error:raise HTTPException(422,str(error)) from error
 
 
 @router.get('/planning/day/preview')

@@ -12,7 +12,7 @@ export function BatteryTooltip({active,label,payload}:{active?:boolean;label?:nu
  return <div className="rounded-lg border border-bg-border bg-bg-card p-3 text-sm text-text-primary"><p>{batteryTime(Number(label??point.time))} IST</p><p className="font-semibold">SOC {point.soc.toFixed(2)}%</p></div>;
 }
 
-export function BatteryCurve({points,readings=[],start,end,forecast=false,reserve}:{points:BatteryPoint[];readings?:SocReading[];start:number;end:number;forecast?:boolean;reserve?:number}){
+export function BatteryCurve({points,readings=[],start,end,forecast=false,reserve,label}:{points:BatteryPoint[];readings?:SocReading[];start:number;end:number;forecast?:boolean;reserve?:number;label?:string}){
  const [window,setWindow]=useState<ChartWindow>(null);const bounds=chartBounds(points.length,window);
  const first=window?points[bounds.start]?.time:start,last=window?points[bounds.end]?.time:end;
  const marks=points.map(p=>p.time).filter(at=>at>=first&&at<=last);
@@ -20,7 +20,7 @@ export function BatteryCurve({points,readings=[],start,end,forecast=false,reserv
  const ordinary=readings.filter(p=>!p.charging),recorded=readings.filter(p=>p.charging==='recorded'),inferred=readings.filter(p=>p.charging==='inferred');
  const clock=(at:number)=>at===end&&!forecast?'24:00':new Date(at).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hour12:false});
  return <><div className="f-chart-controls" role="group" aria-label="Battery curve zoom"><button type="button" className="f-button" disabled={bounds.count<=3} onClick={()=>setWindow(zoomChart(points.length,window,'in',3))}>Zoom in</button><button type="button" className="f-button" disabled={!window} onClick={()=>setWindow(zoomChart(points.length,window,'out',3))}>Zoom out</button><button type="button" className="f-button" disabled={!window} onClick={()=>setWindow(null)}>Reset</button></div>
- <div style={{height:350,width:'100%',minWidth:0}} role="img" aria-label={forecast?'Next 24 hours SOC forecast':'SOC history with recorded and inferred charging'}><ResponsiveContainer width="100%" height="100%"><ComposedChart data={points} margin={{top:18,right:18,left:0,bottom:5}}>
+ <div style={{height:350,width:'100%',minWidth:0}} role="img" aria-label={label||(forecast?'Next 24 hours SOC forecast':'SOC history with recorded and inferred charging')}><ResponsiveContainer width="100%" height="100%"><ComposedChart data={points} margin={{top:18,right:18,left:0,bottom:5}}>
   <CartesianGrid stroke="var(--bg-border)" strokeDasharray="3 3"/><XAxis dataKey="time" type="number" scale="time" domain={[first,last]} ticks={marks} allowDuplicatedCategory={false} allowDataOverflow tickFormatter={clock} minTickGap={28} stroke="var(--text-dim)"/><YAxis yAxisId="soc" domain={[0,100]} unit="%" width={50} stroke="var(--text-dim)"/>
   <Tooltip content={<BatteryTooltip/>}/>
   {reserve!=null&&<ReferenceLine yAxisId="soc" y={reserve} stroke="var(--accent-amber)" strokeDasharray="5 4" label={{value:`Reserve ${reserve}%`,position:'insideTopRight',fill:'var(--accent-amber)'}}/>}

@@ -1,0 +1,1162 @@
+{
+  "preview": {
+    "version": "journey-forecast-v1",
+    "calculated_at": "2026-12-15T04:00:00+00:00",
+    "evidence_status": "estimated",
+    "vehicle": {
+      "id": "v0",
+      "code": "CK-0",
+      "model": "Vehicle model",
+      "label": "Vehicle model \u00b7 CK-0",
+      "model_evidence": "Assumed"
+    },
+    "source": {
+      "history_start": "2026-11-01",
+      "history_end": "2026-12-06",
+      "inventory_as_of": "2026-12-06T18:29:00Z",
+      "evidence_through": "2026-12-06",
+      "activity_revision": "preserved",
+      "digest": "sha",
+      "work_days": 35,
+      "geography": "unconfirmed",
+      "planning_seed_version": "journey-forecast-v1"
+    },
+    "inputs": {
+      "capacity_kwh": {
+        "value": 8.4,
+        "evidence": "estimated",
+        "basis": "Retained vehicle planning reference",
+        "observed_at": null
+      },
+      "wh_per_km": {
+        "value": 90.0,
+        "evidence": "estimated",
+        "basis": "Retained vehicle planning reference",
+        "observed_at": null
+      },
+      "opening_soc": {
+        "value": 25.0,
+        "evidence": "estimated",
+        "basis": "Dated battery inventory from the shared work ledger",
+        "observed_at": "2026-12-06T18:29:00+00:00"
+      },
+      "speed_kmh": {
+        "value": 23.0,
+        "evidence": "estimated",
+        "basis": "Own work-history pace or retained 22 km/h reference",
+        "observed_at": null
+      },
+      "reserve_pct": {
+        "value": 15.0,
+        "evidence": "user_entered",
+        "basis": "Selected planning reserve",
+        "observed_at": null
+      },
+      "charger_kw": {
+        "value": 2.2,
+        "evidence": "user_entered",
+        "basis": "Selected charger wall power; access assumed",
+        "observed_at": null
+      }
+    },
+    "behaviour": {
+      "style": "harsh",
+      "evidence": "estimated",
+      "basis": "Repeatable vehicle-specific planning profile",
+      "attribution": "Vehicle behaviour estimate; a verified individual-driver assignment is not established.",
+      "rate_includes_style": true,
+      "factors": {
+        "smooth": "1",
+        "mixed": "1.1",
+        "harsh": "1.25"
+      },
+      "selected_style": "harsh",
+      "relative_energy_factor": "1",
+      "selection_evidence": "estimated",
+      "method": "History already includes its retained style. Overrides adjust by selected style factor \u00f7 retained style factor; the ML prefix is not adjusted twice."
+    },
+    "model": {
+      "applied": false,
+      "status": "history_estimate",
+      "reason": "Uses the vehicle-history energy estimate.",
+      "horizon_minutes": 5
+    },
+    "route": {
+      "route_id": "road1",
+      "distance_km": 20,
+      "duration_min": 60,
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            72.83,
+            21.17
+          ],
+          [
+            72.87,
+            21.21
+          ]
+        ]
+      },
+      "evidence": "calculated",
+      "basis": "Provider road route"
+    },
+    "opening_soc": 25.0,
+    "departure_soc": 25.0,
+    "requested_departure": "2026-12-15T09:30:00+05:30",
+    "departure_at": "2026-12-15T09:30:00+05:30",
+    "arrival_at": "2026-12-15T10:30:00+05:30",
+    "arrival_soc": 0.36,
+    "range_km": 8.11,
+    "remaining_range_km": 0.0,
+    "reserve_pct": 15.0,
+    "energy_plan": {
+      "status": "available",
+      "source": "seeded_inventory",
+      "mode": "estimated_scenario",
+      "as_of": "2026-12-15T04:00:00+00:00",
+      "planning_soc": "25.00",
+      "range_km": "8.11",
+      "arrival_soc": "0.36",
+      "decision_authorized": false,
+      "charge": {
+        "action": "charge_before_trip",
+        "target_soc": "39.65",
+        "wall_kwh": "1.37",
+        "battery_kwh": "1.23",
+        "charging_efficiency": "0.90",
+        "estimated_cost": null,
+        "command_sent": false
+      },
+      "fallback_used": true,
+      "reasons": [
+        "Model and timely BMS evidence unavailable; using the dated estimated battery inventory"
+      ],
+      "context": {
+        "capacity_kwh": "8.4",
+        "wh_per_km": "90.00",
+        "baseline_soc": "25.0",
+        "baseline_at": "2026-12-15T04:00:00+00:00",
+        "baseline_source": "seeded_inventory"
+      },
+      "route_km": "20.00",
+      "reserve_pct": "15.00",
+      "energy_margin_pct": "15.00",
+      "capacity_kwh": "8.40",
+      "consumption_wh_per_km": "90.00",
+      "planning_wh_per_km": "103.50",
+      "required_battery_kwh": "2.07",
+      "formula": "Range = capacity \u00d7 max(0, planning SOC \u2212 reserve) / 100 \u00d7 1000 / (consumption Wh/km \u00d7 1.15). Charging wall energy = battery energy needed / 0.90. Planning SOC and range round down; route distance, reserve, consumption and charging quantity round up to two decimals.",
+      "journey_energy_kwh": "2.070000"
+    },
+    "points": [
+      {
+        "time": 1797307200000,
+        "soc": 25.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797307350000,
+        "soc": 23.9732,
+        "activity": "driving"
+      },
+      {
+        "time": 1797307500000,
+        "soc": 22.9464,
+        "activity": "driving"
+      },
+      {
+        "time": 1797307650000,
+        "soc": 21.9196,
+        "activity": "driving"
+      },
+      {
+        "time": 1797307800000,
+        "soc": 20.8929,
+        "activity": "driving"
+      },
+      {
+        "time": 1797307950000,
+        "soc": 19.8661,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308100000,
+        "soc": 18.8393,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308250000,
+        "soc": 17.8125,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308400000,
+        "soc": 16.7857,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308550000,
+        "soc": 15.7589,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308700000,
+        "soc": 14.7321,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308850000,
+        "soc": 13.7054,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309000000,
+        "soc": 12.6786,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309150000,
+        "soc": 11.6518,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309300000,
+        "soc": 10.625,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309450000,
+        "soc": 9.5982,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309600000,
+        "soc": 8.5714,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309750000,
+        "soc": 7.5446,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309900000,
+        "soc": 6.5179,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310050000,
+        "soc": 5.4911,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310200000,
+        "soc": 4.4643,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310350000,
+        "soc": 3.4375,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310500000,
+        "soc": 2.4107,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310650000,
+        "soc": 1.3839,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310800000,
+        "soc": 0.36,
+        "activity": "driving"
+      }
+    ],
+    "charging": {
+      "applied": false,
+      "minutes": 38,
+      "battery_kwh": 1.2306,
+      "wall_kwh": 1.37,
+      "action": "charge_before_trip"
+    },
+    "status": "charge_required",
+    "decision_authorized": false,
+    "method": "Estimated journey budget over selected road or explicitly estimated distance. Starting SOC, style, reserve and source time are shared by cards, graph and CSV. Charging losses and the 15% consumption margin apply once. No bank/financial ledger or provider observation is changed.",
+    "routes": [
+      {
+        "route_id": "road1",
+        "distance_km": 20,
+        "duration_min": 60,
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [
+              72.83,
+              21.17
+            ],
+            [
+              72.87,
+              21.21
+            ]
+          ]
+        },
+        "evidence": "calculated",
+        "basis": "Provider road route"
+      }
+    ]
+  },
+  "charged": {
+    "version": "journey-forecast-v1",
+    "calculated_at": "2026-12-15T04:00:00+00:00",
+    "evidence_status": "estimated",
+    "vehicle": {
+      "id": "v0",
+      "code": "CK-0",
+      "model": "Vehicle model",
+      "label": "Vehicle model \u00b7 CK-0",
+      "model_evidence": "Assumed"
+    },
+    "source": {
+      "history_start": "2026-11-01",
+      "history_end": "2026-12-06",
+      "inventory_as_of": "2026-12-06T18:29:00Z",
+      "evidence_through": "2026-12-06",
+      "activity_revision": "preserved",
+      "digest": "sha",
+      "work_days": 35,
+      "geography": "unconfirmed",
+      "planning_seed_version": "journey-forecast-v1"
+    },
+    "inputs": {
+      "capacity_kwh": {
+        "value": 8.4,
+        "evidence": "estimated",
+        "basis": "Retained vehicle planning reference",
+        "observed_at": null
+      },
+      "wh_per_km": {
+        "value": 90.0,
+        "evidence": "estimated",
+        "basis": "Retained vehicle planning reference",
+        "observed_at": null
+      },
+      "opening_soc": {
+        "value": 15.0,
+        "evidence": "user_entered",
+        "basis": "User-entered planning starting SOC",
+        "observed_at": null
+      },
+      "speed_kmh": {
+        "value": 23.0,
+        "evidence": "estimated",
+        "basis": "Own work-history pace or retained 22 km/h reference",
+        "observed_at": null
+      },
+      "reserve_pct": {
+        "value": 15.0,
+        "evidence": "user_entered",
+        "basis": "Selected planning reserve",
+        "observed_at": null
+      },
+      "charger_kw": {
+        "value": 2.2,
+        "evidence": "user_entered",
+        "basis": "Selected charger wall power; access assumed",
+        "observed_at": null
+      }
+    },
+    "behaviour": {
+      "style": "harsh",
+      "evidence": "estimated",
+      "basis": "Repeatable vehicle-specific planning profile",
+      "attribution": "Vehicle behaviour estimate; a verified individual-driver assignment is not established.",
+      "rate_includes_style": true,
+      "factors": {
+        "smooth": "1",
+        "mixed": "1.1",
+        "harsh": "1.25"
+      },
+      "selected_style": "harsh",
+      "relative_energy_factor": "1",
+      "selection_evidence": "estimated",
+      "method": "History already includes its retained style. Overrides adjust by selected style factor \u00f7 retained style factor; the ML prefix is not adjusted twice."
+    },
+    "model": {
+      "applied": false,
+      "status": "history_estimate",
+      "reason": "Uses the vehicle-history energy estimate.",
+      "horizon_minutes": 5
+    },
+    "route": {
+      "route_id": "road1",
+      "distance_km": 20,
+      "duration_min": 60,
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            72.83,
+            21.17
+          ],
+          [
+            72.87,
+            21.21
+          ]
+        ]
+      },
+      "evidence": "calculated",
+      "basis": "Provider road route"
+    },
+    "opening_soc": 15.0,
+    "departure_soc": 39.65,
+    "requested_departure": "2026-12-15T09:30:00+05:30",
+    "departure_at": "2026-12-15T10:33:00+05:30",
+    "arrival_at": "2026-12-15T11:33:00+05:30",
+    "arrival_soc": 15.01,
+    "range_km": 20.0,
+    "remaining_range_km": 0.0,
+    "reserve_pct": 15.0,
+    "energy_plan": {
+      "status": "available",
+      "source": "seeded_inventory",
+      "mode": "estimated_scenario",
+      "as_of": "2026-12-15T04:00:00+00:00",
+      "planning_soc": "39.65",
+      "range_km": "20.00",
+      "arrival_soc": "15.01",
+      "decision_authorized": false,
+      "charge": {
+        "action": "enough_for_trip",
+        "target_soc": "39.65",
+        "wall_kwh": "0.00",
+        "battery_kwh": "0.00",
+        "charging_efficiency": "0.90",
+        "estimated_cost": "0.00",
+        "command_sent": false
+      },
+      "fallback_used": true,
+      "reasons": [
+        "Model and timely BMS evidence unavailable; using the dated estimated battery inventory"
+      ],
+      "context": {
+        "capacity_kwh": "8.4",
+        "wh_per_km": "90.00",
+        "baseline_soc": "39.65000",
+        "baseline_at": "2026-12-15T04:00:00+00:00",
+        "baseline_source": "seeded_inventory"
+      },
+      "route_km": "20.00",
+      "reserve_pct": "15.00",
+      "energy_margin_pct": "15.00",
+      "capacity_kwh": "8.40",
+      "consumption_wh_per_km": "90.00",
+      "planning_wh_per_km": "103.50",
+      "required_battery_kwh": "2.07",
+      "formula": "Range = capacity \u00d7 max(0, planning SOC \u2212 reserve) / 100 \u00d7 1000 / (consumption Wh/km \u00d7 1.15). Charging wall energy = battery energy needed / 0.90. Planning SOC and range round down; route distance, reserve, consumption and charging quantity round up to two decimals.",
+      "journey_energy_kwh": "2.070000"
+    },
+    "points": [
+      {
+        "time": 1797307200000,
+        "soc": 15.0,
+        "activity": "charging"
+      },
+      {
+        "time": 1797310980000,
+        "soc": 39.65,
+        "activity": "charging"
+      },
+      {
+        "time": 1797311130000,
+        "soc": 38.6232,
+        "activity": "driving"
+      },
+      {
+        "time": 1797311280000,
+        "soc": 37.5964,
+        "activity": "driving"
+      },
+      {
+        "time": 1797311430000,
+        "soc": 36.5696,
+        "activity": "driving"
+      },
+      {
+        "time": 1797311580000,
+        "soc": 35.5429,
+        "activity": "driving"
+      },
+      {
+        "time": 1797311730000,
+        "soc": 34.5161,
+        "activity": "driving"
+      },
+      {
+        "time": 1797311880000,
+        "soc": 33.4893,
+        "activity": "driving"
+      },
+      {
+        "time": 1797312030000,
+        "soc": 32.4625,
+        "activity": "driving"
+      },
+      {
+        "time": 1797312180000,
+        "soc": 31.4357,
+        "activity": "driving"
+      },
+      {
+        "time": 1797312330000,
+        "soc": 30.4089,
+        "activity": "driving"
+      },
+      {
+        "time": 1797312480000,
+        "soc": 29.3821,
+        "activity": "driving"
+      },
+      {
+        "time": 1797312630000,
+        "soc": 28.3554,
+        "activity": "driving"
+      },
+      {
+        "time": 1797312780000,
+        "soc": 27.3286,
+        "activity": "driving"
+      },
+      {
+        "time": 1797312930000,
+        "soc": 26.3018,
+        "activity": "driving"
+      },
+      {
+        "time": 1797313080000,
+        "soc": 25.275,
+        "activity": "driving"
+      },
+      {
+        "time": 1797313230000,
+        "soc": 24.2482,
+        "activity": "driving"
+      },
+      {
+        "time": 1797313380000,
+        "soc": 23.2214,
+        "activity": "driving"
+      },
+      {
+        "time": 1797313530000,
+        "soc": 22.1946,
+        "activity": "driving"
+      },
+      {
+        "time": 1797313680000,
+        "soc": 21.1679,
+        "activity": "driving"
+      },
+      {
+        "time": 1797313830000,
+        "soc": 20.1411,
+        "activity": "driving"
+      },
+      {
+        "time": 1797313980000,
+        "soc": 19.1143,
+        "activity": "driving"
+      },
+      {
+        "time": 1797314130000,
+        "soc": 18.0875,
+        "activity": "driving"
+      },
+      {
+        "time": 1797314280000,
+        "soc": 17.0607,
+        "activity": "driving"
+      },
+      {
+        "time": 1797314430000,
+        "soc": 16.0339,
+        "activity": "driving"
+      },
+      {
+        "time": 1797314580000,
+        "soc": 15.01,
+        "activity": "driving"
+      }
+    ],
+    "charging": {
+      "applied": true,
+      "minutes": 63,
+      "battery_kwh": 2.0706,
+      "wall_kwh": 2.31,
+      "action": "charge_before_trip"
+    },
+    "status": "within_planning_budget",
+    "decision_authorized": false,
+    "method": "Estimated journey budget over selected road or explicitly estimated distance. Starting SOC, style, reserve and source time are shared by cards, graph and CSV. Charging losses and the 15% consumption margin apply once. No bank/financial ledger or provider observation is changed.",
+    "routes": [
+      {
+        "route_id": "road1",
+        "distance_km": 20,
+        "duration_min": 60,
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [
+              72.83,
+              21.17
+            ],
+            [
+              72.87,
+              21.21
+            ]
+          ]
+        },
+        "evidence": "calculated",
+        "basis": "Provider road route"
+      }
+    ]
+  },
+  "zero": {
+    "version": "journey-forecast-v1",
+    "calculated_at": "2026-12-15T04:00:00+00:00",
+    "evidence_status": "estimated",
+    "vehicle": {
+      "id": "v0",
+      "code": "CK-0",
+      "model": "Vehicle model",
+      "label": "Vehicle model \u00b7 CK-0",
+      "model_evidence": "Assumed"
+    },
+    "source": {
+      "history_start": "2026-11-01",
+      "history_end": "2026-12-06",
+      "inventory_as_of": "2026-12-06T18:29:00Z",
+      "evidence_through": "2026-12-06",
+      "activity_revision": "preserved",
+      "digest": "sha",
+      "work_days": 35,
+      "geography": "unconfirmed",
+      "planning_seed_version": "journey-forecast-v1"
+    },
+    "inputs": {
+      "capacity_kwh": {
+        "value": 8.4,
+        "evidence": "estimated",
+        "basis": "Retained vehicle planning reference",
+        "observed_at": null
+      },
+      "wh_per_km": {
+        "value": 90.0,
+        "evidence": "estimated",
+        "basis": "Retained vehicle planning reference",
+        "observed_at": null
+      },
+      "opening_soc": {
+        "value": 0.0,
+        "evidence": "user_entered",
+        "basis": "User-entered planning starting SOC",
+        "observed_at": null
+      },
+      "speed_kmh": {
+        "value": 23.0,
+        "evidence": "estimated",
+        "basis": "Own work-history pace or retained 22 km/h reference",
+        "observed_at": null
+      },
+      "reserve_pct": {
+        "value": 15.0,
+        "evidence": "user_entered",
+        "basis": "Selected planning reserve",
+        "observed_at": null
+      },
+      "charger_kw": {
+        "value": 2.2,
+        "evidence": "user_entered",
+        "basis": "Selected charger wall power; access assumed",
+        "observed_at": null
+      }
+    },
+    "behaviour": {
+      "style": "harsh",
+      "evidence": "estimated",
+      "basis": "Repeatable vehicle-specific planning profile",
+      "attribution": "Vehicle behaviour estimate; a verified individual-driver assignment is not established.",
+      "rate_includes_style": true,
+      "factors": {
+        "smooth": "1",
+        "mixed": "1.1",
+        "harsh": "1.25"
+      },
+      "selected_style": "harsh",
+      "relative_energy_factor": "1",
+      "selection_evidence": "estimated",
+      "method": "History already includes its retained style. Overrides adjust by selected style factor \u00f7 retained style factor; the ML prefix is not adjusted twice."
+    },
+    "model": {
+      "applied": false,
+      "status": "history_estimate",
+      "reason": "Uses the vehicle-history energy estimate.",
+      "horizon_minutes": 5
+    },
+    "route": {
+      "route_id": "road1",
+      "distance_km": 20,
+      "duration_min": 60,
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            72.83,
+            21.17
+          ],
+          [
+            72.87,
+            21.21
+          ]
+        ]
+      },
+      "evidence": "calculated",
+      "basis": "Provider road route"
+    },
+    "opening_soc": 0.0,
+    "departure_soc": 0.0,
+    "requested_departure": "2026-12-15T09:30:00+05:30",
+    "departure_at": "2026-12-15T09:30:00+05:30",
+    "arrival_at": "2026-12-15T10:30:00+05:30",
+    "arrival_soc": 0.0,
+    "range_km": 0.0,
+    "remaining_range_km": 0.0,
+    "reserve_pct": 15.0,
+    "energy_plan": {
+      "status": "available",
+      "source": "seeded_inventory",
+      "mode": "estimated_scenario",
+      "as_of": "2026-12-15T04:00:00+00:00",
+      "planning_soc": "0.00",
+      "range_km": "0.00",
+      "arrival_soc": "0.00",
+      "decision_authorized": false,
+      "charge": {
+        "action": "charge_before_trip",
+        "target_soc": "39.65",
+        "wall_kwh": "3.71",
+        "battery_kwh": "3.33",
+        "charging_efficiency": "0.90",
+        "estimated_cost": null,
+        "command_sent": false
+      },
+      "fallback_used": true,
+      "reasons": [
+        "Model and timely BMS evidence unavailable; using the dated estimated battery inventory"
+      ],
+      "context": {
+        "capacity_kwh": "8.4",
+        "wh_per_km": "90.00",
+        "baseline_soc": "0",
+        "baseline_at": "2026-12-15T04:00:00+00:00",
+        "baseline_source": "seeded_inventory"
+      },
+      "route_km": "20.00",
+      "reserve_pct": "15.00",
+      "energy_margin_pct": "15.00",
+      "capacity_kwh": "8.40",
+      "consumption_wh_per_km": "90.00",
+      "planning_wh_per_km": "103.50",
+      "required_battery_kwh": "2.07",
+      "formula": "Range = capacity \u00d7 max(0, planning SOC \u2212 reserve) / 100 \u00d7 1000 / (consumption Wh/km \u00d7 1.15). Charging wall energy = battery energy needed / 0.90. Planning SOC and range round down; route distance, reserve, consumption and charging quantity round up to two decimals.",
+      "journey_energy_kwh": "2.070000"
+    },
+    "points": [
+      {
+        "time": 1797307200000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797307350000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797307500000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797307650000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797307800000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797307950000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308100000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308250000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308400000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308550000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308700000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797308850000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309000000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309150000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309300000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309450000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309600000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309750000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797309900000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310050000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310200000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310350000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310500000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310650000,
+        "soc": 0.0,
+        "activity": "driving"
+      },
+      {
+        "time": 1797310800000,
+        "soc": 0.0,
+        "activity": "driving"
+      }
+    ],
+    "charging": {
+      "applied": false,
+      "minutes": 101,
+      "battery_kwh": 3.3306,
+      "wall_kwh": 3.71,
+      "action": "charge_before_trip"
+    },
+    "status": "charge_required",
+    "decision_authorized": false,
+    "method": "Estimated journey budget over selected road or explicitly estimated distance. Starting SOC, style, reserve and source time are shared by cards, graph and CSV. Charging losses and the 15% consumption margin apply once. No bank/financial ledger or provider observation is changed.",
+    "routes": [
+      {
+        "route_id": "road1",
+        "distance_km": 20,
+        "duration_min": 60,
+        "geometry": {
+          "type": "LineString",
+          "coordinates": [
+            [
+              72.83,
+              21.17
+            ],
+            [
+              72.87,
+              21.21
+            ]
+          ]
+        },
+        "evidence": "calculated",
+        "basis": "Provider road route"
+      }
+    ]
+  },
+  "context": {
+    "vehicle": {
+      "id": "v0",
+      "code": "CK-0",
+      "model": "Vehicle model",
+      "label": "Vehicle model \u00b7 CK-0",
+      "model_evidence": "Assumed"
+    },
+    "inventory": {
+      "capacity_kwh": "8.4",
+      "wh_per_km": "90",
+      "baseline_soc": "25",
+      "baseline_at": "2026-12-06T18:29:00+00:00",
+      "baseline_source": "seeded_inventory"
+    },
+    "history": [
+      {
+        "date": "2026-11-01",
+        "km": "0"
+      },
+      {
+        "date": "2026-11-02",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-03",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-04",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-05",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-06",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-07",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-08",
+        "km": "0"
+      },
+      {
+        "date": "2026-11-09",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-10",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-11",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-12",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-13",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-14",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-15",
+        "km": "0"
+      },
+      {
+        "date": "2026-11-16",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-17",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-18",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-19",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-20",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-21",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-22",
+        "km": "0"
+      },
+      {
+        "date": "2026-11-23",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-24",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-25",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-26",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-27",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-28",
+        "km": "80"
+      },
+      {
+        "date": "2026-11-29",
+        "km": "0"
+      },
+      {
+        "date": "2026-11-30",
+        "km": "80"
+      },
+      {
+        "date": "2026-12-01",
+        "km": "80"
+      },
+      {
+        "date": "2026-12-02",
+        "km": "80"
+      },
+      {
+        "date": "2026-12-03",
+        "km": "80"
+      },
+      {
+        "date": "2026-12-04",
+        "km": "80"
+      },
+      {
+        "date": "2026-12-05",
+        "km": "80"
+      }
+    ],
+    "locations": [
+      {
+        "lat": 21.17,
+        "lng": 72.8526,
+        "label": "Estimated planning start",
+        "evidence_status": "estimated"
+      },
+      {
+        "lat": 21.1702,
+        "lng": 72.8311,
+        "label": "Estimated planning destination",
+        "evidence_status": "estimated"
+      }
+    ],
+    "typical_leg_km": "5",
+    "speed_kmh": "23",
+    "tariff_per_kwh": "12.5",
+    "tariff_basis": "Estimated ledger rate",
+    "source": {
+      "history_start": "2026-11-01",
+      "history_end": "2026-12-06",
+      "inventory_as_of": "2026-12-06T18:29:00Z",
+      "evidence_through": "2026-12-06",
+      "activity_revision": "preserved",
+      "digest": "sha",
+      "work_days": 35,
+      "geography": "unconfirmed",
+      "planning_seed_version": "journey-forecast-v1"
+    },
+    "inputs": {
+      "capacity_kwh": {
+        "value": 8.4,
+        "evidence": "estimated",
+        "basis": "Retained vehicle planning reference",
+        "observed_at": null
+      },
+      "wh_per_km": {
+        "value": 90.0,
+        "evidence": "estimated",
+        "basis": "Retained vehicle planning reference",
+        "observed_at": null
+      },
+      "opening_soc": {
+        "value": 25.0,
+        "evidence": "estimated",
+        "basis": "Dated battery inventory from the shared work ledger",
+        "observed_at": "2026-12-06T18:29:00+00:00"
+      },
+      "speed_kmh": {
+        "value": 23.0,
+        "evidence": "estimated",
+        "basis": "Own work-history pace or retained 22 km/h reference",
+        "observed_at": null
+      }
+    },
+    "behaviour": {
+      "style": "harsh",
+      "evidence": "estimated",
+      "basis": "Repeatable vehicle-specific planning profile",
+      "attribution": "Vehicle behaviour estimate; a verified individual-driver assignment is not established.",
+      "rate_includes_style": true,
+      "factors": {
+        "smooth": "1",
+        "mixed": "1.1",
+        "harsh": "1.25"
+      }
+    }
+  }
+}

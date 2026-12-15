@@ -20,6 +20,8 @@ type MapPickerProps = {
   presets?: PickedPoint[];
   roadRoutes?: {route_id:string;geometry:{type:string;coordinates:number[][]}}[];
   selectedRouteId?:string;
+  actionLabel?:string;
+  compact?:boolean;
 };
 
 export const mapPresets = [
@@ -112,7 +114,7 @@ function scheduleInvalidate(map: { invalidateSize: () => void }) {
   return () => {cancelled=true;timers.forEach((timer) => window.clearTimeout(timer));frames.forEach(frame=>window.cancelAnimationFrame(frame));};
 }
 
-export function MapPicker({ origin, destination, onOriginChange, onDestinationChange,vehicleId,presets:providedPresets,roadRoutes,selectedRouteId }: MapPickerProps) {
+export function MapPicker({ origin, destination, onOriginChange, onDestinationChange,vehicleId,presets:providedPresets,roadRoutes,selectedRouteId,actionLabel='Score',compact=false }: MapPickerProps) {
   const allPresets = providedPresets ?? activeFleetWorkspace()?.places ?? mapPresets;
   const presets=React.useMemo(()=>allPresets.filter(p=>validPoint(p)&&(!vehicleId||!('vehicle_id' in p)||p.vehicle_id===vehicleId)),[allPresets,vehicleId]);
   const [search,setSearch]=React.useState('');
@@ -213,7 +215,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
 
   return (
     <div className="space-y-4">
-      <p role="status" className="text-xs text-text-dim">{roadRoutes?.length?`${roadRoutes.length} road routes plotted; highlighted route is selected. © OpenStreetMap contributors · OSRM.`:"Endpoint markers only. The dashed connector is not a road route; use Score to obtain road geometry."}</p>
+      <p role="status" className="text-xs text-text-dim">{roadRoutes?.length?`${roadRoutes.length} road routes plotted; highlighted route is selected. © OpenStreetMap contributors · OSRM.`:`Endpoint markers only. The dashed connector is not a road route; use ${actionLabel} to obtain road geometry.`}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex rounded-lg border border-bg-border bg-bg-primary p-1">
           {(["origin", "destination"] as const).map((key) => (
@@ -235,7 +237,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-4">
+      <div className={compact?'grid grid-cols-1 gap-4':'grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-4'}>
         <div className="relative min-h-[340px] overflow-hidden rounded-lg border border-bg-border bg-[#101722]">
           <div ref={mapRef} aria-label="Selected origin and destination map" className={`isolate absolute inset-0 z-0 ${mode === "map" ? "" : "opacity-0"}`} />
           {mode !== "map" && (
