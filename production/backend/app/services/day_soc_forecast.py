@@ -5,6 +5,7 @@ from statistics import median
 from pydantic import BaseModel,ConfigDict,Field
 from fastapi import HTTPException
 from typing import Literal
+from copy import deepcopy
 
 from app.services import fleet_week_data
 from app.services.activity_metrics import recorded_stationary
@@ -25,9 +26,18 @@ class DayForecastInput(BaseModel):
     charging_enabled:bool=True
     charge_during_breaks:bool=True
     style:Literal['history','smooth','mixed','harsh']='history'
+    compare_archetypes:bool=False
 
 
 def forecast_from_context(context,terms,now,opening_basis=None):
+    from app.services.vehicle_archetypes import resolve,STYLE_FACTORS,LABELS
+    context=deepcopy(context)
+    behaviour=context.get('behaviour') or resolve({},context['vehicle'].get('code',''))
+    selected=behaviour['style'] if terms.style=='history' else terms.style
+    ratio=STYLE_FACTORS[selected]/STYLE_FACTORS[behaviour['style']]
+    if terms.style!='history':
+        context['inventory']['wh_per_km']=str(number(context['inventory']['wh_per_km'])*ratio)
+        context['source']['style_override']=dict(style=selected,relative_energy_factor=str(ratio),evidence='user_entered')
     issued=now.astimezone(TZ).replace(second=0,microsecond=0);finish=issued+timedelta(hours=24)
     schedule=[]
     for index in range(3):
@@ -53,16 +63,20 @@ def forecast_from_context(context,terms,now,opening_basis=None):
             if b<=a:continue
             portion=D(b-a)/D(event['end_minute']-event['start_minute'])
             activities.append(dict(kind=event['kind'],start=(midnight+timedelta(minutes=a)).isoformat(),end=(midnight+timedelta(minutes=b)).isoformat(),
-                used_kwh=str(number(event['used_kwh'])*portion),added_kwh=str(number(event['added_kwh'])*portion),evidence_status='calculated',note=event['note']))
+                used_kwh=str(number(event['used_kwh'])*portion),added_kwh=str(number(event['added_kwh'])*portion),wall_kwh=str(number(event['wall_kwh'])*portion),distance_km=str(number(event['distance_km'])*portion),evidence_status='estimated',note=event['note']))
     points=[series[k] for k in sorted(series)]
     break_policy=dict(enabled=terms.charging_enabled and terms.charge_during_breaks,meal_max_minutes=30,later_gap_max_minutes=20,target_soc=80,
         basis='Planned charging during work breaks, conditional on charger access; timings are planning assumptions, not observed future activity.')
-    return dict(version='day-soc-forecast-v2',issued_at=issued.isoformat(),target_at=finish.isoformat(),timezone='Asia/Kolkata',
+    result=dict(version='day-soc-forecast-v3',issued_at=issued.isoformat(),target_at=finish.isoformat(),timezone='Asia/Kolkata',
         vehicle=context['vehicle'],points=points,activities=activities,reserve_pct=float(terms.reserve_pct),
         opening_basis=opening_basis or dict(type='planning_input' if terms.opening_soc is not None else 'dated_inventory',observed_at=context['inventory'].get('baseline_at')),
-        source=context['source'],assumptions=plan['assumptions'],charging_breaks=break_policy,minimum_soc=min(p['soc'] for p in points),closing_soc=points[-1]['soc'],
+        source=context['source'],assumptions=plan['assumptions'],behaviour={**behaviour,'selected_style':selected,'selected_label':LABELS[selected],'relative_energy_factor':str(ratio)},charging_breaks=break_policy,minimum_soc=min(p['soc'] for p in points),closing_soc=points[-1]['soc'],
         reasons=list(dict.fromkeys(reason for day in plan['days'] for reason in day['reasons'])),
         method='Forward activity and battery forecast using the shared own-history work planner, bounded driving, powered-on waiting, parked standby, need-based charging and taper above 80%. Optional charging breaks use up to 30 meal-break minutes and up to 20 minutes of one later existing gap, with an 80% target; no charge is forced on a zero-work day or full battery. These are planning assumptions conditional on charger access, not recorded future visits. Source history is dated; no current observation, dispatch or payment is manufactured. Net energy already includes regen and charging losses are applied once. This is not a 24-hour ML accuracy claim.',decision_authorized=False)
+    from app.services.forecast_activity import summarize,comparisons
+    summarize(result,context['inventory'],terms.reserve_pct,issued)
+    if terms.compare_archetypes:result['comparisons']=comparisons(result,capacity,selected,terms.reserve_pct)
+    return result
 
 
 def forecast(db,user,terms,now=None):
@@ -71,12 +85,8 @@ def forecast(db,user,terms,now=None):
     context=fleet_week_data.context(db,user,inputs)
     asset,_=fleet_week_data.linked(db,user,terms.vehicle_id)[0]
     source=recorded_stationary(asset,terms.history_start,terms.history_end,include_closing=True,include_distance=True) or {}
-    from app.services.journey_forecast import prepare,STYLE
+    from app.services.journey_forecast import prepare
     context=prepare(context,(asset.mapping or {}).get('dealer_profile') or {},asset.external_asset_id,source)
-    if terms.style!='history':
-        ratio=STYLE[terms.style]/STYLE[context['behaviour']['style']]
-        context['inventory']['wh_per_km']=str(number(context['inventory']['wh_per_km'])*ratio)
-        context['source']['style_override']=dict(style=terms.style,relative_energy_factor=str(ratio),evidence='user_entered')
     if source.get('work_history'):
         context['history']=source['work_history']
         context['source']={**context['source'],'forecast_distance_basis':'Provider distance history',

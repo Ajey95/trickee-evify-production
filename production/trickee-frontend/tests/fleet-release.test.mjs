@@ -42,7 +42,7 @@ function harness(route,input=seed){
  '@/fleet-release/components/map/LiveMapPanel':{LiveMapPanel:({data})=>React.createElement('div',{'data-testid':'map'},JSON.stringify(data))},
  '@/fleet-release/components/intelligence/MapPicker':{mapPresets:[],MapPicker:()=>React.createElement('div',null,'Map selection control retained')},
  'react-markdown':{__esModule:true,default:child},'lucide-react':new Proxy({},{get:()=>()=>null}),
- recharts:new Proxy({},{get:()=>({children,data})=>React.createElement('div',{'data-chart':data?JSON.stringify(data):undefined},children)})};
+ recharts:new Proxy({},{get:(_,name)=>({children,data})=>React.createElement(name==='ComposedChart'?'svg':'div',{'data-chart':data?JSON.stringify(data):undefined},children)})};
  const cache=new Map();
  function load(file){if(cache.has(file))return cache.get(file);const exports={};cache.set(file,exports);const js=ts.transpileModule(readFileSync(file,'utf8'),{fileName:file,compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
  let compiled;try{compiled=new Function('exports','require',js);}catch(error){throw new Error('Test module '+file+': '+error.message);}compiled(exports,s=>{if(s.endsWith('.css'))return {};if(mods[s])return mods[s];if(s.startsWith('@/')||s.startsWith('.')){const base=s.startsWith('@/')?path.join(root,s.slice(2)):path.resolve(path.dirname(file),s);const resolved=['','.ts','.tsx','.mjs'].map(ext=>base+ext).find(existsSync);if(!resolved)throw Error(s);return resolved.endsWith('.mjs')?local(resolved):load(resolved);}return local(s);});return exports;}

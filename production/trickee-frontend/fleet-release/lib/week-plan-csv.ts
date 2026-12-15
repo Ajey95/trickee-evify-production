@@ -4,6 +4,7 @@ export function weekPlanCsv(plan:WeekPlan):(string|number)[][] {
  return [
   ['Seven-day vehicle plan','Estimated; not a dispatch booking or observed activity'],
   ['Vehicle',plan.vehicle.code,'Model',plan.vehicle.model,'Model evidence',plan.vehicle.model_evidence],
+  ['Archetype',plan.archetype?.display_name||'Estimated vehicle profile','Evidence',plan.archetype?.evidence||'estimated'],
   ['Plan',plan.plan_id,'Version',plan.version,'Calculated at',plan.calculated_at,'Timezone',plan.timezone,'Currency',plan.currency],
   ['History start',plan.source.history_start,'History end',plan.source.history_end,'Provider evidence through',known(plan.source.evidence_through),'Inventory as of',known(plan.source.inventory_as_of)],
   ['Activity revision',known(plan.source.activity_revision),'Source digest',plan.source.digest],

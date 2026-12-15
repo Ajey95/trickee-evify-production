@@ -90,7 +90,7 @@ export interface Driver {
   fleet_id?: string;
   driver_code: string;
   full_name: string;
-  style_label: 'Aggressive' | 'Smooth' | 'Efficient' | 'Cautious' | 'Moderate';
+  style_label: 'Mixed' | 'Harsh' | 'Aggressive' | 'Smooth' | 'Efficient' | 'Cautious' | 'Moderate';
   personal_factor: number;
   avg_regen_ratio: number;
   avg_throttle_variance: number;

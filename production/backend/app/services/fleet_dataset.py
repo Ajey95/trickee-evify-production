@@ -161,7 +161,9 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             from app.services.activity_metrics import recorded_stationary
             closing_source=recorded_stationary(asset,start,end,include_closing=True,include_alerts=include_alerts,include_signals=include_signals) or {}
             for item in work:item['closing_soc_evidence']=(closing_source.get('closing_observations') or {}).get(item['date'])
-            presentation = dict(presentations.get(asset.id) or {}, personal_factor_evidence=pace_factor,driving_score=score, style=score.get('style') or 'Estimated profile', maintenance=scenario.get('maintenance'), provenance='declared_scenario')
+            from app.services.vehicle_archetypes import resolve as resolve_archetype
+            archetype=resolve_archetype(asset.mapping.get('dealer_profile') or {},asset.external_asset_id,score)
+            presentation = dict(presentations.get(asset.id) or {}, personal_factor_evidence=pace_factor,driving_score=score,style=archetype['display_name'],archetype=archetype,maintenance=scenario.get('maintenance'), provenance='declared_scenario')
             model_reference = asset.mapping.get('dealer_profile', {}).get('loan_estimate') or {}
             if model_reference.get('assumed_model'):
                 presentation['vehicle_name_reference'] = dict(name=model_reference['assumed_model'], evidence_status='assumed', source_url=model_reference.get('source_url'), source_checked_on=model_reference.get('source_checked_on'))

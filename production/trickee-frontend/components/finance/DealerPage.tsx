@@ -1,4 +1,5 @@
 "use client";
+import {archetypeLabel} from '@/lib/archetype-label';
 import { useState } from "react";
 import {SocEnergyPlanning} from "./SocEnergyPlanning";
 import Link from "next/link";
@@ -320,7 +321,7 @@ function VehicleCards({
                 </div>
               </div>
               {loan?.alignment && <small style={{display:"block"}}>Aligned work {count(Number(loan.alignment.total_km))} km · {count(Number(loan.alignment.estimated_km))} km estimated</small>}
-              {loan?.driving_score?.value != null && <small style={{ display: "block" }}>Estimated driving {loan.driving_score.value} / 100 · {loan.driving_score.style}</small>}
+              {loan?.driving_score?.value != null && <small style={{ display: "block" }}>Estimated driving {loan.driving_score.value} / 100 · {archetypeLabel(loan.driving_score.style)}</small>}
               {loan?.emi_outlook && <small style={{ display: "block" }}>Upcoming EMI · <Status value={loan.emi_outlook.state} provenance={loan.emi_outlook.provenance} /> · {day(loan.emi_outlook.due_date)}</small>}
               <div className="f-oem-bottom" style={{ marginTop: 17 }}>
                 <span>Due {day(loan?.due_date)}</span>

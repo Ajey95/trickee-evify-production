@@ -1,4 +1,5 @@
 "use client";
+import {archetypeLabel} from '@/lib/archetype-label';
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -603,7 +604,7 @@ export function DealerInsurance() {
                       <small>{a.account_ref}</small>
                     </td>
                     <td>
-                      {a.driving_score?.value == null ? "Not scored" : `${a.driving_score.value} / 100 · ${a.driving_score.style}`}
+                      {a.driving_score?.value == null ? "Not scored" : `${a.driving_score.value} / 100 · ${archetypeLabel(a.driving_score.style)}`}
                     </td>
                     <td>
                       {amount(a.insurance_estimate!.baseline_annual, data.currency)}

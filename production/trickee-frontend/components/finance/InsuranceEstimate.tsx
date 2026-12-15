@@ -1,4 +1,5 @@
 "use client";
+import {archetypeLabel} from '@/lib/archetype-label';
 
 import { useEffect, useId, useRef, useState } from "react";
 import { fetcher } from "@/lib/api";
@@ -12,7 +13,7 @@ export function DrivingScoreCard({ score }: { score?: DrivingScore | null }) {
   const details = useRef<HTMLDetailsElement>(null);
   return <section className="f-card">
     <div className="f-section-head"><h3>Driving score</h3><strong>{score?.value == null ? "Not scored yet" : `${score.value} / 100`}</strong></div>
-    {score?.value != null && <><p className="f-caption">{score.style} · {score.provenance === "declared_scenario" ? "Estimated driving profile; provider observations are separate" : "Qualified driving trips"}</p><button type="button" className="w-full cursor-pointer" aria-label="Toggle driving score details" onClick={() => { if (details.current) details.current.open = !details.current.open; }}><progress className="f-driving-progress" max={100} value={score.value} aria-label={`Driving score ${score.value} out of 100`} /></button></>}
+    {score?.value != null && <><p className="f-caption">{archetypeLabel(score.style)} · {score.provenance === "declared_scenario" ? "Estimated driving profile; provider observations are separate" : "Qualified driving trips"}</p><button type="button" className="w-full cursor-pointer" aria-label="Toggle driving score details" onClick={() => { if (details.current) details.current.open = !details.current.open; }}><progress className="f-driving-progress" max={100} value={score.value} aria-label={`Driving score ${score.value} out of 100`} /></button></>}
     <Disclosure detailsRef={details} title="How is the driving score calculated?">
       <p>{score?.reason || "Qualified braking, acceleration and moving exposure are needed. Vehicle energy-use labels do not establish a driving score."}</p>
       {score && <>
@@ -41,7 +42,7 @@ function exportQuote(result: InsuranceCalculation, seed: VehicleInsuranceEstimat
     ["Vehicle", vehicle], ["Evidence", "Assumed driving and policy inputs; provider history is separate; insurer approval needs verification"],
     ["Terms basis", edited ? "Unsaved what-if" : "Seeded assumptions"], ["Frequency", "Annual"], ["Currency", "INR"],
     ["Assumed model", seed.assumed_model], ["Assumed purchase city", seed.city],
-    ["Driving score", result.driving_score.value ?? "Not scored"], ["Style", result.driving_score.style],
+    ["Driving score", result.driving_score.value ?? "Not scored"], ["Style", archetypeLabel(result.driving_score.style)], ["Source style label", result.driving_score.style],
     ["Score provenance", result.driving_score.provenance], ["Score method", result.driving_score.method],
     ["Score evidence", result.driving_score.reason], ["Moving seconds", result.driving_score.moving_seconds],
     ["Qualifying trips", result.qualifying_trips], ["Distinct days", result.distinct_days],

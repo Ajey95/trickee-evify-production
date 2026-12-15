@@ -9,10 +9,10 @@ import {NextDayForecast} from '../vehicle/NextDayForecast';
 import {JourneyForecast} from '../vehicle/JourneyForecast';
 
 function VehicleForecastViews({id,start,end,children}:{id:string;start:string;end:string;children?:ReactNode}){
- const {user}=useAuth();const [active,setActive]=useState('journey');const [visited,visit]=useState(['journey']);const [modelOpen,openModel]=useState(false);
+ const {user}=useAuth();const [active,setActive]=useState('day');const [visited,visit]=useState(['day']);const [modelOpen,openModel]=useState(false);
  const [budgetOpen,openBudget]=useState(false);const [distance,setDistance]=useState(10);
  const [opening,setOpening]=useState('');const [style,setStyle]=useState('history');
- const tabs=[['journey','Journey forecast'],['day','Next 24 hours'],['history','SOC history']];
+ const tabs=[['day','Next 24 hours'],['journey','Journey forecast'],['history','SOC history']];
  const activate=(key:string)=>{setActive(key);visit(previous=>previous.includes(key)?previous:[...previous,key]);};
  return <><div className="f-actions" role="tablist" aria-label="Vehicle forecast views">{tabs.map(([key,label],index)=><button
   className="f-button" type="button" role="tab" id={`forecast-tab-${key}`} key={key}
@@ -22,8 +22,8 @@ function VehicleForecastViews({id,start,end,children}:{id:string;start:string;en
    const next=event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:event.key==='Home'?0:event.key==='End'?tabs.length-1:null;
    if(next!==null){event.preventDefault();activate(tabs[next][0]);document.getElementById(`forecast-tab-${tabs[next][0]}`)?.focus();}
   }}>{label}</button>)}</div>
- <div id="forecast-panel-journey" role="tabpanel" aria-labelledby="forecast-tab-journey" hidden={active!=='journey'}><JourneyForecast vehicleId={id} start={start} end={end} planning={{opening,style,setOpening,setStyle}}/></div>
- <div id="forecast-panel-day" role="tabpanel" aria-labelledby="forecast-tab-day" hidden={active!=='day'}>{visited.includes('day')&&<NextDayForecast key={id} vehicleId={id} start={start} end={end} sharedOpening={opening} style={style} onOpeningChange={setOpening}/>}</div>
+ <div id="forecast-panel-journey" role="tabpanel" aria-labelledby="forecast-tab-journey" hidden={active!=='journey'}>{visited.includes('journey')&&<JourneyForecast vehicleId={id} start={start} end={end} planning={{opening,style,setOpening,setStyle}}/>}</div>
+ <div id="forecast-panel-day" role="tabpanel" aria-labelledby="forecast-tab-day" hidden={active!=='day'}>{visited.includes('day')&&<><label className="mb-3 block text-sm">Driving archetype (Estimated)<select className="f-input ml-3" value={style} onChange={event=>setStyle(event.target.value)}><option value="history">Retained vehicle profile</option><option value="smooth">Smooth</option><option value="mixed">Mixed</option><option value="harsh">Harsh</option></select></label><NextDayForecast key={id} vehicleId={id} start={start} end={end} sharedOpening={opening} style={style} onOpeningChange={setOpening}/></>}</div>
  <div id="forecast-panel-history" role="tabpanel" aria-labelledby="forecast-tab-history" hidden={active!=='history'}>{visited.includes('history')&&<>{children}<details className="f-card mt-4" onToggle={event=>{if(event.currentTarget.open)openBudget(true);}}><summary className="cursor-pointer">Distance-only charging budget</summary><p className="f-caption">Retains the dated work-ledger inventory and tariff references. Its starting condition is shown in its source explanation; the journey view uses your selected starting SOC.</p><label>Trip distance (km)<input className="f-input" aria-label="Trip distance (km)" type="number" min="0" max="500" value={distance} onChange={event=>setDistance(Number(event.target.value))}/></label>{budgetOpen&&<SocEnergyPlanning vehicleId={id} routeKm={distance} end={end}/>}</details></>}</div>
  <details className="f-card" onToggle={event=>{if(event.currentTarget.open)openModel(true);}}><summary className="cursor-pointer">Short-term battery prediction and model details</summary>{modelOpen&&<SocForecastCard key={id} vehicleId={id} showAnalysis={user?.role==='trickee_admin'}/>}</details>
  </>;

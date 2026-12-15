@@ -31,7 +31,7 @@ export function answerFromLedger(data:Row,vehicle:Row,question:string,kind='assi
  }else if(/payout|earn|income|revenue|money|cost|profit|spend|spent|purchase/.test(q)){
   answer=`For ${vehicle.vehicle_code}, ${period}: payout ${money(source.totals.payout)}, operating earnings ${money(source.totals.operating_net)}, and charging purchases ${money(source.totals.charging_cash)}. Charging cash and consumed battery cost are separate ledger measures.`;
  }else if(kind==='profile'||kind==='coaching'||/style|driver|brak|coaching|efficien/.test(q)){
-  answer=`${vehicle.vehicle_code} uses the ${vehicle.latest_driver?.style_label||'Normal'} assumed driving profile. Keep acceleration gradual, allow braking distance and compare energy per kilometre across similar work trips. Its ${trips.length} work examples cover ${source.totals.aligned_km} km in ${period}.`;
+  answer=`${vehicle.vehicle_code} uses the ${vehicle.latest_driver?.style_label||'Mixed'} estimated driving profile. Keep acceleration gradual, allow braking distance and compare energy per kilometre across similar work trips. Its ${trips.length} work examples cover ${source.totals.aligned_km} km in ${period}.`;
  }else if(/trip|deliver|work|distance/.test(q)){
   answer=`${vehicle.vehicle_code} has ${trips.length} estimated work allocations covering ${source.totals.aligned_km} km in ${period}.${latest?` The latest example is ${latest.route}, ${latest.km} km.`:''}`;
  }else{

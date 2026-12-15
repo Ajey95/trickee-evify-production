@@ -77,7 +77,9 @@ def catalog(db,user,start,end,now=None):
         info=vehicle_info(asset,vehicle);row=by_asset.get(asset.id);raw=row.raw_payload if row else {};detail=raw.get('breakdown') or {};totals=detail.get('totals') or {};location=points([row]) if row else [];ledger=detail.get('battery_ledger') or {};day=detail.get('date');capacity=number(ledger.get('usable_kwh'));stock=number(ledger.get('closing_kwh'));alignment=raw.get('alignment') or {}
         values=dict(observed_km=alignment.get('observed_km') if alignment.get('observed_available') else None,estimated_km=alignment.get('estimated_km'),aligned_km=totals.get('km'),**{k:totals.get(k) for k in fields[3:]})
         last=dict(date=day,**values,trip_count=totals.get('trip_count'),trips=[],charges=[],expenses=[],battery_ledger=ledger) if day else None
-        presentation=dict(provenance='declared_scenario',vehicle_name_reference=dict(name=info['model'],evidence_status='assumed' if info['model_evidence']=='Assumed' else 'provider_recorded',source_url=info['model_source'],source_checked_on=info['model_checked_on']),estimated_soc=float(stock/capacity*100) if stock is not None and capacity else None,style='Needs verification',location=dict(latitude=location[0]['lat'],longitude=location[0]['lng'],name=location[0]['label'],evidence_status=location[0]['evidence_status']) if location else None,location_date=day)
+        from app.services.vehicle_archetypes import resolve as resolve_archetype
+        archetype=resolve_archetype((asset.mapping or {}).get('dealer_profile') or {},info['code'])
+        presentation=dict(provenance='declared_scenario',vehicle_name_reference=dict(name=info['model'],evidence_status='assumed' if info['model_evidence']=='Assumed' else 'provider_recorded',source_url=info['model_source'],source_checked_on=info['model_checked_on']),estimated_soc=float(stock/capacity*100) if stock is not None and capacity else None,style=archetype['display_name'],archetype=archetype,location=dict(latitude=location[0]['lat'],longitude=location[0]['lng'],name=location[0]['label'],evidence_status=location[0]['evidence_status']) if location else None,location_date=day)
         vehicles.append(dict(vehicle_id=vehicle.id,vehicle_code=vehicle.vehicle_code,source_vehicle=info['code'],oem=(asset.mapping or {}).get('oem_profile',{}).get('oem',vehicle.make or 'unknown'),observed_km=values['observed_km'],distance_status='latest_day_projection',distance_reason='Latest-day planning context only; complete history remains in Finance and Fleet.',source_as_of=(asset.mapping or {}).get('oem_history',{}).get('as_of'),fields={},issues=[],history_days=[],days=[last] if last else [],totals=values,presentation=presentation,activity_revision=detail.get('activity_revision'),provider_period=detail.get('source_period'),activity_version=detail.get('version'),catalog=info))
     latest=max((d['date'] for v in vehicles for d in v['days']),default=str(end))
     aggregate={k:str(sum((number(v['totals'][k]) for v in vehicles),D(0))) if vehicles and all(number(v['totals'][k]) is not None for v in vehicles) else None for k in fields}
@@ -103,13 +105,14 @@ def context(db,user,terms):
     inventory=inventory_context(details,profile)
     digest=sha256(json.dumps([[r.id,r.payload_hash] for r in sorted(rows,key=lambda r:r.id)]+[inventory,profile.get('loan_estimate')],sort_keys=True,default=str).encode()).hexdigest()
     source=dict(history_start=str(terms.history_start),history_end=str(terms.history_end),evidence_through=(asset.mapping or {}).get('oem_history',{}).get('as_of'),inventory_as_of=inventory.get('baseline_at'),activity_revision=inventory.get('activity_revision'),digest=digest,work_days=len(history),partial_history_days=sum(r['partial_coverage'] for r in history),coverage_note='Positive covered distance is a partial-day observation, not proof of a full workday. Incomplete zero-distance days are excluded; dated battery inventory remains estimated.',geography='Coordinate meaning is unconfirmed; no road route or historical visit is inferred.')
-    return dict(vehicle=vehicle_info(asset,vehicle),inventory=inventory,source=source,history=history,locations=points(rows),typical_leg_km=str(median(legs)) if legs else '6',speed_kmh=str(median(paces)) if paces else '22',tariff_per_kwh=str(cash/wall) if wall>0 else None,tariff_basis='Effective charging purchase rate from the same Finance work ledger; planning assumption, geographic eligibility unconfirmed')
+    from app.services.vehicle_archetypes import resolve as resolve_archetype
+    return dict(vehicle=vehicle_info(asset,vehicle),inventory=inventory,source=source,history=history,locations=points(rows),behaviour=resolve_archetype(profile,asset.external_asset_id),typical_leg_km=str(median(legs)) if legs else '6',speed_kmh=str(median(paces)) if paces else '22',tariff_per_kwh=str(cash/wall) if wall>0 else None,tariff_basis='Effective charging purchase rate from the same Finance work ledger; planning assumption, geographic eligibility unconfirmed')
 
 
 def preview(db,user,terms,now=None):
     now=now or datetime.now(timezone.utc)
     try:
-        inputs=context(db,user,terms);result=build_week(inputs,terms,now);result['locations']=inputs['locations'];return result
+        inputs=context(db,user,terms);result=build_week(inputs,terms,now);result['locations']=inputs['locations'];result['archetype']=inputs.get('behaviour');return result
     except ValueError as exc:raise HTTPException(422,str(exc)) from exc
 
 

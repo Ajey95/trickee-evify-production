@@ -11,13 +11,13 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.services import fleet_week_data
 from app.services.activity_metrics import recorded_stationary, finite
-from app.services.driving_score import driving_score
+from app.services.vehicle_archetypes import resolve as resolve_archetype, STYLE_FACTORS
 from app.services.fleet_week_plan import WeekTerms, TZ, charging_steps
 from app.services.soc_energy_planning import calculate_plan, number, stamp
 from app.services.soc_history import reading_reason
 
 VERSION = 'journey-forecast-v1'
-STYLE = {'smooth': D('1'), 'mixed': D('1.1'), 'harsh': D('1.25')}
+STYLE = STYLE_FACTORS
 # Explicit planning locations, never inferred current GPS or historical station visits.
 PLACES = [(21.1702, 72.8311), (21.2131, 72.8708), (21.2244, 72.8313),
           (21.1959, 72.7925), (21.2045, 72.8402), (21.1700, 72.8526)]
@@ -85,12 +85,7 @@ def prepare(context, profile, code, source=None):
         basis = 'Qualified provider SOC at its original timestamp' if latest else 'Dated battery inventory from the shared work ledger'
     inputs['opening_soc'] = field(soc, 'provider_recorded' if latest else 'estimated', basis, at)
     inventory.update(baseline_soc=str(soc), baseline_at=at, baseline_source='provider_recorded' if latest else 'seeded_inventory')
-    exposures = (profile.get('scenario') or {}).get('insurance') or {}
-    score = driving_score(exposures.get('braking_events'), exposures.get('acceleration_events'),
-                          exposures.get('moving_seconds', (exposures.get('eligible_trips') or 0)*720), exposures.get('eligible_trips'),
-                          qualified=True, provenance='declared_scenario')
-    style = {'Smooth': 'smooth', 'Normal': 'mixed', 'Harsh': 'harsh'}.get(score['style'])
-    style = style or ['smooth', 'mixed', 'harsh'][index % 3]
+    archetype = resolve_archetype(profile, code)
     pace = source.get('pace_summary') or []
     km = sum((D(str(r.get('km') or 0)) for r in pace), D(0))
     seconds = sum((D(str(r.get('moving_seconds') or 0)) for r in pace), D(0))
@@ -98,9 +93,7 @@ def prepare(context, profile, code, source=None):
     speed = max(D(8), min(D(45), speed or D(22)))
     inputs['speed_kmh'] = field(speed, 'calculated' if seconds > 0 else 'estimated',
         'Source-bound movement pace, bounded 8–45 km/h for the planning route' if seconds > 0 else 'Own work-history pace or retained 22 km/h reference')
-    result.update(inputs=inputs, behaviour=dict(style=style, evidence='estimated',
-        basis='Retained assumed braking/acceleration profile' if score['value'] is not None else 'Repeatable vehicle-specific planning profile',
-        attribution='Vehicle behaviour estimate; a verified individual-driver assignment is not established.',
+    result.update(inputs=inputs, behaviour=dict(**archetype,
         rate_includes_style=True, factors={k: str(v) for k, v in STYLE.items()}))
     # Unconfirmed/masked provider coordinates are not automatically treated as road locations.
     result['locations'] = [dict(lat=lat, lng=lng, label=f'Estimated planning {"start" if i == 0 else "destination"}', evidence_status='estimated')
@@ -223,15 +216,19 @@ def calculate(context, payload, route, evidence, now):
     points = [dict(time=int(departure.timestamp()*1000), soc=float(opening), activity='charging' if applied else 'driving')]
     cursor = departure
     stock = opening
+    activities=[]
     if applied:
         for gain, minutes, _ in steps:
+            left=cursor
             cursor += timedelta(minutes=minutes)
             stock += gain/capacity*100
             points.append(dict(time=int(cursor.timestamp()*1000), soc=round(float(stock), 4), activity='charging'))
+            activities.append(dict(kind='charging',start=left.isoformat(),end=cursor.isoformat(),evidence_status='estimated',added_kwh=str(gain),used_kwh='0',note='Planned pre-departure charging; charger access assumed.'))
     marks = sorted({D(0), duration, prefix_minutes} | {duration*D(i)/24 for i in range(1, 24)})
     # Sample the same margin-adjusted budget used by cards; include the model boundary explicitly.
     engine_energy = D(energy['route_km'])*D(energy['consumption_wh_per_km'])*D('1.15')/1000
     energy['journey_energy_kwh'] = str(engine_energy)
+    activities.append(dict(kind='driving',start=driving_start.isoformat(),end=arrival.isoformat(),evidence_status='estimated',used_kwh=str(engine_energy),added_kwh='0',note='Selected journey energy budget; intermediate waiting reasons are not established.'))
     raw_total = net*D('1.15')
     for minute in marks:
         if minute == 0:
@@ -260,7 +257,7 @@ def calculate(context, payload, route, evidence, now):
         model=model, route=route, opening_soc=float(opening), departure_soc=float(start_soc),
         requested_departure=departure.isoformat(), departure_at=driving_start.isoformat(), arrival_at=arrival.isoformat(),
         arrival_soc=float(energy['arrival_soc']), range_km=float(energy['range_km']), remaining_range_km=float(last_range),
-        reserve_pct=float(payload.reserve_pct), energy_plan=energy, points=points,
+        reserve_pct=float(payload.reserve_pct), energy_plan=energy, points=points,activities=activities,
         charging=dict(applied=applied, minutes=charging_minutes, battery_kwh=float(sum((s[0] for s in steps),D(0))),
             wall_kwh=float((sum((s[0] for s in steps),D(0))/D('.9')).quantize(D('.01'),rounding=ROUND_CEILING)), action=uncharged['charge']['action']),
         status='intermediate_charge_required' if energy['charge']['action'] == 'split_trip' else 'charge_required' if energy['charge']['action'] != 'enough_for_trip' else 'within_planning_budget',
