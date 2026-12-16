@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.database import get_db
+from app.services.workspace_sessions import active_session, close_session, start_session
 from app.models import AccessRequest, RefreshSession, User
 from app.services.account_policy import has_capability
 
@@ -98,11 +99,13 @@ def create_refresh_session(
     request=None,
     *,
     auth_provider: str = "google",
+    workspace_id: str | None = None,
 ) -> str:
     settings = get_settings()
     raw_token = generate_refresh_token()
     now = datetime.utcnow()
     session = RefreshSession(
+        workspace_id=workspace_id,
         user_id=user.id,
         token_hash=refresh_token_hash(raw_token),
         auth_provider=auth_provider,
@@ -116,7 +119,7 @@ def create_refresh_session(
     return raw_token
 
 
-def rotate_refresh_session(db: Session, refresh_token: str, request=None) -> tuple[User, str]:
+def rotate_refresh_session(db: Session, refresh_token: str, request=None, response=None) -> tuple[User, str]:
     now = datetime.utcnow()
     session = (
         db.query(RefreshSession)
@@ -135,8 +138,26 @@ def rotate_refresh_session(db: Session, refresh_token: str, request=None) -> tup
     if not user or not user.is_active or user.deleted_at is not None:
         raise _credentials_error()
 
+    workspace = None
+    if session.workspace_id:
+        workspace = active_session(db, session.workspace_id, user.id, lock=True)
+        if not workspace:
+            raise _credentials_error()
+        db.refresh(session)
+        if session.rotated_at or session.revoked_at:
+            raise _credentials_error()
+    elif request is not None and response is not None:
+        db.refresh(session, with_for_update=True)
+        if session.rotated_at or session.revoked_at:
+            raise _credentials_error()
+        session.workspace_id = start_session(
+            db, user, request, response, timedelta(days=get_settings().refresh_token_expire_days), migrating=True
+        )
+    if request is not None:
+        request.state.workspace_id = session.workspace_id
     new_raw_token = generate_refresh_token()
     new_session = RefreshSession(
+        workspace_id=session.workspace_id,
         user_id=user.id,
         token_hash=refresh_token_hash(new_raw_token),
         auth_provider=session.auth_provider,
@@ -145,6 +166,8 @@ def rotate_refresh_session(db: Session, refresh_token: str, request=None) -> tup
         created_at=now,
         expires_at=now + timedelta(days=get_settings().refresh_token_expire_days),
     )
+    if workspace:
+        workspace.expires_at = new_session.expires_at
     db.add(new_session)
     db.flush()
     session.rotated_at = now
@@ -162,6 +185,12 @@ def revoke_refresh_session(db: Session, refresh_token: str) -> bool:
     )
     if not session or session.revoked_at is not None:
         return False
+    if session.workspace_id:
+        workspace = active_session(db, session.workspace_id, session.user_id, lock=True)
+        db.refresh(session)
+        if not workspace or session.rotated_at or session.revoked_at:
+            return False
+        close_session(workspace, datetime.utcnow(), "logout")
     session.revoked_at = datetime.utcnow()
     db.commit()
     return True
@@ -324,6 +353,11 @@ def get_current_user(
         user = db.get(User, str(trickee_payload["sub"]))
         if not user or not user.is_active or user.deleted_at is not None:
             raise credentials_error
+        sid = trickee_payload.get("sid")
+        if sid and not active_session(db, sid, user.id):
+            raise credentials_error
+        if request is not None:
+            request.state.workspace_id = sid
         current_user = user
     else:
         current_user = None
@@ -351,7 +385,7 @@ def get_current_user(
             raise HTTPException(403,'Finance access requires Google sign-in')
         if request is not None:
             path=request.url.path
-            allowed=path.startswith(settings.api_prefix+'/finance/') or path in {settings.api_prefix+'/auth/me',settings.api_prefix+'/auth/logout',settings.api_prefix+'/auth/refresh'}
+            allowed=path.startswith(settings.api_prefix+'/finance/') or path in {settings.api_prefix+'/auth/me',settings.api_prefix+'/auth/activity',settings.api_prefix+'/auth/logout',settings.api_prefix+'/auth/refresh'}
             if not allowed:raise HTTPException(403,'Finance users can access only their finance workspace')
 
     if request is not None and getattr(current_user, "access_mode", "full") == "read_only":
@@ -359,7 +393,7 @@ def get_current_user(
         mock_sos_path = f"{settings.api_prefix}/admin/mock-sos"
         mock_sos_allowed = request.url.path == mock_sos_path and has_capability(current_user, "mock_sos")
         planning_preview = method == 'POST' and request.url.path == f'{settings.api_prefix}/fleet/planning/week/preview'
-        if method not in {"GET", "HEAD", "OPTIONS"} and not mock_sos_allowed and not planning_preview:
+        if method not in {"GET", "HEAD", "OPTIONS"} and not mock_sos_allowed and not planning_preview and request.url.path != settings.api_prefix + "/auth/activity":
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="This account has view-only access",

@@ -8,6 +8,7 @@ import React, {
   useMemo,
   useState,
 } from "react";
+import { WorkspaceActivity } from "./WorkspaceActivity";
 import type { User } from "@/types";
 import {
   readAccessToken,
@@ -94,7 +95,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [status, user, authError, refreshUser, signOut],
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={value}>{user && <WorkspaceActivity userId={user.id} />}{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

@@ -88,7 +88,7 @@ async function getAccessToken(forceRefresh = false) {
         REQUEST_TIMEOUT_MS,
       )
         .then((result) => {
-          if (generation !== sessionGeneration) return undefined;
+          if (generation !== sessionGeneration || readRefreshToken() !== refreshToken) return undefined;
           if (result.success && result.data?.access_token) {
             writeAuthSession(result.data);
             cachedToken = result.data.access_token;
@@ -172,7 +172,7 @@ export async function fetcher<T>(
   const method = (requestOptions.method || "GET").toUpperCase();
   const publicAuth = ['/auth/google-login', '/auth/refresh', '/auth/logout', '/auth/access-request', '/auth/signup-options'].includes(endpoint);
   const mockSosRequest = endpoint === "/admin/mock-sos";
-  if (!publicAuth && !["GET", "HEAD", "OPTIONS"].includes(method) && isReadOnlyAccount(readCachedProfile()) && !mockSosRequest && !(method === "POST" && endpoint === "/fleet/planning/week/preview")) {
+  if (!publicAuth && !["GET", "HEAD", "OPTIONS"].includes(method) && isReadOnlyAccount(readCachedProfile()) && endpoint !== "/auth/activity" && !mockSosRequest && !(method === "POST" && endpoint === "/fleet/planning/week/preview")) {
     return {
       success: false,
       data: null as T,
@@ -197,7 +197,7 @@ export async function fetcher<T>(
     if (generation !== sessionGeneration) {
       return { success: false, data: null as T, error: 'Session changed. Please sign in again.' };
     }
-    if (result.success && method !== 'GET') clearReadCache();
+    if (result.success && method !== 'GET' && endpoint !== '/auth/activity') clearReadCache();
     return result;
   };
   const ttl = getCacheTtl(endpoint, method, cacheTtlMs);

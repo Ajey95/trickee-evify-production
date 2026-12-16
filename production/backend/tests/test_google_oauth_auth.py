@@ -256,3 +256,99 @@ def test_google_required_mode_rejects_password_style_jwt(db_session, monkeypatch
             raise AssertionError("password-style JWT was accepted in google-required mode")
     finally:
         get_settings.cache_clear()
+
+
+def test_browser_replacement_and_activity_permissions(monkeypatch):
+    from app.models.entities import WorkspaceSession
+
+    client, sessions = _client(monkeypatch)
+    monkeypatch.setattr("app.routers.auth.verify_google_id_token", lambda token: {
+        "sub": token, "email": token + "@example.com", "email_verified": True, "name": token,
+    })
+
+    def login(browser, name):
+        result = browser.post("/api/v1/auth/google-login", json={"id_token": name})
+        assert result.status_code == 200, result.text
+        data = result.json()["data"]
+        return {"Authorization": "Bearer " + data["access_token"]}, {"refresh_token": data["refresh_token"]}
+
+    try:
+        with sessions() as db:
+            db.add(User(email="admin@example.com", full_name="Admin", role="trickee_admin", is_active=True))
+            db.commit()
+            uid = db.query(User).filter_by(role="driver").one().id
+        url = f"/api/v1/admin/users/{uid}/activity"
+        ping = "/api/v1/auth/activity"
+        other, _ = login(TestClient(app), "driver")
+        driver, token = login(client, "driver")
+        assert client.get(url, headers=driver).status_code == 403
+        assert client.post(ping, headers=driver, json={"dashboard": "finance?email=raw"}).status_code == 422
+        assert client.post(ping, headers=driver, json={"dashboard": "fleet"}).json()["data"]["tracked"]
+        rotated = client.post("/api/v1/auth/refresh", json=token).json()["data"]
+        assert client.post(ping, headers=driver, json={"dashboard": "map"}).status_code == 200
+        admin, logout = login(client, "admin")
+        assert client.get("/api/v1/auth/me", headers=driver).status_code == 401
+        assert client.get("/api/v1/auth/me", headers=other).status_code == 200
+        assert client.post("/api/v1/auth/refresh", json={"refresh_token": rotated["refresh_token"]}).status_code == 401
+        result = client.get(url, headers=admin)
+        assert result.status_code == 200
+        data = result.json()["data"]
+        assert len(data["sessions"]) == 2
+        assert data["sessions"][0]["state"] == "replaced"
+        assert set(data["dashboards"]) == {"fleet", "map"}
+        assert "device_key" not in result.text and "token" not in result.text
+        with sessions() as db:
+            assert db.query(WorkspaceSession).filter_by(ended_at=None).count() == 2
+            db.query(User).filter_by(role="trickee_admin").update({"access_mode": "read_only"})
+            db.commit()
+        assert client.get(url, headers=admin).status_code == 403
+        assert client.post(ping, headers=admin, json={"dashboard": "admin"}).status_code == 200
+        assert client.post("/api/v1/auth/logout", json=logout).status_code == 200
+        assert client.get("/api/v1/auth/me", headers=admin).status_code == 401
+    finally:
+        app.dependency_overrides.clear()
+        get_settings.cache_clear()
+
+
+def test_usage_excludes_idle_gaps_and_counts_visits(db_session):
+    from datetime import datetime, timedelta
+    from app.models.entities import WorkspaceSession
+    from app.services.workspace_sessions import record_activity, activity_summary
+
+    now = datetime.utcnow()
+    row = WorkspaceSession(user_id="demo", device="Browser", started_at=now - timedelta(hours=1),
+                           expires_at=now + timedelta(hours=1))
+    db_session.add(row)
+    db_session.commit()
+    for page, elapsed, leaving in [("fleet", 0, False), ("fleet", 20, False),
+                                   ("map", 10, False), ("map", 600, False), ("map", 8, True)]:
+        if elapsed:
+            row.last_seen = datetime.utcnow() - timedelta(seconds=elapsed)
+            db_session.commit()
+        record_activity(db_session, row.id, "demo", page, leaving)
+    data = activity_summary(db_session, "demo")
+    assert data["dashboards"]["fleet"] == {"visits": 1, "seconds": 30}
+    assert data["dashboards"]["map"] == {"visits": 2, "seconds": 8}
+    assert not data["online"] and data["active_seconds"] == 38
+
+
+def test_existing_refresh_upgrades_once_without_displacing_new_login(monkeypatch):
+    from app.services.auth import create_refresh_session
+    from app.models.entities import WorkspaceSession
+
+    client, sessions = _client(monkeypatch)
+    try:
+        with sessions() as db:
+            user = db.query(User).one()
+            old = create_refresh_session(db, user)
+            stale = create_refresh_session(db, user)
+        result = client.post("/api/v1/auth/refresh", json={"refresh_token": old})
+        assert result.status_code == 200
+        headers = {"Authorization": "Bearer " + result.json()["data"]["access_token"]}
+        assert client.post("/api/v1/auth/refresh", json={"refresh_token": stale}).status_code == 401
+        assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+        with sessions() as db:
+            assert db.query(WorkspaceSession).count() == 1
+    finally:
+        app.dependency_overrides.clear()
+        get_settings.cache_clear()

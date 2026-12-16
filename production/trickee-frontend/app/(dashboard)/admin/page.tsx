@@ -12,6 +12,7 @@ import { Activity, CheckCircle2, Cpu, Database, Layers, Settings, ShieldCheck, U
 import { api, fetcher } from "@/lib/api";
 import { OpenChargingRecovery, type OpenChargingStart } from "@/components/admin/OpenChargingRecovery";
 import { AccessRequest, Driver, Fleet, ModelMetrics, User as TrickeeUser, UserRole, Vehicle } from "@/types";
+import { UserActivity } from "@/components/UserActivity";
 import { useAuth } from "@/components/AuthProvider";
 import { isReadOnlyAccount } from "@/lib/account-access.mjs";
 
@@ -645,6 +646,7 @@ export default function AdminPage() {
                             className="mb-1 h-8 w-full min-w-[150px] rounded-lg border border-bg-border bg-bg-primary px-2 text-xs font-semibold text-text-primary outline-none"
                           />
                           <p className="text-xs text-text-dim">{user.email}</p>
+                          {!readOnly && <UserActivity id={user.id} email={user.email} />}
                           {user.access_mode === "read_only" ? <p className="mt-1 text-[10px] font-semibold uppercase tracking-wider text-sky-300">View-only admin</p> : null}
                           {user.driver_id && <p className="mt-1 text-[10px] text-text-dim">Current: {driversById[user.driver_id]?.full_name || user.driver_id}</p>}
                         </TableCell>

@@ -1,0 +1,70 @@
+"use client";
+
+import { useEffect } from "react";
+import { usePathname } from "next/navigation";
+import { fetcher } from "@/lib/api";
+import { ROLE_ROUTES } from "@/lib/roles";
+import { isAuthSessionEvent, readCachedProfile } from "@/lib/auth-storage";
+
+export function WorkspaceActivity({ userId }: { userId: string }) {
+  const pathname = usePathname();
+  const section = ROLE_ROUTES.find(({ href }) => pathname === href || pathname.startsWith(href + "/"))?.href.slice(1);
+
+  useEffect(() => {
+    // Another tab can change the signed-in user. Discard the previous account's UI.
+    function changed(event: StorageEvent) {
+      if (isAuthSessionEvent(event)) window.location.reload();
+    }
+    window.addEventListener("storage", changed);
+    return () => window.removeEventListener("storage", changed);
+  }, []);
+
+  useEffect(() => {
+    if (!section) return;
+    let lastInput = Date.now();
+    let active = false;
+    let disposed = false;
+    function send(leaving: boolean) {
+      if (readCachedProfile()?.id !== userId) return;
+      active = !leaving;
+      void fetcher("/auth/activity", {
+        method: "POST", keepalive: true, timeoutMs: 10000,
+        body: JSON.stringify({ dashboard: section, leaving }),
+      }).then(result => {
+        if (!disposed && result.status === 401) window.location.reload();
+      }).catch(() => { /* Retry on the next foreground interval. */ });
+    }
+    function tick() {
+      if (document.visibilityState === "visible" && document.hasFocus() && Date.now() - lastInput < 60000) {
+        send(false);
+      } else if (active) send(true);
+    }
+    function resume() {
+      lastInput = Date.now();
+      if (!active) tick();
+    }
+    function pause() {
+      if (active) send(true);
+    }
+    const inputs = ["pointerdown", "keydown", "scroll", "touchstart", "focus"];
+    inputs.forEach(type => window.addEventListener(type, resume, true));
+    window.addEventListener("blur", pause);
+    window.addEventListener("pagehide", pause);
+    document.addEventListener("visibilitychange", tick);
+    const timer = window.setInterval(tick, 20000);
+    // Only count the committed mount, including under React Strict Mode.
+    const initial = window.setTimeout(tick, 0);
+    return () => {
+      window.clearTimeout(initial);
+      disposed = true;
+      window.clearInterval(timer);
+      inputs.forEach(type => window.removeEventListener(type, resume, true));
+      window.removeEventListener("blur", pause);
+      window.removeEventListener("pagehide", pause);
+      document.removeEventListener("visibilitychange", tick);
+      pause();
+    };
+  }, [section, userId]);
+
+  return null;
+}

@@ -52,11 +52,29 @@ class User(Base):
     push_tokens: Mapped[list["DevicePushToken"]] = relationship(back_populates="user")
 
 
+class WorkspaceSession(Base):
+    __tablename__ = "workspace_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    # Clearing the key on closure leaves one unique slot per browser profile.
+    device_key: Mapped[str | None] = mapped_column(String(64), unique=True)
+    device: Mapped[str] = mapped_column(String(60))
+    started_at: Mapped[datetime] = mapped_column(DateTime)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime)
+    reason: Mapped[str | None] = mapped_column(String(20))
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime)
+    dashboard: Mapped[str | None] = mapped_column(String(40))
+    usage: Mapped[dict] = mapped_column(JSON, default=dict)
+
+
 class RefreshSession(Base):
     __tablename__ = "refresh_sessions"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
     user_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id"), nullable=False, index=True)
+    workspace_id: Mapped[str | None] = mapped_column(ForeignKey("workspace_sessions.id"), index=True)
     token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
     auth_provider: Mapped[str] = mapped_column(String(50), nullable=False, default="google")
     user_agent: Mapped[str | None] = mapped_column(String(255), nullable=True)
