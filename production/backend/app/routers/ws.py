@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.database import SessionLocal
 from app.models import User
+from app.services.workspace_sessions import active_session
 from app.services.live_intelligence import live_map_context
 from app.services.ws_manager import ConnectionScope, manager
 
@@ -36,6 +37,9 @@ def _get_user_from_ticket(ticket: str) -> User | None:
             return None
         user = db.get(User, user_id)
         if not user or not user.is_active:
+            return None
+        user.workspace_id = payload.get("sid")
+        if user.workspace_id and not active_session(db, user.workspace_id, user.id):
             return None
         return user
     except JWTError:
@@ -78,6 +82,9 @@ async def ws_live_map(ws: WebSocket, ticket: str = Query(...), driver_id: str | 
         while True:
             db: Session = SessionLocal()
             try:
+                if getattr(user, "workspace_id", None) and not active_session(db, user.workspace_id, user.id):
+                    await ws.close(code=4001)
+                    return
                 data = live_map_context(db, user, driver_id=driver_id)
             finally:
                 db.close()

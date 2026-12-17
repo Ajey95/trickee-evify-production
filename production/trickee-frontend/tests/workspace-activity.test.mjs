@@ -1,0 +1,80 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import React, {act} from 'react';
+import * as runtime from 'react/jsx-runtime';
+import {JSDOM} from 'jsdom';
+import ts from 'typescript';
+
+const dom = new JSDOM('<html><body></body></html>', {url:'http://localhost/fleet'});
+globalThis.window=dom.window; globalThis.document=dom.window.document;
+globalThis.IS_REACT_ACT_ENVIRONMENT=true;
+Object.defineProperty(globalThis,'navigator',{value:dom.window.navigator,configurable:true});
+const {render,cleanup,fireEvent,waitFor}=await import('@testing-library/react');
+test.afterEach(cleanup); test.after(()=>dom.window.close());
+function load(file,modules) {
+  const out={};
+  const code=ts.transpileModule(readFileSync(new URL('../components/'+file,import.meta.url),'utf8'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022,esModuleInterop:true},
+  }).outputText;
+  new Function('exports','require',code)(out,id=>id==='react'?React:id==='react/jsx-runtime'?runtime:modules[id]);
+  return out;
+}
+const routes=[{href:'/fleet',label:'Fleet Overview'},{href:'/map',label:'Live Map'}];
+
+test('focused usage pauses when hidden, follows navigation and ignores another cached account',async()=>{
+  let path='/fleet',visible='visible',focused=true,profile={id:'u'};
+  const calls=[], intervals=new Map(); let timerId=0;
+  const oldSet=window.setInterval,oldClear=window.clearInterval;
+  window.setInterval=fn=>{intervals.set(++timerId,fn);return timerId;};
+  window.clearInterval=id=>intervals.delete(id);
+  Object.defineProperty(document,'visibilityState',{configurable:true,get:()=>visible});
+  document.hasFocus=()=>focused;
+  const {WorkspaceActivity}=load('WorkspaceActivity.tsx',{
+    'next/navigation':{usePathname:()=>path},'@/lib/roles':{ROLE_ROUTES:routes},
+    '@/lib/auth-storage':{readCachedProfile:()=>profile,isAuthSessionEvent:()=>false},
+    '@/lib/api':{fetcher:async(url,options)=>{calls.push({url,...JSON.parse(options.body)});return {success:true};}},
+  });
+  const view=render(React.createElement(WorkspaceActivity,{userId:'u'}));
+  try {
+    await waitFor(()=>assert.equal(calls.length,1));
+    assert.deepEqual(calls[0],{url:'/auth/activity',dashboard:'fleet',leaving:false});
+    visible='hidden'; fireEvent(document,new window.Event('visibilitychange'));
+    assert.equal(calls.at(-1).leaving,true);
+    const paused=calls.length; for(const tick of intervals.values())tick();
+    assert.equal(calls.length,paused);
+    visible='visible'; focused=true; fireEvent(window,new window.Event('focus'));
+    assert.equal(calls.at(-1).leaving,false);
+    path='/map'; view.rerender(React.createElement(WorkspaceActivity,{userId:'u'}));
+    await waitFor(()=>assert.equal(calls.at(-1).dashboard,'map'));
+    assert(calls.some(c=>c.dashboard==='fleet' && c.leaving));
+    profile={id:'other'}; const before=calls.length;
+    for(const tick of intervals.values())tick();
+    assert.equal(calls.length,before);
+    view.unmount(); assert.equal(intervals.size,0);
+  } finally {view.unmount();window.setInterval=oldSet;window.clearInterval=oldClear;}
+});
+
+test('activity dialog shows server totals and IST, supports close and retries failures',async()=>{
+  window.HTMLDialogElement.prototype.showModal=function(){this.setAttribute('open','');};
+  window.HTMLDialogElement.prototype.close=function(){this.removeAttribute('open');this.dispatchEvent(new window.Event('close'));};
+  const result={online:true,last_login:'2026-12-17T07:00:00Z',last_active:'2026-12-17T07:00:30Z',
+    active_seconds:30,dashboards:{fleet:{visits:2,seconds:30}},sessions:[]};
+  let fail=true; const requests=[];
+  const {UserActivity}=load('UserActivity.tsx',{
+    'lucide-react':{Activity:()=>null,X:()=>null},'@/lib/roles':{ROLE_ROUTES:routes},
+    '@/lib/api':{fetcher:async(url,options)=>{requests.push({url,options});return fail?{success:false,error:'Connection failed'}:{success:true,data:result};}},
+  });
+  const view=render(React.createElement(UserActivity,{id:'user-1',email:'user@example.com'}));
+  fireEvent.click(view.getByRole('button',{name:'View activity for user@example.com'}));
+  await waitFor(()=>assert.match(view.getByRole('alert').textContent,/Connection failed/));
+  fail=false; fireEvent.click(view.getByRole('button',{name:'Retry'}));
+  await waitFor(()=>assert(view.getByText('Fleet Overview')));
+  assert(view.getByText('2 visits')); assert.match(view.container.textContent,/12:30/);
+  assert.equal(requests[0].url,'/admin/users/user-1/activity');
+  assert.equal(requests[0].options.cache,'no-store');
+  assert.equal(requests[0].options.cacheTtlMs,0);
+  await act(async()=>fireEvent.click(view.getByRole('button',{name:'Close activity'})));
+  assert.equal(view.container.querySelector('dialog').hasAttribute('open'),false);
+  assert.equal(requests.at(-1).options.signal.aborted,true);
+});

@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,7 @@ from app.config import get_settings
 from app.models import AccessRequest, DevicePushToken, Fleet, User, Vehicle
 from app.schemas.api import ok
 from app.services.audit import record_security_event
+from app.services.workspace_sessions import start_session, record_activity
 from app.services.account_policy import fixed_google_policy
 from app.services.auth import (
     create_access_token,
@@ -128,10 +129,10 @@ def _access_payload(user: User, *, auth_provider: str | None = None) -> dict:
     }
 
 
-def _session_payload(user: User, *, auth_provider: str | None = None, refresh_token: str | None = None) -> dict:
+def _session_payload(user: User, *, workspace_id: str | None = None, auth_provider: str | None = None, refresh_token: str | None = None) -> dict:
     settings = get_settings()
     token = create_access_token(
-        _access_payload(user, auth_provider=auth_provider)
+        {**_access_payload(user, auth_provider=auth_provider), "sid": workspace_id}
     )
     data = {
         "access_token": token,
@@ -202,6 +203,7 @@ def signup_options(
 def login(
     payload: LoginRequest,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     _: None = Depends(ip_rate_limit("auth-login", lambda: get_settings().auth_rate_limit_per_minute)),
 ):
@@ -225,14 +227,16 @@ def login(
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User is inactive")
     _login_failures.pop(login_key, None)
     record_security_event(db, event_type="legacy_login_success", request=request, user=user)
+    sid = start_session(db, user, request, response, timedelta(minutes=get_settings().access_token_expire_minutes))
     db.commit()
-    return ok(_session_payload(user))
+    return ok(_session_payload(user, workspace_id=sid))
 
 
 @router.post("/firebase-login")
 def firebase_login(
     payload: FirebaseLoginRequest,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     _: None = Depends(ip_rate_limit("firebase-login", lambda: get_settings().auth_rate_limit_per_minute)),
 ):
@@ -261,14 +265,16 @@ def firebase_login(
         db.refresh(user)
 
     record_security_event(db, event_type="firebase_login_success", request=request, user=user)
+    sid = start_session(db, user, request, response, timedelta(minutes=get_settings().access_token_expire_minutes))
     db.commit()
-    return ok(_session_payload(user))
+    return ok(_session_payload(user, workspace_id=sid))
 
 
 @router.post("/google-login")
 def google_login(
     payload: GoogleLoginRequest,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     _: None = Depends(ip_rate_limit("google-login", lambda: get_settings().auth_rate_limit_per_minute)),
 ):
@@ -352,23 +358,25 @@ def google_login(
         db.commit()
         db.refresh(user)
 
-    refresh_token = create_refresh_session(db, user, request, auth_provider="google")
+    request.state.workspace_id = start_session(db, user, request, response, timedelta(days=get_settings().refresh_token_expire_days))
+    refresh_token = create_refresh_session(db, user, request, auth_provider="google", workspace_id=request.state.workspace_id)
     record_security_event(db, event_type="google_login_success", request=request, user=user)
     db.commit()
-    return ok(_session_payload(user, auth_provider="google", refresh_token=refresh_token))
+    return ok(_session_payload(user, workspace_id=request.state.workspace_id, auth_provider="google", refresh_token=refresh_token))
 
 
 @router.post("/refresh")
 def refresh_session(
     payload: RefreshRequest,
     request: Request,
+    response: Response,
     db: Session = Depends(get_db),
     _: None = Depends(ip_rate_limit("auth-refresh", lambda: get_settings().auth_rate_limit_per_minute)),
 ):
-    user, refresh_token = rotate_refresh_session(db, payload.refresh_token, request)
+    user, refresh_token = rotate_refresh_session(db, payload.refresh_token, request, response)
     record_security_event(db, event_type="refresh_token_rotated", request=request, user=user)
     db.commit()
-    return ok(_session_payload(user, auth_provider="google", refresh_token=refresh_token))
+    return ok(_session_payload(user, workspace_id=request.state.workspace_id, auth_provider="google", refresh_token=refresh_token))
 
 
 @router.post("/access-request")
@@ -406,6 +414,21 @@ def request_workspace_access(
     return ok({"status": "received"}, "Access request received")
 
 
+class ActivityPing(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dashboard: str = Field(min_length=1, max_length=40)
+    leaving: bool = False
+
+
+@router.post("/activity")
+def activity(payload: ActivityPing, request: Request, db: Session = Depends(get_db),
+             user: User = Depends(get_current_user)):
+    sid = getattr(request.state, "workspace_id", None)
+    if sid:
+        record_activity(db, sid, user.id, payload.dashboard, payload.leaving)
+    return ok({"tracked": bool(sid)})
+
+
 @router.get("/me")
 def me(current_user: User = Depends(get_current_user)):
     return ok(user_dict(current_user))
@@ -427,6 +450,7 @@ async def ws_ticket(request: Request, current_user: User = Depends(get_current_u
             "driver_id": current_user.driver_id,
             "auth_provider": current_user.auth_provider,
             "purpose": "ws_live_map",
+            "sid": getattr(request.state, "workspace_id", None),
         },
         expire_minutes=WS_TICKET_TTL_MINUTES,
     )

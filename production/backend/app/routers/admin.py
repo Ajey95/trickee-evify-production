@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy.orm import Session
 
@@ -264,6 +264,19 @@ def metrics(db: Session = Depends(get_db), _: User = Depends(require_roles("tric
             },
         }
     )
+
+
+@router.get("/users/{user_id}/activity")
+def user_activity(user_id: str, response: Response, db: Session = Depends(get_db),
+                  admin: User = Depends(require_roles("trickee_admin"))):
+    from app.services.workspace_sessions import activity_summary
+    if admin.access_mode != "full":
+        raise HTTPException(403, "Full administrator access required")
+    user = db.get(User, user_id)
+    if not user or user.deleted_at:
+        raise HTTPException(404, "Account unavailable")
+    response.headers["Cache-Control"] = "private, no-store"
+    return ok(activity_summary(db, user_id))
 
 
 @router.get("/users")
