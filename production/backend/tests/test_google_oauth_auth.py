@@ -13,7 +13,7 @@ from app.models import RefreshSession, User
 from app.services.auth import create_access_token, get_current_user
 
 
-def _client(monkeypatch):
+def _client(monkeypatch, database_url="sqlite://"):
     monkeypatch.setenv("SECRET_KEY", "google-oauth-test-secret")
     monkeypatch.setenv("AUTH_REQUIRED_PROVIDER", "google")
     monkeypatch.setenv("LEGACY_AUTH_ENABLED", "false")
@@ -21,9 +21,9 @@ def _client(monkeypatch):
     get_settings.cache_clear()
 
     engine = create_engine(
-        "sqlite://",
+        database_url,
         connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
+        **({"poolclass": StaticPool} if database_url == "sqlite://" else {}),
     )
     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
@@ -349,6 +349,63 @@ def test_existing_refresh_upgrades_once_without_displacing_new_login(monkeypatch
         assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
         with sessions() as db:
             assert db.query(WorkspaceSession).count() == 1
+    finally:
+        app.dependency_overrides.clear()
+        get_settings.cache_clear()
+
+
+def test_browser_cookie_and_expired_workspace_reject_access_and_refresh(monkeypatch):
+    from datetime import datetime, timedelta
+    from app.models.entities import WorkspaceSession
+
+    client, sessions = _client(monkeypatch)
+    monkeypatch.setattr("app.routers.auth.verify_google_id_token", lambda token: {
+        "sub": "driver", "email": "driver@example.com", "email_verified": True,
+    })
+    try:
+        client.base_url = "https://testserver"
+        login = client.post("/api/v1/auth/google-login", json={"id_token": "driver"})
+        assert login.status_code == 200
+        cookie = login.headers["set-cookie"]
+        assert "HttpOnly" in cookie and "Secure" in cookie and "SameSite=lax" in cookie
+        data = login.json()["data"]
+        with sessions() as db:
+            db.query(WorkspaceSession).update({"expires_at": datetime.utcnow() - timedelta(seconds=1)})
+            db.commit()
+        assert client.get("/api/v1/auth/me", headers={"Authorization": "Bearer " + data["access_token"]}).status_code == 401
+        assert client.post("/api/v1/auth/refresh", json={"refresh_token": data["refresh_token"]}).status_code == 401
+    finally:
+        app.dependency_overrides.clear()
+        get_settings.cache_clear()
+
+
+def test_replaced_browser_closes_existing_live_map_socket(monkeypatch, tmp_path):
+    from starlette.websockets import WebSocketDisconnect
+    from app.routers import ws
+
+    # Concurrent HTTP and socket transactions need independent connections.
+    client, sessions = _client(monkeypatch, "sqlite:///" + (tmp_path / "socket.db").as_posix())
+    monkeypatch.setattr("app.routers.auth.verify_google_id_token", lambda token: {
+        "sub": token, "email": token + "@example.com", "email_verified": True,
+    })
+    monkeypatch.setattr(ws, "SessionLocal", sessions)
+    monkeypatch.setattr(ws, "live_map_context", lambda *a, **kw: {"vehicles": []})
+    monkeypatch.setattr(ws, "_PUSH_INTERVAL_SECONDS", 0.01)
+    try:
+        login = client.post("/api/v1/auth/google-login", json={"id_token": "driver"}).json()["data"]
+        ticket = client.get("/api/v1/auth/ws-ticket", headers={"Authorization": "Bearer " + login["access_token"]}).json()["data"]["ticket"]
+        with client.websocket_connect("/ws/live-map?ticket=" + ticket) as socket:
+            assert socket.receive_json()["type"] == "live_map"
+            assert client.post("/api/v1/auth/google-login", json={"id_token": "driver"}).status_code == 200
+            try:
+                # A frame already in flight is permitted; the next push must recheck revocation.
+                for _ in range(5):
+                    socket.receive_json()
+            except WebSocketDisconnect as exc:
+                assert exc.code == 4001
+            else:
+                raise AssertionError("Replaced session retained its live map socket")
+        assert ws._get_user_from_ticket(ticket) is None
     finally:
         app.dependency_overrides.clear()
         get_settings.cache_clear()
