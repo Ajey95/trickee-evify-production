@@ -1,5 +1,9 @@
 # Trickee Implementation Status And Remaining Work
 
+## PR #45 sessions and admin usage — 17 December 2026
+
+Merged and live: application `c7e0fe8`, backend `trickee-backend-sessions1217a` at 100%, Vercel `dpl_631RqurFNfyErsm9FcePMc9F1KmY` on both domains, migration `0020_workspace_sessions`. Browser-profile session replacement, revoked HTTP/WebSocket access, focused dashboard usage and full-admin history are qualified by backend, pinned-runtime, mounted frontend and restored PostgreSQL tests. Production Fleet login, tracked visits, logout and retained Fleet/Finance/Reports renders verified. All 24 protected table fingerprints, 19 Finance tables / 9,992 rows, financial calculations and source files preserved. 229 frontend tests pass against the hosted public pages. Remaining external check: live full-admin dialog after normal Google password reauthentication; initial archival Fleet load remains slow. Complete evidence and rollback: `docs/workspace-session-release-2026-12-17.md`.
+
 ## Fleet updates deployed and external Google Fleet access — 15 December 2026
 
 All current forecast/archetype, dataset-backed trips/maps/charging and source-temperature updates are live on both production domains. Application `ea1715f`, Vercel `dpl_2s9r7p5HgYpTVmGsXa22rL7qNmnz` READY; backend `trickee-backend-fleet1215c` / digest `fcf998439bb0a5d32f5329c38999fc2b4843573ab01e628178a03d9352110925` at 100%. Runtime settings/60 env entries and 195 existing paths retained. The separately supplied account has active audited view-only Fleet access across the 20 dataset vehicles; owner completes normal Google sign-in. No notification, password/token manufacture or financial membership addition.
