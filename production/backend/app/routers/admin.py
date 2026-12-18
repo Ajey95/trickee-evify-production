@@ -266,6 +266,16 @@ def metrics(db: Session = Depends(get_db), _: User = Depends(require_roles("tric
     )
 
 
+@router.get("/activity")
+def live_activity(response: Response, db: Session = Depends(get_db),
+                  admin: User = Depends(require_roles("trickee_admin"))):
+    from app.services.workspace_sessions import activity_roster
+    if admin.access_mode != "full":
+        raise HTTPException(403, "Full administrator access required")
+    response.headers["Cache-Control"] = "private, no-store"
+    return ok(activity_roster(db))
+
+
 @router.get("/users/{user_id}/activity")
 def user_activity(user_id: str, response: Response, db: Session = Depends(get_db),
                   admin: User = Depends(require_roles("trickee_admin"))):

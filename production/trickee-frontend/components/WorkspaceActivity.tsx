@@ -8,7 +8,13 @@ import { isAuthSessionEvent, readCachedProfile } from "@/lib/auth-storage";
 
 export function WorkspaceActivity({ userId }: { userId: string }) {
   const pathname = usePathname();
-  const section = ROLE_ROUTES.find(({ href }) => pathname === href || pathname.startsWith(href + "/"))?.href.slice(1);
+  const root = ROLE_ROUTES.find(({ href }) => pathname === href || pathname.startsWith(href + "/"))?.href.slice(1);
+
+  // Send only route templates, never account IDs, query strings or hashes.
+  const child = pathname.split("/")[2];
+  const section = root === "finance" && child && ["assets", "attention", "costs", "earnings",
+    "oems", "recommendations", "reports", "shared", "soc5"].includes(child)
+    ? "finance/" + child : root === "vehicle" && child ? "vehicle/detail" : root;
 
   useEffect(() => {
     // Another tab can change the signed-in user. Discard the previous account's UI.
@@ -64,7 +70,7 @@ export function WorkspaceActivity({ userId }: { userId: string }) {
       document.removeEventListener("visibilitychange", tick);
       pause();
     };
-  }, [section, userId]);
+  }, [section, pathname, userId]);
 
   return null;
 }

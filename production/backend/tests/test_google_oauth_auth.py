@@ -281,6 +281,8 @@ def test_browser_replacement_and_activity_permissions(monkeypatch):
         ping = "/api/v1/auth/activity"
         other, _ = login(TestClient(app), "driver")
         driver, token = login(client, "driver")
+        roster = "/api/v1/admin/activity"
+        assert client.get(roster, headers=driver).status_code == 403
         assert client.get(url, headers=driver).status_code == 403
         assert client.post(ping, headers=driver, json={"dashboard": "finance?email=raw"}).status_code == 422
         assert client.post(ping, headers=driver, json={"dashboard": "fleet"}).json()["data"]["tracked"]
@@ -293,6 +295,17 @@ def test_browser_replacement_and_activity_permissions(monkeypatch):
         result = client.get(url, headers=admin)
         assert result.status_code == 200
         data = result.json()["data"]
+        assert [v["page"] for v in data["visits"]] == ["map", "fleet"]
+        assert not any(v["current"] for v in data["visits"])
+        assert client.post(ping, headers=other, json={"dashboard": "finance/reports"}).status_code == 200
+        result = client.get(roster, headers=admin)
+        assert result.headers["cache-control"] == "private, no-store"
+        assert len(result.json()["data"]) == 2
+        admin_info = next(u for u in result.json()["data"] if u["id"] != uid)
+        assert admin_info["sessions"][0]["state"] == "online"
+        driver_info = next(u for u in result.json()["data"] if u["id"] == uid)
+        assert any(s["dashboard"] == "finance/reports" for s in driver_info["sessions"])
+        assert client.get(url, headers=admin).json()["data"]["visits"][0]["current"]
         assert len(data["sessions"]) == 2
         assert data["sessions"][0]["state"] == "replaced"
         assert set(data["dashboards"]) == {"fleet", "map"}
@@ -301,7 +314,10 @@ def test_browser_replacement_and_activity_permissions(monkeypatch):
             assert db.query(WorkspaceSession).filter_by(ended_at=None).count() == 2
             db.query(User).filter_by(role="trickee_admin").update({"access_mode": "read_only"})
             db.commit()
+        assert client.get(roster, headers=admin).status_code == 403
         assert client.get(url, headers=admin).status_code == 403
+        assert client.post("/api/v1/auth/logout", headers=other).status_code == 200
+        assert client.get("/api/v1/auth/me", headers=other).status_code == 401
         assert client.post(ping, headers=admin, json={"dashboard": "admin"}).status_code == 200
         assert client.post("/api/v1/auth/logout", json=logout).status_code == 200
         assert client.get("/api/v1/auth/me", headers=admin).status_code == 401

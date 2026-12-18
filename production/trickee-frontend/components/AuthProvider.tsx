@@ -81,13 +81,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const signOut = useCallback(async () => {
     const { api, resetApiClientState } = await import("@/lib/api");
     const refreshToken = readRefreshToken();
+    const accessToken = readAccessToken();
     writeAuthSession(undefined);
     writeCachedProfile(null);
     setUser(null);
     setAuthError(null);
     setStatus("unauthenticated");
     resetApiClientState();
-    if (refreshToken) await api.auth.logout(refreshToken);
+    if (refreshToken || accessToken) await api.auth.logout(refreshToken, refreshToken ? undefined : accessToken);
   }, []);
 
   const value = useMemo(

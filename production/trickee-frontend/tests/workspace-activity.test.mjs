@@ -78,3 +78,39 @@ test('activity dialog shows server totals and IST, supports close and retries fa
   assert.equal(view.container.querySelector('dialog').hasAttribute('open'),false);
   assert.equal(requests.at(-1).options.signal.aborted,true);
 });
+
+test('live roster refreshes status and current page without navigation and filters by email',async()=>{
+  const original=window.setTimeout;
+  let refresh,online=false;
+  window.setTimeout=(fn,ms,...args)=>{
+    if(ms===3000){refresh=fn;return 123456;}
+    return original(fn,ms,...args);
+  };
+  const {LiveActivity}=load('UserActivity.tsx',{
+    'lucide-react':{Activity:()=>null,X:()=>null},'@/lib/roles':{ROLE_ROUTES:routes},
+    '@/lib/api':{fetcher:async(url,options)=>{
+      assert.equal(url,'/admin/activity');
+      assert.equal(options.cache,'no-store');
+      return {success:true,data:[
+        {id:'a',email:'a@example.com',sessions:[]},
+        {id:'b',email:'b@example.com',sessions:[{login:'2026-12-17T07:00:00Z',duration:3661,
+          state:online?'online':'idle',dashboard:online?'finance/reports':null}]},
+      ]};
+    }},
+  });
+  try {
+    const view=render(React.createElement(LiveActivity));
+    await waitFor(()=>assert(view.getByText('Never')));
+    assert.equal(view.getAllByText('Offline').length,2);
+    online=true;
+    await act(async()=>refresh());
+    assert(view.getByText('Finance / Reports'));
+    assert(view.getByText('01:01:01'));
+    fireEvent.change(view.getByRole('searchbox'),{target:{value:'b@'}});
+    assert.equal(view.queryByText('a@example.com'),null);
+    online=false;
+    await act(async()=>refresh());
+    assert(view.getByText('Offline'));
+    assert.equal(view.queryByText('Finance / Reports'),null);
+  } finally {window.setTimeout=original;}
+});

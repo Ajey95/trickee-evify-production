@@ -69,6 +69,16 @@ class WorkspaceSession(Base):
     usage: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
+class WorkspaceVisit(Base):
+    __tablename__ = "workspace_visits"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=uuid_str)
+    workspace_id: Mapped[str] = mapped_column(ForeignKey("workspace_sessions.id"), index=True)
+    page: Mapped[str] = mapped_column(String(40))
+    started_at: Mapped[datetime] = mapped_column(DateTime, index=True)
+    last_seen: Mapped[datetime] = mapped_column(DateTime)
+
+
 class RefreshSession(Base):
     __tablename__ = "refresh_sessions"
 

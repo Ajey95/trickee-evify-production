@@ -9,7 +9,7 @@ from app.config import get_settings
 from app.models import AccessRequest, DevicePushToken, Fleet, User, Vehicle
 from app.schemas.api import ok
 from app.services.audit import record_security_event
-from app.services.workspace_sessions import start_session, record_activity
+from app.services.workspace_sessions import start_session, record_activity, active_session, close_session
 from app.services.account_policy import fixed_google_policy
 from app.services.auth import (
     create_access_token,
@@ -515,8 +515,14 @@ async def unregister_fcm_token(
 
 
 @router.post("/logout")
-def logout(payload: LogoutRequest | None = None, db: Session = Depends(get_db)):
+def logout(request: Request, payload: LogoutRequest | None = None, db: Session = Depends(get_db)):
     revoked = False
     if payload and payload.refresh_token:
         revoked = revoke_refresh_session(db, payload.refresh_token)
+    elif request.headers.get("authorization", "").startswith("Bearer "):
+        user = get_current_user(request.headers["authorization"][7:], db, request)
+        workspace = active_session(db, getattr(request.state, "workspace_id", None), user.id, lock=True)
+        if workspace:
+            close_session(db, workspace, datetime.utcnow(), "logout")
+            db.commit()
     return ok({"logged_out": True, "refresh_token_revoked": revoked}, "Session closed")

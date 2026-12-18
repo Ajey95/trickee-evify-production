@@ -357,10 +357,11 @@ export const api = {
         body: JSON.stringify({ refresh_token: refreshToken }),
         cacheTtlMs: 0,
       }),
-    logout: (refreshToken?: string) =>
+    logout: (refreshToken?: string, accessToken?: string) =>
       fetcher<{ logged_out: boolean; refresh_token_revoked: boolean }>(
         "/auth/logout",
         {
+          headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
           method: "POST",
           body: JSON.stringify(
             refreshToken ? { refresh_token: refreshToken } : {},
