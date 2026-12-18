@@ -77,7 +77,7 @@ export function UserActivity({ id, email }: { id: string; email: string }) {
             {[["Last login", date(data.last_login)], ["Last active", date(data.last_active)],
               ["Latest session (hh:mm:ss)", data.sessions.length ? clock(data.sessions[0].duration + (data.sessions[0].end ? 0 : tick)) : "—"],
               ["Total active time", duration(data.active_seconds + current.length * tick)],
-              ["Current page", current.map(s => nameFor(s.dashboard!)).join(", ") || "—"]]
+              ["Current page", Array.from(new Set(current.map(s => nameFor(s.dashboard!)))).join(", ") || "—"]]
               .map(([label, value]) => <div className="rounded-xl border border-bg-border p-3" key={label}>
                 <dt className="text-xs text-text-dim">{label}</dt><dd className="mt-1 font-semibold">{value}</dd>
               </div>)}
@@ -205,7 +205,7 @@ export function LiveActivity() {
               <td className="px-3">{session ? date(session.login) : "Never"}</td>
               <td className="px-3 tabular-nums">{session ? clock(session.duration + (session.end ? 0 : tick)) : "—"}
                 {session && session.state !== "online" && <span className="ml-2 text-xs text-text-dim">{session.end ? "Ended" : "Idle"}</span>}</td>
-              <td className="px-3">{current.map(s => nameFor(s.dashboard!)).join(", ") || "—"}</td>
+              <td className="px-3">{Array.from(new Set(current.map(s => nameFor(s.dashboard!)))).join(", ") || "—"}</td>
               <td className="px-3"><UserActivity id={u.id} email={u.email} /></td>
             </tr>;
           })}</tbody>
