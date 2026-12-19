@@ -190,7 +190,7 @@ def revoke_refresh_session(db: Session, refresh_token: str) -> bool:
         db.refresh(session)
         if not workspace or session.rotated_at or session.revoked_at:
             return False
-        close_session(workspace, datetime.utcnow(), "logout")
+        close_session(db, workspace, datetime.utcnow(), "logout")
     session.revoked_at = datetime.utcnow()
     db.commit()
     return True
@@ -393,7 +393,7 @@ def get_current_user(
         mock_sos_path = f"{settings.api_prefix}/admin/mock-sos"
         mock_sos_allowed = request.url.path == mock_sos_path and has_capability(current_user, "mock_sos")
         planning_preview = method == 'POST' and request.url.path == f'{settings.api_prefix}/fleet/planning/week/preview'
-        if method not in {"GET", "HEAD", "OPTIONS"} and not mock_sos_allowed and not planning_preview and request.url.path != settings.api_prefix + "/auth/activity":
+        if method not in {"GET", "HEAD", "OPTIONS"} and not mock_sos_allowed and not planning_preview and request.url.path not in {settings.api_prefix + "/auth/activity", settings.api_prefix + "/auth/logout"}:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="This account has view-only access",

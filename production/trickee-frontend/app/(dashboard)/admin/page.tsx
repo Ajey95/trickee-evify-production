@@ -12,7 +12,7 @@ import { Activity, CheckCircle2, Cpu, Database, Layers, Settings, ShieldCheck, U
 import { api, fetcher } from "@/lib/api";
 import { OpenChargingRecovery, type OpenChargingStart } from "@/components/admin/OpenChargingRecovery";
 import { AccessRequest, Driver, Fleet, ModelMetrics, User as TrickeeUser, UserRole, Vehicle } from "@/types";
-import { UserActivity } from "@/components/UserActivity";
+import { LiveActivity, UserActivity } from "@/components/UserActivity";
 import { useAuth } from "@/components/AuthProvider";
 import { isReadOnlyAccount } from "@/lib/account-access.mjs";
 
@@ -309,11 +309,13 @@ export default function AdminPage() {
   return (
     <RoleGuard allowedRoles={["trickee_admin"]}>
       <div className="space-y-8 pb-12">
-        <FinanceManagement />
         <div>
           <h1 className="page-title mb-1">Admin Console</h1>
           <p className="text-text-dim">Model health, fleet data, and workspace access.</p>
         </div>
+
+        {!readOnly && <LiveActivity />}
+        <FinanceManagement />
 
         <Card>
           <CardHeader><CardTitle>Open charging starts</CardTitle></CardHeader>
