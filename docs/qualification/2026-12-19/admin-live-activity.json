@@ -1,0 +1,160 @@
+{
+  "date": "2026-12-19",
+  "timezone": "Asia/Kolkata",
+  "pull_request": 46,
+  "branch": "codex/fleet-hourly-activity-1214",
+  "application_commit": "b47bc7b0733f6f86806d02c9f56822f92780e367",
+  "status": "deployed",
+  "backend": {
+    "mode": "production",
+    "revision": "trickee-backend-admin1219a",
+    "image": "asia-south1-docker.pkg.dev/trickee-jaswanth-pilot/trickee/activity-api@sha256:dc1e94674b9e9a22ebf6e65ebddb806f6ea5b681a8575e0d9f88b4c34eb2b42c",
+    "runtime_spec_unchanged": true,
+    "environment_entries": 60,
+    "retained_paths": 202,
+    "current_paths": 203,
+    "checks": {
+      "/health": 200,
+      "/api/v1/auth/me": 401,
+      "/api/v1/admin/activity": 401,
+      "/api/v1/auth/google-login": 401
+    }
+  },
+  "frontend": {
+    "deployment": "dpl_9A4bSje1GxBRwEVqSWiSnkxxFioq",
+    "state": "READY",
+    "source": "b47bc7b0733f6f86806d02c9f56822f92780e367",
+    "domains": [
+      "trickee.co.in",
+      "www.trickee.co.in"
+    ]
+  },
+  "backup": {
+    "endTime": "2026-12-19T13:38:21.061Z",
+    "id": "1797687399574",
+    "startTime": "2026-12-19T13:36:39.584Z",
+    "status": "SUCCESSFUL"
+  },
+  "production_migration": {
+    "migration": "0021_workspace_visits",
+    "protected_tables_unchanged": 24,
+    "finance_rows_unchanged": 9992,
+    "prior_closed_sessions_unchanged": 2,
+    "prior_session_ids_preserved": 6,
+    "initial_visit_rows": 0
+  },
+  "protected_records": {
+    "version": "0021_workspace_visits",
+    "protected_tables_unchanged": 24,
+    "finance_tables_unchanged": 19,
+    "finance_rows_unchanged": 9992,
+    "baseline_closed_history_unchanged": true,
+    "individual_visits_reconcile_to_aggregates": true
+  },
+  "checks": {
+    "backend_baseline": {
+      "passed": 603,
+      "skipped": 1
+    },
+    "backend_final_single_process": {
+      "passed": 606,
+      "failed": 1,
+      "skipped": 1,
+      "failure": "Existing shared rate-limit state: journey query-contract expected 422, received 429"
+    },
+    "backend_fresh_process_recheck": {
+      "passed": 16,
+      "assertions_unchanged": true
+    },
+    "frontend": {
+      "passed": 231
+    },
+    "public_pages_after_release": {
+      "passed": 3,
+      "subset_of_frontend_suite": true
+    },
+    "types": "passed",
+    "lint": "zero errors; one existing unused signal warning",
+    "pinned_runtime": {
+      "passed": 20,
+      "optional_pg_skipped": 1
+    },
+    "postgres_regressions": {
+      "passed": 2
+    },
+    "restored_postgres_gate": {
+      "build": "a56ec8cb-1237-4e82-992f-dc1ed5a2eb1b",
+      "status": "SUCCESS",
+      "snapshot_restore": "passed",
+      "upgrade_repeat_downgrade_upgrade": "passed",
+      "admin_roster_detail": "passed",
+      "fleet_and_readonly_denied": "passed",
+      "timing_idle_logout_replacement": "passed",
+      "finance_portfolio": 200,
+      "financial_fingerprints": "unchanged",
+      "google_verifier": "isolated fixture only"
+    },
+    "isolated_full_application_ui": {
+      "full_admin_roster": "passed; three fixture users, last login IST and current page visible",
+      "three_second_refresh": "passed; Fleet login, page transition and logout appeared without reloading admin page",
+      "search_preservation": "passed; fleet email filter retained during background refresh",
+      "detail_dialog": "passed; page totals, individual visits, recent sign-ins and close control rendered",
+      "page_transition": "passed; Reports 53 seconds then Past Trips 9 seconds; single current visit",
+      "logout": "passed; Offline / Ended, no current page, 62 seconds focused across the two visits, 67-second session retained",
+      "readonly_admin": "passed; view-only state and disabled management actions, live activity roster hidden",
+      "readonly_logout": "passed; normal Sign out returned to login",
+      "console": "Grammarly-injected body-attribute hydration warnings and extension message-channel errors; no application endpoint or activity errors observed"
+    },
+    "production_browser": {
+      "normal_fleet_google_login": "passed",
+      "fleet_vehicles": 20,
+      "finance_accounts": 20,
+      "finance_oems": 6,
+      "finance_headlines_match_prior_release": true,
+      "reports_closing_groups": {
+        "low": 3,
+        "medium": 3,
+        "high": 14,
+        "recorded": 14,
+        "estimated": 6
+      },
+      "logout": "passed",
+      "visits": {
+        "fleet": 1,
+        "finance": 2,
+        "reports": 1
+      },
+      "visit_spans_reconcile_to_aggregate_seconds": true,
+      "session_end_reason": "logout",
+      "current_page_after_logout": null
+    }
+  },
+  "review": {
+    "type": "defect-focused self-review",
+    "resolved": [
+      "Double current visit at same-clock page switch",
+      "Missing individual history for already-open sessions",
+      "Out-of-order leave/enter across same-template navigation"
+    ],
+    "application_user": "appuser unchanged",
+    "financial_services_pages_models_dependencies_changed": false
+  },
+  "limitations": [
+    "Production full-admin Google chooser stalled; real hosted full-admin browser check remains unverified. Isolated full-app admin UI and restored PostgreSQL API passed.",
+    "First Finance navigation required one hard refresh; portfolio then matched. Access guard, financial data and Finance code unchanged; loading observation unresolved.",
+    "Initial archival Fleet/Reports loads remain slow.",
+    "Focused intervals approximate browser use, not attention/productivity; earlier aggregate history is retained without fabricated individual visits.",
+    "One complete backend run hit shared rate-limit state; unchanged assertions passed in a fresh-process recheck."
+  ],
+  "held": [
+    "notifications/email",
+    "hosted load testing",
+    "model training",
+    "mobile APK release"
+  ],
+  "rollback": {
+    "backend_revision": "trickee-backend-sessions1217a",
+    "frontend_deployment": "dpl_631RqurFNfyErsm9FcePMc9F1KmY",
+    "database": "Leave additive 0021 table intact when reverting application traffic; preserve collected history and financial data"
+  }
+}
