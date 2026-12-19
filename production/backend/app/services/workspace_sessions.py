@@ -107,6 +107,10 @@ def record_activity(db, sid, user_id, dashboard, leaving):
         current = dict(row.usage.get(dashboard, {"visits": 0, "seconds": 0}))
         current["visits"] += 1
         row.usage = {**row.usage, dashboard: current}
+    elif not leaving and not db.query(WorkspaceVisit.id).filter_by(workspace_id=sid).first():
+        # A session open before migration has totals but no individual visit evidence.
+        # Start its detail at this observation without inventing a historical boundary.
+        db.add(WorkspaceVisit(workspace_id=sid, page=dashboard, started_at=now, last_seen=now))
     row.last_seen = now
     row.dashboard = None if leaving else dashboard
     db.commit()
@@ -155,7 +159,7 @@ def activity_summary(db, user_id):
         if row.last_seen and (not last_seen or row.last_seen > last_seen):
             last_seen = row.last_seen
         if info["dashboard"]:
-            live[row.id] = row.last_seen
+            live[row.id] = (row.dashboard, row.last_seen)
         usage = {}
         for name, value in row.usage.items():
             extra = current_interval(row, now) if info["dashboard"] == name else 0
@@ -167,8 +171,14 @@ def activity_summary(db, user_id):
     visits = []
     recent = (db.query(WorkspaceVisit).join(WorkspaceSession).filter(WorkspaceSession.user_id == user_id)
               .order_by(WorkspaceVisit.started_at.desc()).limit(100))
+    current_sessions = set()
     for visit in recent:
-        current = live.get(visit.workspace_id) == visit.last_seen
+        # A page switch closes the previous visit at the new visit's start clock.
+        # Only the newest matching visit can be current for this session.
+        current = (visit.workspace_id not in current_sessions
+                   and live.get(visit.workspace_id) == (visit.page, visit.last_seen))
+        if current:
+            current_sessions.add(visit.workspace_id)
         until = now if current else visit.last_seen
         visits.append(dict(page=visit.page, start=utc(visit.started_at), current=current,
                            seconds=int((until - visit.started_at).total_seconds())))

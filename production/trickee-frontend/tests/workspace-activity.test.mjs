@@ -32,7 +32,7 @@ test('focused usage pauses when hidden, follows navigation and ignores another c
   document.hasFocus=()=>focused;
   const {WorkspaceActivity}=load('WorkspaceActivity.tsx',{
     'next/navigation':{usePathname:()=>path},'@/lib/roles':{ROLE_ROUTES:routes},
-    '@/lib/auth-storage':{readCachedProfile:()=>profile,isAuthSessionEvent:()=>false},
+    '@/lib/auth-storage':{readCachedProfile:()=>profile,readAuthSessionVersion:()=>1,isAuthSessionEvent:()=>false},
     '@/lib/api':{fetcher:async(url,options)=>{calls.push({url,...JSON.parse(options.body)});return {success:true};}},
   });
   const view=render(React.createElement(WorkspaceActivity,{userId:'u'}));
@@ -40,11 +40,11 @@ test('focused usage pauses when hidden, follows navigation and ignores another c
     await waitFor(()=>assert.equal(calls.length,1));
     assert.deepEqual(calls[0],{url:'/auth/activity',dashboard:'fleet',leaving:false});
     visible='hidden'; fireEvent(document,new window.Event('visibilitychange'));
-    assert.equal(calls.at(-1).leaving,true);
+    await waitFor(()=>assert.equal(calls.at(-1).leaving,true));
     const paused=calls.length; for(const tick of intervals.values())tick();
     assert.equal(calls.length,paused);
     visible='visible'; focused=true; fireEvent(window,new window.Event('focus'));
-    assert.equal(calls.at(-1).leaving,false);
+    await waitFor(()=>assert.equal(calls.at(-1).leaving,false));
     path='/map'; view.rerender(React.createElement(WorkspaceActivity,{userId:'u'}));
     await waitFor(()=>assert.equal(calls.at(-1).dashboard,'map'));
     assert(calls.some(c=>c.dashboard==='fleet' && c.leaving));
@@ -53,6 +53,39 @@ test('focused usage pauses when hidden, follows navigation and ignores another c
     assert.equal(calls.length,before);
     view.unmount(); assert.equal(intervals.size,0);
   } finally {view.unmount();window.setInterval=oldSet;window.clearInterval=oldClear;}
+});
+
+test('same-template page changes serialize leave and enter, and queued old sessions are discarded',async()=>{
+  let path='/vehicle/first',version=1;
+  const calls=[];
+  Object.defineProperty(document,'visibilityState',{configurable:true,value:'visible'});
+  document.hasFocus=()=>true;
+  const {WorkspaceActivity}=load('WorkspaceActivity.tsx',{
+    'next/navigation':{usePathname:()=>path},'@/lib/roles':{ROLE_ROUTES:[{href:'/vehicle',label:'Vehicle'}]},
+    '@/lib/auth-storage':{readCachedProfile:()=>({id:'u'}),readAuthSessionVersion:()=>version,isAuthSessionEvent:()=>false},
+    '@/lib/api':{fetcher:(url,options)=>new Promise(resolve=>calls.push({url,...JSON.parse(options.body),resolve}))},
+  });
+  const view=render(React.createElement(WorkspaceActivity,{userId:'u'}));
+  await waitFor(()=>assert.equal(calls.length,1));
+  path='/vehicle/second'; view.rerender(React.createElement(WorkspaceActivity,{userId:'u'}));
+  await act(async()=>new Promise(resolve=>setTimeout(resolve,15)));
+  assert.equal(calls.length,1,'new page must wait for the outstanding heartbeat');
+  await act(async()=>calls[0].resolve({success:true}));
+  await waitFor(()=>assert.equal(calls.length,2));
+  assert.equal(calls[1].leaving,true);
+  assert.equal(calls[1].dashboard,'vehicle/detail');
+  await act(async()=>calls[1].resolve({success:true}));
+  await waitFor(()=>assert.equal(calls.length,3));
+  assert.equal(calls[2].leaving,false);
+  assert.equal(calls[2].dashboard,'vehicle/detail');
+  assert(!JSON.stringify(calls).includes('/first') && !JSON.stringify(calls).includes('/second'));
+  path='/vehicle/third'; view.rerender(React.createElement(WorkspaceActivity,{userId:'u'}));
+  await act(async()=>new Promise(resolve=>setTimeout(resolve,15)));
+  version=2;
+  await act(async()=>calls[2].resolve({success:true}));
+  await act(async()=>new Promise(resolve=>setTimeout(resolve,15)));
+  assert.equal(calls.length,3,'queued pings must not bind to a new login of the same user');
+  view.unmount();
 });
 
 test('activity dialog shows server totals and IST, supports close and retries failures',async()=>{

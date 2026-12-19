@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { fetcher } from "@/lib/api";
 import { ROLE_ROUTES } from "@/lib/roles";
-import { isAuthSessionEvent, readCachedProfile } from "@/lib/auth-storage";
+import { isAuthSessionEvent, readAuthSessionVersion, readCachedProfile } from "@/lib/auth-storage";
 
 export function WorkspaceActivity({ userId }: { userId: string }) {
   const pathname = usePathname();
+  const pending = useRef(Promise.resolve());
   const root = ROLE_ROUTES.find(({ href }) => pathname === href || pathname.startsWith(href + "/"))?.href.slice(1);
 
   // Send only route templates, never account IDs, query strings or hashes.
@@ -33,10 +34,16 @@ export function WorkspaceActivity({ userId }: { userId: string }) {
     function send(leaving: boolean) {
       if (readCachedProfile()?.id !== userId) return;
       active = !leaving;
-      void fetcher("/auth/activity", {
-        method: "POST", keepalive: true, timeoutMs: 10000,
-        body: JSON.stringify({ dashboard: section, leaving }),
-      }).then(result => {
+      const version = readAuthSessionVersion();
+      const queued = Date.now();
+      // Preserve leave/enter ordering across navigation, including two records
+      // sharing a privacy-safe route template. Never replay a stale login's queue.
+      pending.current = pending.current.catch(() => {}).then(async () => {
+        if (readCachedProfile()?.id !== userId || readAuthSessionVersion() !== version || Date.now() - queued > 10000) return;
+        const result = await fetcher("/auth/activity", {
+          method: "POST", keepalive: true, timeoutMs: 10000,
+          body: JSON.stringify({ dashboard: section, leaving }),
+        });
         if (!disposed && result.status === 401) window.location.reload();
       }).catch(() => { /* Retry on the next foreground interval. */ });
     }

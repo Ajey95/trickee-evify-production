@@ -395,6 +395,25 @@ def test_browser_cookie_and_expired_workspace_reject_access_and_refresh(monkeypa
         get_settings.cache_clear()
 
 
+def test_read_only_user_can_close_own_session_with_bearer_only_logout(monkeypatch):
+    client, sessions = _client(monkeypatch)
+    monkeypatch.setattr("app.routers.auth.verify_google_id_token", lambda token: {
+        "sub": "driver", "email": "driver@example.com", "email_verified": True,
+    })
+    try:
+        login = client.post("/api/v1/auth/google-login", json={"id_token": "driver"}).json()["data"]
+        with sessions() as db:
+            db.query(User).update({"access_mode": "read_only"})
+            db.commit()
+        headers = {"Authorization": "Bearer " + login["access_token"]}
+        assert client.post("/api/v1/auth/logout", headers=headers).status_code == 200
+        assert client.get("/api/v1/auth/me", headers=headers).status_code == 401
+        assert client.post("/api/v1/auth/refresh", json={"refresh_token": login["refresh_token"]}).status_code == 401
+    finally:
+        app.dependency_overrides.clear()
+        get_settings.cache_clear()
+
+
 def test_replaced_browser_closes_existing_live_map_socket(monkeypatch, tmp_path):
     from starlette.websockets import WebSocketDisconnect
     from app.routers import ws
