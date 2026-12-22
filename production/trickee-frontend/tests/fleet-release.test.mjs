@@ -710,3 +710,42 @@ test('SOH uses a qualified vehicle-specific percentage, including zero', () => {
    assert.equal(sohLabel({latest_telemetry:{soh:95}}), 'Unavailable');
  } finally {h.remove();}
 });
+
+test('vehicle alerts keep the latest provider SOH time separate from the alert time', async () => {
+ const input=alertSeed();
+ const signal=providerSignalFixture(96.82,'%','Battery health');
+ input.vehicles[0].source_signals=providerQualityFixture(24.8);
+ input.vehicles[0].source_signals.signals.soh=signal;
+ const h=harness('/alerts',input);
+ try {
+   const Page=h.load('fleet-release/app/(dashboard)/alerts/page.tsx').default;
+   let ui;
+   await act(async()=>{ui=render(React.createElement(Page));});
+   const original=ui.getByRole('article',{name:'fixture-source Low battery in latest available observation'});
+   assert.match(original.textContent,/Source time: .*13:37:49 IST/);
+   assert.match(original.textContent,/Latest provider SOH in selected period 96\.82%/);
+   const reading=original.querySelector('time');
+   assert.equal(reading.dateTime,signal.observed_at);
+   assert.match(reading.textContent,/23:50:01 IST/);
+   const other=ui.getByRole('article',{name:'other-source Distance counter reversal'});
+   assert.match(other.textContent,/Latest provider SOH in selected period Unavailable/);
+   assert.match(other.textContent,/SOH reading time unavailable/);
+   assert.equal(other.querySelector('time'),null);
+ } finally {h.remove();}
+});
+
+test('an alert with a valid zero SOH does not borrow a packet or alert time', async () => {
+ const input=alertSeed();
+ input.vehicles[0].source_signals=providerQualityFixture(24.8);
+ input.vehicles[0].source_signals.signals.soh={...providerSignalFixture(0,'%','Battery health'),observed_at:'invalid'};
+ const h=harness('/alerts',input);
+ try {
+   const Page=h.load('fleet-release/app/(dashboard)/alerts/page.tsx').default;
+   let ui;
+   await act(async()=>{ui=render(React.createElement(Page));});
+   const alert=ui.getByRole('article',{name:'fixture-source Low battery in latest available observation'});
+   assert.match(alert.textContent,/Latest provider SOH in selected period 0%/);
+   assert.match(alert.textContent,/SOH reading time unavailable/);
+   assert.equal(alert.querySelector('time'),null);
+ } finally {h.remove();}
+});
