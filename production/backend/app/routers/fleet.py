@@ -159,7 +159,7 @@ def fleet_dataset(request: Request, response: Response, start: date, end: date, 
 
 
 @router.get('/dataset/chargers')
-def fleet_chargers(start: date, end: date, response: Response, radius_m: int = Query(10000, ge=1000, le=25000), vehicle_id: str | None = Query(None, max_length=64), db: Session = Depends(get_db), current_user: User = Depends(require_roles('trickee_admin', 'fleet_operator'))):
+def fleet_chargers(start: date, end: date, response: Response, radius_m: int = Query(10000, ge=1000, le=50000), vehicle_id: str | None = Query(None, max_length=64), db: Session = Depends(get_db), current_user: User = Depends(require_roles('trickee_admin', 'fleet_operator'))):
     from app.services.fleet_dataset import dataset_view
     from app.services.fleet_charging_stations import nearby_stations
     data = dataset_view(db, current_user, start, end, vehicle_id=vehicle_id)

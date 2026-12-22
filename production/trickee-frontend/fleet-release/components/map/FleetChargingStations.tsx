@@ -3,7 +3,7 @@ import {stationLines,type StationSearch} from '@/fleet-release/lib/charging-stat
 
 export function FleetChargingStations({data,loading,error,radius,onRadius}:{data:StationSearch|null;loading:boolean;error?:string;radius:number;onRadius:(radius:number)=>void}){
  return <section aria-label="Nearby charging stations" className="space-y-3">
-  <label className="flex items-center justify-between gap-2 text-sm">Search radius<select aria-label="Charging station radius" value={radius} onChange={e=>onRadius(Number(e.target.value))} className="rounded border border-bg-border bg-bg-card p-2 text-text-primary">{[5000,10000,25000].map(value=><option key={value} value={value}>{value/1000} km</option>)}</select></label>
+  <label className="flex items-center justify-between gap-2 text-sm">Search radius<select aria-label="Charging station radius" value={radius} onChange={e=>onRadius(Number(e.target.value))} className="rounded border border-bg-border bg-bg-card p-2 text-text-primary">{[5000,10000,25000,50000].map(value=><option key={value} value={value}>{value/1000} km</option>)}</select></label>
   {loading&&<p role="status" className="text-sm text-text-dim">Loading published charging stations…</p>}
   {error&&<p role="alert" className="text-sm text-accent-amber">{error} Use Refresh to retry.</p>}
   {data&&<><p className="text-xs text-text-dim">{data.stations.length} station listings around {data.searched_vehicles.length} recorded vehicle positions. Straight-line distances use dated coordinates; physical proximity is unconfirmed. Coverage is partial. Check availability, connector compatibility and price with the operator.</p>

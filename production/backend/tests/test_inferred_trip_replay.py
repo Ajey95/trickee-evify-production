@@ -79,3 +79,17 @@ def test_preview_is_scoped_readonly_and_ingestion_is_idempotent(db_session,monke
   with pytest.raises(HTTPException):preview(db_session,actor,vehicle,DAY)
  user.access_mode='read_only'
  with pytest.raises(HTTPException):ingest(db_session,user,'v0',DAY)
+
+def test_charges_only_attach_to_the_containing_trip_and_preserve_day_history():
+    h=history()
+    h['intervals'].append({**h['intervals'][0], 'start':at(2), 'end':at(4), 'duration_minutes':2})
+    h['points'].extend(dict(time=instant(at(i)).timestamp()*1000,soc=soc) for i,soc in [(2,20),(4,40)])
+    h['points'].sort(key=lambda p:p['time'])
+    result=run(h=h)
+    first, second=result['trips']
+    between, during=result['charging_stops']
+    assert between['scope']=='between_trips' and between['trip_id'] is None
+    assert during['scope']=='trip' and during['trip_id']==first['id']
+    assert (during['soc_start'],during['soc_end'])==(20,40)
+    assert result['traces'][first['id']]['charging_stops']==[during]
+    assert result['traces'][second['id']]['charging_stops']==[]

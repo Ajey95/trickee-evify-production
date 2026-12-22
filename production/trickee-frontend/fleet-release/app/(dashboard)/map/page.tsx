@@ -7,6 +7,7 @@ import { RoleGuard } from "@/fleet-release/components/layout/RoleGuard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/fleet-release/components/ui/Card";
 import { Button } from "@/fleet-release/components/ui/Button";
 import { api,fetcher } from "@/lib/api";
+import {GoogleChargerMap} from "@/fleet-release/components/map/GoogleChargerMap";
 import {FleetChargingStations} from "@/fleet-release/components/map/FleetChargingStations";
 import type {StationSearch} from "@/fleet-release/lib/charging-stations";
 import { useDriverLocationWS } from "@/fleet-release/hooks/useDriverLocationWS";
@@ -53,6 +54,8 @@ export default function LiveMapPage() {
   const mapFlight = React.useRef<{ marker: object; controller: AbortController; promise: ReturnType<typeof api.intelligence.liveMap> } | null>(null);
   const snapshot = enabled ? stream?.marker === marker && wsConnected ? stream : rest?.marker === marker ? rest : null : null;
   const mapData = snapshot?.data || null;
+  const [googleScope, setGoogleScope] = useState("");
+  const showGoogle = enabled && googleScope === accountScope;
   const [stationRadius,setStationRadius]=useState(10000);
   const [stationRefresh,setStationRefresh]=useState(0);
   const [stationResult,setStationResult]=useState<{key:string;data:StationSearch|null;error?:string;loading:boolean}|null>(null);
@@ -300,7 +303,11 @@ export default function LiveMapPage() {
         )}
 
         <Card className="p-4">
-          {isLoading && !mapData ? (
+          {process.env.NEXT_PUBLIC_FLEET_GOOGLE_MAPS_KEY&&<div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Map view">
+            <Button variant="outline" aria-pressed={!showGoogle} onClick={()=>setGoogleScope("")}>Fleet map</Button>
+            <Button variant="outline" aria-pressed={showGoogle} onClick={()=>setGoogleScope(accountScope)}>Google charger status</Button>
+          </div>}
+          {showGoogle ? <GoogleChargerMap key={accountScope} currentLocation={browserLocation}/> : isLoading && !mapData ? (
             <div className="relative min-h-[560px] overflow-hidden rounded-[22px] border border-white/10 bg-[#eef0ec]">
               <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent,rgba(255,255,255,0.55),transparent)] animate-pulse" />
               <div className="absolute left-5 top-5 h-20 w-56 rounded-2xl bg-white/60" />

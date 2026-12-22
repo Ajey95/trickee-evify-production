@@ -17,7 +17,7 @@ from app.services.geo import haversine_km
 from app.services.fleet_charging_stations import station_catalog
 from app.services.vehicle_archetypes import DATASET_STYLES
 
-VERSION='dataset-movement-trips-v1'
+VERSION='dataset-movement-trips-v2'
 FEATURE='fleet_dataset_movement_trips'
 METHOD=('Adjacent accepted source movement intervals form candidate trips; source journeys split at stops over five minutes and unresolved intervals. '
         'Endpoints use only this vehicle’s qualified observations inside each window. Connected samples illustrate continuity, including recording gaps, '
@@ -83,6 +83,8 @@ def build(vehicle, report_date, evidence, history, *, catalog=None):
         traces[identifier]=dict(trip=trip,path=path,source='dataset_movement',dataset_movement=True,sample_count=len(path),gaps=gaps,distance_km=km,method=METHOD)
     if len(trips)>1000:raise HTTPException(422,'This day exceeds the bounded trip reader')
     charges=[]
+    trip_windows=[(t["id"], instant(t["started_at"]), instant(t["ended_at"])) for t in trips]
+    soc_points=history["points"]
     for index,event in enumerate(history.get('intervals') or []):
         if event['kind']!='charging':continue
         a,b=instant(event['start']),instant(event['end'])
@@ -91,7 +93,16 @@ def build(vehicle, report_date, evidence, history, *, catalog=None):
         anchor=near[len(near)//2] if near else None
         spread=max((haversine_km(anchor['lat'],anchor['lng'],p['lat'],p['lng']) for p in near),default=0) if anchor else None
         if spread is not None and spread>.2:anchor=None
-        charges.append(dict(id=f'{revision}:charging:{index}',start=event['start'],end=event['end'],duration_minutes=event['duration_minutes'],
+        start_ms,end_ms=a.timestamp()*1000,b.timestamp()*1000
+        readings=[p for p in soc_points if start_ms<=p['time']<=end_ms]
+        soc_start, soc_end=(readings[0]['soc'], readings[-1]['soc']) if len(readings)>1 else (None,None)
+        # A period belongs to a trip only if one window contains the complete observed span.
+        matches=[identifier for identifier,left,right in trip_windows if left<=a and b<=right]
+        previous=max((right for _,_,right in trip_windows if right<=a),default=None)
+        following=min((left for _,left,_ in trip_windows if left>=b),default=None)
+        trip_id=matches[0] if len(matches)==1 else None
+        scope='trip' if trip_id else 'between_trips' if previous and following else 'day'
+        charges.append(dict(trip_id=trip_id,scope=scope,soc_start=soc_start,soc_end=soc_end,id=f'{revision}:charging:{index}',start=event['start'],end=event['end'],duration_minutes=event['duration_minutes'],
             evidence_status=event['evidence_status'],label=event['label'],location=anchor,location_sample_count=len(near),station=None,boundaries_confirmed=False,
             note='Charging evidence at a contemporaneous dataset location; the charger, electricity purchase and full physical session are unconfirmed.'))
     # Nearby public listings remain separate and explicitly unvisited. Geography is unconfirmed.
@@ -102,7 +113,11 @@ def build(vehicle, report_date, evidence, history, *, catalog=None):
             distance=min(haversine_km(p['lat'],p['lng'],s['lat'],s['lng']) for p in anchors)
             if distance<=3:stations.append({**{k:s.get(k) for k in ('id','name','lat','lng','source','source_url','source_updated_at')},'distance_km':distance,'visit_confirmed':False})
         stations=sorted(stations,key=lambda s:(s['distance_km'],s['id']))[:20]
-    for trace in traces.values():trace.update(charging_stops=charges,nearby_stations=stations)
+    for identifier,trace in traces.items():
+        trace.update(charging_stops=[c for c in charges if c['trip_id']==identifier],
+            nearby_stations=[s for s in stations if any(
+                haversine_km(p['lat'],p['lng'],s['lat'],s['lng'])<=3
+                for p in (trace['trip']['origin'],trace['trip']['destination']) if p)])
     return dict(version=VERSION,revision=revision,date=str(report_date),vehicle=vehicle,trips=trips,traces=traces,charging_stops=charges,station_candidates=stations,
         history=history,source=source,excluded=excluded,qualified_points=len(points),unmapped_trips=unmapped,
         total_distance_km=sum(t['distance_km'] for t in trips),daily_distance=next(iter(evidence.get('work_history') or []),None),method=METHOD)
