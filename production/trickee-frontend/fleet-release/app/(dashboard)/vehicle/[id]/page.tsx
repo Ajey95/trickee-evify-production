@@ -2,6 +2,7 @@
 import {PeriodActivityMetrics} from '@/fleet-release/components/intelligence/ActivityMetrics';
 
 import {activeFleetWorkspace} from '@/fleet-release/lib/fleet-workspace-session';
+import { sohLabel } from "@/fleet-release/components/fleet/FleetBatteryHealth";
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useParams } from "next/navigation";
 import { SocLineChart } from "@/fleet-release/components/charts/SocLineChart";
@@ -17,6 +18,7 @@ import type { Vehicle } from "@/fleet-release/types";
 
 export default function VehiclePage() {
   const { id } = useParams<{ id: string }>();
+  const workspace = activeFleetWorkspace();
   const auth = useAuth();
   const scope = JSON.stringify([id, auth.status, auth.reauthorizing, auth.user?.id, auth.user?.role, auth.user?.fleet_id]);
   const current = useRef(scope); current.current = scope;
@@ -51,6 +53,7 @@ export default function VehiclePage() {
   const metric = (value: unknown, digits: number) => typeof value === 'number' && Number.isFinite(value) ? value.toFixed(digits) : 'Needs verification';
   return <div className="space-y-6 pb-12">
     <h1 className="page-title mb-0">{visible?.vehicle?.vehicle_code || id}</h1>
+    {visible?.vehicle && <p>Battery state of health (SOH): <strong>{sohLabel(workspace?.data.vehicles.find(v => v.vehicle_id === visible.vehicle?.id))}</strong></p>}
     <SupervisorPanel status={status} />
     {activeFleetWorkspace()&&<VehicleActivity vehicleId={id}/>}
     {activeFleetWorkspace()&&visible?.vehicle&&<details><summary className="cursor-pointer">Historical battery inventory range</summary><Card><CardContent><p>Battery reserve range: {visible.vehicle.latest_dynamic_range_km?.toFixed(1)} km under the same shared energy ledger and 15% reserve.</p><p className="text-xs text-text-dim">Calculated from dated battery inventory and estimated consumption. This historical snapshot is separate from the selected journey starting condition.</p></CardContent></Card></details>}

@@ -694,3 +694,58 @@ test('Data Quality exposes changing source temperature ranges without modifying 
  const input=structuredClone(seed);input.vehicles[0].source_signals=providerQualityFixture(24.8);input.vehicles[0].source_signals.signals.temp_max.period_min=21.2;input.vehicles[0].source_signals.signals.temp_max.period_max=36.7;
  const h=harness('/data-quality',input);try{const Page=h.load('fleet-release/app/(dashboard)/data-quality/page.tsx').default;let ui;await act(async()=>{ui=render(React.createElement(Page));});assert.match(ui.container.textContent,/24.8 °C/);assert.match(ui.container.textContent,/Selected-period range: 21.2–36.7 °C/);assert.match(ui.container.textContent,/23:50:01 IST/);}finally{h.remove();}
 });
+
+test('SOH uses a qualified vehicle-specific percentage, including zero', () => {
+ const h = harness('/fleet');
+ try {
+   const {sohLabel} = h.load('fleet-release/components/fleet/FleetBatteryHealth.tsx');
+   const signal = {status:'provider_recorded',unit:'%',value:96.82};
+   const vehicle = overrides => ({source_signals:{signals:{soh:{...signal,...overrides}}}});
+   assert.equal(sohLabel(vehicle({})), '96.82%');
+   assert.equal(sohLabel(vehicle({value:0})), '0%');
+   assert.equal(sohLabel(vehicle({value:100})), '100%');
+   for (const invalid of [{value:null},{value:-1},{value:101},{unit:'V'},{status:'needs_verification'}]) {
+     assert.equal(sohLabel(vehicle(invalid)), 'Unavailable');
+   }
+   assert.equal(sohLabel({latest_telemetry:{soh:95}}), 'Unavailable');
+ } finally {h.remove();}
+});
+
+test('vehicle alerts keep the latest provider SOH time separate from the alert time', async () => {
+ const input=alertSeed();
+ const signal=providerSignalFixture(96.82,'%','Battery health');
+ input.vehicles[0].source_signals=providerQualityFixture(24.8);
+ input.vehicles[0].source_signals.signals.soh=signal;
+ const h=harness('/alerts',input);
+ try {
+   const Page=h.load('fleet-release/app/(dashboard)/alerts/page.tsx').default;
+   let ui;
+   await act(async()=>{ui=render(React.createElement(Page));});
+   const original=ui.getByRole('article',{name:'fixture-source Low battery in latest available observation'});
+   assert.match(original.textContent,/Source time: .*13:37:49 IST/);
+   assert.match(original.textContent,/Latest provider SOH in selected period 96\.82%/);
+   const reading=original.querySelector('time');
+   assert.equal(reading.dateTime,signal.observed_at);
+   assert.match(reading.textContent,/23:50:01 IST/);
+   const other=ui.getByRole('article',{name:'other-source Distance counter reversal'});
+   assert.match(other.textContent,/Latest provider SOH in selected period Unavailable/);
+   assert.match(other.textContent,/SOH reading time unavailable/);
+   assert.equal(other.querySelector('time'),null);
+ } finally {h.remove();}
+});
+
+test('an alert with a valid zero SOH does not borrow a packet or alert time', async () => {
+ const input=alertSeed();
+ input.vehicles[0].source_signals=providerQualityFixture(24.8);
+ input.vehicles[0].source_signals.signals.soh={...providerSignalFixture(0,'%','Battery health'),observed_at:'invalid'};
+ const h=harness('/alerts',input);
+ try {
+   const Page=h.load('fleet-release/app/(dashboard)/alerts/page.tsx').default;
+   let ui;
+   await act(async()=>{ui=render(React.createElement(Page));});
+   const alert=ui.getByRole('article',{name:'fixture-source Low battery in latest available observation'});
+   assert.match(alert.textContent,/Latest provider SOH in selected period 0%/);
+   assert.match(alert.textContent,/SOH reading time unavailable/);
+   assert.equal(alert.querySelector('time'),null);
+ } finally {h.remove();}
+});

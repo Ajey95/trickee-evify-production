@@ -1,6 +1,7 @@
 "use client";
 import {PeriodActivityMetrics} from '@/fleet-release/components/intelligence/ActivityMetrics';
 
+import { FleetBatteryHealth } from "@/fleet-release/components/fleet/FleetBatteryHealth";
 import React, { useCallback, useEffect, useState } from "react";
 import { FleetKpiBar } from "@/fleet-release/components/fleet/FleetKpiBar";
 import { FleetDatasetPanel } from "@/fleet-release/components/fleet/FleetDatasetPanel";
@@ -94,6 +95,7 @@ export default function FleetPage() {
         </div>
 
         {visible && selectedDataset && !error && <FleetKpiBar vehicles={vehicles} dataset={selectedDataset} />}
+        {visible && selectedDataset && <FleetBatteryHealth vehicles={selectedDataset.vehicles} />}
         {enabled && <FleetDatasetPanel key={scope} onDataset={selectDataset} />}
 
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">

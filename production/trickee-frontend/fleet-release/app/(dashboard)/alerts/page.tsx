@@ -7,6 +7,7 @@ import {Button} from "@/fleet-release/components/ui/Button";
 import {Bell, CheckCircle2} from "lucide-react";
 import type {Alert} from "@/fleet-release/types";
 import {api} from "@/lib/api";
+import {reportedSoh, sohLabel} from "@/fleet-release/components/fleet/FleetBatteryHealth";
 import {activeFleetWorkspace} from "@/fleet-release/lib/fleet-workspace-session";
 import {RoleGuard} from "@/fleet-release/components/layout/RoleGuard";
 
@@ -91,12 +92,21 @@ export default function AlertsPage(){
         {selected.slice(0,visible).map(row=>{
           const session=row.resolution_kind==="session_dismissal";
           const sourceTime=row.source_time||(!session?row.created_at:null);
+          const sourceVehicle=workspace?.data.vehicles.find(v=>v.vehicle_id===row.vehicle_id);
+          const sohObservedAt=reportedSoh(sourceVehicle)?.observed_at;
+          const sohReadingTime=sohObservedAt && Number.isFinite(Date.parse(sohObservedAt)) ? sohObservedAt : null;
           return <article key={row.id} aria-label={`${row.vehicle_code} ${row.title||words(row.alert_type)}`} className="min-w-0">
             <Card className={`space-y-4 overflow-hidden ${row.is_resolved?"opacity-70":""} ${chargingIssue(row)?"border-2 border-accent-red bg-accent-red/10":""}`}>
               <div className="flex flex-wrap items-start justify-between gap-3"><div className="min-w-0"><div className="mb-2 flex flex-wrap gap-2"><Badge variant={["high","critical"].includes(priorityOf(row))?"error":"info"}>{evidence(row.evidence_type)}</Badge>{<span className={["high","critical"].includes(priorityOf(row))?"text-sm text-accent-red":"text-sm text-text-dim"}>{priorityLabel(row)}</span>}</div><h2 className="break-words font-bold text-text-primary">{row.vehicle_code||"Vehicle"} {row.oem&&`· ${row.oem.toUpperCase()}`}</h2><h3 className="mt-1 text-base font-semibold">{chargingIssue(row)?"Charging issue — please check the vehicle immediately":row.title||words(row.alert_type)}</h3>{row.driver_name&&<p className="text-sm text-text-dim">Driver: {row.driver_name}</p>}</div><Bell className="size-5 shrink-0 text-accent-teal"/></div>
               <p className="text-sm leading-relaxed">{row.message}</p>
               <p className="text-sm text-text-dim">{sourceTime?`${row.time_basis==="source_window"?"First flagged source time":row.source_time?"Source time":"Application alert created"}: ${time(sourceTime)}`:row.time_basis==="planning_day"?`Planning date: ${row.planning_date} · no event time recorded`:row.selection_period?`Source review period: ${row.selection_period.start}–${row.selection_period.end} · event time unavailable`:"Event time unavailable"}</p>
               {row.last_observation&&row.last_observation!==sourceTime&&<p className="text-sm text-text-dim">Last flagged source time: {time(row.last_observation)}</p>}
+              {row.vehicle_id && <div className="text-sm">
+                <p>Latest provider SOH in selected period <strong>{sohLabel(sourceVehicle)}</strong></p>
+                <p className="text-text-dim">SOH reading time {sohReadingTime
+                  ? <time dateTime={sohReadingTime}>{time(sohReadingTime)}</time>
+                  : "unavailable"}</p>
+              </div>}
               {row.suggested_action&&<div className="rounded-xl border border-accent-teal/25 bg-accent-teal/5 p-3 text-sm"><strong>Suggested next action</strong><p className="mt-1">{row.suggested_action}</p></div>}
               {row.nearest_charger_context&&["low_soc","battery_plan","charging_issue","charging_fault"].includes(row.alert_type)&&<NearestCharger context={row.nearest_charger_context}/>}
               <details className="min-w-0 rounded-xl border border-bg-border p-3"><summary className="min-h-8 cursor-pointer text-sm font-semibold">Values, reason & sources</summary><div className="mt-3 space-y-3 break-words text-sm [overflow-wrap:anywhere]">
