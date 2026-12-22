@@ -4,6 +4,7 @@ import React,{act} from 'react';
 import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 import ts from 'typescript';
+import {mountStreetTiles} from '../lib/map-tiles.ts';
 import {presetPage} from '../fleet-release/lib/preset-page.mjs';
 const dom=new JSDOM('<html><body></body></html>',{url:'https://local.example',pretendToBeVisual:true});
 globalThis.window=dom.window;globalThis.document=dom.window.document;globalThis.FormData=dom.window.FormData;globalThis.IS_REACT_ACT_ENVIRONMENT=true;
@@ -13,8 +14,8 @@ const places=Array.from({length:11215},(_,i)=>({label:'Departure area',lat:10+i/
 const all=[...places,{label:'OTHER-VEHICLE-POINT',lat:12,lng:77,vehicle_id:'other'}];
 let created=0,invalidAfterRemoval=0,clickHandler;const markers=[],connectors=[];
 const shape=(values)=>({values,addTo(){return this},remove(){},bindTooltip(){return this},setLatLng(p){this.values=p},setLatLngs(p){this.values=p}});
-const leaflet={layerGroup(){return {addTo(){return this},remove(){}}},map(){created++;let removed=false;return {setView(){return this},on(name,fn){clickHandler=fn;},fitBounds(){},invalidateSize(){if(removed)invalidAfterRemoval++},remove(){removed=true}}},tileLayer(){return {addTo(){}}},circleMarker(values){const s=shape(values);markers.push(s);return s},polyline(values){const s=shape(values);connectors.push(s);return s},latLngBounds(x){return x}};
-const mods={react:React,'lucide-react':{LocateFixed:()=>null,Navigation:()=>null},'@/fleet-release/lib/fleet-workspace-session':{activeFleetWorkspace:()=>({places:all})},'@/fleet-release/lib/preset-page.mjs':{presetPage},leaflet};
+const leaflet={layerGroup(){return {addTo(){return this},remove(){}}},map(){created++;let removed=false;return {setView(){return this},on(name,fn){if(name==='click')clickHandler=fn;},off(){},fitBounds(){},invalidateSize(){if(removed)invalidAfterRemoval++},remove(){removed=true}}},tileLayer(){return {addTo(){},on(){},off(){},remove(){},isLoading(){return false}}},circleMarker(values){const s=shape(values);markers.push(s);return s},polyline(values){const s=shape(values);connectors.push(s);return s},latLngBounds(x){return x}};
+const mods={react:React,'@/components/map/MapTileNotice':{MapTileNotice:()=>null},'@/lib/map-tiles':{mountStreetTiles},'lucide-react':{LocateFixed:()=>null,Navigation:()=>null},'@/fleet-release/lib/fleet-workspace-session':{activeFleetWorkspace:()=>({places:all})},'@/fleet-release/lib/preset-page.mjs':{presetPage},leaflet};
 const js=ts.transpileModule(readFileSync(new URL('../fleet-release/components/intelligence/MapPicker.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText;
 const exports={};new Function('require','exports',js)(name=>{assert.ok(mods[name],name);return mods[name]},exports);
 

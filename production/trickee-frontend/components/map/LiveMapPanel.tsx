@@ -1,5 +1,7 @@
 "use client";
 
+import {MapTileNotice} from '@/components/map/MapTileNotice';
+import {mountStreetTiles, type TileStatus} from '@/lib/map-tiles';
 import React from "react";
 import { BatteryCharging, Car, MapPin, TriangleAlert, type LucideIcon } from "lucide-react";
 
@@ -245,7 +247,9 @@ function scheduleInvalidate(map: { invalidateSize: () => void }) {
 
 export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation, className = "" }: LiveMapPanelProps) {
   const leafletRef = React.useRef<HTMLDivElement | null>(null);
-  const [mode, setMode] = React.useState<"leaflet" | "fallback">("fallback");
+  const [mode, setMode] = React.useState<"loading" | "leaflet" | "fallback">("loading");
+  const [tiles, setTiles] = React.useState<TileStatus>('loading');
+  const basemap = React.useRef<ReturnType<typeof mountStreetTiles> | null>(null);
   const [zoom, setZoom] = React.useState(12);
   const [visible, setVisible] = React.useState<Record<LayerKey, boolean>>({
     vehicles: true,
@@ -275,13 +279,12 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
   React.useEffect(() => {
     if (!leafletRef.current) return;
     let cancelled = false;
+    let cancelInitialInvalidate=()=>{};
     const markerMap = vehicleMarkersRef.current;
 
     loadLeaflet()
       .then((L) => {
         if (cancelled || !leafletRef.current || mapObjRef.current) return;
-        setMode("leaflet");
-
         const map = L.map(leafletRef.current, {
           center: [21.17, 72.83],
           zoom: 12,
@@ -291,38 +294,36 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           scrollWheelZoom: true,
         });
 
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          className: "trickee-premium-tiles",
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-          maxZoom: 19,
-        }).addTo(map);
-
         map.on("zoomend", () => setZoom(map.getZoom()));
         lModRef.current = L;
         mapObjRef.current = map;
-        scheduleInvalidate(map);
+        setMode("leaflet");
+        cancelInitialInvalidate=scheduleInvalidate(map);
       })
-      .catch(() => setMode("fallback"));
+      .catch(() => { if (!cancelled) setMode("fallback"); });
 
     return () => {
       cancelled = true;
+      cancelInitialInvalidate();
       staticLayersRef.current = [];
       markerMap.clear();
       hasInitFit.current = false;
       lastFitKeyRef.current = null;
+      basemap.current?.dispose();
+      basemap.current = null;
       if (mapObjRef.current) {
         mapObjRef.current.remove();
         mapObjRef.current = null;
       }
       lModRef.current = null;
-      setMode("fallback");
     };
   }, []);
 
   React.useEffect(() => {
     const L = lModRef.current;
     const map = mapObjRef.current;
-    if (!L || !map || !data) return;
+    if (!L || !map) return;
+    const layers = data || {};
     const cancelInvalidate = scheduleInvalidate(map);
 
     const fitKey = `${selectedDriverId || "all"}:${userLocation ? `${userLocation.lat.toFixed(5)},${userLocation.lng.toFixed(5)}` : "no-browser-location"}`;
@@ -339,6 +340,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
       lastFitKeyRef.current = fitKey;
     }
 
+    if (!basemap.current) basemap.current = mountStreetTiles(L, map, setTiles, {className: "trickee-premium-tiles"});
     const activeDriverIds = new Set<string>();
     if (visible.vehicles) {
       for (const point of vehicles) {
@@ -376,7 +378,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
     staticLayersRef.current = [];
 
     if (visible.chargers) {
-      for (const point of data.charger_points || []) {
+      for (const point of layers.charger_points || []) {
         const layer = L.marker([point.lat, point.lng], {
           title: point.name,
           icon: L.divIcon({ className: "trickee-map-label", html: chargerIconHtml(point), iconSize: [1, 1] }),
@@ -406,7 +408,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
     }
 
     if (visible.lowSoc) {
-      for (const zone of data.low_soc_zones || []) {
+      for (const zone of layers.low_soc_zones || []) {
         const layer = L.circle([zone.center.lat, zone.center.lng], {
           radius: Math.min(420, 90 + zone.sample_count * 8),
           color: "#df6d63",
@@ -422,7 +424,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
     }
 
     if (visible.stops) {
-      for (const zone of data.frequent_stop_zones || []) {
+      for (const zone of layers.frequent_stop_zones || []) {
         const layer = L.circle([zone.center.lat, zone.center.lng], {
           radius: Math.min(360, 70 + zone.sample_count * 6),
           color: "#c69b55",
@@ -438,7 +440,7 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
     }
 
     return cancelInvalidate;
-  }, [data, vehicles, visible, points, selectedDriverId, userLocation]);
+  }, [data, vehicles, visible, points, selectedDriverId, userLocation,mode]);
 
   const toggle = (key: LayerKey) => {
     setVisible((current) => ({ ...current, [key]: !current[key] }));
@@ -468,24 +470,25 @@ export function LiveMapPanel({ data, selectedDriverId, wsConnected, userLocation
           <span className={`h-1.5 w-1.5 rounded-full ${wsConnected ? "bg-[#75c995]" : "bg-[#c69b55]"}`} />
           <span>{wsConnected ? "Live stream" : "Background refresh"}</span>
           <span className="h-3 w-px bg-white/10" />
-          <span>{mode === "leaflet" ? "OpenStreetMap" : "Projected"}</span>
+          <span>{mode === "leaflet" ? "OpenStreetMap" : mode === "loading" ? "Loading map" : "Projected"}</span>
         </div>
       </div>
 
+      {mode === "leaflet" && <MapTileNotice status={tiles} onRetry={() => basemap.current?.retry()}>Vehicle and charger pins remain available.</MapTileNotice>}
       <div className="relative min-h-[560px] overflow-hidden rounded-[22px] border border-white/10 bg-[#eef0ec] shadow-[0_28px_80px_rgba(0,0,0,0.24)]">
         <div
           ref={leafletRef}
-          className={`absolute inset-0 isolate z-0 ${mode === "leaflet" ? "" : "opacity-0"}`}
+          className={`street-map-surface absolute inset-0 isolate z-0 ${mode === "leaflet" ? "" : "opacity-0"}`}
         />
         {mode !== "leaflet" && (
           <div className="absolute inset-0">
-            <iframe
+            {mode === "fallback" && <iframe
               title="OpenStreetMap view"
               src={osmEmbedUrl(bounds)}
               className="absolute inset-0 h-full w-full border-0 opacity-75 grayscale"
               loading="lazy"
               referrerPolicy="no-referrer-when-downgrade"
-            />
+            />}
             <div className="absolute inset-0 bg-[#eef0ec]/20" />
 
             {visible.lowSoc &&

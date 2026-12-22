@@ -1,6 +1,8 @@
 "use client";
 
 import {useEffect, useRef, useState} from 'react';
+import {MapTileNotice} from '@/components/map/MapTileNotice';
+import {TILE_WAIT_MS,type TileStatus} from '@/lib/map-tiles';
 import {freshStatus, stationStatus, type Connector} from '@/fleet-release/lib/google-charger-status';
 
 type Point = {lat: number; lng: number};
@@ -13,7 +15,7 @@ type Charger = {
   evChargeOptions?: {connectorAggregations?: Connector[]};
   attributions?: {provider?: string; providerURI?: string}[];
 };
-type GoogleMap = {getCenter(): {toJSON(): Point} | undefined; setCenter(point: Point): void; setZoom(zoom: number): void};
+type GoogleMap = {addListener(event: 'tilesloaded',handler: () => void): {remove():void}; getCenter(): {toJSON(): Point} | undefined; setCenter(point: Point): void; setZoom(zoom: number): void};
 type MapMarker = {setMap(map: GoogleMap | null): void; addListener(event: string, handler: () => void): void};
 type Maps = {
   importLibrary(name: 'maps'): Promise<{Map: new (node: HTMLElement, options: object) => GoogleMap}>;
@@ -71,14 +73,18 @@ function straightLineKm(from: Point, to: Point) {
   return 12742 * Math.asin(Math.sqrt(Math.min(1, a)));
 }
 
-export function GoogleChargerMap({currentLocation}: {currentLocation: Point | null}) {
+export function GoogleChargerMap({currentLocation,onFleetMap}: {currentLocation: Point | null; onFleetMap?: () => void}) {
   const node = useRef<HTMLDivElement>(null);
   const map = useRef<GoogleMap | null>(null);
   const places = useRef<{Place: {searchNearby(options: object): Promise<{places: Charger[]}>}} | null>(null);
   const markerClass = useRef<(new (options: object) => MapMarker) | null>(null);
+  const searchCenter=useRef(areas.Surat);
   const resultsList = useRef<HTMLDivElement>(null);
   const activeSearch = useRef(0);
   const [ready, setReady] = useState(false);
+  const [mapReady,setMapReady]=useState(false);
+  const [markerReady,setMarkerReady]=useState(false);
+  const [tiles,setTiles]=useState<TileStatus>('loading');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [radius, setRadius] = useState(10000);
@@ -89,42 +95,74 @@ export function GoogleChargerMap({currentLocation}: {currentLocation: Point | nu
   useEffect(() => {
     if (!apiKey) return;
     let stopped = false;
+    let authRejected = false;
+    let tileListener: {remove():void}|undefined;
+    const tileTimer=window.setTimeout(()=>setTiles('slow'),TILE_WAIT_MS);
+    function retireSearch() {
+      activeSearch.current++;
+    }
+    function mapUnavailable() {
+      window.clearTimeout(tileTimer);
+      if (!stopped) setTiles('unavailable');
+    }
     const browser = window as MapsWindow;
     const previousAuthFailure = browser.gm_authFailure;
     const authFailed = () => {
+      authRejected = true;
       if (!stopped) {
+        mapUnavailable();
+        retireSearch();
+        setBusy(false);
         setReady(false);
+        places.current = null;
         setError('Google Maps authorization failed. Switch to the fleet map for published charger listings.');
       }
       previousAuthFailure?.();
     };
     browser.gm_authFailure = authFailed;
-    void loadMaps().then(async maps => {
-      const [mapLibrary, markerLibrary, placeLibrary] = await Promise.all([
-        maps.importLibrary('maps'), maps.importLibrary('marker'), maps.importLibrary('places'),
-      ]);
-      if (stopped || !node.current) return;
-      places.current = placeLibrary;
-      markerClass.current = markerLibrary.Marker;
-      map.current = new mapLibrary.Map(node.current, {
-        center: areas.Surat, zoom: 12, mapTypeControl: false, streetViewControl: false,
+    void loadMaps().then(maps => {
+      void maps.importLibrary('places').then(placeLibrary => {
+        if (stopped || authRejected) return;
+        places.current = placeLibrary;
+        setReady(true);
+      }).catch(() => {
+        if (!stopped) setError('Google charger search could not load. Published listings are available on the fleet map.');
       });
-      setReady(true);
+      void maps.importLibrary('maps').then(mapLibrary => {
+        if (stopped || authRejected || !node.current) return;
+        const instance = new mapLibrary.Map(node.current, {
+          center: searchCenter.current, zoom: 12, mapTypeControl: false, streetViewControl: false,
+        });
+        map.current = instance;
+        setMapReady(true);
+        tileListener = instance.addListener('tilesloaded', () => {
+          window.clearTimeout(tileTimer);
+          if (!stopped && !authRejected) setTiles('ready');
+        });
+      }).catch(mapUnavailable);
+      void maps.importLibrary('marker').then(markerLibrary => {
+        if (stopped || authRejected) return;
+        markerClass.current = markerLibrary.Marker;
+        setMarkerReady(true);
+      }).catch(() => {});
     }).catch(() => {
+      mapUnavailable();
       if (!stopped) setError('Google Maps could not load. Reopen this view to retry.');
     });
     const clock = window.setInterval(() => setNow(Date.now()), 60000);
     return () => {
       stopped = true;
-      activeSearch.current++;
+      retireSearch();
       window.clearInterval(clock);
+      window.clearTimeout(tileTimer);
+      tileListener?.remove();
       if (browser.gm_authFailure === authFailed) browser.gm_authFailure = previousAuthFailure;
       map.current = null;
     };
   }, []);
 
   useEffect(() => {
-    if (!ready || !result || !markerClass.current) return;
+    if (!mapReady || !markerReady || !result || !markerClass.current) return;
     const leaves = result.stations.flatMap(station => {
       const position = station.location?.toJSON();
       if (!position || !markerClass.current) return [];
@@ -140,11 +178,11 @@ export function GoogleChargerMap({currentLocation}: {currentLocation: Point | nu
       return [marker];
     });
     return () => leaves.forEach(marker => marker.setMap(null));
-  }, [now, ready, result]);
+  }, [now, mapReady, markerReady, result]);
 
   async function search() {
-    const center = map.current?.getCenter()?.toJSON();
-    if (!center || !places.current || busy) return;
+    const center = map.current?.getCenter()?.toJSON() ?? searchCenter.current;
+    if (!places.current || busy) return;
     const request = ++activeSearch.current;
     setBusy(true); setError(''); setResult(null); setSelected('');
     try {
@@ -167,6 +205,7 @@ export function GoogleChargerMap({currentLocation}: {currentLocation: Point | nu
   }
 
   function focusArea(point: Point) {
+    searchCenter.current=point;
     map.current?.setCenter(point);
     map.current?.setZoom(12);
   }
@@ -174,18 +213,19 @@ export function GoogleChargerMap({currentLocation}: {currentLocation: Point | nu
   if (!apiKey) return <p className="p-4 text-sm">Google charger search is unavailable for this deployment.</p>;
   return <section aria-label="Google charger status" className="space-y-3">
     <div className="flex flex-wrap items-center gap-2">
-      {Object.entries(areas).map(([name, point])=><button key={name} type="button" className="rounded border border-bg-border px-3 py-2 text-sm" disabled={!ready} onClick={()=>focusArea(point)}>{name}</button>)}
-      {currentLocation&&<button type="button" className="rounded border border-bg-border px-3 py-2 text-sm" disabled={!ready} onClick={()=>focusArea(currentLocation)}>My location</button>}
+      {Object.entries(areas).map(([name, point])=><button key={name} type="button" className="rounded border border-bg-border px-3 py-2 text-sm" disabled={!ready&&!mapReady} onClick={()=>focusArea(point)}>{name}</button>)}
+      {currentLocation&&<button type="button" className="rounded border border-bg-border px-3 py-2 text-sm" disabled={!ready&&!mapReady} onClick={()=>focusArea(currentLocation)}>My location</button>}
       <label className="flex items-center gap-2 text-sm">Radius
         <select className="rounded border border-bg-border bg-bg-card p-2" value={radius} onChange={e=>{setRadius(Number(e.target.value));setResult(null);}} disabled={busy}>
           {[5000,10000,25000,50000].map(value=><option key={value} value={value}>{value/1000} km</option>)}
         </select>
       </label>
-      <button type="button" className="rounded bg-accent-teal px-3 py-2 text-sm font-semibold text-black disabled:opacity-50" disabled={!ready||busy} onClick={()=>void search()}>{busy?'Searching…':'Search this area'}</button>
+      <button type="button" className="rounded bg-accent-teal px-3 py-2 text-sm font-semibold text-black disabled:opacity-50" disabled={!ready||busy} onClick={()=>void search()}>{busy?'Searching…':mapReady?'Search this area':'Search selected area'}</button>
     </div>
-    <p className="text-xs text-text-dim">Pan the map and search from its centre. Google returns up to 20 chargers per search. Live status depends on operator updates.</p>
+    <p className="text-xs text-text-dim">{mapReady?'Pan the map and search from its centre.':'Choose a search area using the location buttons.'} Google returns up to 20 chargers per search. Live status depends on operator updates.</p>
     {error?<p role="alert" className="text-sm text-accent-amber">{error}</p>:!ready&&<p role="status" className="text-sm">Loading Google Maps…</p>}
-    <div ref={node} aria-label="Google Maps charger locations" className="h-[min(55vh,480px)] min-h-64 rounded-xl bg-bg-primary"/>
+    <MapTileNotice status={tiles}>{ready?'You can still search for chargers and use the directions in the results.':'Published charger listings are available on the fleet map.'} {onFleetMap&&<button type="button" onClick={onFleetMap} className="underline">Open fleet map</button>}</MapTileNotice>
+    <div ref={node} hidden={tiles==='unavailable'&&!mapReady} aria-label="Google Maps charger locations" className="h-[min(55vh,480px)] min-h-64 rounded-xl bg-bg-primary"/>
     {result&&<div ref={resultsList} aria-label="Google charger results" className="max-h-96 space-y-2 overflow-auto">
       <p role="status" className="text-xs text-text-dim">{result.stations.length} Google Maps results within {radius/1000} km of the search centre.</p>
       {result.stations.map(station=>{

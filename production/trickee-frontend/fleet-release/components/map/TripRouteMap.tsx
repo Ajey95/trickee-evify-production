@@ -1,6 +1,8 @@
 "use client";
 import React,{useEffect,useRef,useState} from 'react';
 import 'leaflet/dist/leaflet.css';
+import {MapTileNotice} from '@/components/map/MapTileNotice';
+import {mountStreetTiles,type TileStatus} from '@/lib/map-tiles';
 type Point={lat:number;lng:number};
 type Road={points:Point[];km:number;minutes:number};
 const cache=new Map<string,Promise<Road>>();
@@ -32,8 +34,11 @@ const chargingSoc=(stop:any)=>stop.soc_start!=null&&stop.soc_end!=null?'SOC '+st
 
 export function TripRouteMap({trace,trip,large=false}:{trace:any;trip:any;large?:boolean}){
  const container=useRef<HTMLDivElement>(null);const map=useRef<import('leaflet').Map|null>(null);const [retry,setRetry]=useState(0);const [state,setState]=useState({loading:true,error:'',source:'',nodes:0,km:0,minutes:0});
+ const [tiles,setTiles]=useState<TileStatus>('loading');
+ const basemap=useRef<ReturnType<typeof mountStreetTiles>|null>(null);
  useEffect(()=>{
   let retired=false;const activity=trace?.activity_version==='dataset-activity-v2';const points:Point[]=(trace?.path||[]).filter((p:any)=>p.lat!=null&&p.lng!=null).map((p:any)=>({lat:Number(p.lat),lng:Number(p.lng)})).filter(valid);
+  setTiles('loading');
   setState({loading:true,error:'',source:'',nodes:0,km:0,minutes:0});
   async function draw(){
    const stops=(trace?.charging_stops||[]).filter((stop:any)=>stop.location&&valid(stop.location));
@@ -41,11 +46,11 @@ export function TripRouteMap({trace,trip,large=false}:{trace:any;trip:any;large?
    if(!container.current||(trace?.dataset_movement?!bounds.length:points.length<(activity?1:2))){setState(s=>({...s,loading:false,error:'No qualified location for this activity.'}));return;}
    const L=await import('leaflet');if(retired||!container.current)return;
    const instance=L.map(container.current,{zoomControl:true,preferCanvas:true,scrollWheelZoom:false});map.current=instance;
-   L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap contributors',maxZoom:19}).addTo(instance);
    const marker=(p:Point,color:string,label:string)=>L.circleMarker([p.lat,p.lng],{radius:7,color:'#fff',weight:2,fillColor:color,fillOpacity:1}).bindTooltip(label).addTo(instance);
-   if(points.length){marker(points[0],'#0d9488',activity?'First source sample / assumed departure area':'Start');marker(points.at(-1)!,'#e11d48',activity?'Last source sample / assumed arrival area':'Finish');instance.fitBounds(points.map(p=>[p.lat,p.lng] as [number,number]),{padding:[28,28],maxZoom:15});}
+   if(points.length){marker(points[0],'#0d9488',activity?'First source sample / assumed departure area':'Start');marker(points.at(-1)!,'#e11d48',activity?'Last source sample / assumed arrival area':'Finish');}
+   instance.fitBounds(bounds.map(p=>[p.lat,p.lng] as [number,number]),{padding:[40,40],maxZoom:15});
+   basemap.current=mountStreetTiles(L,instance,setTiles);
    if(trace?.dataset_movement){
-    instance.fitBounds(bounds.map(p=>[p.lat,p.lng] as [number,number]),{padding:[40,40],maxZoom:15});
     const clock=(at:string)=>new Date(at).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'});
     for(const stop of stops){
      const content=document.createElement('div');const title=document.createElement('strong');title.textContent=chargingTitle(stop);content.append(title);
@@ -80,11 +85,12 @@ export function TripRouteMap({trace,trip,large=false}:{trace:any;trip:any;large?
    }catch{if(!retired)setState(s=>({...s,loading:false,error:'Road routing could not load. The trip endpoints remain visible; retry to draw the road route.'}));}
   }
   draw().catch(()=>{if(!retired)setState(s=>({...s,loading:false,error:'The interactive map could not load. Retry the map.'}));});
-  return()=>{retired=true;try{map.current?.remove();}catch{/* A partially created renderer may not own a complete layer list. */}map.current=null;};
+  return()=>{retired=true;basemap.current?.dispose();basemap.current=null;try{map.current?.remove();}catch{/* A partially created renderer may not own a complete layer list. */}map.current=null;};
  },[trace,trip,retry]);
  return <div className="space-y-2" data-testid="trip-route-map" data-route-nodes={state.nodes}>
   <div className="flex flex-wrap items-center justify-between gap-2 text-xs"><span className="font-medium text-text-primary">{state.loading?'Loading trip map…':state.source}</span><button type="button" className="rounded border border-bg-border px-3 py-1" onClick={()=>setRetry(n=>n+1)}>Reload trip map</button></div>
-  <div style={{height:large?520:320}}><div ref={container} className="isolate z-0 h-full w-full rounded-xl border border-bg-border" aria-label="Interactive trip route map"/></div>
+  <MapTileNotice status={tiles} onRetry={()=>basemap.current?.retry()}>Trip points and charging pins remain available.</MapTileNotice>
+  <div style={{height:large?520:320}}><div ref={container} className="street-map-surface isolate z-0 h-full w-full rounded-xl border border-bg-border" aria-label="Interactive trip route map"/></div>
   {state.error?<p role="alert" className="text-xs text-accent-amber">{state.error}</p>:!state.loading&&<p className="text-xs text-text-dim">{state.source} · {state.nodes} {trace?.day_charging?'charging pins':'map points'}{state.km?` · ${state.km.toFixed(1)} km road estimate`:''}{state.minutes?` · ${Math.round(state.minutes)} min routing estimate`:''}. {trip&&('Distance '+Number(trip.distance_km||0).toFixed(1)+' km.')} {trace?.dataset_movement?'Green pins mark observed or reported charging. Amber marks inferred charging. Purple marks public listings.':trace?.activity_version==='dataset-activity-v2'?'Samples retain source timestamps and recording gaps. No line or routing result is presented as the historical driven road path; geographic meaning is unconfirmed.':trip?.demo_only?'The road shape is an estimate connecting assumed endpoints.':'Recorded coordinates are preserved.'}</p>}
   {trace?.dataset_movement&&<><details className="text-xs text-text-dim"><summary className="cursor-pointer">Route sources and calculation</summary><p>{trace.method}</p><p>{trace.gaps?.length||0} connections exceed the source cadence limit. Lines connect observations for display; the intervening road and activity are unconfirmed.</p></details><div className="grid gap-2 sm:grid-cols-2" aria-label="Charging activity details">{(trace.charging_stops||[]).map((stop:any)=><details className="rounded border border-bg-border p-3 text-sm" key={stop.id}><summary className="cursor-pointer">⚡ {new Date(stop.start).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit'})} · {stop.duration_minutes.toFixed(1)} min</summary><p>{chargingTitle(stop)} · {chargingEvidence(stop)}</p>{chargingSoc(stop)&&<p>{chargingSoc(stop)}</p>}<p>{stop.location?`${stop.location.lat.toFixed(5)}, ${stop.location.lng.toFixed(5)}`:'No contemporaneous source location'}</p><p>{stop.note}</p></details>)}</div></>}
  </div>;

@@ -307,7 +307,7 @@ export default function LiveMapPage() {
             <Button variant="outline" aria-pressed={!showGoogle} onClick={()=>setGoogleScope("")}>Fleet map</Button>
             <Button variant="outline" aria-pressed={showGoogle} onClick={()=>setGoogleScope(accountScope)}>Google charger status</Button>
           </div>}
-          {showGoogle ? <GoogleChargerMap key={accountScope} currentLocation={browserLocation}/> : isLoading && !mapData ? (
+          {showGoogle ? <GoogleChargerMap key={accountScope} currentLocation={browserLocation} onFleetMap={()=>setGoogleScope("")}/> : isLoading && !mapData ? (
             <div className="relative min-h-[560px] overflow-hidden rounded-[22px] border border-white/10 bg-[#eef0ec]">
               <div className="absolute inset-0 bg-[linear-gradient(115deg,transparent,rgba(255,255,255,0.55),transparent)] animate-pulse" />
               <div className="absolute left-5 top-5 h-20 w-56 rounded-2xl bg-white/60" />

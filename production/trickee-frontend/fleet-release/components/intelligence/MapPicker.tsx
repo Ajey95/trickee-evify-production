@@ -1,5 +1,7 @@
 "use client";
 
+import {MapTileNotice} from '@/components/map/MapTileNotice';
+import {mountStreetTiles,type TileStatus} from '@/lib/map-tiles';
 import {activeFleetWorkspace} from '@/fleet-release/lib/fleet-workspace-session';
 import React from "react";
 import { LocateFixed, Navigation } from "lucide-react";
@@ -124,12 +126,14 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
   const mapRef = React.useRef<HTMLDivElement | null>(null);
   const leafletRef = React.useRef<typeof import("leaflet") | null>(null);
   const mapObjRef = React.useRef<any>(null);
+  const [tiles,setTiles]=React.useState<TileStatus>('loading');
+  const basemap=React.useRef<ReturnType<typeof mountStreetTiles>|null>(null);
   const originMarkerRef = React.useRef<any>(null);
   const destMarkerRef = React.useRef<any>(null);
   const roadsRef=React.useRef<import('leaflet').LayerGroup|null>(null);
   const connectorRef=React.useRef<import('leaflet').Polyline|null>(null);
   const [target, setTarget] = React.useState<"origin" | "destination">("origin");
-  const [mode, setMode] = React.useState<"map" | "fallback">("fallback");
+  const [mode, setMode] = React.useState<"loading" | "map" | "fallback">("loading");
   const [mapIssue,setMapIssue]=React.useState('');
   const selection=React.useRef({target,onOriginChange,onDestinationChange});
   selection.current={target,onOriginChange,onDestinationChange};
@@ -142,12 +146,8 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
       .then((L) => {
         if (cancelled || !mapRef.current || mapObjRef.current) return;
         leafletRef.current = L;
-        setMode("map");
         const map = L.map(mapRef.current).setView(initialCenter.current, 12);
-        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-          maxZoom: 19,
-        }).addTo(map);
+
         map.on("click", (event: any) => {
           const point = {
             lat: Number(event.latlng.lat.toFixed(6)),
@@ -158,6 +158,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
           else selection.current.onDestinationChange(point);
         });
         mapObjRef.current = map;
+        setMode("map");
         cancelInvalidate=scheduleInvalidate(map);
       })
       .catch(() => {if(!cancelled){setMode("fallback");setMapIssue('Interactive map could not load. Choose a saved location or enter coordinates.');}});
@@ -165,6 +166,8 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
     return () => {
       cancelled = true;
       cancelInvalidate();
+      basemap.current?.dispose();
+      basemap.current=null;
       if (mapObjRef.current) mapObjRef.current.remove();
       mapObjRef.current = null;
       leafletRef.current = null;
@@ -203,6 +206,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
     else connectorRef.current=L.polyline([originLatLng,destLatLng],{color:'#0d9488',weight:3,dashArray:'7 7',opacity:.8}).addTo(map);
     map.fitBounds(L.latLngBounds(roadPoints.length?roadPoints:[originLatLng, destLatLng]), { padding: [60, 60], maxZoom: 16,animate:false });
 
+    if (!basemap.current) basemap.current=mountStreetTiles(L,map,setTiles);
     return cancelInvalidate;
   }, [origin, destination,mode,roadRoutes,selectedRouteId]);
 
@@ -215,6 +219,7 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
 
   return (
     <div className="space-y-4">
+      {mode === "map" && <MapTileNotice status={tiles} onRetry={()=>basemap.current?.retry()}>Route points remain visible. Use saved locations or coordinates if you cannot identify a street.</MapTileNotice>}
       <p role="status" className="text-xs text-text-dim">{roadRoutes?.length?`${roadRoutes.length} road routes plotted; highlighted route is selected. © OpenStreetMap contributors · OSRM.`:`Endpoint markers only. The dashed connector is not a road route; use ${actionLabel} to obtain road geometry.`}</p>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex rounded-lg border border-bg-border bg-bg-primary p-1">
@@ -239,16 +244,16 @@ export function MapPicker({ origin, destination, onOriginChange, onDestinationCh
 
       <div className={compact?'grid grid-cols-1 gap-4':'grid grid-cols-1 lg:grid-cols-[1.2fr_0.8fr] gap-4'}>
         <div className="relative min-h-[340px] overflow-hidden rounded-lg border border-bg-border bg-[#101722]">
-          <div ref={mapRef} aria-label="Selected origin and destination map" className={`isolate absolute inset-0 z-0 ${mode === "map" ? "" : "opacity-0"}`} />
+          <div ref={mapRef} aria-label="Selected origin and destination map" className={`street-map-surface isolate absolute inset-0 z-0 ${mode === "map" ? "" : "opacity-0"}`} />
           {mode !== "map" && (
             <div className="absolute inset-0">
-              <iframe
+              {mode === "fallback" && <iframe
                 title="OpenStreetMap picker"
                 src={osmEmbedUrl(origin, destination)}
                 className="absolute inset-0 h-full w-full border-0 opacity-80 grayscale invert"
                 loading="lazy"
                 referrerPolicy="no-referrer-when-downgrade"
-              />
+              />}
               <div className="absolute inset-x-4 bottom-4 rounded-lg border border-bg-border bg-bg-card/90 p-3 text-xs text-text-dim">
                 {mapIssue||'Interactive map is loading. The saved-location and coordinate controls remain usable.'}
               </div>

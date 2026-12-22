@@ -31,8 +31,9 @@ test("frontend source does not expose the old Evify display brand", () => {
 test("frontend maps use keyless OpenStreetMap tile sources", () => {
   const maps = [read("components/map/LiveMapPanel.tsx"), read("components/intelligence/MapPicker.tsx")];
 
+  assert.match(read("lib/map-tiles.ts"), /https:\/\/tile\.openstreetmap\.org/);
   for (const map of maps) {
-    assert.match(map, /tile\.openstreetmap\.org/);
+    assert.match(map, /mountStreetTiles/);
     assert.doesNotMatch(map, /basemaps\.cartocdn\.com/);
   }
 });
