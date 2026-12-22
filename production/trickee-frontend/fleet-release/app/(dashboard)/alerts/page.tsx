@@ -7,6 +7,7 @@ import {Button} from "@/fleet-release/components/ui/Button";
 import {Bell, CheckCircle2} from "lucide-react";
 import type {Alert} from "@/fleet-release/types";
 import {api} from "@/lib/api";
+import {sohLabel} from "@/fleet-release/components/fleet/FleetBatteryHealth";
 import {activeFleetWorkspace} from "@/fleet-release/lib/fleet-workspace-session";
 import {RoleGuard} from "@/fleet-release/components/layout/RoleGuard";
 
@@ -97,6 +98,7 @@ export default function AlertsPage(){
               <p className="text-sm leading-relaxed">{row.message}</p>
               <p className="text-sm text-text-dim">{sourceTime?`${row.time_basis==="source_window"?"First flagged source time":row.source_time?"Source time":"Application alert created"}: ${time(sourceTime)}`:row.time_basis==="planning_day"?`Planning date: ${row.planning_date} · no event time recorded`:row.selection_period?`Source review period: ${row.selection_period.start}–${row.selection_period.end} · event time unavailable`:"Event time unavailable"}</p>
               {row.last_observation&&row.last_observation!==sourceTime&&<p className="text-sm text-text-dim">Last flagged source time: {time(row.last_observation)}</p>}
+              {row.vehicle_id && <p className="text-sm">Battery SOH: <strong>{sohLabel(workspace?.data.vehicles.find(v => v.vehicle_id === row.vehicle_id))}</strong></p>}
               {row.suggested_action&&<div className="rounded-xl border border-accent-teal/25 bg-accent-teal/5 p-3 text-sm"><strong>Suggested next action</strong><p className="mt-1">{row.suggested_action}</p></div>}
               {row.nearest_charger_context&&["low_soc","battery_plan","charging_issue","charging_fault"].includes(row.alert_type)&&<NearestCharger context={row.nearest_charger_context}/>}
               <details className="min-w-0 rounded-xl border border-bg-border p-3"><summary className="min-h-8 cursor-pointer text-sm font-semibold">Values, reason & sources</summary><div className="mt-3 space-y-3 break-words text-sm [overflow-wrap:anywhere]">
