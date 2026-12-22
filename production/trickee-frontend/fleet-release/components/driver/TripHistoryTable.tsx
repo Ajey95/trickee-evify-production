@@ -4,13 +4,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from "@/fleet-release/components/ui/Table";
 import { Badge } from "@/fleet-release/components/ui/Badge";
 import { Check, Expand, Loader2, MapPin, X } from "lucide-react";
-import {TripRouteMap} from "@/fleet-release/components/map/TripRouteMap";
+import {TripRouteMap, type TripDayMap} from "@/fleet-release/components/map/TripRouteMap";
 import { api } from "@/lib/api";
 import {TripActivityHistory} from '../vehicle/TripActivityHistory';
 
 interface TripHistoryTableProps {
   trips: any[];
   traceByTrip?: Record<string,any>;
+  dayMap?: TripDayMap;
   onSelectedTrip?: (trip:any)=>void;
 }
 
@@ -32,7 +33,7 @@ function projectPath(points: any[]) {
   }));
 }
 
-export const TripHistoryTable = ({ trips, traceByTrip, onSelectedTrip }: TripHistoryTableProps) => {
+export const TripHistoryTable = ({ trips, traceByTrip, dayMap, onSelectedTrip }: TripHistoryTableProps) => {
   const [selectedTripId, setSelectedTripId] = useState<string | null>(null);
   const traceRequest = useRef(0);
   const [trace, setTrace] = useState<any | null>(null);
@@ -44,6 +45,15 @@ export const TripHistoryTable = ({ trips, traceByTrip, onSelectedTrip }: TripHis
     () => trips.find((trip) => trip.id === selectedTripId) || trips[0],
     [trips, selectedTripId]
   );
+  const selectedTrace = (selectedTrip && traceByTrip?.[selectedTrip.id]) || trace;
+  const mapTrace = useMemo(() => dayMap ? {
+    ...selectedTrace,
+    dataset_movement: true,
+    day_map: true,
+    charging_stops: dayMap.charging_stops,
+    nearby_stations: dayMap.nearby_stations,
+    method: selectedTrace?.method ?? dayMap.method,
+  } : selectedTrace, [dayMap, selectedTrace]);
   const path = useMemo(() => projectPath(trace?.path || []), [trace]);
 
   const rawPath = trace?.path || [];
@@ -85,7 +95,6 @@ export const TripHistoryTable = ({ trips, traceByTrip, onSelectedTrip }: TripHis
     const request = ++traceRequest.current;
     setTrace(null);
     setTraceLoading(true);
-    setTrace(null);
     setTraceError("");
     const result = traceByTrip?.[trip.id] ? {success:true,data:traceByTrip[trip.id],error:undefined} : await api.drivers.tripTrace(trip.driver_id, trip.id);
     if (request !== traceRequest.current) return;
@@ -113,7 +122,7 @@ export const TripHistoryTable = ({ trips, traceByTrip, onSelectedTrip }: TripHis
   useEffect(()=>()=>{traceRequest.current++;},[]);
   useEffect(()=>{if(selectedTrip)onSelectedTrip?.(selectedTrip);},[selectedTrip,onSelectedTrip]);
 
-  if (!trips.length) {
+  if (!trips.length && !dayMap) {
     return (
       <div className="border border-bg-border rounded-xl p-6 text-sm text-text-dim">
         No trip history is available for this driver yet.
@@ -121,10 +130,43 @@ export const TripHistoryTable = ({ trips, traceByTrip, onSelectedTrip }: TripHis
     );
   }
 
+  const routePanel = <>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold text-text-primary">{dayMap ? "Trip route & charging" : "Trip route"}</p>
+            <p className="text-xs text-text-dim">
+              {selectedTrip ? `${selectedTrip.origin_label || "Origin"} to ${selectedTrip.dest_label || "destination"}` : dayMap ? "Selected day" : "Select a trip"}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            {(path.length > 0 || (dayMap && (dayMap.charging_stops.some(stop=>stop.location) || dayMap.nearby_stations.length > 0))) && (
+              <button
+                type="button"
+                onClick={() => setLargeViewOpen(true)}
+                className="inline-flex h-8 items-center gap-2 rounded-lg border border-bg-border px-3 text-xs font-semibold text-text-primary transition hover:border-accent-teal/50"
+              >
+                <Expand className="h-3.5 w-3.5" />
+                Large view
+              </button>
+            )}
+            {traceLoading ? <Loader2 className="h-4 w-4 animate-spin text-accent-teal" /> : <MapPin className="h-4 w-4 text-accent-teal" />}
+          </div>
+        </div>
+
+        {largeViewOpen ? null : mapTrace ? <TripRouteMap trace={mapTrace} trip={selectedTrip}/> : <p className="p-5 text-sm text-text-dim">{traceLoading?"Loading selected trip…":traceError||"Select a trip to view its route."}</p>}
+  </>;
+
   return (
     <div className="space-y-4">
+      {dayMap && <section aria-label="Trip route and charging map" className="rounded-xl border border-bg-border bg-bg-primary/40 p-4">
+        {routePanel}
+      </section>}
+      {dayMap && <div>
+        <h3 className="text-sm font-semibold">Trip history</h3>
+        {trips.length > 1 && <p className="text-xs text-text-dim">Select a trip to change the route above. Charging pins cover the selected day.</p>}
+      </div>}
       <div className="border border-bg-border rounded-xl overflow-auto max-h-[360px] [&_thead]:sticky [&_thead]:top-0 [&_thead]:bg-bg-card">
-        <Table>
+        <Table aria-label={dayMap ? "Trip history" : undefined}>
           <TableHeader>
             <TableRow>
               <TableHead>Started</TableHead>
@@ -138,6 +180,7 @@ export const TripHistoryTable = ({ trips, traceByTrip, onSelectedTrip }: TripHis
             </TableRow>
           </TableHeader>
           <TableBody>
+            {!trips.length && <TableRow><TableCell colSpan={8}>No supported movement trips for this date.</TableCell></TableRow>}
             {trips.map((trip) => (
               <TableRow
                 key={trip.id}
@@ -175,30 +218,8 @@ export const TripHistoryTable = ({ trips, traceByTrip, onSelectedTrip }: TripHis
       </div>
 
       {selectedTrip?.demo_only&&!selectedTrip?.dataset_movement&&<TripActivityHistory vehicleId={selectedTrip.vehicle_id} tripId={selectedTrip.id} day={selectedTrip.date||''}/>}
-      <div className="rounded-xl border border-bg-border bg-bg-primary/40 p-4">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold text-text-primary">Trip route</p>
-            <p className="text-xs text-text-dim">
-              {selectedTrip ? `${selectedTrip.origin_label || "Origin"} to ${selectedTrip.dest_label || "destination"}` : "Select a trip"}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            {path.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setLargeViewOpen(true)}
-                className="inline-flex h-8 items-center gap-2 rounded-lg border border-bg-border px-3 text-xs font-semibold text-text-primary transition hover:border-accent-teal/50"
-              >
-                <Expand className="h-3.5 w-3.5" />
-                Large view
-              </button>
-            )}
-            {traceLoading ? <Loader2 className="h-4 w-4 animate-spin text-accent-teal" /> : <MapPin className="h-4 w-4 text-accent-teal" />}
-          </div>
-        </div>
-
-        {trace?<TripRouteMap trace={trace} trip={selectedTrip}/>:<p className="p-5 text-sm text-text-dim">{traceLoading?"Loading selected trip…":traceError||"Select a trip to view its route."}</p>}
+      {(!dayMap || trace) && <div className="rounded-xl border border-bg-border bg-bg-primary/40 p-4">
+        {!dayMap && routePanel}
 
         {trace && (
           <div className="mt-4 grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
@@ -240,7 +261,7 @@ export const TripHistoryTable = ({ trips, traceByTrip, onSelectedTrip }: TripHis
             </div>
           </div>
         )}
-      </div>
+      </div>}
 
       {largeViewOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
@@ -265,7 +286,7 @@ export const TripHistoryTable = ({ trips, traceByTrip, onSelectedTrip }: TripHis
               </button>
             </div>
             <div className="grid min-h-0 flex-1 grid-cols-1 gap-5 overflow-auto p-5 lg:grid-cols-[1fr_320px]">
-              <div>{trace&&<TripRouteMap trace={trace} trip={selectedTrip} large/>}</div>
+              <div>{mapTrace&&<TripRouteMap trace={mapTrace} trip={selectedTrip} large/>}</div>
               <div className="space-y-3">
                 {[
                   ["Distance", selectedTrip?.distance_km ? `${Number(selectedTrip.distance_km).toFixed(1)} km` : "-"],
