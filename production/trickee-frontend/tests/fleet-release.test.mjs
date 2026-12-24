@@ -749,3 +749,42 @@ test('an alert with a valid zero SOH does not borrow a packet or alert time', as
    assert.equal(alert.querySelector('time'),null);
  } finally {h.remove();}
 });
+
+test('Euler flags open evidence for the selected vehicle and comparison date',async()=>{
+ const h=harness('/fleet');
+ try {
+  const {EulerComparison,reviewSlots}=h.load('fleet-release/components/fleet/EulerComparison.tsx');
+  const day=(drop,minutes=45)=>({packets:43,readings:40,areas:[],route_pairs:[],slots:[[9,40,minutes,3,12,drop,3]]});
+  assert.equal(reviewSlots(day(6),day(3))[0].flag,true);
+  assert.equal(reviewSlots(day(6,5),day(3))[0].comparable,false);
+  assert.equal(reviewSlots(day(6),undefined)[0].flag,false);
+  const view=render(React.createElement(EulerComparison,{vehicles:[{vehicle_id:'v',source_vehicle:'ckiv000000405',oem:'euler',days:[],history_days:[],euler_comparison:{'2026-12-06':day(6),'2026-11-29':day(3)}}]}));
+  const flag=view.getByText(/Higher drain/);
+  flag.click();
+  assert(flag.parentElement.open);
+  assert.match(flag.parentElement.textContent,/SOC drop/);
+  assert.match(flag.parentElement.textContent,/Change 1 pp\/km/);
+  view.unmount();
+ }finally{h.remove();}
+});
+
+test('real Euler archive comparison resolves every plotted window to its own source day',()=>{
+ const h=harness('/fleet');
+ try{
+   const {reviewSlots}=h.load('fleet-release/components/fleet/EulerComparison.tsx');
+   const data=JSON.parse(readFileSync(path.join(root,'../backend/app/data/euler_comparison_v1.json'),'utf8'));
+   let flags=0,checked=0;
+   for(const days of Object.values(data.vehicles))for(const [date,day] of Object.entries(days)){
+     for(const lookback of [0,1,7]){
+       const baseline=new Date(Date.parse(date+'T00:00:00Z')-lookback*86400000).toISOString().slice(0,10);
+       const offset=lookback===0?12:0;
+       for(const entry of reviewSlots(day,days[baseline],offset)){
+         checked++;
+         assert.equal(entry.prev,days[baseline]?.slots.find(r=>r[0]===entry.slot[0]-offset));
+         if(entry.flag){flags++;assert(entry.now-entry.before>=0.5);assert(entry.slot[2]>=35&&entry.prev[2]>=35);}
+       }
+     }
+   }
+   assert(checked>5000 && flags>0);
+ }finally{h.remove();}
+});

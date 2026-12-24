@@ -1,6 +1,7 @@
 "use client";
 import {PeriodActivityMetrics} from '@/fleet-release/components/intelligence/ActivityMetrics';
 
+import { EulerComparison } from "@/fleet-release/components/fleet/EulerComparison";
 import { FleetBatteryHealth } from "@/fleet-release/components/fleet/FleetBatteryHealth";
 import React, { useCallback, useEffect, useState } from "react";
 import { FleetKpiBar } from "@/fleet-release/components/fleet/FleetKpiBar";
@@ -95,6 +96,7 @@ export default function FleetPage() {
         </div>
 
         {visible && selectedDataset && !error && <FleetKpiBar vehicles={vehicles} dataset={selectedDataset} />}
+        {visible && selectedDataset && <EulerComparison vehicles={selectedDataset.vehicles} />}
         {visible && selectedDataset && <FleetBatteryHealth vehicles={selectedDataset.vehicles} />}
         {enabled && <FleetDatasetPanel key={scope} onDataset={selectDataset} />}
 

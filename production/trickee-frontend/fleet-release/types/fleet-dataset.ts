@@ -1,12 +1,13 @@
 export type FleetTotals = Record<'observed_km' | 'estimated_km' | 'aligned_km' | 'payout' | 'operating_net' | 'charging_cash' | 'work_cash_surplus', string | null>;
 export interface FleetDay {
-  date: string; observed_km: string | null; estimated_km: string | null; aligned_km: string | null;
+  movement_count?:number; date: string; observed_km: string | null; estimated_km: string | null; aligned_km: string | null;
   payout: string | null; operating_net: string | null; charging_cash: string | null; work_cash_surplus: string | null; trip_count: number | null;
   trips: {reference: string; time: string; route: string; km: string; payout: string; energy_cost: string; operating_net: string}[];
   charges: {time: string; kwh: string; cost: string; source: string}[];
   expenses: {category: string; amount: string}[];
 }
 export interface FleetDatasetVehicle {
+  euler_comparison?: Record<string, import('../components/fleet/EulerComparison').EulerDay> | null;
   source_signals?: import("./provider-signals").ProviderSignalQuality;
   catalog?:import('./week-plan').PlanVehicle;
   activity_revision?:string;activity_version?:string;reporting_at?:string;provider_period?:import('@/types/activity').SourcePeriod;source_quality?:Record<string,number>;geographic_note?:string;
