@@ -179,6 +179,10 @@ def dataset_view(db, user, start, end, *, vehicle_id=None, include_activity=Fals
             active=asset.mapping.get('dealer_profile',{}).get('work_alignment') or {}
             output[-1].update(activity_revision=active.get('manifest'),activity_version=active.get('version'),reporting_at=active.get('recorded_at'),source_quality=active.get('source_quality'),provider_period=active.get('source_period'),geographic_note=active.get('geographic_note'))
             if include_signals:
+                from app.services.euler_comparison import for_vehicle
+                comparison = for_vehicle(asset, start, end)
+                if comparison is not None:
+                    output[-1]['euler_comparison'] = comparison
                 from app.services.provider_signal_quality import projection
                 output[-1]['source_signals']=closing_source.get('signal_quality') or projection(None,start,end)
             if include_alerts:
