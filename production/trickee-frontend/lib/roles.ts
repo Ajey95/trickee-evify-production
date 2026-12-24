@@ -5,6 +5,7 @@ export type RoleRoute = {
   href: string;
   roles: UserRole[];
   activePrefix?: string;
+  hideFromSidebar?: boolean;
 };
 
 export const ROLE_HOME: Record<UserRole, string> = {
@@ -29,11 +30,11 @@ export const ROLE_ROUTES: RoleRoute[] = [
   { label: "Scorecards", href: "/scorecards", roles: ["trickee_admin", "fleet_operator"] },
   { label: "Reports", href: "/reports", roles: ["trickee_admin", "fleet_operator"] },
   { label: "Alerts", href: "/alerts", roles: ["trickee_admin", "fleet_operator", "driver"] },
-  { label: "Operations Health", href: "/observability", roles: ["trickee_admin"] },
-  { label: "GPS Pilot", href: "/gps-pilot", roles: ["trickee_admin"] },
+  { label: "Operations Health", href: "/observability", roles: ["trickee_admin"], hideFromSidebar: true },
+  { label: "GPS Pilot", href: "/gps-pilot", roles: ["trickee_admin"], hideFromSidebar: true },
   { label: "Data Quality", href: "/data-quality", roles: ["trickee_admin", "fleet_operator"] },
-  { label: "Model Health", href: "/model-drift", roles: ["trickee_admin"] },
-  { label: "Model Metrics", href: "/admin", roles: ["trickee_admin"] },
+  { label: "Model Health", href: "/model-drift", roles: ["trickee_admin"], hideFromSidebar: true },
+  { label: "Model Metrics", href: "/admin", roles: ["trickee_admin"], hideFromSidebar: true },
 ];
 
 export function homeForRole(role?: string | null) {
@@ -49,5 +50,5 @@ export function canAccess(role: string | undefined | null, allowedRoles?: string
 }
 
 export function routesForRole(role?: string | null) {
-  return ROLE_ROUTES.filter((item) => role && item.roles.includes(role as UserRole));
+  return ROLE_ROUTES.filter((item) => !item.hideFromSidebar && role && item.roles.includes(role as UserRole));
 }

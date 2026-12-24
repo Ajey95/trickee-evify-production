@@ -22,6 +22,24 @@ function load(file,modules) {
 }
 const routes=[{href:'/fleet',label:'Fleet Overview'},{href:'/map',label:'Live Map'}];
 
+test('admin tools are hidden from the sidebar and retain admin-only route permissions',()=>{
+  const roles=load('../lib/roles.ts');
+  const hidden=['/observability','/gps-pilot','/model-drift','/admin'];
+  const visible=roles.routesForRole('trickee_admin').map(route=>route.href);
+  const fleet=roles.routesForRole('fleet_operator').map(route=>route.href);
+  assert.deepEqual(visible,fleet);
+  for(const href of hidden) {
+    assert(!visible.includes(href));
+    const route=roles.ROLE_ROUTES.find(route=>route.href===href);
+    assert(route);
+    assert(roles.canAccess('trickee_admin',route.roles));
+    assert(!roles.canAccess('fleet_operator',route.roles));
+  }
+  for(const href of ['/finance','/fleet','/map','/trips','/data-quality']) {
+    assert(visible.includes(href));
+  }
+});
+
 test('focused usage pauses when hidden, follows navigation and ignores another cached account',async()=>{
   let path='/fleet',visible='visible',focused=true,profile={id:'u'};
   const calls=[], intervals=new Map(); let timerId=0;
