@@ -199,4 +199,7 @@ test('load and terrain explanation identifies the assumptions behind an energy e
   const description = ui.getByText('Load and terrain · estimate inputs').nextElementSibling.textContent;
   assert.match(description, /75% · hilly/);
   assert.match(description, /assumptions affect estimated energy use/);
+  assert.doesNotMatch(description, /Demo/);
+  ui.rerender(React.createElement(EnergyExplanation, {energy, provenance: 'declared_scenario'}));
+  assert.ok(ui.getByText(/Demo means this example uses preset load and road conditions/));
 });
