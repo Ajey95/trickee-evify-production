@@ -19,6 +19,7 @@ import { CostExplanation, EnergyExplanation } from "@/components/charging/CostEx
 import type { CostSnapshot, EnergyBreakdown, BillPhoto } from "@/types/charging-costing";
 
 export type DayDetail = Omit<ActivityDay,'trips'|'alignment'> & {
+  provenance?: string;
   rates?: Record<string,string>;
   alignment?: {estimate_inputs?:{mean_speed:string;used_hours:string;signal_hours:string;max_hours:string;result_km:string};observed_available:boolean;observed_km:string;estimated_km:string;total_km:string;estimate_basis:string;method:string;dataset_as_of?:string;source_hash?:string};
   cost_scope?: {
@@ -338,7 +339,7 @@ export function DailyEarnings({ account }: { account: Account }) {
                             <p>{t.source}</p>
                             {t.maps_url?<a href={t.maps_url} target="_blank" rel="noopener noreferrer">{t.route} · Open route ↗</a>:<><p>Estimated ledger timing: {t.started_at?new Date(t.started_at).toLocaleString():t.time} – {t.ended_at?new Date(t.ended_at).toLocaleTimeString():"Needs verification"}.</p><p>Inferred departure window: {t.departure_window?.map(v=>new Date(v).toLocaleString()).join(" – ")||"Needs verification"}. Inferred arrival window: {t.arrival_window?.map(v=>new Date(v).toLocaleString()).join(" – ")||"Needs verification"}.</p></>}
                             <p>{t.distance_basis}</p>
-                            <EnergyExplanation energy={t.energy} />
+                            <EnergyExplanation energy={t.energy} provenance={data.provenance} />
                             <p>{Number(t.starting_battery_kwh).toFixed(3)} → {Number(t.ending_battery_kwh).toFixed(3)} kWh in the battery. {Number(t.energy.net_battery_kwh).toFixed(3)} kWh consumed × {amount(t.unit_cost_per_battery_kwh, data.currency)}/battery kWh = {amount(t.energy_cost, data.currency)}.</p>
                           </Disclosure>
                         </td>
