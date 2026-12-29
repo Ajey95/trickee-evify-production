@@ -586,6 +586,29 @@ def test_home_charge_does_not_silently_pick_a_public_geofence(e):
     assert receipt(e, sid)["amount"] is None
 
 
+@pytest.mark.parametrize("meter_kwh", ["2", None])
+def test_home_cost_report_preview_save_and_read(e, meter_kwh):
+    e.current[0] = e.user
+    cost = dict(
+        source_kind="driver_reported", operator="Home", station_name="Home",
+        latitude=9.98, longitude=76.28, started_at="2026-12-04T07:00:00Z",
+        duration_minutes=30, meter_kwh=meter_kwh, reported_amount="14.50",
+        energy={"distance_km": 10},
+    )
+    payload = dict(asset_id=e.asset.id, cost=cost)
+    preview = data(e.client.post(f"{MOBILE}/cost-preview", json=payload))
+    assert preview["reference_estimate"] is None
+    assert preview["amount"] == "14.50"
+    saved = data(e.client.post(f"{MOBILE}/cost-reports", json={
+        **payload, "action_id": "home-charge", "expected_revision": 0,
+    }))
+    stored = receipt(e, saved["session_id"])["costing"]
+    assert stored["location"]["operator"] == "Home"
+    assert stored["reference_estimate"] is None
+    assert stored["wall_kwh"] == preview["wall_kwh"]
+    assert stored["amount"] == preview["amount"]
+
+
 def test_signed_plugged_telemetry_and_inadequate_coverage(e):
     from app.models import Telemetry
     from test_finance_economics import rate
@@ -825,7 +848,7 @@ def test_openapi_publishes_charging_receipt_wire_contract(e):
     ]
     assert any(
         set(option.get("enum", []))
-        == {"driver_reported", "charging_telemetry", "battery_capacity_soc"}
+        == {"driver_reported", "charging_telemetry", "battery_capacity_soc", "engineering_model"}
         for option in energy_source["anyOf"]
     )
     for method in ("get", "post"):

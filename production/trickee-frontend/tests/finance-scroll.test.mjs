@@ -170,3 +170,33 @@ test('dense-chart zoom keeps the correct points and reset restores every reading
  fireEvent.click(ui.getByRole('button',{name:'Reset zoom Zoom check'}));
  assert.equal(ui.container.querySelectorAll('.finance-series-0 .recharts-line-dots circle').length,101);
 });
+
+test('selecting home charging requests a reported total and removes public tariff controls', () => {
+  const h = harness();
+  h.mods['@/lib/charging-costing'] = h.load('lib/charging-costing.ts');
+  h.mods['./PriceCatalogue'] = {PriceCatalogue: () => React.createElement('div', null, 'Station tariff catalogue')};
+  const {DriverCostEntry} = h.load('components/charging/DriverCostEntry.tsx');
+  const ui = render(React.createElement(DriverCostEntry, {assetId: 'a', onClose: None, onSaved: None}));
+  const source = ui.getByLabelText('Cost source');
+  fireEvent.change(source, {target: {value: 'home'}});
+  assert.equal(ui.getByLabelText('Operator').value, 'Home');
+  assert.equal(ui.getByLabelText('Charging stop').value, 'Home');
+  assert.equal(ui.getByLabelText(/Reported total/).required, true);
+  assert.equal(ui.queryByText('Station tariff catalogue'), null);
+  fireEvent.change(source, {target: {value: 'location_estimate'}});
+  assert.equal(ui.getByLabelText('Operator').value, 'ANERT');
+  assert.ok(ui.getByText('Station tariff catalogue'));
+});
+
+test('load and terrain explanation identifies the assumptions behind an energy estimate', () => {
+  const h = harness();
+  const {EnergyExplanation} = h.load('components/charging/CostExplanation.tsx');
+  const {energy: inputs} = h.load('lib/charging-costing.ts').chargingEntryInputs();
+  const energy = {basis: 'declared_engineering_estimate', inputs: {...inputs, load_fraction: '0.75', terrain: 'hilly'},
+    adjustments: [], baseline_kwh: '2', gross_traction_kwh: '2', regen_kwh: '0', auxiliary_kwh: '0',
+    net_battery_kwh: '2', charging_loss_kwh: '0.2', wall_equivalent_kwh: '2.2'};
+  const ui = render(React.createElement(EnergyExplanation, {energy}));
+  const description = ui.getByText('Load and terrain · estimate inputs').nextElementSibling.textContent;
+  assert.match(description, /75% · hilly/);
+  assert.match(description, /assumptions affect estimated energy use/);
+});
